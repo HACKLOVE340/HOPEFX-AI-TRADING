@@ -247,18 +247,19 @@ class TrainingManager:
 
             return retrain_advanced_predictor()
         if model == "lstm_signal":
-            # ml/lstm_signal_layer.py is inference-only — _load, _build_sequence,
-            # predict, stats, is_available. There is no training code in it, and
-            # AGENTS.md's model table records this model as "Architecture
-            # complete, not trained". This used to import a `retrain_lstm` that
-            # does not exist, so the job failed with an ImportError naming a
-            # symbol nobody can find.
-            raise RuntimeError(
-                "lstm_signal has no training implementation: ml/lstm_signal_layer.py "
-                "is inference-only and the model has never been trained. Training it "
-                "requires building a trainer (and PyTorch, which is optional here) — "
-                "see the ML Models table in AGENTS.md."
-            )
+            # ml/lstm_signal_layer.py remains inference-only; the trainer lives
+            # in ml/train_lstm_signal.py and drives the same DeepPredictor the
+            # signal layer loads. It trains against whatever the other trainers
+            # use (ML_GOLD_CSV when set), so all six monitored models can be
+            # measured on one window.
+            try:
+                from ml.train_lstm_signal import train as _train_lstm
+            except ImportError as exc:  # torch is optional
+                raise RuntimeError(f"lstm_signal training needs PyTorch, which is not installed: {exc}") from exc
+
+            import os as _os
+
+            return _train_lstm(csv_path=_os.getenv("ML_GOLD_CSV") or None)
 
         if model in ("rf_macro", "xgb_macro"):
             # Both are listed in _KNOWN_MODELS, so the caller was told they were

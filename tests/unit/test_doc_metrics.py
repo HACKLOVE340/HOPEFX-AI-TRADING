@@ -538,7 +538,9 @@ class TestAnUnmeasurableFigureIsReportedNotSkipped:
 
         from scripts.doc_metrics import _branch_distance
 
-        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+        from scripts.git_env import scrubbed_env
+
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, env=scrubbed_env())
         assert _branch_distance(tmp_path) == {}, (
             "a checkout with no origin/main must yield no figure at all — not a zero"
         )
@@ -650,12 +652,15 @@ class TestTheCommitBoundaryDoesNotMakeItPermanentlyRed:
     """
 
     def test_the_distance_one_commit_ago_is_also_accepted(self, tmp_path: Path) -> None:
-        from scripts.doc_metrics import REPO, _branch_distance_at, check
+        from scripts.doc_metrics import REPO, _branch_distance_at, _previous_on_branch, check
 
         here = _branch_distance_at(REPO, "HEAD")
-        before = _branch_distance_at(REPO, "HEAD~1")
+        # Not a literal HEAD~1: in a pull-request merge checkout HEAD~1 is main
+        # itself (hosted CI, PR 420: `0 == 963 - 1`). See
+        # tests/unit/test_doc_metrics_pr_merge_checkout.py.
+        before = _branch_distance_at(REPO, _previous_on_branch(REPO))
         if not here or not before:
-            pytest.skip("origin/main or HEAD~1 is not available in this checkout")
+            pytest.skip("origin/main or HEAD's previous commit is not available in this checkout")
         assert before["commits_ahead"] == here["commits_ahead"] - 1
 
         doc = tmp_path / "PLAN.md"

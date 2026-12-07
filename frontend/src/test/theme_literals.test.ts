@@ -54,7 +54,6 @@ export const PINNED: Record<string, Record<string, string>> = {
   'pages/AIIntelligence.tsx': {
     '#20304a': 'AI command-centre glass panel — a deliberate dark surface',
     '#253552': 'same panel family (control chip)',
-    '#21334d': 'same panel family (grid line)',
     '#2a4164': 'same panel family (workspace frame)',
     '#1a3157': 'same panel family (nested group)',
   },

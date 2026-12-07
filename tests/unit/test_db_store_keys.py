@@ -323,7 +323,9 @@ class TestLeaderboardKey:
             lambda limit=500: [dict(identity) for identity in _identities],
         )
         monkeypatch.setattr("api.trading._user_broker_call", _fake_broker_call)
-        monkeypatch.setattr("api.profiles._relation_counts", lambda trader_id: ({"t1": 80, "t2": 40}.get(trader_id, 0), 0))
+        monkeypatch.setattr(
+            "api.profiles._relation_counts", lambda trader_id: ({"t1": 80, "t2": 40}.get(trader_id, 0), 0)
+        )
 
         return _identities
 

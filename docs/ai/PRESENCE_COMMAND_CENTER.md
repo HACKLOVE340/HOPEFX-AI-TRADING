@@ -161,7 +161,7 @@ is up, **and** the command center is not occupying the plane.
 ## 6. Decisions recorded
 
 - **No prototype artefacts in production.** The review surface used to get
-  approval (`docs/prototypes/ai-presence-command-center/`) is deleted now that
+  approval (the `ai-presence-command-center` prototype directory) is deleted now that
   the production code exists, per `flow-prototype` §5. Its reference art is kept
   here; its design brief is folded into this document.
 - **`composition` is a prop, not a replacement.** Callers that embed the stage

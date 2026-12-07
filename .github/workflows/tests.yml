@@ -2,7 +2,10 @@ name: Tests
 
 on:
   push:
-    branches: [ main, develop, copilot/**, claude/** ]
+    # `arena/**` and `agent/**` added 2026-11-14 (owner decision), for the same
+    # reason as ci.yml: an agent branch that triggers no workflow produces no CI
+    # record at all.
+    branches: [ main, develop, copilot/**, claude/**, "arena/**", "agent/**" ]
     paths-ignore:
       - "frontend/**"
       - "dashboard/**"
@@ -34,10 +37,18 @@ jobs:
     permissions:
       contents: read
 
+    # Sharded 2026-12-04 (owner decision, MASTER_OUTSTANDING §A28.4): one job per
+    # interpreter hit the 60-minute timeout at 27% / 21% of the suite in run
+    # 47250410883, so the coverage gate never ran. Each shard collects the WHOLE
+    # suite and keeps only its files (scripts/ci/shard_tests.py); the `coverage`
+    # job below verifies that every shard reported and that no file ran twice or
+    # nowhere, then combines the data and enforces the 70% floor. ci.yml shards
+    # the same way (tests/unit/test_ci_test_sharding.py holds them together).
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
 
     services:
       # Postgres is here to match ci.yml. Without it this workflow ran the same
@@ -105,9 +116,64 @@ jobs:
         sudo apt-get install -y --no-install-recommends ripgrep
         rg --version
 
-    # Run the full suite once. Coverage data for all packages is collected
-    # here and reused by the per-package gates below — no re-runs needed.
-    - name: Run tests (full suite, 70% baseline)
+    # The backup/restore proof (tests/integration/test_database_restore_postgres.py) shells out to the
+    # real `psql` and `pg_dump`. The hosted runner image ships its own PostgreSQL client (18.x on
+    # ubuntu-26.04), which writes `SET transaction_timeout = 0;` — a PostgreSQL 17+ setting the
+    # `postgres:16` service rejects, so the round trip failed with `unrecognized configuration
+    # parameter "transaction_timeout"` (hosted run 2026-12-06, test (3.12, 3)). The client therefore
+    # comes from the service's own image, exactly as in ci.yml, and the step refuses the job if the
+    # majors differ. Same step as ci.yml's; tests/unit/test_ci_workflow_parity.py holds them together.
+    - name: PostgreSQL client from the service's own image (for the backup/restore proof)
+      run: |  # pragma: allowlist secret
+        server_image="$(docker ps --filter publish=5432 --format '{{.Image}}' | head -n1)"
+        if [ -z "$server_image" ]; then
+          echo "::error::no running container publishes port 5432; cannot derive the PostgreSQL client image"
+          exit 1
+        fi
+        echo "PostgreSQL service image: ${server_image}"
+        docker pull -q "$server_image"
+        bin_dir="$RUNNER_TEMP/pg-client"
+        mkdir -p "$bin_dir"
+        for tool in psql pg_dump; do
+          printf '%s\n' '#!/bin/sh' \
+            "exec docker run --rm -i --network host -e PGPASSWORD -e PGHOST -e PGPORT -e PGUSER -e PGDATABASE ${server_image} $tool \"\$@\"" \
+            > "$bin_dir/$tool"
+          chmod +x "$bin_dir/$tool"
+        done
+        echo "$bin_dir" >> "$GITHUB_PATH"
+        export PATH="$bin_dir:$PATH"
+        psql --version
+        pg_dump --version
+        client_major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
+        server_major="$(PGPASSWORD=postgres psql --no-password -h localhost -U postgres -d hopefx -tAc 'SHOW server_version_num' | cut -c1-2)"  # pragma: allowlist secret
+        echo "pg_dump major ${client_major}, server major ${server_major}"
+        if [ "$client_major" != "$server_major" ]; then
+          echo "::error::pg_dump ${client_major} does not match the PostgreSQL ${server_major} service; a newer client writes dumps the server cannot restore"
+          exit 1
+        fi
+
+    # Python tests that drive the frontend's own tooling need `frontend/node_modules`
+    # (the page-shell ratchet loads the TypeScript compiler; the fontsize codemod requires
+    # `typescript`). Installed in every shard because a file's shard moves with
+    # scripts/ci/test_durations.json. Same Node major and `npm ci` flags as the Dockerfile
+    # frontend-builder stage; ci.yml's `test` job carries the full reasoning.
+    - name: Set up Node.js (for the Python tests that drive frontend tooling)
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+      with:
+        node-version: "20"
+        cache: "npm"
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Install frontend dependencies (Dockerfile flags) for those tests
+      working-directory: frontend
+      run: npm ci --legacy-peer-deps
+
+    # One shard of the full suite. `pytest tests/` still collects everything —
+    # same testpaths, markers and conftest ignores — and the shard plugin then
+    # deselects the files that belong to other shards and writes a manifest. No
+    # --cov-fail-under here: one shard cannot carry the whole-suite floor; the
+    # `coverage` job enforces it on the combined data.
+    - name: Run tests (one shard of the full suite; the 70% gate is in the coverage job)
       env:
         CONFIG_ENCRYPTION_KEY: ${{ secrets.CONFIG_ENCRYPTION_KEY || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
         CONFIG_SALT: ${{ secrets.CONFIG_SALT || 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' }}
@@ -127,18 +193,100 @@ jobs:
         STRATEGY_TICKS_PER_BAR: "10"
         FIX_CONFIG_FILE: fix.cfg
         SHARPE_CB_RESTORE: "false"
+        COVERAGE_FILE: ${{ github.workspace }}/coverage-data/.coverage.shard-${{ matrix.shard }}
       run: |
-        pytest tests/ \
+        mkdir -p coverage-data
+        python -m pytest tests/ \
+          -p scripts.ci.shard_tests \
+          --shard-count 8 --shard-index ${{ matrix.shard }} \
+          --shard-manifest coverage-data/shard-manifest-${{ matrix.shard }}.json \
           -m "not slow and not e2e" \
           --cov --cov-config=.coveragerc \
-          --cov-report=xml --cov-report=term-missing \
-          --cov-fail-under=70 \
+          --cov-report= --cov-fail-under=0 \
           --asyncio-mode=auto \
           --timeout=120 \
           --junitxml=test-results.xml \
           -q
 
-    # Per-package coverage gates — read from the .coverage file produced above.
+    - name: Publish test results
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+      if: always()
+      with:
+        name: test-results-${{ matrix.python-version }}-shard-${{ matrix.shard }}
+        path: test-results.xml
+        retention-days: 7
+
+    # The coverage data file is hidden (`.coverage.*`), and upload-artifact v4.4+
+    # skips hidden files unless told otherwise — without include-hidden-files the
+    # shard would upload only its manifest and the combine would see no data.
+    - name: Upload this shard's coverage data
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+      if: always()
+      with:
+        name: coverage-data-${{ matrix.python-version }}-${{ matrix.shard }}
+        path: coverage-data/
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+
+  # ── Combined coverage: every shard, one figure, the same gates as before ─────
+  # Runs even when a shard has failing tests (the figure is still measurable),
+  # but REFUSES when a shard is missing, ran a file twice, or lost one: an
+  # incomplete partition is UNMEASURED, never a lower percentage.
+  coverage:
+    name: Coverage (${{ matrix.python-version }}, all shards combined)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: test
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Cache pip packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-ci-${{ matrix.python-version }}-${{ hashFiles('requirements-ci.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-ci-${{ matrix.python-version }}-
+          ${{ runner.os }}-pip-ci-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade --retries 5 --timeout 60 pip
+        pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+
+    - name: Download every shard's coverage data
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+      with:
+        pattern: coverage-data-${{ matrix.python-version }}-*
+        path: coverage-data
+        merge-multiple: true
+
+    - name: Verify every shard reported (a missing shard is UNMEASURED)
+      run: python scripts/ci/shard_tests.py --shards 8 --verify coverage-data
+
+    - name: Combine shard coverage and enforce the 70% baseline
+      run: |
+        coverage combine --rcfile=.coveragerc --keep coverage-data/
+        coverage xml --rcfile=.coveragerc -o coverage.xml
+        coverage report --rcfile=.coveragerc --show-missing --fail-under=70
+
+    # Per-package coverage gates — read from the combined .coverage file above.
     # Uses `coverage report --include` to filter by package. No test re-runs.
     - name: Coverage gate - risk/ (80%)
       run: coverage report --rcfile=.coveragerc --include="risk/*" --fail-under=80
@@ -157,14 +305,6 @@ jobs:
 
     - name: Coverage gate - core/ (80%)
       run: coverage report --rcfile=.coveragerc --include="core/*" --fail-under=80
-
-    - name: Publish test results
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
-      if: always()
-      with:
-        name: test-results-${{ matrix.python-version }}
-        path: test-results.xml
-        retention-days: 7
 
     - name: Upload coverage to Codecov
       # continue-on-error: CODECOV_TOKEN is optional; upload is best-effort.
@@ -512,7 +652,7 @@ jobs:
     name: Coverage gate (>=70%)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: test
+    needs: coverage
     permissions:
       contents: read
       pull-requests: write
@@ -912,9 +1052,11 @@ jobs:
         # AB_END_DATE pins the A/B measurement window (ADR 0058): a history
         # refresh appends bars and would otherwise move the OOS window and
         # re-litigate the verdict silently. Re-pin at the quarterly retrain
-        # lane, never silently — and re-argue the thresholds then.
+        # lane, never silently — and re-argue the thresholds then. Gate M scores
+        # on development data only (owner, 2026-11-30): the pin must precede
+        # ml.benchmark.data.FROZEN_TEST_START (2024-07-10), and the gate refuses otherwise.
         env:
-          AB_END_DATE: "2026-10-30"
+          AB_END_DATE: "2024-07-09"
         run: python scripts/ci/gate_m_ml_edge.py
 
   gate-n-capability-boundary:

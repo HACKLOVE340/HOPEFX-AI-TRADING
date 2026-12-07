@@ -120,9 +120,9 @@ def build_server(host: str, port: int, requirepass: str = "") -> object:
     # is refused — a credential configured on one side and not the other is
     # the incident this stand-in exists to reproduce, not a state to wave
     # through.
-    from fakeredis._commands import SimpleError  # noqa: PLC0415 — audit tool, lazy import deliberate
-    from fakeredis._msgs import AUTH_FAILURE  # noqa: PLC0415
-    from fakeredis.commands_mixins import connection_mixin as _conn_mixin  # noqa: PLC0415
+    from fakeredis._commands import SimpleError  # audit tool, lazy import deliberate
+    from fakeredis._msgs import AUTH_FAILURE
+    from fakeredis.commands_mixins import connection_mixin as _conn_mixin
 
     _real_hello = _conn_mixin.ConnectionCommandsMixin.hello
     _required = requirepass.encode() if requirepass else None

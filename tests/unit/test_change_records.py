@@ -42,6 +42,8 @@ from __future__ import annotations
 
 import pytest
 
+from scripts.git_env import scrubbed_env
+
 pytestmark = pytest.mark.unit
 
 from deployment import change_records as cr
@@ -214,6 +216,16 @@ class TestBuiltFromGit:
             check=True,
             capture_output=True,
             text=True,
+            # GIT_AUTHOR_* / GIT_COMMITTER_* beat `-c user.name`, and a commit hook (or a developer's
+            # shell) may export them; scrubbed_env() keeps identity on purpose. Pin the identity this
+            # test asserts on, so the result does not depend on who runs the suite.
+            env={
+                **scrubbed_env(),
+                "GIT_AUTHOR_NAME": "Change Records",
+                "GIT_AUTHOR_EMAIL": "changes@example.test",
+                "GIT_COMMITTER_NAME": "Change Records",
+                "GIT_COMMITTER_EMAIL": "changes@example.test",
+            },
         )
 
     @pytest.fixture()

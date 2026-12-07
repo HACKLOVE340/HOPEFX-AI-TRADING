@@ -44,7 +44,7 @@ capability. Current state after this pass:
 | 3 | Email to a bot, it replies | Missing | A mailbox provider and a domain (owner) |
 | 4 | Slack / Telegram / Discord commands | **Partial** — Telegram wired (2026-11-04) | The policy, the allowlist and the tier routing are built (`ai/chat/policy.py`); Slack and Discord need the owner to create the apps, and no app credential exists here |
 | 5 | Voice in the app | Partial | A browser pass end to end; no code is known missing |
-| 6 | Specialists that hand work to each other | **Partial** — thread built (2026-11-04) | The bus keeps a scoped thread and the AI Core page renders it; the orchestrator still has no caller from a live chat conversation |
+| 6 | Specialists that hand work to each other | **Partial** — thread built (2026-11-04) | The bus keeps a scoped thread and the AI Core page renders it; a chat turn can now hand declared read-only steps to the orchestrator (`ai/assistant/handoff.py`, called from `ai/assistant/service.py`), recorded on the caller's thread — OFF by default (`CHAT_ORCHESTRATOR_ENABLED=false`); no route declares steps yet. `pytest tests/unit/test_chat_reaches_the_orchestrator.py` |
 | 7 | Memory per workspace, across channels | Partial | Per-workspace scoping and cross-channel recall, verified |
 | 8 | Connect apps (~1,400) | Missing | A connector provider (owner) |
 | 9 | Company/people/phone lookups | Missing | A data provider (owner), and a decision on whether people lookups are permitted at all |

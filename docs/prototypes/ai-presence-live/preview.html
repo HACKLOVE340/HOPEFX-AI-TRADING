@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>HOPEFX AI Presence — Live Composition Prototype</title>
+<style>
+:root {
+  color-scheme:dark;
+  /* HOPEFX AI Core tokens from frontend/src/index.css. */
+  --ai-ground:#0b0d10;--bg:#0e1013;--surface:#14171b;--raised:#1a1e24;--border:#23272e;--text:#e9eaec;--text-muted:#82888e;
+  --accent:#c9a96a;--gain:#2fbf71;--loss:#e7575b;--warn:#f5a524;
+  --presence-hue:#818cf8;--presence-hue-hi:#c7d2fe;--presence-glass:rgba(15,18,44,.62);--presence-edge:rgba(129,140,248,.30);--presence-glow:rgba(99,102,241,.22);
+  --presence-rgb:129,140,248;--presence-hi-rgb:199,210,254;--presence-glow-rgb:99,102,241;
+  --r-lg:14px;--e-2:0 1px 2px rgba(0,0,0,.40),0 8px 24px -12px rgba(0,0,0,.70);--e-3:0 24px 60px -20px rgba(0,0,0,.80);
+  --dur-fast:120ms;--dur-base:200ms;--dur-slow:320ms;--ease-out:cubic-bezier(.22,.61,.36,1);--ease-in-out:cubic-bezier(.40,0,.20,1);
+  --ink:var(--text);--muted:var(--text-muted);--line:var(--border);--surface-2:var(--raised);--presence:var(--presence-hue);--presence-bright:var(--presence-hue-hi);--ok:var(--gain);--bad:var(--loss);--radius:var(--r-lg);
+  --presence-edge-soft:color-mix(in srgb,var(--presence-hue) 24%,transparent);--presence-edge-strong:color-mix(in srgb,var(--presence-hue-hi) 70%,transparent);
+  --presence-hover:color-mix(in srgb,var(--presence-hue) 6%,transparent);--presence-hover-strong:color-mix(in srgb,var(--presence-hue) 16%,transparent);
+  --presence-glow-soft:color-mix(in srgb,var(--presence-hue) 8%,transparent);--presence-glow-strong:color-mix(in srgb,var(--presence-hue) 55%,transparent);
+  --presence-surface-hover:color-mix(in srgb,var(--surface-2) 42%,transparent);--presence-panel-start:color-mix(in srgb,var(--presence-glass) 85%,var(--surface));--presence-panel-end:var(--bg);
+  --presence-warning-edge:color-mix(in srgb,var(--warn) 24%,transparent);--presence-warning-bg:color-mix(in srgb,var(--warn) 6%,transparent);--presence-warning-text:color-mix(in srgb,var(--warn) 35%,var(--ink));
+  --presence-success-edge:color-mix(in srgb,var(--ok) 50%,transparent);--presence-success-bg:color-mix(in srgb,var(--ok) 10%,transparent);
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; color: var(--ink); background:
+  radial-gradient(ellipse at 50% -15%, var(--presence-glow), transparent 48%),
+  linear-gradient(180deg, var(--bg), var(--bg) 68%); }
+button, input, textarea { font: inherit; }
+button { color: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--presence-bright); outline-offset: 3px;
+}
+.page { width: min(1680px, 100%); margin: 0 auto; padding: 18px clamp(12px, 2vw, 30px) 36px; }
+.topline { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 0 14px; }
+.brand { display:flex; align-items:center; gap:10px; letter-spacing:.16em; font-size:12px; font-weight:800; }
+.brand-mark { width:11px; height:11px; transform:rotate(45deg); border:1px solid var(--presence-bright); box-shadow:0 0 14px var(--presence-glow-strong); }
+.top-meta { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:11px; letter-spacing:.1em; text-transform:uppercase; }
+.pill { display:inline-flex; align-items:center; gap:7px; padding:7px 10px; border:1px solid var(--line); border-radius:999px; background:var(--presence-glass); }
+.pill-dot { width:7px; height:7px; border-radius:50%; background:var(--warn); box-shadow:0 0 10px currentColor; }
+.workspace-layout { display:grid; grid-template-columns:minmax(0,1fr) 0; align-items:start; gap:14px; transition:grid-template-columns 200ms ease-in; }.workspace-layout.has-workspace { grid-template-columns:minmax(0,1fr) 340px; transition:grid-template-columns 240ms var(--ease-out); }
+.stage-wrap { min-width:0; }
+.stage { position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; isolation:isolate; border:1px solid var(--presence-edge); border-radius:var(--radius); background:var(--ai-ground); box-shadow:0 24px 70px var(--e-3), 0 0 44px var(--presence-glow-soft); }
+.stage-art { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; user-select:none; }
+.stage-status { position:absolute; z-index:3; top:23.6%; left:17.2%; width:8.6%; min-height:4.2%; box-sizing:border-box; display:flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid var(--presence-edge); border-radius:5px; background:var(--presence-glass); backdrop-filter:blur(6px); color:var(--presence-hue-hi); font-size:clamp(7px,.65vw,10px); letter-spacing:.08em; text-transform:uppercase; pointer-events:none; }
+.stage-risk { position:absolute; z-index:3; left:80.7%; top:50.8%; width:5.6%; min-height:6.9%; box-sizing:border-box; display:grid; place-items:center; padding:4px; border:1px solid var(--presence-edge); border-radius:5px; background:var(--presence-glass); color:var(--text-muted); font-size:clamp(6px,.55vw,9px); letter-spacing:.05em; text-align:center; pointer-events:none; }
+.stage-status .pill-dot { width:6px; height:6px; flex:0 0 6px; border-radius:50%; background:var(--presence); }
+.hotspot { position:absolute; z-index:4; border:1px solid transparent; border-radius:10px; background:transparent; cursor:pointer; }
+.hotspot:hover, .hotspot:focus-visible { border-color:var(--presence-edge-strong); background:var(--presence-hover); box-shadow:0 0 18px var(--presence-hover-strong); }
+.h-presence { left:13.4%; top:16%; width:23.8%; height:23.2%; }
+.h-route { left:61%; top:11%; width:25.6%; height:24.4%; }
+.h-agents { left:13.4%; top:40.4%; width:24%; height:21%; }
+.h-risk { left:62.4%; top:40.4%; width:27.2%; height:24.8%; }
+.h-market { left:32.4%; top:62.2%; width:35.2%; height:19.2%; }
+.h-summon { left:25%; top:88.5%; width:50%; height:10.5%; }
+.mobile-destinations {display:none;gap:6px;overflow-x:auto;padding:9px 1px}.mobile-destinations button {flex:0 0 auto;min-height:44px;border:1px solid var(--line);border-radius:999px;padding:7px 12px;background:var(--presence-surface-hover);color:var(--muted);font-size:10px}.stage-caption { margin:9px 2px 0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:11px; }
+.stage-caption strong { color:var(--ink); font-weight:650; }
+.workspace-panel { min-height:260px; border:1px solid var(--line); border-radius:var(--radius); background:linear-gradient(155deg, var(--presence-panel-start), var(--presence-panel-end)); box-shadow:0 18px 50px var(--e-2); overflow:hidden; }
+.workspace-panel[hidden] { display:none; }.workspace-layout.has-workspace .workspace-panel { display:block; }
+.panel-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:16px 16px 13px; border-bottom:1px solid var(--line); }
+.eyebrow { color:var(--presence-bright); font-size:9px; letter-spacing:.18em; text-transform:uppercase; }
+.panel-head h2 { margin:5px 0 0; font-size:17px; font-weight:650; letter-spacing:-.02em; }
+.close { width:32px; height:32px; border:1px solid var(--line); border-radius:9px; background:var(--presence-surface-hover); cursor:pointer; }
+.panel-body { padding:15px 16px 17px; }
+.panel-body p { margin:0 0 12px; color:var(--muted); font-size:13px; line-height:1.55; }
+.evidence-row { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--presence-edge-soft); font-size:12px; }
+.evidence-row span:first-child { color:var(--muted); }
+.evidence-row strong { text-align:right; font-weight:600; }
+.not-live { margin-top:12px; padding:10px 11px; border:1px solid var(--presence-warning-edge); border-radius:9px; color:var(--presence-warning-text); background:var(--presence-warning-bg); font-size:11px; line-height:1.45; }
+.summon-form { display:grid; gap:9px; margin-top:14px; }
+.summon-form input { width:100%; min-height:42px; border:1px solid var(--line); border-radius:9px; padding:0 12px; color:var(--ink); background:var(--surface); }
+.action { min-height:40px; padding:9px 13px; border:1px solid var(--presence-edge); border-radius:9px; background:var(--presence-hover-strong); cursor:pointer; font-size:12px; font-weight:650; }
+.action.secondary { border-color:var(--line); background:var(--presence-surface-hover); }
+.action:disabled { opacity:.45; cursor:not-allowed; }
+.empty-panel { display:grid; place-items:center; min-height:260px; padding:24px; text-align:center; }
+.empty-panel p { max-width:240px; color:var(--muted); font-size:13px; line-height:1.5; }
+.review-toggle { margin-top:18px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.review-toggle button { border:1px solid var(--line); border-radius:9px; padding:9px 12px; background:var(--presence-surface-hover); cursor:pointer; font-size:11px; }
+.review { margin-top:12px; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--presence-panel-start); }
+.review[hidden] { display:none; }
+.review h2 { margin:0 0 4px; font-size:14px; }
+.review > p { margin:0 0 14px; color:var(--muted); font-size:11px; line-height:1.5; }
+.review-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.control { min-width:0; display:grid; gap:6px; }
+.control label, .control .label { color:var(--muted); font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
+.control select, .control textarea { width:100%; min-height:38px; border:1px solid var(--line); border-radius:8px; padding:8px 10px; color:var(--ink); background:var(--surface); }
+.control textarea { min-height:76px; resize:vertical; }
+.checkline { display:flex; align-items:center; gap:8px; min-height:38px; color:var(--muted); font-size:11px; }
+.review-note { margin-top:13px; padding:11px 12px; border-left:2px solid var(--warn); background:var(--presence-warning-bg); color:var(--presence-warning-text); font-size:11px; line-height:1.5; }
+.decision { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.decision button { min-height:38px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--presence-surface-hover); cursor:pointer; font-size:11px; }
+.decision button.primary { border-color:var(--presence-success-edge); background:var(--presence-success-bg); }
+.review-result { min-height:18px; margin-top:8px; color:var(--presence-bright); font-size:11px; }
+.mobile-preview { max-width:430px; margin-inline:auto; }
+.mobile-preview .workspace-layout { grid-template-columns:1fr; }
+.mobile-preview .workspace-panel { min-height:220px; }
+.mobile-preview .review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (max-width:1050px) {
+  .workspace-layout { grid-template-columns:minmax(0,1fr) 300px; }
+  .review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:720px) {
+  .page { padding:12px 10px 28px; }
+  .topline { align-items:flex-start; }
+  .top-meta { flex-wrap:wrap; justify-content:flex-end; font-size:9px; }
+  .workspace-layout, .workspace-layout.has-workspace { grid-template-columns:1fr; gap:10px; }
+  .stage { border-radius:10px; }
+  .mobile-destinations {display:flex}
+  .h-summon {display:none}
+  .stage-status { top:1.5%; left:1.5%; padding:4px 6px; font-size:8px; }
+  .stage-caption { font-size:10px; }
+  .workspace-panel { min-height:220px; }
+  .review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+}
+ :root[data-motion="reduced"] .workspace-layout,:root[data-motion="reduced"] .workspace-layout.has-workspace {transition:none!important}
+
+.surface-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:9px; margin-top:12px; }
+.surface-card { min-width:0; min-height:126px; padding:12px; border:1px solid var(--presence-edge); border-radius:11px; background:var(--presence-glass); box-shadow:var(--e-2); display:grid; align-content:start; gap:8px; }
+.surface-card h3 { margin:0; font-size:12px; line-height:1.3; color:var(--text); overflow-wrap:anywhere; }
+.surface-card p { margin:0; color:var(--text-muted); font-size:11px; line-height:1.5; }
+.surface-kicker { color:var(--text-muted); font-size:8px; letter-spacing:.14em; text-transform:uppercase; }
+.surface-state { justify-self:start; padding:4px 7px; border:1px solid var(--presence-edge); border-radius:999px; color:var(--text-muted); font-size:8px; letter-spacing:.08em; text-transform:uppercase; }
+.surface-state[data-state="nominal"] { color:var(--gain); border-color:var(--presence-success-edge); }
+.surface-state[data-state="stale"],.surface-state[data-state="loading"] { color:var(--warn); border-color:var(--presence-warning-edge); }
+.surface-state[data-state="refused"],.surface-state[data-state="error"] { color:var(--loss); }
+.surface-empty { border:1px dashed var(--presence-edge); border-radius:10px; padding:16px; color:var(--text-muted); font-size:12px; line-height:1.55; }
+.panel-summary { margin:0; color:var(--text-muted); font-size:10px; line-height:1.5; }
+.channel-review { margin-top:14px; padding:12px; border:1px solid var(--presence-edge); border-radius:10px; }
+.channel-review h3 { margin:0 0 5px; font-size:12px; }
+.channel-review p { margin:0 0 10px; color:var(--text-muted); font-size:10px; line-height:1.5; }
+.channel-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:8px; }
+.channel-grid label { display:grid; gap:5px; color:var(--text-muted); font-size:10px; }
+.channel-grid select { min-width:0; width:100%; }
+.channel-readouts { margin-top:10px; color:var(--text-muted); font-size:10px; line-height:1.5; }
+:root[data-motion="reduced"] .workspace-layout,:root[data-motion="reduced"] .workspace-layout.has-workspace { transition:none!important; }
+</style>
+</head>
+<body>
+<div class="page" id="page">
+  <header class="topline">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>HOPEFX</span><span style="color:var(--muted);font-weight:600">AI CORE / PRESENCE</span></div>
+    <div class="top-meta"><span class="pill"><span class="pill-dot" aria-hidden="true"></span><span id="stateLabel">SIMULATED · STANDBY</span></span><span>Read-only prototype</span></div>
+  </header>
+
+  <main class="workspace-layout" id="workspaceLayout">
+    <section class="stage-wrap" aria-label="Canonical full-body AI Presence composition">
+      <div class="stage" id="stage">
+        <img class="stage-art" src="../../../frontend/public/hub/ai-core-presence.webp" alt="The approved HOPEFX AI HUB composition: full-body holographic figure in the circular chamber, five floating glass panels and the summon-workspace band." draggable="false">
+        
+        <div class="stage-status"><span class="pill-dot" id="stageDot" aria-hidden="true"></span><span id="stageStatus" aria-live="polite">PREVIEW · IDLE</span></div><div class="stage-risk" id="stageRisk" aria-live="polite">RISK · NOT MEASURED</div>
+
+        <button class="hotspot h-presence" data-panel="presence" type="button" aria-label="Open Presence and Ask workspace" title="Presence and Ask"></button>
+        <button class="hotspot h-route" data-panel="route" type="button" aria-label="Open Model Route workspace" title="Model Route"></button>
+        <button class="hotspot h-agents" data-panel="agents" type="button" aria-label="Open Agents workspace" title="Agents"></button>
+        <button class="hotspot h-risk" data-panel="risk" type="button" aria-label="Open Risk workspace" title="Risk"></button>
+        <button class="hotspot h-market" data-panel="market" type="button" aria-label="Open Market workspace" title="Market"></button>
+        <button class="hotspot h-summon" id="summonHotspot" type="button" aria-label="Summon a workspace" title="Summon any workspace"></button>
+      </div>
+      <nav class="mobile-destinations" aria-label="Presence destinations on mobile"><button data-panel="presence" type="button">Presence</button><button data-panel="route" type="button">Model Route</button><button data-panel="agents" type="button">Agents</button><button data-panel="risk" type="button">Risk</button><button data-panel="market" type="button">Market</button><button id="mobileSummon" type="button">Summon</button></nav>
+      <div class="stage-caption"><span><strong>One Presence identity.</strong> The full reference remains in place when work opens.</span><span>Five original panels · up to six information panels</span></div>
+    </section>
+
+    <aside class="workspace-panel" id="workspacePanel" aria-label="Workspace detail" aria-live="polite" hidden>
+      <div class="empty-panel" id="emptyPanel">
+        <div><div class="eyebrow">Workspace surface</div><p>Choose one of the five panels or summon a workspace. The approved full-body composition stays visible.</p></div>
+      </div>
+      <div id="panelContent" hidden>
+        <div class="panel-head"><div><div class="eyebrow" id="panelEyebrow">AI CORE WORKSPACE</div><h2 id="panelTitle">Presence and Ask</h2></div><button class="close" id="closePanel" type="button" aria-label="Close workspace">×</button></div>
+        <div class="panel-body" id="panelBody"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="review-toggle">
+    <span class="eyebrow">Prototype review</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="reviewToggle" type="button" aria-expanded="false">Open review controls</button><button id="mobileToggle" type="button" aria-pressed="false">Preview mobile width</button></div>
+  </div>
+
+  <section class="review" id="review" hidden aria-label="Deterministic prototype review controls">
+    <h2>Deterministic review controls</h2>
+    <p>Local-only preview. Nothing here contacts your account, devices, broker, model provider, database, or task runner.</p>
+    <div class="review-grid">
+      <div class="control"><label for="stateSelect">Simulated Presence state</label><select id="stateSelect"><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option><option value="explaining">Explaining</option><option value="alerting">Alert</option><option value="degraded">Degraded</option><option value="offline">Offline</option></select></div>
+      <div class="control"><label for="surfaceCount">AI-opened information panels</label><select id="surfaceCount"><option value="0">0 · scene only</option><option value="1" selected>1 surface</option><option value="2">2 surfaces</option><option value="3">3 surfaces</option><option value="4">4 surfaces</option><option value="5">5 surfaces</option><option value="6">6 surfaces</option></select></div>
+      <div class="control"><label for="surfaceState">Simulated panel status</label><select id="surfaceState"><option value="empty" selected>Empty · no data connected</option><option value="loading">Loading</option><option value="nominal">Nominal · preview only</option><option value="stale">Stale</option><option value="refused">Refused</option><option value="error">Error</option><option value="locked">Locked</option></select></div>
+      <div class="control"><span class="label">Motion preference</span><label class="checkline"><input type="checkbox" id="reducedMotion"> Reduced motion</label></div>
+      <div class="control"><label for="micState">Microphone permission · simulated</label><select id="micState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
+      <div class="control"><label for="cameraState">Camera permission · simulated</label><select id="cameraState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
+    </div>
+    <div class="channel-review">
+      <h3>Five evidence channels · simulated</h3>
+      <p>Production uses the existing channel derivation: flowing (1), present but still (0.5), or dark (0). This preview does not connect to live inputs.</p>
+      <div class="channel-grid">
+        <label>Presence<select data-channel="presence"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Model Route<select data-channel="modelRoute"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Agents<select data-channel="agents"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Risk<select data-channel="risk"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Market<select data-channel="market"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+      </div>
+      <div class="channel-readouts" id="channelReadouts" aria-live="polite">All five channels are set to present but still for this preview.</div>
+    </div>
+    <div class="review-note"><strong>What already exists:</strong> the production <code>PresencePicture</code> already animates evidence-driven light, channel pulses, the core, voice response and attention parallax through <code>usePresenceLife</code>. This prototype does not create a second animation loop; it focuses on keeping that same full-body artwork visible while variable information panels open.</div>
+    <div class="review-note"><strong>Full-body movement boundary:</strong> the approved image contains the complete figure, but its limbs are not rigged. The current procedural 3D figure is a different avatar and must not replace this image. A faithful moving rig is a separate asset decision and is not generated here.</div>
+    <div class="control" style="margin-top:14px"><label for="reviewNotes">Your review notes</label><textarea id="reviewNotes" placeholder="What should change in the composition or workspace transition?"></textarea></div>
+    <div class="decision"><button class="primary" data-decision="APPROVE">Approve this flow</button><button data-decision="REVISE">Request revision</button><button data-decision="REJECT">Reject this flow</button></div>
+    <div class="review-result" id="reviewResult" aria-live="polite">No decision recorded.</div>
+  </section>
+</div>
+
+<script>(() => {
+  const $ = (id) => document.getElementById(id);
+  const layout=$('workspaceLayout');
+  const panel=$('workspacePanel');
+  const body=$('panelBody');
+  const stage=$('stage');
+  const stageStatus=$('stageStatus');
+  const stageDot=$('stageDot');
+  let previousFocus=null;
+  let currentPrimary='Presence and Ask';
+  let currentIntent='';
+  const presenceStates={
+    idle:{label:'IDLE',tone:'--gain'},
+    listening:{label:'LISTENING',tone:'--presence-hue'},
+    thinking:{label:'THINKING',tone:'--presence-hue'},
+    speaking:{label:'SPEAKING',tone:'--presence-hue'},
+    explaining:{label:'EXPLAINING',tone:'--presence-hue'},
+    alerting:{label:'ALERT',tone:'--loss'},
+    degraded:{label:'DEGRADED',tone:'--warn'},
+    offline:{label:'OFFLINE',tone:'--text-muted'}
+  };
+  const catalog=[
+    {id:'presence',title:'Presence and Ask',body:'The same assistant conversation and current response state.'},
+    {id:'route',title:'Model Route',body:'The selected model, provider status and last successful call.'},
+    {id:'agents',title:'Agents',body:'Registered agents and jobs that are actually running.'},
+    {id:'risk',title:'Risk',body:'The latest measured account snapshot and risk headroom.'},
+    {id:'market',title:'Market',body:'The quoted symbol, source and market-feed freshness.'},
+    {id:'tasks',title:'Task Progress',body:'Current task steps and verified progress.'}
+  ];
+  const panelStates={
+    nominal:{label:'Nominal · simulated',body:'A current reading would be available in the live product. Values are intentionally omitted here.'},
+    loading:{label:'Loading',body:'Waiting for the first reading. No value is presented as current.'},
+    stale:{label:'Stale',body:'The last reading is old. Do not act on it until a fresh reading arrives.'},
+    refused:{label:'Refused',body:'The request was refused. No value is shown.'},
+    empty:{label:'Empty · preview only',body:'No live data is connected to this prototype.'},
+    error:{label:'Error',body:'The source could not be read. The last known value is not presented as current.'},
+    locked:{label:'Locked',body:'Access to this information is restricted for the current role.'}
+  };
+  function setPresenceState(value){
+    const item=presenceStates[value]||presenceStates.idle;
+    stage.dataset.state=value;
+    stageStatus.textContent='PREVIEW · '+item.label;
+    stageDot.style.background='var('+item.tone+')';
+    stageDot.style.boxShadow='0 0 8px var('+item.tone+')';
+  }
+  function renderSurfaces(){
+    body.replaceChildren();
+    const count=Number($('surfaceCount').value);
+    const state=panelStates[$('surfaceState').value]||panelStates.empty;
+    const summary=document.createElement('p');
+    summary.className='panel-summary';
+    summary.textContent=count+' workspace surface'+(count===1?'':'s')+' · preview only · maximum six';
+    body.append(summary);
+    if(count===0){
+      const empty=document.createElement('div');
+      empty.className='surface-empty';
+      empty.textContent='No workspace surfaces are open. The original full-body scene remains in focus.';
+      body.append(empty);
+      return;
+    }
+    const grid=document.createElement('div');
+    grid.className='surface-grid';
+    let items;
+    if(currentIntent){
+      items=[{id:'requested',title:'Requested workspace',body:'Your request: '+currentIntent},...catalog];
+    }else{
+      const primary=catalog.find(x=>x.title===currentPrimary)||{id:'primary',title:currentPrimary,body:'A workspace opened from the original Presence scene.'};
+      items=[primary,...catalog.filter(x=>x.id!==primary.id)];
+    }
+    items.slice(0,count).forEach((item,index)=>{
+      const card=document.createElement('article');
+      card.className='surface-card';
+      const kicker=document.createElement('span');
+      kicker.className='surface-kicker';
+      kicker.textContent='SURFACE '+(index+1);
+      const heading=document.createElement('h3');
+      heading.textContent=item.title;
+      const status=document.createElement('span');
+      status.className='surface-state';
+      status.dataset.state=$('surfaceState').value;
+      status.textContent=state.label;
+      const description=document.createElement('p');
+      description.textContent=item.body;
+      const note=document.createElement('p');
+      note.textContent=state.body;
+      card.append(kicker,heading,status,description,note);
+      grid.append(card);
+    });
+    body.append(grid);
+  }
+  function openWorkspace(name,isSummon=false,rememberFocus=true,intent=''){
+    if(rememberFocus)previousFocus=document.activeElement;
+    currentPrimary=name;
+    currentIntent=intent;
+    layout.classList.add('has-workspace');
+    panel.hidden=false;
+    $('emptyPanel').hidden=true;
+    $('panelContent').hidden=false;
+    $('panelEyebrow').textContent=isSummon?'LOCAL SUMMON · PREVIEW':'SAME PRESENCE · PANEL';
+    $('panelTitle').textContent=name;
+    renderSurfaces();
+    layout.setAttribute('aria-label','Full-body Presence with '+Number($('surfaceCount').value)+' information panels open');
+    $('closePanel').focus();
+  }
+  function closeWorkspace(){
+    panel.hidden=true;
+    layout.classList.remove('has-workspace');
+    $('emptyPanel').hidden=false;
+    $('panelContent').hidden=true;
+    document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>button.removeAttribute('aria-current'));
+    currentPrimary='Presence and Ask';
+    currentIntent='';
+    layout.setAttribute('aria-label','Canonical full-body AI Presence composition');
+    if(previousFocus&&typeof previousFocus.focus==='function')previousFocus.focus();
+    previousFocus=null;
+  }
+  function openSummon(){
+    previousFocus=document.activeElement;
+    layout.classList.add('has-workspace');
+    panel.hidden=false;
+    $('emptyPanel').hidden=true;
+    $('panelContent').hidden=false;
+    $('panelEyebrow').textContent='LOCAL SUMMON · PREVIEW';
+    $('panelTitle').textContent='Summon any workspace';
+    body.replaceChildren();
+    const copy=document.createElement('p');
+    copy.className='panel-summary';
+    copy.textContent='Describe the information you want to see. This request stays in this preview.';
+    const form=document.createElement('form');
+    form.className='summon-form';
+    const input=document.createElement('input');
+    input.id='summonInput';
+    input.setAttribute('aria-label','Workspace request');
+    input.placeholder='e.g. Compare model performance and recent drift';
+    input.required=true;
+    const submit=document.createElement('button');
+    submit.className='action';
+    submit.type='submit';
+    submit.textContent='Preview request';
+    form.append(input,submit);
+    const note=document.createElement('div');
+    note.className='not-live';
+    note.textContent='Preview only. Nothing is sent or created.';
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const value=input.value.trim();
+      if(!value)return;
+      openWorkspace('Summoned workspace',true,false,value);
+    });
+    body.append(copy,form,note);
+    layout.setAttribute('aria-label','Full-body Presence with local workspace request preview');
+    input.focus();
+  }
+  const panelNames={presence:'Presence and Ask',route:'Model Route',agents:'Agents',risk:'Risk',market:'Market'};
+  document.querySelectorAll('[data-panel]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      const name=panelNames[button.dataset.panel];
+      if(!name)return;
+      document.querySelectorAll('.mobile-destinations [data-panel]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.panel===button.dataset.panel)?'page':'false'));
+      openWorkspace(name,false);
+    });
+  });
+  $('summonHotspot').addEventListener('click',openSummon);
+  $('mobileSummon').addEventListener('click',openSummon);
+  $('closePanel').addEventListener('click',closeWorkspace);
+  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden)closeWorkspace();});
+  $('surfaceCount').addEventListener('change',()=>{if(!panel.hidden&&$('panelContent').hidden===false&&$('summonInput')===null)renderSurfaces();});
+  $('surfaceState').addEventListener('change',()=>{if(!panel.hidden&&$('panelContent').hidden===false&&$('summonInput')===null)renderSurfaces();});
+  $('stateSelect').addEventListener('change',event=>setPresenceState(event.target.value));
+  document.querySelectorAll('[data-channel]').forEach(select=>select.addEventListener('change',()=>{
+    const entries=[...document.querySelectorAll('[data-channel]')].map(item=>item.dataset.channel+': '+(item.value==='1'?'flowing':item.value==='0.5'?'present but still':'dark'));
+    $('channelReadouts').textContent=entries.join(' · ');
+  }));
+  $('micState').addEventListener('change',()=>{$('reviewResult').textContent='Microphone preview: '+$('micState').selectedOptions[0].textContent+'. No browser permission request was made.';});
+  $('cameraState').addEventListener('change',()=>{$('reviewResult').textContent='Camera preview: '+$('cameraState').selectedOptions[0].textContent+'. No browser permission request was made.';});
+  $('reducedMotion').addEventListener('change',()=>{document.documentElement.dataset.motion=$('reducedMotion').checked?'reduced':'full';});
+  $('reviewToggle').addEventListener('click',()=>{
+    const open=$('review').hidden;
+    $('review').hidden=!open;
+    $('reviewToggle').setAttribute('aria-expanded',String(open));
+    $('reviewToggle').textContent=open?'Close review controls':'Open review controls';
+  });
+  $('mobileToggle').addEventListener('click',()=>{
+    const on=$('page').classList.toggle('mobile-preview');
+    $('mobileToggle').setAttribute('aria-pressed',String(on));
+    $('mobileToggle').textContent=on?'Return to desktop width':'Preview mobile width';
+  });
+  document.querySelectorAll('[data-decision]').forEach(button=>button.addEventListener('click',()=>{
+    const notes=$('reviewNotes').value.trim();
+    $('reviewResult').textContent=button.dataset.decision+' · local only · '+(notes||'No notes added.');
+  }));
+  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('reducedMotion').checked=!!reduce;
+  document.documentElement.dataset.motion=reduce?'reduced':'full';
+  setPresenceState('idle');
+  $('channelReadouts').textContent='All five channels are set to present but still for this preview.';
+})();</script>
+</body>
+</html>

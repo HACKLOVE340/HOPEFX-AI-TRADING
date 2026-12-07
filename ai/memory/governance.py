@@ -199,17 +199,40 @@ def propose_long_term(
     value: Any,
     source: str,
     require_durable: bool = False,
+    workspace_id: str | None = None,
+    channel: str = tiers.DEFAULT_CHANNEL,
 ) -> dict[str, Any]:
-    """Ask for a fact to be kept permanently. It is not kept until approved."""
+    """Ask for a fact to be kept permanently. It is not kept until approved.
+
+    The proposal records the workspace and channel it was made in, and the
+    approval writes the fact back into that same workspace. Without this an
+    approved fact from a second workspace landed in the operator's default one
+    (BOPS row 7 / domain 29).
+    """
     if not operator.strip() or not kind.strip() or not source.strip():
         raise ValueError("a proposal requires operator, kind and source")
-    tiers._scan_for_secrets({"operator": operator, "kind": kind, "value": value, "source": source})
+    if workspace_id is not None and not workspace_id.strip():
+        raise ValueError("workspace_id cannot be blank; a blank scope is a shared one")
+    if not channel.strip():
+        raise ValueError("a proposal is attributed to a channel")
+    tiers._scan_for_secrets(
+        {
+            "operator": operator,
+            "kind": kind,
+            "value": value,
+            "source": source,
+            "workspace_id": workspace_id,
+            "channel": channel,
+        }
+    )
     proposal = {
         "id": f"p{uuid.uuid4().hex}",
         "operator": operator,
         "kind": kind,
         "value": value,
         "source": source,
+        "workspace_id": workspace_id or operator,
+        "channel": channel.strip(),
         "proposed_at": datetime.now(UTC).isoformat(),
     }
     backend = tiers.current_backend()
@@ -282,6 +305,8 @@ def approve_long_term(proposal_id: str, *, by: str, require_durable: bool = Fals
             source=proposal["source"],
             approved_by=by,
             approved_at=approved_at,
+            workspace_id=proposal.get("workspace_id") or by,
+            channel=proposal.get("channel") or tiers.DEFAULT_CHANNEL,
         )
         del proposals[proposal_id]
     return True

@@ -1517,7 +1517,7 @@ class GeopoliticalRiskProvider:
         for event in events:
             if event.region not in region_scores:
                 region_scores[event.region] = 0
-            region_scores[event.region] += event.risk_score
+            region_scores[event.region] += event.risk_score  # type: ignore[assignment]
 
         # Sort by risk score
         sorted_regions = sorted(region_scores.items(), key=lambda x: -x[1])
@@ -1527,7 +1527,7 @@ class GeopoliticalRiskProvider:
 
     def _get_country_risks(self, events: list[GeopoliticalEvent]) -> dict[str, CountryRisk]:
         """Calculate risk for individual countries"""
-        country_risks = {}
+        country_risks = {}  # type: ignore[var-annotated]
 
         for event in events:
             for country in event.countries:
@@ -1742,7 +1742,7 @@ class WorldMonitorIntegration:
         Returns:
             Dictionary of region names to URLs
         """
-        gold_regions = {
+        gold_regions: dict[str, dict[str, Any]] = {
             "middle_east": {
                 "view": "mena",
                 "layers": ["conflicts", "hotspots", "sanctions", "military"],
@@ -2116,7 +2116,7 @@ class WorldMonitorAPIClient:
         for layer, data in all_data.items():
             weight = self.layer_weights.get(layer, 0.5)
             if isinstance(data, dict):
-                event_count = len(data.get("events", data.get("data", [])))
+                event_count = len(data.get("events", data.get("data", [])))  # type: ignore[arg-type]
             elif isinstance(data, list):
                 event_count = len(data)
             else:
@@ -2415,7 +2415,7 @@ class CustomDataLayerConfig:
 
     def get_layer_weights(self) -> dict[str, float]:
         """Get weight dictionary for enabled layers."""
-        return {name: cfg["weight"] for name, cfg in self.layers.items() if cfg.get("enabled", False)}
+        return {name: cfg["weight"] for name, cfg in self.layers.items() if cfg.get("enabled", False)}  # type: ignore[misc]
 
     def enable_layer(self, layer: str, weight: float | None = None):
         """Enable a data layer."""
@@ -2463,7 +2463,7 @@ class CustomDataLayerConfig:
                 gold_config[name] = {
                     **cfg,
                     "enabled": True,
-                    "weight": cfg["weight"] * 0.7,  # Reduce weight
+                    "weight": cfg["weight"] * 0.7,  # type: ignore[operator]  # Reduce weight
                 }
             else:
                 gold_config[name] = {**cfg, "enabled": False}

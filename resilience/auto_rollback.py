@@ -47,6 +47,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+from core.task_handles import spawn
 import json
 import logging
 import os
@@ -288,7 +289,10 @@ class AutoRollbackManager:
         """Start the background monitor loop."""
         self._running = True
         logger.info("AutoRollbackManager: started (interval=%.0fs)", self._monitor_interval)
-        asyncio.create_task(self._monitor_loop(), name="auto-rollback-monitor")
+        # require_loop: the monitor runs for the process's life, so a synchronous
+        # fallback would be a hang. A rollback monitor that was collected on startup
+        # looks identical to one that simply has nothing to roll back yet.
+        spawn(self._monitor_loop(), name="auto-rollback-monitor", require_loop=True)
 
     async def stop(self) -> None:
         self._running = False
@@ -463,7 +467,7 @@ class AutoRollbackManager:
             from security.self_healer import get_healer
 
             h = get_healer()
-            asyncio.create_task(h._run_code_analysis(), name="rollback-code-scan")
+            spawn(h._run_code_analysis(), name="rollback-code-scan")
             result.actions_taken.append("Triggered fresh code analysis scan")
         except Exception as exc:
             result.errors.append(f"Code scan trigger failed: {exc}")
@@ -528,7 +532,10 @@ class AutoRollbackManager:
         try:
             from security.self_healer import get_healer
 
-            asyncio.create_task(get_healer().rebuild_baseline(), name="rollback-baseline-rebuild")
+            # After a revert, the integrity baseline MUST be re-taken or every healed
+            # file reads as drift forever. Scheduling that on a dropped handle is how
+            # `result.actions_taken` ends up claiming a rebuild that never ran.
+            spawn(get_healer().rebuild_baseline(), name="rollback-baseline-rebuild")
             result.actions_taken.append("Triggered baseline rebuild after hard rollback")
         except Exception as exc:
             result.errors.append(f"Baseline rebuild failed: {exc}")

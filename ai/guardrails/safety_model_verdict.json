@@ -1,0 +1,5 @@
+{
+ "adopt": true,
+ "strict": true,
+ "evidence": "docs/audit/evidence/hf-adoption/chat-safety-eval-2026-11-30.json"
+}

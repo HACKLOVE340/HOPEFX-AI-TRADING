@@ -1,0 +1,586 @@
+{
+  "schema": "hopefx.statistical_evidence/1",
+  "generated_at": "2026-11-16T18:31:29.348340+00:00",
+  "alpha": 0.05,
+  "inputs": {
+    "per_symbol_sidecars": [
+      "ml/saved_models/AUD_USD/rf_meta.json",
+      "ml/saved_models/AUD_USD/xgb_meta.json",
+      "ml/saved_models/BTC_USD/rf_meta.json",
+      "ml/saved_models/BTC_USD/xgb_meta.json",
+      "ml/saved_models/EUR_USD/rf_meta.json",
+      "ml/saved_models/EUR_USD/xgb_meta.json",
+      "ml/saved_models/GBP_USD/rf_meta.json",
+      "ml/saved_models/GBP_USD/xgb_meta.json",
+      "ml/saved_models/NZD_USD/rf_meta.json",
+      "ml/saved_models/NZD_USD/xgb_meta.json",
+      "ml/saved_models/USD_CAD/rf_meta.json",
+      "ml/saved_models/USD_CAD/xgb_meta.json",
+      "ml/saved_models/USD_CHF/rf_meta.json",
+      "ml/saved_models/USD_CHF/xgb_meta.json",
+      "ml/saved_models/USD_JPY/rf_meta.json",
+      "ml/saved_models/USD_JPY/xgb_meta.json",
+      "ml/saved_models/XAG_USD/rf_meta.json",
+      "ml/saved_models/XAG_USD/xgb_meta.json"
+    ],
+    "gold_sidecars": [
+      "ml/saved_models/hybrid_ensemble_meta.json",
+      "ml/saved_models/lstm_signal_meta.json",
+      "ml/saved_models/rf_macro_meta.json",
+      "ml/saved_models/xgb_macro_meta.json"
+    ]
+  },
+  "per_symbol_family": {
+    "status": "measured",
+    "verdict": "no_edge_in_family",
+    "alpha": 0.05,
+    "n_models": 18,
+    "models": [
+      "AUD_USD_rf",
+      "AUD_USD_xgb",
+      "BTC_USD_rf",
+      "BTC_USD_xgb",
+      "EUR_USD_rf",
+      "EUR_USD_xgb",
+      "GBP_USD_rf",
+      "GBP_USD_xgb",
+      "NZD_USD_rf",
+      "NZD_USD_xgb",
+      "USD_CAD_rf",
+      "USD_CAD_xgb",
+      "USD_CHF_rf",
+      "USD_CHF_xgb",
+      "USD_JPY_rf",
+      "USD_JPY_xgb",
+      "XAG_USD_rf",
+      "XAG_USD_xgb"
+    ],
+    "best_raw": {
+      "model": "USD_JPY_xgb",
+      "p_value": 0.0539
+    },
+    "benjamini_hochberg": {
+      "method": "benjamini_hochberg",
+      "alpha": 0.05,
+      "n_tests": 18,
+      "n_raw_significant": 0,
+      "n_adjusted_significant": 0,
+      "status": "measured",
+      "note": "controls the expected proportion of false discoveries among the rejected hypotheses; appropriate for screening, not for promotion",
+      "raw_pvalues": [
+        0.5,
+        0.6955,
+        0.4759,
+        0.4519,
+        0.4419,
+        0.2554,
+        0.4419,
+        0.4132,
+        0.8469,
+        0.3574,
+        0.5,
+        0.3305,
+        0.5868,
+        0.6955,
+        0.1711,
+        0.0539,
+        0.9366,
+        0.3581
+      ],
+      "adjusted": [
+        0.6923076923076923,
+        0.7824375,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.8967176470588235,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.7544571428571428,
+        0.7824375,
+        0.6923076923076923,
+        0.6923076923076923,
+        0.9365999999999999,
+        0.6923076923076923
+      ],
+      "rejected": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "holm_bonferroni": {
+      "method": "holm_bonferroni",
+      "alpha": 0.05,
+      "n_tests": 18,
+      "n_raw_significant": 0,
+      "n_adjusted_significant": 0,
+      "status": "measured",
+      "note": "controls the probability of ANY false positive in the family; this is the correction a promotion gate should use",
+      "raw_pvalues": [
+        0.5,
+        0.6955,
+        0.4759,
+        0.4519,
+        0.4419,
+        0.2554,
+        0.4419,
+        0.4132,
+        0.8469,
+        0.3574,
+        0.5,
+        0.3305,
+        0.5868,
+        0.6955,
+        0.1711,
+        0.0539,
+        0.9366,
+        0.3581
+      ],
+      "adjusted": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.9702000000000001,
+        1.0,
+        1.0
+      ],
+      "rejected": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "surviving_benjamini_hochberg": [],
+    "surviving_holm_bonferroni": [],
+    "multiple_testing_arithmetic": {
+      "n_tests": 18,
+      "alpha": 0.05,
+      "expected_false_positives": 0.9,
+      "expected_smallest_pvalue_under_null": 0.05263157894736842,
+      "probability_at_least_one_false_positive": 0.6027856815417818,
+      "note": "a family with no edge still produces this many p-values below alpha; a single raw p just under alpha is not a discovery"
+    },
+    "beating_majority_baseline": [
+      "EUR_USD_xgb",
+      "GBP_USD_rf",
+      "GBP_USD_xgb",
+      "USD_CAD_xgb",
+      "USD_JPY_rf",
+      "USD_JPY_xgb",
+      "XAG_USD_xgb"
+    ],
+    "losing_to_majority_baseline": [
+      "AUD_USD_rf",
+      "AUD_USD_xgb",
+      "BTC_USD_rf",
+      "BTC_USD_xgb",
+      "EUR_USD_rf",
+      "NZD_USD_rf",
+      "NZD_USD_xgb",
+      "USD_CAD_rf",
+      "USD_CHF_rf",
+      "USD_CHF_xgb",
+      "XAG_USD_rf"
+    ],
+    "skipped": [],
+    "verdict_note": "no model in this family survives correction for the number of tests run. Given the family size, this is the expected outcome when nothing has edge, and it does not change because one raw p-value was low"
+  },
+  "gold_family": {
+    "status": "measured",
+    "verdict": "family_significant",
+    "alpha": 0.05,
+    "n_models": 4,
+    "models": [
+      "xgb_macro",
+      "hybrid_ensemble",
+      "rf_macro",
+      "lstm_signal"
+    ],
+    "best_raw": {
+      "model": "xgb_macro",
+      "p_value": 0.0025
+    },
+    "benjamini_hochberg": {
+      "method": "benjamini_hochberg",
+      "alpha": 0.05,
+      "n_tests": 4,
+      "n_raw_significant": 3,
+      "n_adjusted_significant": 2,
+      "status": "measured",
+      "note": "controls the expected proportion of false discoveries among the rejected hypotheses; appropriate for screening, not for promotion",
+      "raw_pvalues": [
+        0.0025,
+        0.0032,
+        0.0437,
+        0.1224
+      ],
+      "adjusted": [
+        0.0064,
+        0.0064,
+        0.05826666666666667,
+        0.1224
+      ],
+      "rejected": [
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    "holm_bonferroni": {
+      "method": "holm_bonferroni",
+      "alpha": 0.05,
+      "n_tests": 4,
+      "n_raw_significant": 3,
+      "n_adjusted_significant": 2,
+      "status": "measured",
+      "note": "controls the probability of ANY false positive in the family; this is the correction a promotion gate should use",
+      "raw_pvalues": [
+        0.0025,
+        0.0032,
+        0.0437,
+        0.1224
+      ],
+      "adjusted": [
+        0.01,
+        0.01,
+        0.0874,
+        0.1224
+      ],
+      "rejected": [
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    "surviving_benjamini_hochberg": [
+      "xgb_macro",
+      "hybrid_ensemble"
+    ],
+    "surviving_holm_bonferroni": [
+      "xgb_macro",
+      "hybrid_ensemble"
+    ],
+    "multiple_testing_arithmetic": {
+      "n_tests": 4,
+      "alpha": 0.05,
+      "expected_false_positives": 0.2,
+      "expected_smallest_pvalue_under_null": 0.2,
+      "probability_at_least_one_false_positive": 0.18549375000000012,
+      "note": "a family with no edge still produces this many p-values below alpha; a single raw p just under alpha is not a discovery"
+    },
+    "beating_majority_baseline": [],
+    "losing_to_majority_baseline": [],
+    "skipped": [],
+    "verdict_note": "at least one model survives family-wise correction; note that this says the accuracy is not a chance result, NOT that the model beats the majority baseline or has tradeable edge"
+  },
+  "multiple_testing_arithmetic": {
+    "per_symbol": {
+      "n_tests": 18,
+      "alpha": 0.05,
+      "expected_false_positives": 0.9,
+      "expected_smallest_pvalue_under_null": 0.05263157894736842,
+      "probability_at_least_one_false_positive": 0.6027856815417818,
+      "note": "a family with no edge still produces this many p-values below alpha; a single raw p just under alpha is not a discovery"
+    },
+    "gold": {
+      "n_tests": 4,
+      "alpha": 0.05,
+      "expected_false_positives": 0.2,
+      "expected_smallest_pvalue_under_null": 0.2,
+      "probability_at_least_one_false_positive": 0.18549375000000012,
+      "note": "a family with no edge still produces this many p-values below alpha; a single raw p just under alpha is not a discovery"
+    }
+  },
+  "served_model": {
+    "status": "measured",
+    "active_version": "xgb_horizon5_v3",
+    "authoritative_version": "xgb_horizon5_v3",
+    "promoted": null,
+    "paper_serving_version": null,
+    "paper_serving_label": null,
+    "active_models_configured": false,
+    "registry_sha256": "ab6102422add9fff8332beedc5ad21fe7be67c00075f5f52b3b20a5aa76a4d87"
+  },
+  "served_model_cost_analysis": {
+    "status": "measured",
+    "artifact": "advanced_oos.dc7454d8b0ca.pkl",
+    "artifact_sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4",
+    "data_source": "data/XAUUSD_40Y.csv (clean window)",
+    "evaluation": {
+      "n_observations": 431,
+      "n_trades": 431,
+      "trade_accuracy": 0.5104,
+      "bar_accuracy": 0.5104,
+      "majority_baseline_accuracy": 0.5035,
+      "breakeven_accuracy": 0.5132,
+      "average_abs_move_bps": 116.1713,
+      "gross_expectancy_bps": 9.5568,
+      "net_expectancy_bps": 6.4968,
+      "net_expectancy_t_stat": 0.8255,
+      "net_expectancy_p_value": 0.4095,
+      "net_expectancy_significant": false,
+      "sharpe_per_trade": 0.0398,
+      "sharpe_se": 0.0482,
+      "profitable_after_costs": true,
+      "clears_breakeven_accuracy": false,
+      "verdict": "unproven: net expectancy +6.50 bps per trade (t=0.83, p=0.41), 51.04% accuracy against a 51.32% breakeven. A positive mean over 431 trades that cannot be distinguished from zero is not an edge",
+      "verdict_code": "unproven"
+    },
+    "accuracy_pnl_disagreement": {
+      "above_breakeven_accuracy": false,
+      "positive_net_expectancy": true,
+      "mean_win_bps": 122.565,
+      "mean_loss_bps": 109.443,
+      "explanation": "breakeven_accuracy assumes a symmetric payoff. When wins are larger than losses, positive expectancy coexists with accuracy below the symmetric breakeven \u2014 and the reverse. Read the net expectancy and its p-value, not the accuracy, when they disagree."
+    },
+    "vs_always_long": {
+      "delta_bps": 2.9303,
+      "beats_always_long": true
+    },
+    "costs": {
+      "spread_bps_per_side": 1.53,
+      "commission_bps_per_side": 0.0,
+      "slippage_bps_per_side": 0.0,
+      "round_trip_bps": 3.06,
+      "source": "measured: tick archive median half-spread 1.53 bps (8,194,856 ticks)"
+    }
+  },
+  "drift": {
+    "status": "measured",
+    "overall_status": "warming_up",
+    "total_models": 25,
+    "models_with_reference": 25,
+    "models_with_verdict": 0,
+    "models": [
+      {
+        "model": "AUD_USD_rf",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "AUD_USD_xgb",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "BTC_USD_rf",
+        "n_reference": 1095,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "BTC_USD_xgb",
+        "n_reference": 1095,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "EUR_USD_rf",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "EUR_USD_xgb",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "GBP_USD_rf",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "GBP_USD_xgb",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "NZD_USD_rf",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "NZD_USD_xgb",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "USD_CAD_rf",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "USD_CAD_xgb",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "USD_CHF_rf",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "USD_CHF_xgb",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "USD_JPY_rf",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "USD_JPY_xgb",
+        "n_reference": 749,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "XAG_USD_rf",
+        "n_reference": 757,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "XAG_USD_xgb",
+        "n_reference": 757,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "advanced_oos",
+        "n_reference": 751,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "hybrid_ensemble",
+        "n_reference": 697,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "lstm_signal",
+        "n_reference": 757,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "rf_macro",
+        "n_reference": 756,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "rl_ppo",
+        "n_reference": 756,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "xgb_horizon5_v3",
+        "n_reference": 756,
+        "n_window": 0,
+        "status": "warming_up"
+      },
+      {
+        "model": "xgb_macro",
+        "n_reference": 756,
+        "n_window": 0,
+        "status": "warming_up"
+      }
+    ]
+  },
+  "holdout": {
+    "boundary": {
+      "sealed_from": "2026-10-31",
+      "clean_since": "2020-01-01",
+      "rationale": "Sealed at the last date in data/XAUUSD_40Y.csv (2026-10-30). Every recorded OOS window in ml/saved_models/*_meta.json ends on or before this date, so no existing model consumed a sealed bar."
+    },
+    "status": "empty",
+    "sealed_bars": 0,
+    "sealed_range": null,
+    "has_evidence": false,
+    "note": "No bar exists after the boundary yet. No holdout result is possible today; any claim of one would be false.",
+    "ledger": {
+      "path": "artifacts/holdout_ledger.json",
+      "total_looks": 0,
+      "looks_per_model": {},
+      "repeated_look_models": [],
+      "looks": []
+    },
+    "honest_position": "All history to 2026-10-30 has been seen during development. The sealed set is therefore prospective and empty; this project has no untouched-test-data result yet, and the report says so instead of relabelling a shared window."
+  },
+  "headline": {
+    "per_symbol_family": "no_edge_in_family",
+    "per_symbol_survivors_after_correction": [],
+    "gold_family": "family_significant",
+    "gold_survivors_after_correction": [
+      "xgb_macro",
+      "hybrid_ensemble"
+    ],
+    "summary": "Per-symbol roster: no_edge_in_family (18 models, 0 survive Holm). Gold roster: family_significant (2 of 4 survive Holm: xgb_macro, hybrid_ensemble). Surviving a correction is not promotion: the base-rate gate still refuses every model and serving.promoted is null. No untouched-test-data result exists: the sealed holdout is prospective and currently empty."
+  }
+}

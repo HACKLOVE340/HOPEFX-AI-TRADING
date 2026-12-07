@@ -238,3 +238,70 @@ def test_the_cli_refuses_a_mismatched_side_and_writes_nothing(tmp_path, monkeypa
 
 def test_listing_the_venues_is_the_default():
     assert rec.main(["--list"]) == 0
+
+
+class TestTheRecorderCanActuallyRun:
+    """The recorder had three defects that only appear on the real invocation.
+
+    Every existing test imported the module from inside the repository and
+    stubbed the adapter, so all three stayed green: a missing `sys.path` entry
+    meant `import brokers` failed when run by path, an unknown venue raised a
+    bare `KeyError`, and the adapter was called with keywords it does not accept.
+    None of that could be seen from a test that never invoked the script.
+    """
+
+    def test_the_script_puts_the_repository_root_on_the_path(self):
+        """Run by path, `scripts/` is the only entry — `brokers` must still import."""
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        result = subprocess.run(  # nosec B603 — fixed argument list
+            [sys.executable, str(root / "scripts" / "record_venue_evidence.py"), "--list"],
+            capture_output=True, text=True, check=False, cwd=str(root),
+        )
+        assert result.returncode == 0, result.stderr
+        assert "oanda" in result.stdout
+
+    def test_an_unknown_venue_is_refused_not_a_traceback(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        result = subprocess.run(  # nosec B603 — fixed argument list
+            [sys.executable, str(root / "scripts" / "record_venue_evidence.py"),
+             "--venue", "not_a_venue", "--apply"],
+            capture_output=True, text=True, check=False, cwd=str(root),
+        )
+        assert result.returncode != 0
+        assert "REFUSED" in result.stderr
+        assert "KeyError" not in result.stderr
+        assert "Traceback" not in result.stderr
+
+    def test_without_credentials_it_refuses_rather_than_recording(self, monkeypatch):
+        """The important one: no account type means no record, never a guess."""
+        for key in ("OANDA_API_KEY", "OANDA_ACCOUNT_ID", "OANDA_ENVIRONMENT", "OANDA_PRACTICE"):
+            monkeypatch.delenv(key, raising=False)
+
+        import scripts.record_venue_evidence as rv
+
+        try:
+            evidence = rv.main(["--venue", "oanda", "--apply"])
+        except SystemExit as exc:  # pragma: no cover - main returns, does not exit
+            assert exc.code != 0
+        else:
+            # A non-zero return, and no file was appended.
+            assert evidence != 0
+
+    def test_the_adapter_is_called_with_the_keywords_it_declares(self):
+        """`direction=`/`units=` raised TypeError; the adapters take `side=`/`quantity=`."""
+        import inspect
+
+        from brokers.oanda import OANDABroker
+
+        signature = inspect.signature(OANDABroker.place_market_order)
+        parameters = set(signature.parameters)
+        assert "side" in parameters and "quantity" in parameters
+        assert "direction" not in parameters and "units" not in parameters

@@ -514,7 +514,7 @@ class StripeProductionClient:
                 Signature verification cannot be bypassed in production — an
                 unsigned webhook endpoint allows arbitrary event injection.
         """
-        app_env = os.environ.get("APP_ENV", "development").lower()
+        app_env = os.environ.get("APP_ENV", "development").strip().lower()
         is_production = app_env == "production"
 
         if not self._webhook_secret:
@@ -526,29 +526,14 @@ class StripeProductionClient:
                     "Set STRIPE_WEBHOOK_SECRET to the whsec_... value from the "
                     "Stripe Dashboard → Webhooks → your endpoint → Signing secret."
                 )
-            # Non-production: warn loudly and parse raw JSON (dev/test convenience only).
-            logger.warning(
-                "STRIPE_WEBHOOK_SECRET not set — skipping signature verification. "
-                "This is only acceptable in development/test environments."
-            )
-            import json
-
-            try:
-                return json.loads(payload)
-            except (ValueError, TypeError):
-                return None
+            return self._unsigned_event(payload, app_env, "STRIPE_WEBHOOK_SECRET is not set")
 
         if not self._stripe_available:
             if is_production:
                 raise RuntimeError(
                     "stripe package is not installed but APP_ENV=production. Install stripe: pip install stripe"
                 )
-            import json
-
-            try:
-                return json.loads(payload)
-            except (ValueError, TypeError):
-                return None
+            return self._unsigned_event(payload, app_env, "the stripe package is not installed")
 
         try:
             import stripe
@@ -557,6 +542,38 @@ class StripeProductionClient:
             return dict(event)
         except Exception as exc:
             logger.warning("Stripe webhook verification failed: %s", exc)
+            return None
+
+    @staticmethod
+    def _unsigned_event(payload: bytes, app_env: str, why: str) -> dict[str, Any] | None:
+        """An event whose signature cannot be checked: refused, except on request in development.
+
+        This used to return the parsed body on every APP_ENV other than exactly
+        ``production`` — so ``staging``, ``paper``, ``test`` or a misspelt value
+        turned an unsigned POST into a VERIFIED ``payment_intent.succeeded``,
+        which the billing route credits to a wallet (ADR 0021). Found by
+        ``tests/unit/test_route_authorization_matrix.py``; pinned by
+        ``tests/unit/test_stripe_webhook_refuses_unsigned_events.py``.
+
+        A developer replaying events locally sets BOTH ``APP_ENV=development``
+        and ``STRIPE_WEBHOOK_ALLOW_UNSIGNED=true``; neither alone is enough.
+        """
+        allow = os.environ.get("STRIPE_WEBHOOK_ALLOW_UNSIGNED", "").strip().lower() == "true"
+        if app_env != "development" or not allow:
+            logger.error(
+                "Stripe webhook refused: %s, so its signature cannot be verified (APP_ENV=%r). "
+                "Set STRIPE_WEBHOOK_SECRET; for local replay only, APP_ENV=development plus "
+                "STRIPE_WEBHOOK_ALLOW_UNSIGNED=true.",
+                why,
+                app_env,
+            )
+            return None
+        logger.warning("Stripe webhook signature NOT verified (%s) — development opt-in is set", why)
+        import json
+
+        try:
+            return json.loads(payload)
+        except (ValueError, TypeError):
             return None
 
     def handle_webhook_event(self, event: dict[str, Any]) -> dict[str, Any]:

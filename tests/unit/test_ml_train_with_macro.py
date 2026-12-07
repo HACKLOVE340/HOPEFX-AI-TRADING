@@ -423,33 +423,43 @@ class TestFetchingMacroSeries:
 
 
 class TestBuildingTheFeatureMatrix:
-    """Run against the real FeatureEngineer in `ml/training.py`."""
+    """Run against the real FeatureEngineer in `ml/training.py`.
 
-    def test_features_and_labels_come_back_aligned(self, twm: Any) -> None:
-        X, y = twm.build_features(_ohlcv(400), None, prediction_horizon=1)
+    The 400-bar, one-bar-horizon, no-macro matrix is built once by the real
+    builder and read by every test that asked for exactly that input; each
+    test still asserts on the real output. The rolling Hurst exponent makes
+    each build cost seconds, and the builder is a pure function of its inputs.
+    """
+
+    @pytest.fixture(scope="class")
+    def built(self, twm: Any) -> tuple[pd.DataFrame, pd.Series]:
+        return twm.build_features(_ohlcv(400), None, prediction_horizon=1)
+
+    def test_features_and_labels_come_back_aligned(self, built) -> None:
+        X, y = built
         assert len(X) == len(y)
         assert X.index.equals(y.index)
 
-    def test_the_price_columns_are_not_features(self, twm: Any) -> None:
+    def test_the_price_columns_are_not_features(self, built) -> None:
         """close is what the label is built from. Leaving it in the matrix
         hands the model the answer."""
-        X, _ = twm.build_features(_ohlcv(400), None, prediction_horizon=1)
+        X, _ = built
         assert not {"close", "open", "high", "low", "volume"} & set(X.columns)
         assert "target_class" not in X.columns
         assert "target_reg" not in X.columns
 
-    def test_the_label_is_binary(self, twm: Any) -> None:
-        _, y = twm.build_features(_ohlcv(400), None, prediction_horizon=1)
+    def test_the_label_is_binary(self, built) -> None:
+        _, y = built
         assert set(y.unique()) <= {0, 1}
 
-    def test_nothing_arrives_as_nan(self, twm: Any) -> None:
+    def test_nothing_arrives_as_nan(self, built) -> None:
         """Rolling indicators leave NaNs at both ends. xgboost tolerates them
         and sklearn does not, so the drop has to happen here."""
-        X, y = twm.build_features(_ohlcv(400), None, prediction_horizon=1)
+        X, y = built
         assert not X.isna().to_numpy().any()
         assert not y.isna().any()
 
-    def test_supplying_macro_changes_the_values_not_the_column_count(self, twm: Any) -> None:
+    def test_supplying_macro_changes_the_values_not_the_column_count(self, twm: Any, built) -> None:
         """`ml/macro_features.py:263` fills every macro column with 0.0 when
         no frame is supplied, rather than leaving the columns out. So the width
         is the same either way and the difference is in the numbers — which is
@@ -461,25 +471,25 @@ class TestBuildingTheFeatureMatrix:
             index=ohlcv.index,
         )
         with_macro, _ = twm.build_features(ohlcv, macro, prediction_horizon=1)
-        without, _ = twm.build_features(ohlcv, None, prediction_horizon=1)
+        without, _ = built
 
         assert with_macro.shape[1] == without.shape[1]
         assert not with_macro.equals(without), "the supplied macro frame changed nothing"
 
-    def test_without_macro_those_columns_carry_no_information(self, twm: Any) -> None:
+    def test_without_macro_those_columns_carry_no_information(self, built) -> None:
         """Constant-zero columns are inert to a tree model — it finds no split
         on them — so `--no-macro` degrades rather than corrupting. Pinned
         because a non-zero fill value would be a fabricated macro reading."""
-        X, _ = twm.build_features(_ohlcv(400), None, prediction_horizon=1)
+        X, _ = built
         constant = [column for column in X.columns if X[column].nunique() == 1]
         assert constant, "expected the unsupplied macro columns to be constant"
         for column in constant:
             assert X[column].iloc[0] == 0.0
 
-    def test_a_longer_horizon_is_passed_through(self, twm: Any) -> None:
+    def test_a_longer_horizon_is_passed_through(self, twm: Any, built) -> None:
         """A five-bar horizon drops more tail rows than a one-bar horizon,
         because the label needs bars that do not exist yet."""
-        short, _ = twm.build_features(_ohlcv(400), None, prediction_horizon=1)
+        short, _ = built
         long, _ = twm.build_features(_ohlcv(400), None, prediction_horizon=5)
         assert len(long) < len(short)
 
@@ -487,6 +497,38 @@ class TestBuildingTheFeatureMatrix:
 # ---------------------------------------------------------------------------
 # Walk-forward evaluation
 # ---------------------------------------------------------------------------
+
+#: Trees actually grown when a test only needs the forest branch to RUN. The
+#: module asks for 300 (walk-forward) or 500 (final model) trees; growing them
+#: all on 150-300 synthetic rows decides nothing these tests assert, and under
+#: the coverage tracer each such fit cost ~1 s.
+_TREES_GROWN = 10
+
+
+@pytest.fixture
+def recorded_forest(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """A real scikit-learn RandomForestClassifier, built with exactly the
+    hyper-parameters the module requests — every one recorded so the test can
+    assert them — except that it grows `_TREES_GROWN` trees.
+
+    Used only by tests that ask which branch ran, what was saved and whether
+    the result serialises. The tests that are about the forest's size
+    (`test_ci_mode_trains_a_smaller_forest`,
+    `test_without_ci_mode_it_trains_the_full_forest`) do not use it and grow
+    every tree.
+    """
+    import importlib
+
+    ensemble = importlib.import_module("sklearn.ensemble")
+    real = ensemble.RandomForestClassifier
+    requested: list[dict[str, Any]] = []
+
+    def _forest(**params: Any) -> Any:
+        requested.append(dict(params))
+        return real(**{**params, "n_estimators": min(int(params["n_estimators"]), _TREES_GROWN)})
+
+    monkeypatch.setattr(ensemble, "RandomForestClassifier", _forest)
+    return requested
 
 
 class TestWalkForwardEvaluation:
@@ -552,16 +594,21 @@ class TestWalkForwardEvaluation:
         json.dumps(result)
 
     @pytest.mark.parametrize("model_type", ["xgb", "rf"])
-    def test_both_model_families_run(self, twm: Any, model_type: str) -> None:
+    def test_both_model_families_run(self, twm: Any, model_type: str, recorded_forest) -> None:
         frame, labels = _matrix(200, seed=14)
         assert twm.walk_forward_eval(frame, labels, n_splits=3, model_type=model_type)["model"] == model_type
+        # One forest per fold for "rf", none for "xgb"; and the forest the
+        # module asked for is the 300-tree one, whatever this test grows.
+        expected = 3 if model_type == "rf" else 0
+        assert [params["n_estimators"] for params in recorded_forest] == [300] * expected
 
-    def test_an_unknown_model_type_falls_back_to_the_forest(self, twm: Any) -> None:
+    def test_an_unknown_model_type_falls_back_to_the_forest(self, twm: Any, recorded_forest) -> None:
         """The branch is `if model_type == "xgb"` with a bare `else`, so a typo
         silently trains a RandomForest and reports it under the typo's name."""
         frame, labels = _matrix(150, seed=15)
         result = twm.walk_forward_eval(frame, labels, n_splits=3, model_type="lightgbm")
         assert result["model"] == "lightgbm"
+        assert len(recorded_forest) == 3, "the typo did not fall back to a forest in every fold"
 
     def test_a_skewed_class_balance_does_not_stop_it(self, twm: Any) -> None:
         """`scale_pos_weight` is derived per fold as negatives over positives.
@@ -595,7 +642,7 @@ class TestTrainingTheFinalModel:
         twm.train_final_model(frame, labels, model_type="xgb")
         assert (sandbox / "xgb_macro.pkl").exists()
 
-    def test_each_family_gets_its_own_file(self, twm: Any, sandbox: pathlib.Path) -> None:
+    def test_each_family_gets_its_own_file(self, twm: Any, sandbox: pathlib.Path, recorded_forest) -> None:
         """Sharing a filename would leave whichever trained second pretending
         to be both."""
         frame, labels = _matrix(200, seed=24)
@@ -603,6 +650,7 @@ class TestTrainingTheFinalModel:
         twm.train_final_model(frame, labels, model_type="rf")
         assert (sandbox / "xgb_macro.pkl").exists()
         assert (sandbox / "rf_macro.pkl").exists()
+        assert [params["n_estimators"] for params in recorded_forest] == [500]
 
     def test_the_saved_model_can_be_loaded_and_predicts(self, twm: Any, sandbox: pathlib.Path) -> None:
         """A pickle that does not round-trip is a training run with nothing to
@@ -623,10 +671,11 @@ class TestTrainingTheFinalModel:
         assert metrics["features"] == list(frame.columns)
         assert metrics["feature_count"] == frame.shape[1]
 
-    def test_the_metrics_are_json_serialisable(self, twm: Any, sandbox: pathlib.Path) -> None:
+    def test_the_metrics_are_json_serialisable(self, twm: Any, sandbox: pathlib.Path, recorded_forest) -> None:
         frame, labels = _matrix(200, seed=27)
         _, metrics = twm.train_final_model(frame, labels, model_type="rf")
         json.dumps(metrics)
+        assert len(recorded_forest) == 1, "the rf branch did not build a forest"
 
 
 class TestTheHeldOutEvaluation:
@@ -773,8 +822,35 @@ class TestTheHeldOutEvaluation:
 # ---------------------------------------------------------------------------
 
 
+#: Feature matrices already built by the REAL `build_features`, keyed by the
+#: exact content of the price series and the horizon. `build_features` is a
+#: pure function of those inputs (no macro frame is supplied on this path), and
+#: its rolling Hurst exponent is a per-bar Python loop costing ~2-4 s on 1,200
+#: bars, so rebuilding the identical matrix for every pipeline test spent most
+#: of this file's run time recomputing one answer. Every distinct input is
+#: still built once by the real code; a hit returns a copy, so no test can
+#: mutate what another one reads.
+_FEATURE_CACHE: dict[tuple[int, int, int], tuple[pd.DataFrame, pd.Series]] = {}
+
+
 @pytest.fixture
-def pipeline(twm: Any, sandbox: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+def cached_features(twm: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = twm.build_features
+
+    def _build(ohlcv: pd.DataFrame, macro_df: pd.DataFrame | None, prediction_horizon: int = 1):
+        if macro_df is not None:
+            return real(ohlcv, macro_df, prediction_horizon=prediction_horizon)
+        key = (len(ohlcv), int(pd.util.hash_pandas_object(ohlcv, index=True).sum()), prediction_horizon)
+        if key not in _FEATURE_CACHE:
+            _FEATURE_CACHE[key] = real(ohlcv, None, prediction_horizon=prediction_horizon)
+        X, y = _FEATURE_CACHE[key]
+        return X.copy(), y.copy()
+
+    monkeypatch.setattr(twm, "build_features", _build)
+
+
+@pytest.fixture
+def pipeline(twm: Any, sandbox: pathlib.Path, monkeypatch: pytest.MonkeyPatch, cached_features: None):
     """`main()` with the network stubbed and the three model steps recorded.
 
     The estimators have their own tests above; what is under test here is which
@@ -921,8 +997,10 @@ class TestWhatTheReportRecords:
         report = _run(twm, monkeypatch, "--years", "5", "--splits", "3")
         assert report["macro_features"] is False
 
-    def test_macro_is_skipped_on_request(self, twm: Any, sandbox, monkeypatch) -> None:
-        monkeypatch.setattr(twm, "fetch_gold_ohlcv", lambda symbol, years: _ohlcv(600))
+    def test_macro_is_skipped_on_request(self, twm: Any, sandbox, cached_features, monkeypatch) -> None:
+        # The same 1,200 bars the `pipeline` fixture serves, so `cached_features`
+        # reuses that build; only whether macro is fetched is asserted here.
+        monkeypatch.setattr(twm, "fetch_gold_ohlcv", lambda symbol, years: _ohlcv(1200))
         called: list[Any] = []
         monkeypatch.setattr(twm, "fetch_macro", lambda start, end: called.append(1))
         monkeypatch.setattr(

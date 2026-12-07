@@ -4,7 +4,12 @@ on:
   push:
     # The audited integration branch must receive the same CI record before
     # its changes are considered for promotion.
-    branches: [main, develop, manus/phase3-integrated]
+    # `arena/**` and `agent/**` added 2026-11-14 (owner decision). Without them
+    # an agent branch could be pushed indefinitely and trigger nothing — which
+    # is exactly what happened to the branch that found this: three pushes, zero
+    # runs. Harmless while no runner is assigned (see the CI-GATES-NEVER-RAN
+    # correction-register finding), and load-bearing the moment one is.
+    branches: [main, develop, manus/phase3-integrated, "arena/**", "agent/**"]
     paths-ignore:
       - "frontend/**"
       - "dashboard/**"
@@ -90,28 +95,22 @@ jobs:
         # per CVE, so this now blocks on the achievable, honest signal instead:
         # a known vulnerability where upstream has actually shipped a fix.
         # To suppress a false-positive: pip-audit --ignore-vuln GHSA-xxxx-xxxx-xxxx
+        #
+        # Fail closed (2026-11-22). This step used to end `|| true` and parse
+        # the report inline with an except branch that exited 0 ("no report =
+        # no vulns"), so a crashed audit, an unreachable index, or a missing,
+        # empty or garbled report all read as "no vulnerabilities". The shared
+        # validator below (already used by security-scan.yml) refuses those as
+        # UNMEASURED and keeps the same policy for real findings: a fixable
+        # advisory blocks, an advisory with no published fix is reported.
         run: |
+          rm -f pip-audit-report.json
+          audit_exit=0
           pip-audit --requirement=requirements.txt --desc \
             --vulnerability-service pypi \
-            --format json --output pip-audit-report.json || true
-          python - <<'EOF'
-          import json, sys
-          try:
-              data = json.load(open("pip-audit-report.json"))
-          except Exception:
-              sys.exit(0)  # no report = no vulns
-          fixable = [
-              v for dep in data.get("dependencies", [])
-              for v in dep.get("vulns", [])
-              if v.get("fix_versions")  # non-empty list = a real fix exists
-          ]
-          if fixable:
-              print(f"BLOCKED: {len(fixable)} CVE(s) with an available fix:")
-              for v in fixable:
-                  print(f"  {v['id']}: {v.get('description', '')[:120]}")
-              sys.exit(1)
-          print("pip-audit: no fixable CVEs found")
-          EOF
+            --format json --output pip-audit-report.json || audit_exit=$?
+          python scripts/ci/gate_dependency_audit_report.py \
+            pip-audit-report.json --kind pypi --audit-exit-code "$audit_exit"
       - name: Upload pip-audit report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
@@ -395,10 +394,17 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    # Sharded 2026-12-04 exactly as tests.yml is (MASTER_OUTSTANDING §A28.4):
+    # one job per interpreter cannot finish the suite inside 60 minutes. The
+    # once-per-interpreter checks (lint, dead files, model integrity, scope and
+    # invariant reports) run in shard 0 only; the `coverage` job combines every
+    # shard and enforces the floors. tests/unit/test_ci_test_sharding.py keeps
+    # both workflows sharded the same way.
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
 
     services:
       postgres:
@@ -454,6 +460,7 @@ jobs:
       # defaults and keep the unaudited external runner unwired. They do not
       # prove Compose rendering, container behavior, network isolation, or staging.
       - name: Release proof — static Compose and runner-disabled checks
+        if: matrix.shard == 0
         run: |
           python scripts/ci/gate_c_docker_compose.py
           python -m pytest -q \
@@ -466,6 +473,79 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
           rg --version
 
+      # The backup/restore proof shells out to the real `pg_dump` and `psql`; the `postgres:16`
+      # service above is a container with a server in it, which puts no client on this runner's PATH.
+      # Without a client, that test skipped here while a comment in this file claimed it ran — the
+      # `server` fixture caught `FileNotFoundError` and reported "PostgreSQL not reachable", which was
+      # false: the server was reachable, the tool was missing.
+      #
+      # The client must be the SERVER'S major, not merely "a" client. A newer pg_dump writes settings
+      # an older server rejects: hosted runs 47319785208 (2026-12-04) and the 2026-12-06 run both
+      # failed the round trip with `ERROR: unrecognized configuration parameter "transaction_timeout"`
+      # for `SET transaction_timeout = 0;`, a line only pg_dump 17+ writes. The apt route cannot pin
+      # the major any more: ubuntu-latest moved to 26.04 ("resolute"), whose archive has no
+      # postgresql-client-16 (2026-12-06 log: "Unable to locate package postgresql-client-16"), so
+      # the `|| postgresql-client` fallback installed 18.7 and put it on PATH. So the client now
+      # comes from the service's OWN image (`postgres:16`, the major production runs:
+      # docker-compose.yml and deployments/docker-compose.hostinger.yml use postgres:16-alpine), run
+      # through two thin wrappers on PATH that forward arguments, stdin/stdout and the PG* variables
+      # the fixture and database/backup.py set. The last lines refuse the job if the client and
+      # server majors ever differ again, so a future image bump fails here, in the log, rather than
+      # inside the restore test's traceback.
+      - name: PostgreSQL client from the service's own image (for the backup/restore proof)
+        run: |  # pragma: allowlist secret
+          # The image is READ from the running service container (the one publishing 5432), so the
+          # client can never name a different major than the `services.postgres.image` above.
+          server_image="$(docker ps --filter publish=5432 --format '{{.Image}}' | head -n1)"
+          if [ -z "$server_image" ]; then
+            echo "::error::no running container publishes port 5432; cannot derive the PostgreSQL client image"
+            exit 1
+          fi
+          echo "PostgreSQL service image: ${server_image}"
+          docker pull -q "$server_image"
+          bin_dir="$RUNNER_TEMP/pg-client"
+          mkdir -p "$bin_dir"
+          for tool in psql pg_dump; do
+            printf '%s\n' '#!/bin/sh' \
+              "exec docker run --rm -i --network host -e PGPASSWORD -e PGHOST -e PGPORT -e PGUSER -e PGDATABASE ${server_image} $tool \"\$@\"" \
+              > "$bin_dir/$tool"
+            chmod +x "$bin_dir/$tool"
+          done
+          echo "$bin_dir" >> "$GITHUB_PATH"
+          export PATH="$bin_dir:$PATH"
+          psql --version
+          pg_dump --version
+          client_major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
+          server_major="$(PGPASSWORD=postgres psql --no-password -h localhost -U postgres -d hopefx -tAc 'SHOW server_version_num' | cut -c1-2)"  # pragma: allowlist secret
+          echo "pg_dump major ${client_major}, server major ${server_major}"
+          if [ "$client_major" != "$server_major" ]; then
+            echo "::error::pg_dump ${client_major} does not match the PostgreSQL ${server_major} service; a newer client writes dumps the server cannot restore"
+            exit 1
+          fi
+
+      # Python tests that drive the frontend's own tooling need `frontend/node_modules`:
+      # tests/unit/test_frontend_page_shell_ratchet.py loads the TypeScript compiler through
+      # scripts/frontend_page_shell_ratchet.py (which refuses, by design, to fall back to a regex),
+      # and tests/unit/test_fontsize_codemod_only_touches_styles.py runs
+      # frontend/scripts/fontsize_to_tokens.cjs, which requires `typescript`. The runner image has
+      # Node but no node_modules, so every shard holding those files failed with "Cannot find module
+      # 'typescript'" (hosted run of 2026-12-06, test (3.12, 6)) — the 30 failures were never green
+      # hosted. `scripts/local_ci.py` runs the same pytest in a tree that has node_modules, which is
+      # why they pass there. Installed in EVERY shard, not only the one that holds them today: the
+      # shard a file lands in follows scripts/ci/test_durations.json and moves when it is re-measured.
+      # Node major and `npm ci` flags are the Dockerfile frontend-builder stage's, as in
+      # `frontend-build` below.
+      - name: Set up Node.js (for the Python tests that drive frontend tooling)
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies (Dockerfile flags) for those tests
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+
       # ── Dead-file gate ────────────────────────────────────────────────────
       # Scan root-level *.py files for STATUS: SUPERSEDED or
       # TODO: Either wire ... or delete markers.  Fails the build immediately
@@ -473,6 +553,7 @@ jobs:
       # delete it — no more silent accumulation of dead code in the root.
       # Requires no dependencies — runs before the full install to fail fast.
       - name: Dead-file detection (root *.py)
+        if: matrix.shard == 0
         run: |
           python3 - <<'PYEOF'
           import re, sys
@@ -523,6 +604,7 @@ jobs:
         run: alembic upgrade head
 
       - name: Run ruff (lint + format check)
+        if: matrix.shard == 0
         run: |
           # The version is PINNED. It used to be "ruff>=0.9.0", so the formatter
           # that judged the tree could change under it between runs: a green
@@ -553,6 +635,7 @@ jobs:
       # rather than a full pylint pass to avoid noise from the existing backlog.
       # --disable=all --enable=W1300 ensures only this specific check runs.
       - name: pylint W1300 — bad-format-string gate
+        if: matrix.shard == 0
         run: |
           pip install --retries 5 --timeout 60 "pylint>=4.0.9,<5.0.0"
           pylint \
@@ -576,6 +659,7 @@ jobs:
       # Only B-series checks are enabled; E/W/F codes are handled by ruff.
       # Config lives in .flake8 at the repo root.
       - name: flake8-bugbear gate
+        if: matrix.shard == 0
         run: |
           pip install --retries 5 --timeout 60 \
             "flake8>=7.0.0,<8.0.0" \
@@ -587,14 +671,16 @@ jobs:
       # CI must prove strict live verification rejects only the documented
       # missing evidence. Retrain/deploy keep the unflagged strict verifier.
       - name: Verify model integrity and paper-only quarantine
+        if: matrix.shard == 0
         env:
           ENVIRONMENT: testing
           ML_CI_MODE: "true"
         run: python scripts/ci/gate_d_model_accuracy.py --ci-quarantine
 
-      # Run the full suite once. Coverage data for all packages is collected
-      # here and reused by the per-package gates below — no re-runs needed.
-      - name: Run tests with coverage (full suite, 70% baseline)
+      # One shard of the full suite (scripts/ci/shard_tests.py). No
+      # --cov-fail-under here: the `coverage` job enforces the floor on the
+      # combined data of every shard.
+      - name: Run tests with coverage (one shard of the full suite; 70% gate in the coverage job)
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
           DB_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
@@ -619,16 +705,39 @@ jobs:
           # PostgreSQL migration proof into a silent green (2026-09-25: the
           # chain had not reached head on PostgreSQL since x3y4z5a6b7c8).
           HOPEFX_REQUIRE_POSTGRES: "1"
+          # tests/unit/test_jobs_shared_worker_ownership.py parameterises over fakeredis and a real
+          # server, and the real-server case skips unless an ISOLATED service is named — it refuses to
+          # reuse REDIS_URL on purpose, because a shared Redis is where real positions live and this
+          # test writes and deletes job keys. The job's own `redis:7` service is a fresh container per
+          # run and db 9 of it is empty, which is exactly the isolation the test asks for. Without this
+          # line CI only ever ran the fakeredis half of a two-worker ownership proof — the one thing
+          # fakeredis cannot demonstrate is two processes.
+          HOPEFX_TEST_REDIS_URL: redis://localhost:6379/9
+          COVERAGE_FILE: ${{ github.workspace }}/coverage-data/.coverage.shard-${{ matrix.shard }}
         run: |
-          pytest tests/ \
+          mkdir -p coverage-data
+          python -m pytest tests/ \
+            -p scripts.ci.shard_tests \
+            --shard-count 8 --shard-index ${{ matrix.shard }} \
+            --shard-manifest coverage-data/shard-manifest-${{ matrix.shard }}.json \
             -m "not slow and not e2e" \
             --cov --cov-config=.coveragerc \
-            --cov-report=xml \
-            --cov-report=term-missing \
-            --cov-fail-under=70 \
+            --cov-report= --cov-fail-under=0 \
             --asyncio-mode=auto \
             --timeout=120 \
             -q
+
+      # The coverage data file is hidden (`.coverage.*`); upload-artifact v4.4+
+      # skips hidden files unless told otherwise.
+      - name: Upload this shard's coverage data
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        with:
+          name: coverage-data-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: coverage-data/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
 
       # Coverage SCOPE report — printed immediately after the coverage figure,
       # because that figure is a fraction of what `.coveragerc` points at, not
@@ -648,7 +757,7 @@ jobs:
       # application would drop it below the floor overnight and teach nobody
       # anything. It gates the honesty — the scope is printed beside the number.
       - name: Coverage scope report
-        if: always()
+        if: always() && matrix.shard == 0
         run: python scripts/coverage_scope_report.py --fail-under-share 25
 
       # Invariant coverage report — pure introspection (no app boot). The
@@ -659,6 +768,7 @@ jobs:
       # declare its protection". It does not verify that the protection exists;
       # the runtime invariant check below is what exercises real behaviour.
       - name: Invariant coverage report
+        if: matrix.shard == 0
         run: python scripts/invariant_coverage.py
 
       # Custom-skill claim verification — the four hopefx-* skills in
@@ -667,6 +777,7 @@ jobs:
       # believed: an agent acts on it without re-deriving it. This step fails
       # the build when a cited claim stops being true of the codebase.
       - name: Custom-skill claim verification
+        if: matrix.shard == 0
         run: python scripts/verify_skill_claims.py
 
       # Runtime invariant check — boots the app, probes endpoints, asserts output
@@ -674,6 +785,7 @@ jobs:
       # the build.  Exit 1 (invariant findings) fails CI; exit 2 (could not boot
       # in this environment) is surfaced as a warning, not a hard failure.
       - name: Runtime invariant check (output invariants)
+        if: matrix.shard == 0
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
           DB_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
@@ -700,7 +812,53 @@ jobs:
           fi
           exit 0
 
-      # Per-package coverage gates — read from the .coverage file produced above.
+  # ── Combined coverage of every shard: the floors that used to follow the suite ──
+  # Refuses (UNMEASURED) when a shard is missing, ran a file twice, or lost one.
+  coverage:
+    name: Coverage (${{ matrix.python-version }}, all shards combined)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: test
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade --retries 5 --timeout 60 pip
+          pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+
+      - name: Download every shard's coverage data
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          pattern: coverage-data-${{ matrix.python-version }}-*
+          path: coverage-data
+          merge-multiple: true
+
+      - name: Verify every shard reported (a missing shard is UNMEASURED)
+        run: python scripts/ci/shard_tests.py --shards 8 --verify coverage-data
+
+      - name: Combine shard coverage and enforce the 70% baseline
+        run: |
+          coverage combine --rcfile=.coveragerc --keep coverage-data/
+          coverage xml --rcfile=.coveragerc -o coverage.xml
+          coverage report --rcfile=.coveragerc --show-missing --fail-under=70
+
+      # Per-package coverage gates — read from the combined .coverage file above.
       # Uses `coverage report --include` to filter by package. No test re-runs.
       - name: Coverage gate - risk/ (80% required)
         run: coverage report --rcfile=.coveragerc --include="risk/*" --fail-under=80
@@ -821,6 +979,89 @@ jobs:
       - name: Run unit tests
         run: npm run test
 
+  # Owner decision 2026-12-04 (MASTER_OUTSTANDING §A28): a job that BUILDS the
+  # frontend. `frontend` above type-checks and runs vitest only; nothing else in
+  # CI ran `npm run build`, so every build-dependent pytest skipped on the
+  # conftest placeholder static/index.html (tests/unit/_frontend_build.py) and
+  # the frontend ratchets ran only from a developer's pre-commit hook. Node and
+  # the `npm ci` flags are the Dockerfile frontend-builder stage's, so CI and the
+  # image install the same tree; tests/unit/test_frontend_build_ci_job.py reads
+  # both and holds them together. The presence character (rose.vrm) is not
+  # fetched here: it is a runtime asset the build does not need.
+  # Not yet run hosted: GitHub billing blocks job start (2026-12-04).
+  frontend-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js (the Dockerfile's node:20-alpine major)
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies (Dockerfile flags)
+        working-directory: frontend
+        # `--legacy-peer-deps` is the Dockerfile's documented WORKAROUND for an
+        # npm arborist crash on optional peer sets (2026-09-18), not a
+        # preference; remove it in both places once npm ships the fix.
+        run: |
+          npm ci --legacy-peer-deps
+
+      - name: Type-check, build and unit-test the frontend
+        working-directory: frontend
+        run: |
+          npm run typecheck
+          npm run build
+          npm test
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-ci-3.12-${{ hashFiles('requirements-ci.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-ci-3.12-
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade --retries 5 --timeout 60 pip
+          pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+
+      - name: Frontend ratchets and the build-output declaration
+        run: |
+          python scripts/frontend_colour_ratchet.py --check
+          python scripts/frontend_drilldown_ratchet.py --check
+          python scripts/frontend_emoji_ratchet.py --check
+          python scripts/frontend_light_palette_ratchet.py --check
+          python scripts/frontend_page_shell_ratchet.py --check
+          python scripts/frontend_size_ratchet.py --check
+          python scripts/frontend_artifact.py --require-build-output
+
+      - name: Build-dependent tests, with the build required
+        env:
+          HOPEFX_REQUIRE_FRONTEND_BUILD: "1"
+          CONFIG_ENCRYPTION_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"  # pragma: allowlist secret
+          CONFIG_SALT: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"  # pragma: allowlist secret
+          SECURITY_JWT_SECRET: "ci-test-secret-key-minimum-32-characters-long"  # pragma: allowlist secret
+          ENVIRONMENT: testing
+        run: |
+          python -m pytest -q -p no:cacheprovider -m "not slow and not e2e" --timeout=120 \
+            tests/unit/test_gate_frontend_initial_payload.py \
+            tests/unit/test_one_declaration_of_the_frontend_artifact.py \
+            tests/unit/test_the_server_serves_the_app_it_claims.py
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -893,7 +1134,7 @@ jobs:
       needs.frontend.result == 'success' &&
       needs.e2e.result == 'success' &&
       needs.deployment-evidence-tests.result == 'success'
-    needs: [pre-commit, dependency-scan, typecheck, test, build-cpp-shim, frontend, e2e, deployment-evidence-tests]
+    needs: [pre-commit, dependency-scan, typecheck, test, coverage, build-cpp-shim, frontend, e2e, deployment-evidence-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

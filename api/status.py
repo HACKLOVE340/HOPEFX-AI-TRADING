@@ -50,7 +50,7 @@ _REDIS_HASH_KEY = "hopefx:uptime_history"
 _DB_KEY_PREFIX = "status:uptime:"  # pragma: allowlist secret
 
 
-def _get_redis():
+def _get_redis() -> Any:
     """Return a Redis client or None if unavailable."""
     try:
         import redis as _redis
@@ -64,15 +64,20 @@ def _get_redis():
         url = redis_url_for_clients()
         if not url:
             return None
-        client = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
+        client = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)  # type: ignore[attr-defined]
         client.ping()
         return client
     except Exception:  # nosec B110 — Redis optional
         return None
 
 
-def _uptime_get(date_iso: str) -> float:
-    """Read uptime percentage for a date from Redis → DB → cache → default 100."""
+def _uptime_get(date_iso: str) -> float | None:
+    """Read uptime percentage for a date from cache → Redis → DB.
+
+    Returns ``None`` when no store holds a value for that day: a day nobody
+    measured is "no data", not 100%.  (It used to return 100.0, so a deployment
+    that never called :func:`record_uptime` displayed a perfect record.)
+    """
     if date_iso in _uptime_cache:
         return _uptime_cache[date_iso]
 
@@ -100,7 +105,7 @@ def _uptime_get(date_iso: str) -> float:
     except Exception as exc:
         logger.debug("DB uptime read failed: %s", exc)
 
-    return 100.0
+    return None
 
 
 def _uptime_set(date_iso: str, pct: float) -> None:
@@ -134,18 +139,21 @@ def record_uptime(date_iso: str, pct: float) -> None:
 class _UptimeHistoryProxy:
     """Dict-like proxy that reads/writes through the persistent store."""
 
-    def get(self, key: str, default: float = 100.0) -> float:
+    def get(self, key: str, default: float | None = None) -> float | None:
         val = _uptime_get(key)
-        return val if val != 100.0 or key in _uptime_cache else default
+        return default if val is None else val
 
     def __setitem__(self, key: str, value: float) -> None:
         _uptime_set(key, value)
 
     def __getitem__(self, key: str) -> float:
-        return _uptime_get(key)
+        val = _uptime_get(key)
+        if val is None:
+            raise KeyError(key)
+        return val
 
     def __contains__(self, key: object) -> bool:
-        return _uptime_get(str(key)) != 100.0 or str(key) in _uptime_cache
+        return _uptime_get(str(key)) is not None
 
 
 _uptime_history = _UptimeHistoryProxy()
@@ -164,7 +172,8 @@ class StatusJsonResponse(BaseModel):
 
 class UptimeDay(BaseModel):
     date: str
-    uptime_pct: float
+    # None = no measurement recorded for that day ("no data"), never an implied 100.
+    uptime_pct: float | None
 
 
 class StatusHistoryResponse(BaseModel):
@@ -179,7 +188,7 @@ class StatusHistoryResponse(BaseModel):
     response_model=StatusJsonResponse,
     summary="System status (alias for /api/status/json)",
 )
-async def status_root():
+async def status_root() -> Any:
     """
     Bare /api/status endpoint — returns the same payload as /api/status/json.
     Exists so monitoring tools that probe /api/status get a valid response.
@@ -202,7 +211,7 @@ async def status_root():
     response_model=StatusJsonResponse,
     summary="Machine-readable system status",
 )
-async def status_json():
+async def status_json() -> Any:
     """
     Returns current health of all system components.
     No authentication required — safe to poll from external monitors.
@@ -225,10 +234,11 @@ async def status_json():
     response_model=StatusHistoryResponse,
     summary="90-day uptime history",
 )
-async def status_history():
+async def status_history() -> Any:
     """Return daily uptime percentages for the last 90 days.
 
-    Reads from in-process cache first; days not in cache default to 100%.
+    Reads from the in-process cache only; days not in cache are reported as
+    ``uptime_pct: null`` (no data), never as 100%.
     This avoids 90 individual DB/Redis round-trips per request.
     """
     today = datetime.now(UTC).date()
@@ -238,7 +248,7 @@ async def status_history():
         history.append(
             {
                 "date": day,
-                "uptime_pct": _uptime_cache.get(day, 100.0),
+                "uptime_pct": _uptime_cache.get(day),
             },
         )
     return {"history": history}
@@ -248,7 +258,7 @@ async def status_history():
     "/api/status/incidents",
     summary="Recent incident history",
 )
-async def status_incidents(limit: int = 20):
+async def status_incidents(limit: int = 20) -> Any:
     """
     Return days with degraded uptime as incident records.
 
@@ -261,9 +271,10 @@ async def status_incidents(limit: int = 20):
     for i in range(89, -1, -1):
         day = (today - timedelta(days=i)).isoformat()
         # Read from in-process cache only — avoids 90 DB/Redis round-trips.
-        # Days not in cache are assumed 100% uptime (no incident).
-        pct = _uptime_cache.get(day, 100.0)
-        if pct < 100.0:
+        # Days not in cache have no measurement: they are neither an incident nor
+        # evidence of a clean day, so they are skipped rather than read as 100%.
+        pct = _uptime_cache.get(day)
+        if pct is not None and pct < 100.0:
             severity = "major" if pct < 90 else "minor"
             incidents.append(
                 {
@@ -283,7 +294,7 @@ async def status_incidents(limit: int = 20):
 
 
 @router.get("/status", response_class=HTMLResponse, include_in_schema=False)
-async def status_page():
+async def status_page() -> Any:
     """Standalone public status page — no login required."""
     checks = await _run_checks()
     overall = _overall(checks)
@@ -318,6 +329,17 @@ async def status_page():
           </div>
           <div class="component-msg">{message}</div>
         </div>"""
+
+    uptime_days = [(datetime.now(UTC).date() - timedelta(days=i)).isoformat() for i in range(89, -1, -1)]
+    uptime_values = [_uptime_history.get(day) for day in uptime_days]
+    uptime_bars_html = _uptime_bars_html(uptime_days, uptime_values)
+    measured_30d = [v for v in uptime_values[-30:] if v is not None]
+    if measured_30d:
+        uptime_30d_text = f"{sum(measured_30d) / len(measured_30d):.1f}%"
+        uptime_value_style = ""
+    else:
+        uptime_30d_text = "No data"
+        uptime_value_style = "color:#64748b"
 
     banner_color = {
         "healthy": "#14532d",
@@ -460,10 +482,10 @@ async def status_page():
 
     <div class="section-title">Uptime</div>
     <div class="uptime-card">
-      <div class="uptime-value">99.9%</div>
+      <div class="uptime-value" style="{uptime_value_style}">{uptime_30d_text}</div>
       <div class="uptime-label">30-day uptime</div>
       <div class="history-bar-row" title="90-day uptime history">
-        {"".join(f'<div class="history-bar" style="height:{max(4, int(32 * _uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0) / 100))}px;background:{"#22c55e" if _uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0) >= _UPTIME_GOOD else "#f59e0b" if _uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0) >= _UPTIME_WARN else "#ef4444"}" title="{(datetime.now(UTC).date() - timedelta(days=i)).isoformat()}: {_uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0):.1f}%"></div>' for i in range(89, -1, -1))}
+        {uptime_bars_html}
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:#475569;margin-top:6px;">
         <span>90 days ago</span><span>Today</span>
@@ -503,7 +525,7 @@ async def _run_checks() -> dict[str, Any]:
     import asyncio
     import time as _time
 
-    async def _probe(name: str, fn) -> tuple[str, dict]:
+    async def _probe(name: str, fn: Any) -> tuple[str, dict]:
         t0 = _time.monotonic()
         try:
             result = await asyncio.wait_for(fn(), timeout=3.0)
@@ -530,7 +552,7 @@ async def _run_checks() -> dict[str, Any]:
 
         db_url = _os.getenv("DATABASE_URL", "sqlite:///hopefx.db")
 
-        def _sync_check():
+        def _sync_check() -> Any:
             from sqlalchemy import create_engine, text as _text
             from sqlalchemy.pool import NullPool as _NullPool
 
@@ -567,7 +589,7 @@ async def _run_checks() -> dict[str, Any]:
             url = redis_url_for_clients()
             if not url:
                 return {"status": "degraded", "message": "Redis not configured (REDIS_URL unset) — in-process fallback"}
-            r = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
+            r = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)  # type: ignore[attr-defined]
             info = r.info("server")
             version = info.get("redis_version", "?")
             return {"status": "healthy", "message": f"Redis {version} connected"}
@@ -614,14 +636,22 @@ async def _run_checks() -> dict[str, Any]:
         try:
             from app import kill_switch as _ks
 
-            active = getattr(_ks, "_active", False) or getattr(_ks, "is_active", False)
-            if callable(active):
-                active = active()
-            if active:
-                return {"status": "unhealthy", "message": "Kill switch ACTIVE — trading halted"}
-            return {"status": "healthy", "message": "Kill switch inactive"}
-        except Exception:
-            return {"status": "healthy", "message": "Kill switch inactive"}
+            reader = getattr(_ks, "is_active", None)
+            if callable(reader):
+                active = reader()
+            else:
+                active = getattr(_ks, "_active", None)
+                if not isinstance(active, bool):
+                    return _unknown_probe("Kill switch state could not be read", "NoStateReader")
+        except Exception as exc:
+            # Unreadable control != inactive control.  Exception TYPE only.
+            logger.warning("Kill switch probe could not read state: %s", type(exc).__name__)
+            return _unknown_probe("Kill switch state could not be read", type(exc).__name__)
+        if not isinstance(active, bool):
+            return _unknown_probe("Kill switch state could not be determined", "NonBoolState")
+        if active:
+            return {"status": "unhealthy", "message": "Kill switch ACTIVE — trading halted"}
+        return {"status": "healthy", "message": "Kill switch inactive"}
 
     async def _check_websocket() -> dict:
         try:
@@ -631,15 +661,16 @@ async def _run_checks() -> dict[str, Any]:
             if connected is False:
                 return {"status": "degraded", "message": "EventBus disconnected"}
             return {"status": "healthy", "message": "WebSocket / EventBus ready"}
-        except Exception:
-            return {"status": "healthy", "message": "WebSocket ready (local mode)"}
+        except Exception as exc:
+            logger.warning("WebSocket probe could not read the event bus: %s", type(exc).__name__)
+            return _unknown_probe("Event bus state could not be read", type(exc).__name__)
 
     async def _check_system_resources() -> dict:
         try:
             import asyncio as _asyncio
             import psutil
 
-            def _read_resources():
+            def _read_resources() -> Any:
                 cpu = psutil.cpu_percent(interval=0.1)
                 mem = psutil.virtual_memory()
                 disk = psutil.disk_usage("/")
@@ -704,6 +735,31 @@ def _overall(checks: dict[str, Any]) -> str:
     return "degraded"
 
 
+def _unknown_probe(message: str, reason: str) -> dict[str, Any]:
+    """A probe that could not read its component: UNKNOWN, with an exception-TYPE reason code.
+
+    Never the exception message (it can carry secrets) and never "healthy": an
+    unreadable control is not a passing one.  ``_overall`` keeps the page off
+    "healthy" while any component is unknown.
+    """
+    return {"status": "unknown", "message": message, "reason": reason}
+
+
+def _uptime_bars_html(days: list[str], values: list[float | None]) -> str:
+    """90-day bar row; a day with no measurement is a short grey bar labelled "no data"."""
+    bars = []
+    for day, pct in zip(days, values, strict=True):
+        if pct is None:
+            bars.append(f'<div class="history-bar" style="height:4px;background:#334155" title="{day}: no data"></div>')
+            continue
+        colour = "#22c55e" if pct >= _UPTIME_GOOD else "#f59e0b" if pct >= _UPTIME_WARN else "#ef4444"
+        bars.append(
+            f'<div class="history-bar" style="height:{max(4, int(32 * pct / 100))}px;'
+            f'background:{colour}" title="{day}: {pct:.1f}%"></div>'
+        )
+    return "".join(bars)
+
+
 def _fmt_uptime(seconds: float) -> str:
     d = int(seconds // 86400)
     h = int((seconds % 86400) // 3600)
@@ -723,7 +779,7 @@ def _fmt_uptime(seconds: float) -> str:
     summary="OANDA paper trading run status (simple clock)",
     tags=["Status"],
 )
-async def paper_trading_status():
+async def paper_trading_status() -> Any:
     """
     Returns the status of the 30-day OANDA paper trading run.
 
@@ -814,7 +870,7 @@ async def paper_trading_status():
     summary="OANDA paper trading phase gate status (Phase 2 / Phase 3)",
     tags=["Status"],
 )
-async def paper_trading_gate_status():
+async def paper_trading_gate_status() -> Any:
     """
     Returns the full phase-gate status for the OANDA paper trading run.
 
@@ -851,7 +907,7 @@ async def paper_trading_gate_status():
     summary="Production live trading gate — all 5 checks",
     tags=["Status"],
 )
-async def live_trading_gate_status():
+async def live_trading_gate_status() -> Any:
     """
     Returns the full production live trading gate status.
 
@@ -883,7 +939,7 @@ async def live_trading_gate_status():
     summary="Sharpe SE progress toward N=250 (robust Sharpe threshold)",
     tags=["Status"],
 )
-async def sharpe_progress():
+async def sharpe_progress() -> Any:
     """
     Returns the current Sharpe standard-error progress toward N=250 trades.
 
@@ -932,7 +988,7 @@ async def sharpe_progress():
     summary="Record a confirmed OANDA fill into the phase gate",
     tags=["Status"],
 )
-async def paper_trading_gate_record_fill(pnl: float = 0.0, _user: TokenPayload = Depends(get_current_user)):
+async def paper_trading_gate_record_fill(pnl: float = 0.0, _user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Record a confirmed OANDA fill into the PaperTradingGate.
 

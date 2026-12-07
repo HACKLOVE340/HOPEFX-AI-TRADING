@@ -295,6 +295,23 @@ def build_db_sink(store: Any) -> Callable[[Mapping[str, Any]], Any]:
     return _sink
 
 
+def verify_durable_store() -> None:
+    """Health-check the installed durable store; raise if it cannot take a write.
+
+    ``install_durable_store`` does not open the file (it installs a sink), so a
+    path on a read-only filesystem "installs" cleanly and fails only at the
+    first action. Callers that track installation call this before treating the
+    journal as installed. Raises :class:`ActionJournalUnavailable` when no store
+    is installed, and the store's own unavailable error when it is unwritable.
+    """
+    store = _STORE
+    if store is None or _SINK is None:
+        raise ActionJournalUnavailable("no durable action journal is installed")
+    check = getattr(store, "check_writable", None)
+    if callable(check):
+        check()
+
+
 def install_durable_store(store: Any = None) -> dict[str, Any]:
     """Install the journal's durable store (and its sink) and report what happened.
 

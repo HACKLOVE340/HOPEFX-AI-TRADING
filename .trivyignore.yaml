@@ -6,78 +6,87 @@
 # audit exists to eliminate. On expiry the finding returns and must be
 # re-argued against the then-current facts.
 #
-# Re-check before extending any date: `pip index versions <pkg>`.
+# Re-check before extending any date: `pip index versions <pkg>`, and run Trivy
+# WITHOUT this file to see what it would report (the 2026-12-04 review did:
+# `trivy fs . --scanners vuln --severity CRITICAL,HIGH --ignorefile <empty>`
+# with trivy 0.69.3, the version the workflows pin).
+#
+# ── Review of 2026-12-04 (owner decision, docs/ai/MASTER_OUTSTANDING.md §A30) ──
+# Extended from 2026-12-05 to 2027-02-02 (about 60 days) with the evidence
+# below re-measured that day. Removed, because Trivy no longer reports them:
+#   * nltk CVE-2026-81726: fixed in 3.10.4 (GHSA-8mgp-746c-j5xp, fixed_in
+#     3.10.4 on PyPI's advisory feed); every lock pins nltk==3.10.4 and the
+#     un-ignored scan reports no nltk finding.
+#   * image-size CVE-2025-71329 / CVE-2025-71330: image-size is no longer in
+#     mobile-app/package-lock.json (or any other lock); the un-ignored scan
+#     reports neither.
+# Next review: before 2027-02-02. Re-argue each entry; do not just move dates.
 
 vulnerabilities:
   # ── chromadb 1.5.9 ────────────────────────────────────────────────────────
-  # 1.5.9 is the LATEST published chromadb (checked 2026-09-05, `pip index
-  # versions chromadb`); Trivy lists no fixed version for any of these. There
-  # is nothing to upgrade to.
+  # 1.5.9 is the LATEST published chromadb (re-checked 2026-12-04 on PyPI);
+  # Trivy and the PyPI advisory feed list no fixed version for any of these
+  # four. There is nothing to upgrade to.
   #
-  # All four are ChromaDB *server* attack surfaces — "pre-authentication code
+  # All four are ChromaDB *server* attack surfaces: "pre-authentication code
   # injection" and "unauthorized cross-tenant actions" both presuppose a
   # network listener handling untrusted requests. This platform uses the
-  # embedded client only: research/vector_store.py:242 constructs
-  # chromadb.PersistentClient(path=...) against a local directory, and no
-  # compose file or Dockerfile runs a chroma service. There is no port, no
-  # tenant boundary, and no pre-auth request path.
+  # embedded client only. Evidence, re-read 2026-12-04:
+  #   * research/vector_store.py, MarketVectorStore._ensure_connected: imports
+  #     chromadb with importlib.import_module (line 252) and constructs
+  #     chromadb.PersistentClient(path=self.persist_dir) (line 254) over a
+  #     local directory (default data/vectordb). That module is the only
+  #     chromadb user; ml/signal_scorer.py, ml/rl_agent.py, ml/shared_serving.py
+  #     and brain/llm_agent.py reach chroma only through it.
+  #   * No HttpClient / AsyncHttpClient, `chroma run`, chroma image or
+  #     CHROMA_SERVER_* anywhere: grep of docker-compose*.yml, deployments/
+  #     (compose files, k8s, Caddyfile), Dockerfiles and every .py, and
+  #     `python scripts/ci/gate_chroma_embedded_only.py` -> "PASS - embedded
+  #     client only (4026 files scanned)". That gate runs in CI
+  #     (tests.yml, gate-chroma-embedded-only) and is the control that keeps
+  #     this statement true.
+  # There is no port, no tenant boundary, and no pre-auth request path.
   #
   # This acceptance stops holding the moment anyone runs chroma as a server or
   # points the client at a remote host. If you are here because you did that,
   # the answer is not to extend the date.
   - id: CVE-2026-45829
-    statement: "chromadb embedded PersistentClient only; no server, no listener, no pre-auth path. No fixed version exists (1.5.9 is latest)."
-    expired_at: 2026-12-05
+    statement: "chromadb embedded PersistentClient only (research/vector_store.py MarketVectorStore._ensure_connected); no server, no listener, no pre-auth path; gate_chroma_embedded_only enforces it. No fixed version exists (1.5.9 is latest). Re-reviewed 2026-12-04."
+    expired_at: 2027-02-02
   - id: CVE-2026-45833
-    statement: "chromadb embedded PersistentClient only; no server, no listener, no pre-auth path. No fixed version exists (1.5.9 is latest)."
-    expired_at: 2026-12-05
+    statement: "chromadb embedded PersistentClient only (research/vector_store.py MarketVectorStore._ensure_connected); no server, no listener, no pre-auth path; gate_chroma_embedded_only enforces it. No fixed version exists (1.5.9 is latest). Re-reviewed 2026-12-04."
+    expired_at: 2027-02-02
   - id: CVE-2026-45830
-    statement: "chromadb authorization-validation flaw; requires the server's auth layer, which is not deployed. Embedded client only."
-    expired_at: 2026-12-05
+    statement: "chromadb authorization-validation flaw; requires the server's auth layer, which is not deployed (no chroma service in any compose, k8s or Dockerfile; gate_chroma_embedded_only passes). Embedded client only. No fixed version. Re-reviewed 2026-12-04."
+    expired_at: 2027-02-02
   - id: CVE-2026-45831
-    statement: "chromadb cross-tenant flaw; requires multi-tenant server mode, which is not deployed. Embedded client only."
-    expired_at: 2026-12-05
+    statement: "chromadb cross-tenant flaw; requires multi-tenant server mode, which is not deployed (no chroma service in any compose, k8s or Dockerfile; gate_chroma_embedded_only passes). Embedded client only. No fixed version. Re-reviewed 2026-12-04."
+    expired_at: 2027-02-02
 
   # ── ecdsa 0.19.2 ──────────────────────────────────────────────────────────
-  # The Minerva side-channel. Upstream has stated it will not be fixed, so no
-  # fixed version will ever appear. ecdsa is a transitive dependency (it is not
-  # in requirements.txt) and is not used for any signing this platform performs
-  # — payments/crypto/ uses hdwallet, and JWT signing uses HS256 via python-jose.
-  # A timing side-channel also needs an attacker able to measure many signing
-  # operations with a key we control, which no reachable path offers.
+  # The Minerva side-channel: a timing leak of the nonce length while
+  # GENERATING SIGNATURES. Upstream has stated it will not be fixed, so no fixed
+  # version will appear (0.19.2 is latest, re-checked 2026-12-04).
+  #
+  # Who uses ecdsa here, measured 2026-12-04:
+  #   * No first-party module imports ecdsa. The locks say it arrives only
+  #     "via hdwallet" (requirements.lock, requirements-ci.lock.txt).
+  #   * hdwallet 3.6.1 (read from the wheel) imports ecdsa only in its SLIP10
+  #     curve classes (eccs/slip10/nist256p1, and secp256k1's optional "ecdsa"
+  #     backend). Its secp256k1 backend is coincurve by default
+  #     (SLIP10_SECP256K1_CONST.USE = 'coincurve'; coincurve==20.0.0 is in both
+  #     locks), and none of hdwallet's ecc classes has a sign method.
+  #   * payments/crypto/address_generator.py derives BTC/ETH/Tron receive
+  #     ADDRESSES from the platform mnemonic (all secp256k1, so coincurve).
+  #     That is key derivation, not signing: no signature is produced, so
+  #     there is no nonce to time.
+  #   * The one transaction-signing path, payments/crypto/bitcoin.py
+  #     _broadcast_via_blockcypher, signs inside the `blockcypher` package,
+  #     which no requirements file or lock installs (it raises RuntimeError
+  #     without it); if that package is ever added, re-review this entry.
+  #   * JWT: the app signs HS256 with PyJWT (auth/jwt.py, auth/service.py;
+  #     python-jose was removed); the RS256 token in payments/crypto/bitcoin.py
+  #     is PyJWT over `cryptography`, not ecdsa.
   - id: CVE-2024-23342
-    statement: "ecdsa Minerva side-channel; wontfix upstream. Transitive dependency, not on any signing path in this platform (hdwallet for keys, HS256 for JWT)."
-    expired_at: 2026-12-05
-
-  # ── nltk 3.10.x ───────────────────────────────────────────────────────────
-  # Path traversal in the model-artifact download APIs (nltk.download and
-  # friends). nltk is transitive — not in requirements.txt — and no module in
-  # this repository imports it, so the vulnerable download API is never called.
-  - id: CVE-2026-81726
-    statement: "nltk path traversal in model-artifact APIs; nltk is transitive and imported by no module in this repository, so the vulnerable API is unreachable."
-    expired_at: 2026-12-05
-
-  # ── image-size 1.2.1 (mobile-app, transitive via Metro) ───────────────────
-  # Both are denial-of-service via a crafted image buffer, and Trivy lists no
-  # fixed version for either. image-size reaches the tree only through Metro —
-  # the React Native bundler — at three points (metro, @expo/metro/metro,
-  # react-native/metro), all pinned `^1.0.2` by packages this repository does
-  # not control.
-  #
-  # Metro measures images at BUNDLE time, from the app's own asset directory in
-  # this repository. The input is not attacker-supplied: reaching it requires
-  # already being able to commit an image here, which is a larger compromise
-  # than a bundler DoS. Nothing in the shipped app calls image-size at runtime.
-  #
-  # These two appeared between the 21:17 and 21:34 CI runs on identical
-  # mobile-app content — Trivy re-downloads its database each run, so this is
-  # newly published CVE data, not a change in what we depend on.
-  #
-  # Revisit when Expo/React Native move Metro past image-size 1.2.1; that is
-  # the only route to a fix, since there is no patched 1.2.x.
-  - id: CVE-2025-71329
-    statement: "image-size DoS via crafted image buffer; transitive via Metro, bundle-time only, input is this repo's own assets. No fixed version."
-    expired_at: 2026-12-05
-  - id: CVE-2025-71330
-    statement: "image-size DoS via crafted ICNS buffer; transitive via Metro, bundle-time only, input is this repo's own assets. No fixed version."
-    expired_at: 2026-12-05
+    statement: "ecdsa Minerva signing-nonce timing leak; wontfix upstream. Transitive via hdwallet only; hdwallet uses coincurve for secp256k1 and never signs; the platform only derives receive addresses. No signing path uses ecdsa (JWT is PyJWT HS256/RS256 via cryptography). Re-reviewed 2026-12-04."
+    expired_at: 2027-02-02

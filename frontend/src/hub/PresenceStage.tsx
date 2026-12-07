@@ -29,6 +29,8 @@ import { createPortal } from 'react-dom';
 import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
 import { CommandCenter } from './presence/CommandCenter';
+import { LayoutSwitch } from './presence/LayoutSwitch';
+import type { PresenceLayout } from '../lib/presenceLayout';
 import type { PlaneFacts } from './presence/panelField';
 import { PresenceCore } from './PresenceCore';
 import { PresenceReferenceCards } from './PresenceReferenceCards';
@@ -36,6 +38,8 @@ import { PresencePicture } from './PresencePicture';
 
 // The live full-body figure is loaded on demand, so three.js stays out of the main bundle.
 const LivePresence3D = lazy(() => import('./LivePresence3D'));
+// The presence character (Rose, CC0 VRM; ADR 0066). The built-in figure above is its fallback.
+const PresenceCharacter = lazy(() => import('./character/PresenceCharacter'));
 // The moving background behind the presence. Also lazy, for the same reason.
 const AIHubThreeScene = lazy(() => import('./AIHubThreeScene'));
 import { useRovingFocus } from './useRovingFocus';
@@ -58,6 +62,7 @@ import { describePanel } from './panelSchema';
 import { geometryFor } from './layoutStrategy';
 import { CognitiveStream } from './cognitiveStream';
 import { selectSource } from './visionSource';
+import { usePresenceSignals } from './presenceSignals';
 import { useDisplays } from './useDisplays';
 import { assignSurfacesToScreens, describeDisplays } from './displays';
 import { PRESENTATION_FORMS, PRESENTATION_FORM_LABEL, registerFor, type PresentationForm } from './presentationForm';
@@ -118,8 +123,17 @@ export interface PresenceStageProps {
   composition?: 'stage' | 'command_center';
   /** What the hosting page measured, for the ambient field's statuses. */
   planeFacts?: PlaneFacts;
+  /**
+   * The operator's layout choice (stage or command center). When
+   * `onLayoutChange` is given the stage draws the switch; the hosting page
+   * owns persistence and the deep link.
+   */
+  presenceLayout?: PresenceLayout;
+  onLayoutChange?: (layout: PresenceLayout) => void;
   focusedId: string | null;
   listening: boolean;
+  /** performance.now() when the recogniser last heard words this turn, or null (Gate B item e). */
+  lastHeardAt?: number | null;
   muted: boolean;
   sttSupported: boolean;
   microphoneStatus?: string;
@@ -198,8 +212,8 @@ export interface PresenceStageProps {
 }
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
-  presence, channels, surfaces, focusedId, listening, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
-  composition = 'stage', planeFacts,
+  presence, channels, surfaces, focusedId, listening, lastHeardAt = null, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
+  composition = 'stage', planeFacts, presenceLayout, onLayoutChange,
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
@@ -267,6 +281,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   // Measured, not assumed. A three-of-twelve panel is ninety pixels wide on a
   // phone: it renders, it passes a screenshot test, and nobody can read it.
   const width = useViewportWidth();
+  // Refusal / reaction measurements for the face (GET /api/ai/presence/signals).
+  // The stage renders only inside the Super Admin's AI Core tab.
+  const face = usePresenceSignals(true);
   const reducedMotion = usePrefersReducedMotion();
 
   // §7 projections. The first one drives the main presence; a split adds the
@@ -769,6 +786,20 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   const presenceCore = (
     <PresenceCore
       presence={presence}
+      refused={face.refused}
+      reactedWithinMs={face.reactedWithinMs}
+      lastHeardAt={lastHeardAt}
+      // The stage passed no `micOpen`, so PresenceCore's default `false`
+      // overrode the listening state and the `listening` face could not show.
+      micOpen={listening}
+      // Defect 6 (AI_PRESENCE_ACTUAL.md): `mimicking` needs `visionLive` —
+      // frames actually arriving — and the stage knew its camera state but
+      // never passed it, so the mode could never fire. The hand detector's
+      // status is `measured` only when it is receiving frames
+      // (`HandDetector.receiving`), which is the per-frame measurement the
+      // face needs; before that it is a state an operator is in, not a
+      // claim that the camera is live.
+      visionLive={hands.status.state === 'measured'}
       // §26. The heaviest thing on this screen is the animated canvas, so
       // it is the first thing the frame budget takes away. Anything below
       // full fidelity stops it — the presence still draws, it stops
@@ -902,6 +933,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
               {`${budget.fidelity} fidelity`}
             </span>
           )}
+          {onLayoutChange && (
+            <LayoutSwitch layout={presenceLayout ?? 'stage'} onChange={onLayoutChange} />
+          )}
           <button
             type="button"
             ref={exitRef}
@@ -913,6 +947,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         </div>
       </header>}
 
+      {referenceArtwork && onLayoutChange && (
+        <LayoutSwitch
+          layout={presenceLayout ?? 'stage'}
+          onChange={onLayoutChange}
+          style={{ position: 'absolute', zIndex: 5, top: 16, right: 110 }}
+        />
+      )}
       {referenceArtwork && (
         <button
           type="button"
@@ -1045,20 +1086,35 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             // operator could not open the workspace from the artwork at all.
             // Neither offers touch anything (the hover titles do not exist
             // there), so the whole column passes the pointer through; the 3D
-            // presence is not rendered in this composition, and desktop hover
-            // is untouched.
-            pointerEvents: referenceArtwork && width < 768 ? 'none' : undefined,
+            // presence is not rendered in this composition.
+            //
+            // On desktop the same column is a full-row grid item stacked above
+            // the artwork (zIndex 1), so its empty area swallowed clicks too:
+            // measured in Chromium at 1440x900 (2026-11-09), elementFromPoint
+            // at the centre of the Agents and Risk hotspots returned this
+            // column, and neither button could be clicked. The column now
+            // always passes the pointer through in the artwork composition;
+            // its two hulls take it back on desktop so their hover titles work.
+            pointerEvents: referenceArtwork ? 'none' : undefined,
           }}
         >
           {!referenceArtwork && !commandCenterShown && (threeDReady ? (
             <Suspense fallback={presenceCore}>
-              <LivePresence3D
+              <PresenceCharacter
                 presence={presence}
                 reducedMotion={motion.level !== 'full'}
-                gaze={cardGaze}
                 size={Math.round((hasSurfaces ? 220 : 300) * scale)}
                 onActivate={() => inputRef.current?.focus()}
-                fallback={presenceCore}
+                fallback={
+                  <LivePresence3D
+                    presence={presence}
+                    reducedMotion={motion.level !== 'full'}
+                    gaze={cardGaze}
+                    size={Math.round((hasSurfaces ? 220 : 300) * scale)}
+                    onActivate={() => inputRef.current?.focus()}
+                    fallback={presenceCore}
+                  />
+                }
               />
             </Suspense>
             ) : (
@@ -1068,6 +1124,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             <ol
               aria-label="Recent conversation"
               style={{
+                pointerEvents: referenceArtwork && width >= 768 ? 'auto' : undefined,
                 margin: 0,
                 padding: '10px 12px',
                 listStyle: 'none',
@@ -1118,7 +1175,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             </ol>
           )}
           {(speaking || utterance || spokenAbout.length > 0) && (
-            <aside aria-label="Current explanation" style={{ width: 'min(100%, 46ch)', border: `1px solid ${accent ?? C.edge2}`, borderRadius: 9, padding: '9px 11px', background: 'rgba(12,22,38,.72)', textAlign: 'left' }}>
+            <aside aria-label="Current explanation" style={{ pointerEvents: referenceArtwork && width >= 768 ? 'auto' : undefined, width: 'min(100%, 46ch)', border: `1px solid ${accent ?? C.edge2}`, borderRadius: 9, padding: '9px 11px', background: 'rgba(12,22,38,.72)', textAlign: 'left' }}>
               <div style={{ ...label, color: accent ?? C.core }}>Explaining now · {PRESENTATION_FORM_LABEL[presentationForm]}</div>
               <div style={{ color: C.text, fontSize: 'var(--fs-label)', lineHeight: 1.45, marginTop: 'var(--space-4)' }}>{utterance || 'The current measured state is being explained in the conversation.'}</div>
               <div style={{ color: C.quiet, fontSize: 'var(--fs-micro)', marginTop: 'var(--space-5)' }}>{spokenAbout.length ? `Focus target: ${spokenAbout.map((id) => surfaces.find((surface) => surface.id === id)?.meaning ?? id).join(', ')}` : 'No measured focus target yet.'}</div>

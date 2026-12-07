@@ -1,0 +1,5 @@
+# Optional CPU perception models and packages the test suite imports that
+# requirements.txt does not name. Installed by scripts/setup_ai_env.sh.
+# Weights for rapidocr and mediapipe ship inside these wheels (Apache-2.0).
+rapidocr-onnxruntime==1.4.4
+mediapipe==0.10.21

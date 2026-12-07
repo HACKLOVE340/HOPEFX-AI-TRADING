@@ -74,6 +74,9 @@ def _frame_ancestors() -> str:
     return raw
 
 
+_OWNER_PAGE_PATH = "/api/presence/world/page"
+
+
 def _build_csp(allowed_origins: list[str]) -> str:
     """Build a Content-Security-Policy header value.
 
@@ -135,7 +138,8 @@ def _build_csp(allowed_origins: list[str]) -> str:
         # Blob URLs needed for chart image export and file downloads
         f"media-src 'none'; "
         f"object-src 'none'; "
-        f"frame-src 'none'; "
+        # AI Core frames the owner's presence page from this origin only.
+        f"frame-src 'self'; "
         f"frame-ancestors {_frame_ancestors()}; "
         f"base-uri 'self'; "
         f"form-action 'self';"
@@ -375,6 +379,17 @@ def setup_security_headers(app: FastAPI) -> None:
                 # would have loosened it for the entire platform to make one
                 # review page work.
                 if header == "Content-Security-Policy" and path.startswith("/review/"):
+                    continue
+                # The owner's presence world page (api/presence_world_page.py) is
+                # framed by AI Core as the Stage layout and brings a policy built
+                # from its own pinned bytes, with `frame-ancestors 'self'`. Only
+                # that exact path, and only when the route set the policy (a 200):
+                # a 401/403 there keeps the global CSP and X-Frame-Options: DENY.
+                if (
+                    path == _OWNER_PAGE_PATH
+                    and header in ("Content-Security-Policy", "X-Frame-Options")
+                    and "frame-ancestors 'self'" in response.headers.get("Content-Security-Policy", "")
+                ):
                     continue
                 response.headers[header] = value
 

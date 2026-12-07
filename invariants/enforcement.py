@@ -733,9 +733,15 @@ def enforce_agent_action(request: Any) -> EnforcementResult:
 # ════════════════════════════════════════════════════════════════════════════════
 # 3. ORDER AUTHORIZATION — no order reaches a broker without passing the risk gate
 # ════════════════════════════════════════════════════════════════════════════════
-def enforce_order_authorization(order: Any) -> EnforcementResult:
-    """Assert an order carries proof it passed the risk gate (a non-empty
+def enforce_order_authorization(order: Any, *, consume: bool = False) -> EnforcementResult:
+    """Assert an order carries proof it passed the risk gate (a
     ``risk_approval_token``) and is linked to a decision (``decision_id``).
+
+    The token must be one ``RiskManager.size_order`` issued in this process,
+    for this symbol and side, for at least this quantity, within
+    ``RISK_APPROVAL_TTL_S`` (``risk.approval_tokens``; RISK-AUD-04). Every
+    check verifies without using it up; ``consume=True`` is passed only at the
+    broker send, and a token can be used up once.
 
     This is the choke-point guarantee for No Unauthorized Trade + No Hidden
     Decision: in enforce mode an order missing either is refused. Reads both
@@ -759,6 +765,20 @@ def enforce_order_authorization(order: Any) -> EnforcementResult:
             )
         if not _get("decision_id"):
             out.append(_v("No Hidden Decision", CRITICAL, "order has no linked decision id"))
+        token = _get("risk_approval_token")
+        if token:
+            from risk import approval_tokens
+
+            side = _get("side") or _get("direction")
+            quantity = next(
+                (q for q in (_get("quantity"), _get("units"), _get("size")) if q is not None),
+                None,
+            )
+            symbol = _get("symbol")
+            verify = approval_tokens.consume if (consume and not out) else approval_tokens.check
+            problem = verify(str(token), symbol, getattr(side, "value", side), quantity)
+            if problem:
+                out.append(_v("No Unauthorized Trade", CONSTITUTIONAL, problem))
         return out
 
     return _safe("order_authorization", _check)

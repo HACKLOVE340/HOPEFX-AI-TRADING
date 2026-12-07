@@ -333,7 +333,7 @@ class RegimeRouter:
 
                 orch = _get_orch()
                 if orch is not None:
-                    import asyncio as _asyncio
+                    from core.task_handles import spawn
 
                     _event = {
                         "type": "REGIME_CHANGE",
@@ -342,11 +342,11 @@ class RegimeRouter:
                         "confidence": confidence,
                         "timestamp": ts,
                     }
-                    try:
-                        _loop = _asyncio.get_running_loop()
-                        _loop.create_task(orch.event_bus.publish(CH_SYSTEM, _event))
-                    except RuntimeError:  # nosec B110 — no running loop in sync context; publish is non-fatal
-                        pass  # no event loop in sync context
+                    spawn(
+                        orch.event_bus.publish(CH_SYSTEM, _event),
+                        name="regime_change_event",
+                        require_loop=True,
+                    )
             except Exception as _re:
                 logger.debug("REGIME_CHANGE event publish skipped: %s", _re)
 

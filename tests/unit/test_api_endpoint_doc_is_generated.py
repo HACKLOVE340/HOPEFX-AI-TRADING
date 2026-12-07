@@ -157,6 +157,10 @@ class TestTheAuthColumnDoesNotUnderstate:
             "/api/status",
             "/mobile/health",
             "/ws/live/stats",  # connection counts
+            # Pipeline probe: buffer size and capacity only, same class as the
+            # line above. Its two report routes require login (owner decision
+            # 2026-11-23), so they are deliberately NOT listed here.
+            "/api/web-vitals/health",
         }
 
         # Every other unauthenticated route must be explainable as one of these.

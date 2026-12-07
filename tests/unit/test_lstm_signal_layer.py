@@ -330,9 +330,23 @@ class TestStats:
 
 
 class TestIsAvailable:
-    def test_not_available_before_load(self):
-        layer = _make_layer()
+    def test_not_available_when_the_artifact_is_absent(self, tmp_path):
+        """Availability is a statement about the checkpoint, not about laziness.
+
+        This used to assert `is_available() is False` for a layer pointing at the
+        real committed checkpoint, because availability returned the flag that
+        only the lazy load sets. That made the test pass by encoding the defect:
+        the same instance scored 0.5533 on a 260-bar frame. A readiness check
+        must attempt the load it describes.
+        """
+        layer = _make_layer(model_path=tmp_path / "not_there.pt")
         assert layer.is_available() is False
+
+    def test_available_for_the_committed_checkpoint_before_any_predict(self):
+        layer = _make_layer()
+        if not layer._model_path.exists():  # pragma: no cover
+            pytest.skip("no committed LSTM checkpoint")
+        assert layer.is_available() is True
 
     def test_available_after_successful_load(self, tmp_path):
         model_file = tmp_path / "lstm.pt"

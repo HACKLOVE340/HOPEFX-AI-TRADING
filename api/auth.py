@@ -20,6 +20,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +128,36 @@ class TokenPayload(BaseModel):
     email: str | None = None
     username: str | None = None
     two_factor_verified: bool = False  # True only when TOTP 2FA was completed at login
+    #: Whether the *account* has a second factor configured at all. Distinct from the field
+    #: above: `two_factor_verified=False` with `second_factor_required=False` means "nothing
+    #: was proved, and this account does not have to prove it"; with `True` it means "the
+    #: factor is missing and demanded". Consumers that used to accept the first as if it were
+    #: the second are why these two are separate claims.
+    #:
+    #: Defaults to True, so a token minted before this field existed is treated as
+    #: factor-required — the strict reading. An old token cannot be made to look exempt.
+    second_factor_required: bool = True
+
+
+def factor_policy_satisfied(user: "TokenPayload") -> bool:
+    """Did this token satisfy the account's own second-factor policy?
+
+    Not a substitute for `two_factor_verified` — the two questions are different and only
+    one of them is a security claim:
+
+    * `two_factor_verified` — a factor was checked at login. Gates that stop a password-only
+      token from reaching nuclear controls must read *this* one (`require_superadmin_2fa`,
+      `api/ml_ops.py`).
+    * `factor_policy_satisfied` — the account either proved its factor or never had one. The
+      authority ladder for ordinary trading uses this, because refusing every order from
+      every account without TOTP is a policy change, not a bug fix, and it must not arrive as
+      a side effect of someone correcting a claim.
+
+    Written once, here, so the distinction survives the next reader.
+    """
+    if bool(getattr(user, "two_factor_verified", False)):
+        return True
+    return not bool(getattr(user, "second_factor_required", True))
 
 
 def _get_jwt_secret() -> str:
@@ -162,13 +193,13 @@ def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenP
         else:
             # General API callers retain their existing contract while tokens
             # with an audience claim remain decodable by PyJWT.
-            decode_options["verify_aud"] = False
+            decode_options["verify_aud"] = False  # type: ignore[assignment]
         payload = jwt.decode(
             token,
             secret,
             algorithms=["HS256"],
-            options=decode_options,
-            **decode_args,
+            options=decode_options,  # type: ignore[arg-type]
+            **decode_args,  # type: ignore[arg-type]
         )
 
         # Enforce access-token type — reject refresh tokens used as access tokens.
@@ -310,7 +341,7 @@ def get_current_user(
     return payload
 
 
-def require_role(minimum_role: str):
+def require_role(minimum_role: str) -> Any:
     """
     Dependency factory: require caller to hold at least `minimum_role`.
 

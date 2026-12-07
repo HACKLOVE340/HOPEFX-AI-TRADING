@@ -109,6 +109,10 @@ describe('camera and screen are separate browser consents', () => {
   });
 
   it('screen selection asks only for display permission and can be turned off', async () => {
+    // jsdom's HTMLMediaElement.play() is an unimplemented stub that returns
+    // undefined; browsers return a Promise, which the preview code chains on.
+    // Without this the stage crashes the moment the screen stream is committed.
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     const stop = vi.fn();
     const track = { stop, addEventListener: vi.fn() };
     const getUserMedia = vi.fn();
@@ -123,10 +127,14 @@ describe('camera and screen are separate browser consents', () => {
     fireEvent.click(button);
     await waitFor(() => expect(getDisplayMedia).toHaveBeenCalledTimes(1));
     expect(getUserMedia).not.toHaveBeenCalled();
-    expect(button).toHaveAttribute('aria-pressed', 'true');
+    // getDisplayMedia is called synchronously on click, but the button only
+    // reports pressed after the stream promise resolves and React commits the
+    // state. Wait for that observable condition rather than the call.
+    await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'));
 
     fireEvent.click(button);
     await waitFor(() => expect(stop).toHaveBeenCalled());
-    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'false'));
+    play.mockRestore();
   });
 });

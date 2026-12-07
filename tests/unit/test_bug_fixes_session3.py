@@ -359,9 +359,27 @@ class TestTradingFixes:
 
     def test_b904_raises_have_from_clause(self):
         """Key except blocks in trading.py must use raise-from."""
-        src = _source("api/trading.py")
-        # The TimeoutError handler for modify_position
-        assert "raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT" in src
+        # Checked on the parsed tree: this asserted the literal
+        # ``raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT``,
+        # which disappeared when the timeout handlers began raising a shared
+        # "outcome unknown" 504 (``_timeout_unknown``) while the property — every
+        # raise in these handlers chains its cause — still held.
+        import ast
+
+        tree = ast.parse(_source("api/trading.py"))
+        names = {"modify_position", "partial_close_position", "modify_order_for_user", "cancel_order_for_user"}
+        funcs = [n for n in ast.walk(tree) if isinstance(n, ast.AsyncFunctionDef) and n.name in names]
+        assert {f.name for f in funcs} == names
+        raises = [
+            r
+            for f in funcs
+            for h in ast.walk(f)
+            if isinstance(h, ast.ExceptHandler)
+            for r in ast.walk(h)
+            if isinstance(r, ast.Raise) and r.exc is not None
+        ]
+        assert raises, "observed no raise inside an except handler"
+        assert all(r.cause is not None for r in raises), [r.lineno for r in raises if r.cause is None]
 
     def test_nested_if_merged(self):
         """The IDOR ownership check must be a single ``if``, not nested ones.
@@ -737,7 +755,7 @@ FIXED_FILES = [
     "core/strategy_orchestra.py",
     "core/main_loop.py",
     "core/middleware.py",
-    "core/background_tasks.py",
+    "core/task_handles.py",
     "core/live_trading_gate.py",
     "core/regime_router.py",
     "brokers/oanda.py",

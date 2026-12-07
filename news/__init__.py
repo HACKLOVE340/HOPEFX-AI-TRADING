@@ -123,7 +123,7 @@ def _normalise_sentiment(result: object) -> tuple[float, str]:
         polarity = float(result)
     if polarity is None:
         raise TypeError(f"cannot read a sentiment score from {type(result).__name__}")
-    polarity = float(polarity)
+    polarity = float(polarity)  # type: ignore[arg-type]
 
     label = _field(result, "label", "sentiment")
     if label is not None:

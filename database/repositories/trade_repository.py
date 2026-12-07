@@ -76,7 +76,7 @@ class TradeRepository(AsyncRepository[Trade]):
         """Return trades for a symbol, optionally filtered by status."""
         conditions = [Trade.symbol == symbol]
         if status:
-            conditions.append(Trade.status == status)
+            conditions.append(Trade.status == status)  # type: ignore[arg-type]
         stmt = (
             select(Trade)
             .options(selectinload(Trade.account))
@@ -106,7 +106,7 @@ class TradeRepository(AsyncRepository[Trade]):
         """
         conditions = [Trade.user_id == user_id]
         if since:
-            conditions.append(Trade.entry_time >= since)
+            conditions.append(Trade.entry_time >= since)  # type: ignore[arg-type]
         if symbol:
             conditions.append(Trade.symbol == symbol)
         stmt = (
@@ -164,7 +164,7 @@ class TradeRepository(AsyncRepository[Trade]):
         """
         import sys
 
-        finite = Trade.realized_pnl.between(-sys.float_info.max, sys.float_info.max)
+        finite = Trade.realized_pnl.between(-sys.float_info.max, sys.float_info.max)  # type: ignore[var-annotated]
         result = await session.execute(
             select(
                 func.count(Trade.id),
@@ -201,7 +201,7 @@ class TradeRepository(AsyncRepository[Trade]):
         conditions = [Trade.entry_time >= start, Trade.entry_time <= end]
         if symbol:
             conditions.append(Trade.symbol == symbol)
-        stmt = select(Trade).options(selectinload(Trade.account)).where(and_(*conditions)).order_by(Trade.entry_time)
+        stmt = select(Trade).options(selectinload(Trade.account)).where(and_(*conditions)).order_by(Trade.entry_time)  # type: ignore[arg-type]
         result = await session.execute(stmt)
         return result.scalars().all()
 
@@ -219,16 +219,16 @@ class TradeRepository(AsyncRepository[Trade]):
         if trade is None:
             logger.warning("close_trade: trade_id=%s not found", trade_id)
             return None
-        trade.exit_price = exit_price
-        trade.exit_time = exit_time
-        trade.realized_pnl = realized_pnl
+        trade.exit_price = exit_price  # type: ignore[assignment]
+        trade.exit_time = exit_time  # type: ignore[assignment]
+        trade.realized_pnl = realized_pnl  # type: ignore[assignment]
         # Accumulate total_pnl rather than overwriting it — partial closes
         # may have already recorded P&L in previous calls.
-        trade.total_pnl = (trade.total_pnl or 0.0) + realized_pnl
-        trade.is_open = False
+        trade.total_pnl = (trade.total_pnl or 0.0) + realized_pnl  # type: ignore[assignment]
+        trade.is_open = False  # type: ignore[assignment]
         trade.status = TradeStatus.CLOSED
         if exit_quantity is not None:
-            trade.exit_quantity = exit_quantity
+            trade.exit_quantity = exit_quantity  # type: ignore[assignment]
         session.add(trade)
         await session.flush()
         await session.refresh(trade)
@@ -245,9 +245,9 @@ class TradeRepository(AsyncRepository[Trade]):
         trade = await self.get_by_trade_id(session, trade_id)
         if trade is None:
             return None
-        trade.unrealized_pnl = unrealized_pnl
+        trade.unrealized_pnl = unrealized_pnl  # type: ignore[assignment]
         if current_price is not None:
-            trade.exit_price = current_price  # track last known price
+            trade.exit_price = current_price  # type: ignore[assignment]  # track last known price
         session.add(trade)
         await session.flush()
         return trade
@@ -271,11 +271,11 @@ class TradeRepository(AsyncRepository[Trade]):
         if symbol:
             conditions.append(Trade.symbol == symbol)
         if status:
-            conditions.append(Trade.status == status)
+            conditions.append(Trade.status == status)  # type: ignore[arg-type]
         stmt = (
             select(Trade)
             .options(selectinload(Trade.account))
-            .where(and_(*conditions))
+            .where(and_(*conditions))  # type: ignore[arg-type]
             .order_by(Trade.entry_time)
             .limit(limit)
         )

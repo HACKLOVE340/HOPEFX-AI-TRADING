@@ -24,6 +24,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.git_env import scrubbed_env
+
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,7 +44,7 @@ def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True)
+    subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True, env=scrubbed_env())
 
 
 @pytest.fixture

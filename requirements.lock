@@ -4,8 +4,20 @@
 # Regenerate with: pip-compile requirements.txt --output-file requirements.lock --strip-extras
 #
 # Usage:
-#   pip install -r requirements.lock   # exact reproducible install
+#   pip install -r requirements.lock   # exact reproducible install (Python 3.12 ONLY)
 #   pip install -r requirements.txt    # flexible install (development)
+#
+# Python version: this file is generated on 3.12 (.github/workflows/lockfile.yml)
+# and SEVEN of its 300 pins declare Requires-Python >=3.12 — contourpy 1.4.0,
+# deprecated 3.0.1, networkx 3.7, numpy 2.5.4, scipy 1.18.1, shap 0.54.1,
+# xgboost 3.4.1. On 3.11 `pip install -r requirements.lock` fails outright:
+#   ERROR: Could not find a version that satisfies the requirement contourpy==1.4.0
+# pyproject.toml declares requires-python ">=3.11,<3.13", so 3.11 is a
+# supported interpreter that this file cannot install on. The Docker image is
+# python:3.12-slim, which is why deployments work; CI at 3.11 installs
+# requirements-ci.lock.txt instead, whose pins do resolve. Until either the
+# floor or the pins change, treat "exact reproducible install" as a 3.12
+# statement. tests/unit/test_the_lock_is_installable_where_it_claims.py pins it.
 #
 # Do NOT edit manually. Regenerate when upgrading dependencies.
 absl-py==2.5.1
@@ -211,7 +223,7 @@ feedparser==6.0.14
     # via -r requirements.txt
 feedparser-sgmllib==2.1.0
     # via feedparser
-filelock==4.2.9
+filelock==4.3.0
     # via
     #   -r requirements.txt
     #   huggingface-hub

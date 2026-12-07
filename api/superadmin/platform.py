@@ -26,6 +26,8 @@ from ._shared import (
 )
 from api.error_details import safe_error
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -585,11 +587,12 @@ async def set_maintenance_mode(body: MaintenanceBody, user: TokenPayload = Depen
 @router.post("/platform/broadcast")
 async def broadcast_message(body: BroadcastBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
     _log_superadmin_action(user, "broadcast", f"[{body.type}] {body.title}")
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("broadcast_message")
     try:
-        from cache.redis_client import get_sync_redis_client
         import json
 
-        rc = get_sync_redis_client()
         if rc:
             msg = {"title": body.title, "body": body.body, "type": body.type, "ts": _utcnow().isoformat()}
             rc.lpush("platform:broadcasts", json.dumps(msg))
@@ -664,6 +667,22 @@ def _save_engine_config(cfg: dict) -> bool:
     return bool(cs.set(_ENGINE_CONFIG_KEY, json.dumps(cfg)))
 
 
+def _live_kill_switch_active() -> bool | None:
+    """The kill switch every order path consults: True / False, or None if unreadable.
+
+    Status pages used to report a persisted copy (or a config-store string), which
+    missed every activation that did not come through the superadmin route.
+    """
+    try:
+        from kill_switch import get_kill_switch
+
+        value = get_kill_switch().is_active()
+    except Exception as exc:  # unreadable is unknown, never "off"
+        logger.error("kill switch state unreadable for status: %s", type(exc).__name__)
+        return None
+    return value if isinstance(value, bool) else None
+
+
 @router.get("/engine/status")
 async def get_engine_status(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Rich engine status: config + live app_state engine attributes.
@@ -683,7 +702,8 @@ async def get_engine_status(user: TokenPayload = Depends(_require_superadmin)) -
 
     result: dict = {
         "status": cfg.get("engine_status", "running"),
-        "kill_switch_active": cfg.get("kill_switch_active", False),
+        # The live switch, not the persisted copy (item 9).
+        "kill_switch_active": _live_kill_switch_active(),
         # Frontend EngineStatus interface fields
         "running": cfg.get("engine_status", "running") not in ("stopped", "paused"),
         "uptime_seconds": 0,
@@ -821,19 +841,27 @@ async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(
                 active = bool(switch.is_active())
             except Exception:
                 logger.error("Could not read kill-switch state after transition failure", exc_info=True)
-        return {
-            "ok": False,
-            "kill_switch_active": active,
-            "error": "Kill switch transition failed; trading remains halted or requires operator verification.",
-        }
+        # An error status, not 200 {"ok": false}: a caller that reads the status
+        # code must not see a refused or failed transition as success.
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "kill_switch_active": active,
+                "error": "Kill switch transition failed; trading remains halted or requires operator verification.",
+            },
+        )
 
     if switch is None:
         _log_superadmin_action(user, "kill_switch_transition_failed", str(body.enabled))
-        return {
-            "ok": False,
-            "kill_switch_active": None,
-            "error": "Kill switch instance is unavailable; verify engine status before trading.",
-        }
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "ok": False,
+                "kill_switch_active": None,
+                "error": "Kill switch instance is unavailable; verify engine status before trading.",
+            },
+        )
 
     try:
         cfg = _load_engine_config()
@@ -851,11 +879,14 @@ async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(
             except Exception as halt_exc:
                 logger.critical("Failed to re-activate kill switch after persistence error: %s", halt_exc)
         _log_superadmin_action(user, "kill_switch_state_persist_failed", str(body.enabled))
-        return {
-            "ok": False,
-            "kill_switch_active": bool(switch is not None and switch.is_active()),
-            "error": "Kill switch state persistence failed; verify engine status before trading.",
-        }
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "ok": False,
+                "kill_switch_active": bool(switch is not None and switch.is_active()),
+                "error": "Kill switch state persistence failed; verify engine status before trading.",
+            },
+        ) from exc
 
     _log_superadmin_action(user, "kill_switch", str(body.enabled))
     return {"ok": True, "kill_switch_active": bool(switch.is_active())}

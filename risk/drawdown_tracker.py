@@ -314,12 +314,35 @@ class DrawdownTracker:
         lots: float,
         account_balance: float,
         pip_value: float = 1.0,
+        max_risk_pct: float | None = None,
     ) -> tuple[bool, str]:
         """
         Re-check risk when modifying an order's stop-loss.
 
         Ensures the new SL does not increase risk beyond the per-trade limit.
         Called before sending a modify_order to the broker.
+
+        `max_risk_pct` is the ceiling to enforce. The tracker does not own that
+        decision and used to re-derive it from `RISK_MAX_POSITION_SIZE_PCT` here,
+        which meant a `RiskManager` configured through `RiskConfig` — the way the
+        app wires risk, and the way a test asserts — measured a modification
+        against a different number than the one it used to size the position. A
+        deployment with `RiskConfig(max_position_size_pct=0.10)` and no env var got
+        5 % on modify and 5 % on open by accident, while one with
+        `max_position_size_pct=0.02` got 5 % on modify where 2 % was promised, and a
+        superadmin risk override widened the open path and left the modify path
+        untouched: two answers to one question, the second one reached while reducing
+        an exposure during an incident. Standalone callers may still omit the argument
+        and get the environment default; `RiskManager` always passes the resolved
+        ceiling (config-tightened; a stored superadmin grant no longer widens it, by owner
+        decision 2026-11-29) so there is exactly one number.
+
+        Two similarly-named environment variables exist here and they are not the same knob: the
+        manager reads `RISK_MAX_POSITION_PCT`, this default reads `RISK_MAX_POSITION_SIZE_PCT`. A
+        deployment that sets the second to change the modify ceiling changes nothing for anything
+        routed through `RiskManager`, which is everything the app does. Unifying them is a
+        deployment-visible decision, deliberately not taken here, and the asymmetry is recorded in
+        `docs/audit/CORRECTION_REGISTER.md`.
 
         Parameters
         ----------
@@ -338,11 +361,13 @@ class DrawdownTracker:
         risk_amount = new_stop_loss_distance * lots * pip_value
         risk_pct = risk_amount / account_balance
 
-        max_risk_pct = float(os.getenv("RISK_MAX_POSITION_SIZE_PCT", "0.05"))
-        if risk_pct > max_risk_pct:
+        ceiling = (
+            float(os.getenv("RISK_MAX_POSITION_SIZE_PCT", "0.05")) if max_risk_pct is None else float(max_risk_pct)
+        )
+        if risk_pct > ceiling:
             return (
                 False,
-                f"Modified SL increases risk to {risk_pct:.2%} > max {max_risk_pct:.2%}",
+                f"Modified SL increases risk to {risk_pct:.2%} > max {ceiling:.2%}",
             )
 
         # Also check that we're not already in a daily breach

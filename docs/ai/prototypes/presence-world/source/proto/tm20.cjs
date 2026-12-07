@@ -1,0 +1,27 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m20_results.txt (80 samples, 0 inside furniture, four looks, send/arrive/help).
+// M20 tests: residents never inside furniture (sampled), send-away walks out, send-in arrives, help visit, looks vary. Appends to m20_results.txt
+const { chromium } = require('playwright'); const fs=require('fs'); const motion=process.argv[2]||'full';
+const out=(o)=>{ (globalThis.__R=globalThis.__R||[]).push(JSON.parse(JSON.stringify(o))); o.motion=motion; fs.appendFileSync('m20_results.txt', JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,600)); }; const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+(async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await (await b.newContext({viewport:{width:1700,height:1000}, reducedMotion: motion==='reduced'?'reduce':'no-preference'})).newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('pageerror',e=>logs.push(e.message.slice(0,200)));
+await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForFunction('window.__proto && window.__proto.S.glb!==undefined',null,{timeout:150000}); await wait(1500);
+const P=(f,a)=>p.evaluate(f,a);
+await P(async()=>{ const X=window.__proto; X.SCEN.roam('governance'); const t0=Date.now(); while(Date.now()-t0<150000){ const i=X.info(); if(i.mode==='interior'&&!i.running) break; await new Promise(r=>setTimeout(r,400)); } });
+await P(()=>{ const X=window.__proto; X.ROSTER.clockMin=10*60+10; X.ROSTER.paused=true; X.ROSTER.ver++; X.assignBodies('governance', false); }); await wait(1500);
+const r={test:'residents'}; let inside=0, samples=0;
+for (let k=0;k<20;k++){ const s=await P(()=>{ const X=window.__proto; const room=X.rooms.governance; return room.residents.filter(R=>R.root.visible&&R.agent).map(R=>{ const x=R.root.position.x, z=R.root.position.z; return room.col.some(([a,b,c,d])=>x>a&&x<b&&z>c&&z<d) && !(R.resting); }); }); samples+=s.length; inside+=s.filter(Boolean).length; await wait(700); }
+r.samples=samples; r.insideFurniture=inside;
+r.looks=await P(()=>window.__proto.rooms.governance.residents.filter(R=>R.root.visible&&R.agent).map(R=>R.skin.color.getHexString()+'/'+R.hairs.findIndex(h=>h.visible)));
+r.send=await P(async()=>{ const X=window.__proto; const room=X.rooms.governance; const Rb=room.residents.find(R=>R.root.visible&&R.agent&&!R.agent.real); if(!Rb) return 'no body'; const a=Rb.agent; X.sendAgent(a,'Engineering'); const leaving=Rb.leaving; const t0=Date.now(); while(Date.now()-t0<90000){ if(!Rb.root.visible||Rb.agent!==a) break; await new Promise(r=>setTimeout(r,300)); } return {agent:a.name, leavingTo:leaving, goneAfterWalk:!(Rb.root.visible&&Rb.agent===a)}; });
+r.arrive=await P(async()=>{ const X=window.__proto; const a=X.ROSTER.list.find(x=>!x.real&&x.home==='Design'); X.sendAgent(a,'Model Governance'); await new Promise(r=>setTimeout(r,400)); const room=X.rooms.governance; const Rb=room.residents.find(R=>R.agent===a); return {agent:a.name, hasBody:!!Rb, arriving:Rb?Rb.arriving:null, label:Rb?Rb.lastKey:null}; });
+r.help=await P(async()=>{ const X=window.__proto; const room=X.rooms.governance; const cand=X.ROSTER.list.filter(a=>!a.real&&X.agentState(a).state==='working'&&X.agentState(a).where==='Model Governance'&&!X.HELP.lastRaise.has(a.id)); if(!cand.length) return 'no working governance agent now'; const res=X.raiseIssue(cand[0],'review'); if(!res.ok) return res; const iss=X.HELP.issues.find(i=>i.id===res.id); X.assignBodies('governance', true); const t1=Date.now(); while(Date.now()-t1<40000){ const H0=room.residents.find(R=>R.agent&&R.agent.id===iss.helper); if(H0&&H0.task&&H0.helpTarget) break; await new Promise(r=>setTimeout(r,500)); } const H=room.residents.find(R=>R.agent&&R.agent.id===iss.helper); const O=room.residents.find(R=>R.agent&&R.agent.id===iss.owner); return {ownerHasBody:!!O, issue:res.id, helper:iss.helper&&X.ROSTER.byId.get(iss.helper).name, helperHasBody:!!H, helperTask:H&&H.task?{act:H.task.act, to:H.helpTarget}:null}; });
+await wait(3000); await p.locator('#frame').screenshot({path:'milestones/M20_residents_'+motion+'.png',timeout:180000});
+r.errors=(await P(()=>window.__proto.errors.filter(e=>!/watchdog/.test(e)))).concat(logs); out(r); const R=globalThis.__R||[]; const T=(n)=>R.find(x=>x.test===n); const noErr=(o)=>!o||!o.errors||o.errors.length===0;
+
+{ const r=T('residents'); A.check('tm20: residents were sampled and none stood inside furniture', !!r && r.samples>0 && r.insideFurniture===0, r&&{samples:r.samples,inside:r.insideFurniture});
+  A.check('tm20: four residents with differing looks', !!r && r.looks.length===4 && new Set(r.looks).size>=3, r&&r.looks);
+  A.check('tm20: sending an agent away walks it out of the room', !!r && r.send.goneAfterWalk===true, r&&r.send);
+  A.check('tm20: sending an agent in gives it a body that arrives', !!r && r.arrive.hasBody===true && r.arrive.arriving===true, r&&r.arrive);
+  A.check('tm20: a help request brings the helper to the owner with a give task (or none was available)', !!r && (typeof r.help==='string' || (r.help.ownerHasBody===true && r.help.helperHasBody===true && r.help.helperTask && r.help.helperTask.act==='give')), r&&r.help);
+  A.check('tm20: no page errors', !!r && noErr(r), r&&r.errors); }
+await b.close(); })();

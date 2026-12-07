@@ -58,10 +58,31 @@ def _canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
 
 
+#: Variables that point git at a particular repository. `GIT_DIR` wins over `-C`, so a process started from a
+#: git hook would otherwise record the metadata of the repository that is committing instead of `repo`.
+#: A deliberate subset of `scripts/git_env.py` (a production module does not import `scripts`);
+#: `tests/unit/test_git_hook_environment_is_scrubbed.py` fails if this set names a variable that
+#: `git rev-parse --local-env-vars` does not.
+_REPO_LOCATING_ENV = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+)
+
+
+def _git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in _REPO_LOCATING_ENV}
+
+
 def _run_git(repo: Path, *args: str) -> str:
     try:
         result = subprocess.run(
             ["git", "-C", str(repo), *args],
+            env=_git_env(),
             check=True,
             capture_output=True,
             text=True,
@@ -99,6 +120,7 @@ def _tracked(path: Path, repo: Path) -> bool:
     try:
         subprocess.run(
             ["git", "-C", str(repo), "ls-files", "--error-unmatch", "--", relative],
+            env=_git_env(),
             check=True,
             capture_output=True,
             text=True,
@@ -184,12 +206,70 @@ def create_record(
     return record
 
 
+def _is_full_hex(value: Any) -> bool:
+    """A full lowercase 40-hex object id; never a ref name, abbreviation or option."""
+    return isinstance(value, str) and len(value) == 40 and all(char in _HEX64 for char in value)
+
+
+def _git_bytes(repo: Path, *args: str) -> bytes:
+    """Run git with an argument list (no shell) and return stdout bytes; raise `LineageError` on failure."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo), *args],
+            env=_git_env(),
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise LineageError(f"git object unavailable: {exc}") from exc
+    return result.stdout
+
+
+def _check_pinned_hash(row: dict[str, Any], repo: Path, expected: str) -> None:
+    """Verify the bytes of `row['path']` AT `row['git_revision']`, an immutable git object.
+
+    The recorded sha256 is still the claim being checked; the revision only says where those
+    bytes live. A commit (or path) absent from this clone is a failure, never a pass, so a
+    shallow checkout cannot make a pinned row vanish from the check.
+    """
+    revision = row.get("git_revision")
+    if not _is_full_hex(revision):
+        raise LineageError(f"invalid git revision (need a full 40-hex commit id) in lineage row: {row.get('path')!r}")
+    blob = row.get("git_blob")
+    if blob is not None and not _is_full_hex(blob):
+        raise LineageError(f"invalid git blob id (need 40 hex) in lineage row: {row.get('path')!r}")
+    rel = str(row.get("path", ""))
+    parts = Path(rel).parts
+    if not rel or Path(rel).is_absolute() or ".." in parts or rel.startswith("-") or "\\" in rel:
+        raise LineageError(f"pinned lineage path must be repo-relative: {rel!r}")
+    spec = f"{revision}:{Path(rel).as_posix()}"
+    try:
+        _git_bytes(repo, "cat-file", "-e", f"{revision}^{{commit}}")
+        found_blob = _git_bytes(repo, "rev-parse", "--verify", "--end-of-options", spec).decode("ascii").strip()
+        content = _git_bytes(repo, "cat-file", "blob", found_blob)
+    except LineageError as exc:
+        raise LineageError(
+            f"pinned lineage object not available (commit {revision[:12]} or path {rel!r} missing from this clone; "
+            f"fetch full history): {exc}"
+        ) from exc
+    if blob is not None and found_blob != blob:
+        raise LineageError(f"lineage git blob id mismatch for {rel!r} at {revision[:12]}")
+    if hashlib.sha256(content).hexdigest() != expected:
+        raise LineageError(f"lineage SHA-256 mismatch for {rel!r} at pinned revision {revision[:12]}")
+
+
 def _check_hash(row: dict[str, Any], repo: Path) -> None:
-    path = Path(str(row.get("path", "")))
-    resolved = path if path.is_absolute() else repo / path
     expected = row.get("sha256")
     if not isinstance(expected, str) or len(expected) != 64 or any(char not in _HEX64 for char in expected.lower()):
         raise LineageError(f"invalid SHA-256 in lineage row: {row.get('path')!r}")
+    if "git_blob" in row and "git_revision" not in row:
+        raise LineageError(f"git_blob without git_revision in lineage row: {row.get('path')!r}")
+    if "git_revision" in row:
+        _check_pinned_hash(row, repo, expected)
+        return
+    path = Path(str(row.get("path", "")))
+    resolved = path if path.is_absolute() else repo / path
     if not resolved.is_file():
         raise LineageError(f"lineage file is missing: {resolved}")
     actual = sha256_file(resolved)

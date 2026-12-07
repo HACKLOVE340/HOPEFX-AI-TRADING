@@ -276,8 +276,6 @@ class ServiceCircuitBreaker:
             # a sync context inside _set_state. Never await here.
             try:
                 _redis_sync: Any = importlib.import_module("redis")
-                import os as _os
-
                 from cache.redis_client import redis_url_for_clients
 
                 _configured_url = redis_url_for_clients()

@@ -21,6 +21,11 @@ from core.ai_tool_permissions import ToolRisk
 
 
 def _dept(*handlers: object) -> Department:
+    from typing import cast
+    from collections.abc import Callable
+    from typing import Any
+
+    typed_handlers = [cast("Callable[..., Any] | None", h) for h in handlers]
     return Department(
         key="probe",
         title="Probe",
@@ -28,7 +33,7 @@ def _dept(*handlers: object) -> Department:
         agents=(),
         actions=tuple(
             DepartmentAction(name=f"probe.a{i}", risk=ToolRisk.READ_ONLY, summary="", handler=h)
-            for i, h in enumerate(handlers)
+            for i, h in enumerate(typed_handlers)
         ),
         memory=(),
         awareness=(),

@@ -260,6 +260,13 @@ def _bind_trade_receipt(directory: Path, artifact: Path) -> None:
         json.dumps(
             {
                 "model_sha256": digest,
+                # A promotion fixture must look like a record of realised fills:
+                # an unlabelled ledger is refused for want of a kind, and these
+                # tests would then fail for a reason unrelated to rollback.
+                "evidence_kind": "realized_trades",
+                # F268 (8df9957b1): a realised ledger must also say whose fills
+                # these were; `paper_broker` is the honest plane for a fixture.
+                "evidence_plane": "paper_broker",
                 "annualization_factor": 10,
                 "symbols": [{"symbol": "XAUUSD", "trades": trades}],
             }

@@ -49,6 +49,12 @@ def test_nuclear_score_endpoint_smoke() -> None:
     # No news manager wired in a bare app → endpoint still responds cleanly.
     app = FastAPI()
     app.include_router(router)
+    # T0-02 (owner decision 2026-11-27): the news routes require a token.
+    from types import SimpleNamespace
+
+    from api.auth import get_current_user
+
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(sub="news-reader", role="trader")
     client = TestClient(app)
     r = client.get("/api/news/nuclear-score?symbol=XAUUSD")
     assert r.status_code == 200

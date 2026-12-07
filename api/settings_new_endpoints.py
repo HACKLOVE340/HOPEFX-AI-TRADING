@@ -151,7 +151,7 @@ class IntegrationsPayload(BaseModel):
 
 
 @router.get("/api/settings/integrations")
-async def get_integrations(user: TokenPayload = Depends(get_current_user)):
+async def get_integrations(user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     data = _load_from_db(f"integrations:{uid}", {})
     # Never return raw passwords/secrets — mask them
@@ -168,7 +168,7 @@ async def get_integrations(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/api/settings/integrations")
-async def save_integrations(payload: IntegrationsPayload, user: TokenPayload = Depends(get_current_user)):
+async def save_integrations(payload: IntegrationsPayload, user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     existing = _load_from_db(f"integrations:{uid}", {})
     data = {**existing, **payload.model_dump()}
@@ -229,7 +229,7 @@ def _resolve_and_validate_webhook_url(url: str) -> str:
                 detail="Webhook URL must not target internal or reserved addresses",
             )
         if safe_ip is None:
-            safe_ip = addr  # pin to first validated address
+            safe_ip = addr  # type: ignore[assignment]  # pin to first validated address
 
     if safe_ip is None:
         raise HTTPException(status_code=400, detail="Webhook URL could not be resolved to a valid address")
@@ -242,7 +242,7 @@ def _resolve_and_validate_webhook_url(url: str) -> str:
 
 
 @router.post("/api/settings/integrations/test-webhook")
-async def test_webhook(payload: WebhookTestPayload, user: TokenPayload = Depends(get_current_user)):
+async def test_webhook(payload: WebhookTestPayload, user: TokenPayload = Depends(get_current_user)) -> Any:
     if not payload.url.startswith("https://"):
         raise HTTPException(status_code=400, detail="Webhook URL must use HTTPS")
 
@@ -289,20 +289,20 @@ class PrivacyPayload(BaseModel):
 
 
 @router.get("/api/settings/privacy")
-async def get_privacy(user: TokenPayload = Depends(get_current_user)):
+async def get_privacy(user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     return _load_from_db(f"privacy:{uid}", PrivacyPayload().model_dump())
 
 
 @router.post("/api/settings/privacy")
-async def save_privacy(payload: PrivacyPayload, user: TokenPayload = Depends(get_current_user)):
+async def save_privacy(payload: PrivacyPayload, user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     _save_to_db(f"privacy:{uid}", payload.model_dump())
     return {"status": "saved"}
 
 
 @router.get("/api/settings/privacy/export")
-async def export_user_data(user: TokenPayload = Depends(get_current_user)):
+async def export_user_data(user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     export: dict[str, Any] = {
         "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -343,13 +343,13 @@ class AccessibilityPayload(BaseModel):
 
 
 @router.get("/api/settings/accessibility")
-async def get_accessibility(user: TokenPayload = Depends(get_current_user)):
+async def get_accessibility(user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     return _load_from_db(f"accessibility:{uid}", AccessibilityPayload().model_dump())
 
 
 @router.post("/api/settings/accessibility")
-async def save_accessibility(payload: AccessibilityPayload, user: TokenPayload = Depends(get_current_user)):
+async def save_accessibility(payload: AccessibilityPayload, user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     _save_to_db(f"accessibility:{uid}", payload.model_dump())
     return {"status": "saved"}
@@ -370,7 +370,7 @@ _ADMIN_SCOPES = frozenset({"read", "trade", "admin"})
 
 
 @router.get("/api/settings/api-keys")
-async def list_api_keys(user: TokenPayload = Depends(get_current_user)):
+async def list_api_keys(user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     keys = _load_from_db(f"api_keys:{uid}", {"api_keys": []}).get("api_keys", [])
     # Never return full key — only prefix.
@@ -399,7 +399,7 @@ async def list_api_keys(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/api/settings/api-keys", status_code=201)
-async def create_api_key(payload: CreateApiKeyPayload, user: TokenPayload = Depends(get_current_user)):
+async def create_api_key(payload: CreateApiKeyPayload, user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     if not payload.name.strip():
         raise HTTPException(status_code=400, detail="Key name is required")
@@ -442,7 +442,7 @@ async def create_api_key(payload: CreateApiKeyPayload, user: TokenPayload = Depe
 
 
 @router.delete("/api/settings/api-keys/{key_id}")
-async def revoke_api_key(key_id: str, user: TokenPayload = Depends(get_current_user)):
+async def revoke_api_key(key_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     uid = user.sub
     store = _load_from_db(f"api_keys:{uid}", {"api_keys": []})
     keys = store.get("api_keys", [])
@@ -486,7 +486,7 @@ _SYSTEM_DEFAULTS: dict[str, Any] = {
 
 
 @router.post("/api/admin/backup/trigger")
-async def trigger_backup(user: TokenPayload = Depends(require_role("admin"))):
+async def trigger_backup(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     try:
         from database.backup import run_backup
 
@@ -505,21 +505,37 @@ async def trigger_backup(user: TokenPayload = Depends(require_role("admin"))):
 
 
 @router.post("/api/admin/kill-switch/global")
-async def global_kill_switch(user: TokenPayload = Depends(require_role("admin"))):
+async def global_kill_switch(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     try:
         from api.admin import log_activity
 
         log_activity(f"GLOBAL KILL SWITCH activated by admin {user.sub}")
     except Exception:
         logger.debug("Suppressed exception (no detail) in %s", __name__)
+    # This route used to write `global_kill_switch=true` to the config store,
+    # which nothing reads, and answer "activated" while trading continued. It now
+    # activates the process kill switch every order path consults, and says so
+    # only when the switch reads active afterwards.
     try:
-        from core.config_store import config_store
+        from kill_switch import get_kill_switch
 
-        config_store.set("global_kill_switch", "true")
-    except Exception:
-        logger.debug("Suppressed exception (no detail) in %s", __name__)
+        switch = get_kill_switch()
+        switch.activate(f"Global kill switch by admin {user.sub}")
+        active = switch.is_active()
+    except Exception as exc:
+        logger.critical("GLOBAL KILL SWITCH activation FAILED: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Kill switch activation failed; trading may still be running. Verify engine status.",
+        ) from exc
+    if active is not True:
+        logger.critical("GLOBAL KILL SWITCH activation not confirmed: is_active() returned %r", active)
+        raise HTTPException(
+            status_code=503,
+            detail="Kill switch did not read active after activation; trading may still be running.",
+        )
     logger.critical("GLOBAL KILL SWITCH activated")
-    return {"status": "activated", "timestamp": int(time.time())}
+    return {"status": "activated", "kill_switch_active": True, "timestamp": int(time.time())}
 
 
 # ── SMTP test (admin only) ────────────────────────────────────────────────────
@@ -535,7 +551,7 @@ class SmtpTestPayload(BaseModel):
 
 
 @router.post("/api/admin/settings/test-smtp")
-async def test_smtp(payload: SmtpTestPayload, user: TokenPayload = Depends(require_role("admin"))):
+async def test_smtp(payload: SmtpTestPayload, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     if not payload.host:
         raise HTTPException(status_code=400, detail="SMTP host is required")
     try:
@@ -665,7 +681,7 @@ def get_performance_metrics(user: TokenPayload = Depends(require_role("admin")))
         import os as _os2
 
         _t0 = _time_perf.perf_counter()
-        _rc = _redis_mod.Redis.from_url(
+        _rc = _redis_mod.Redis.from_url(  # type: ignore[attr-defined]
             redis_url_with_password(_os2.environ.get("REDIS_URL", "redis://localhost:6379/0")),
             socket_connect_timeout=1,
             socket_timeout=1,
@@ -687,7 +703,7 @@ def get_performance_metrics(user: TokenPayload = Depends(require_role("admin")))
 
     # ── DB pool health ────────────────────────────────────────────────────────
     try:
-        from database.session import async_session_factory
+        from database.session import async_session_factory  # type: ignore[import-not-found]
 
         pool = getattr(async_session_factory, "kw", {}).get("bind", None)
         if pool is None:

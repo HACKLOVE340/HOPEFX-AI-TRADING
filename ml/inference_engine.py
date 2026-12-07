@@ -32,7 +32,6 @@ Usage
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import functools
 import hashlib
@@ -182,7 +181,7 @@ def _prefix_counts(names: list[str]) -> dict[str, int]:
     return dict(counts.most_common())
 
 
-def _init_prometheus():
+def _init_prometheus() -> Any:
     """
     Initialise Prometheus counters/gauges/histograms with dedup guard.
 
@@ -192,40 +191,40 @@ def _init_prometheus():
 
     class _Noop:
         class _C:
-            def labels(self, **_kw):
+            def labels(self, **_kw: Any) -> Any:
                 return self
 
-            def inc(self, *a, **kw):
+            def inc(self, *a: Any, **kw: Any) -> Any:
                 pass
 
-            def observe(self, *a, **kw):
+            def observe(self, *a: Any, **kw: Any) -> Any:
                 pass
 
-            def set(self, *a, **kw):
+            def set(self, *a: Any, **kw: Any) -> Any:
                 pass
 
-        def __getattr__(self, _name):
+        def __getattr__(self, _name: str) -> Any:
             return self._C()
 
     try:
         from prometheus_client import REGISTRY, Counter, Gauge, Histogram
 
-        def _counter(name, doc, labels=None):
+        def _counter(name: str, doc: str, labels: Any = None) -> Any:
             try:
                 return Counter(name, doc, labels or [])
             except ValueError:
                 return REGISTRY._names_to_collectors.get(name)
 
-        def _histogram(name, doc, labels=None, buckets=None):
+        def _histogram(name: str, doc: str, labels: Any = None, buckets: Any = None) -> Any:
             kw = {"labelnames": labels or []}
             if buckets:
                 kw["buckets"] = buckets
             try:
-                return Histogram(name, doc, **kw)
+                return Histogram(name, doc, **kw)  # type: ignore[arg-type]
             except ValueError:
                 return REGISTRY._names_to_collectors.get(name)
 
-        def _gauge(name, doc, labels=None):
+        def _gauge(name: str, doc: str, labels: Any = None) -> Any:
             try:
                 return Gauge(name, doc, labels or [])
             except ValueError:
@@ -557,7 +556,7 @@ class InferenceEngine:
 
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
-    def _get_predictor(self, symbol: str | None = None):
+    def _get_predictor(self, symbol: str | None = None) -> Any:
         if self._reload_failure_reason:
             return None
         try:
@@ -572,7 +571,7 @@ class InferenceEngine:
                     previous_path = getattr(previous, "model_path", None)
                     if previous_path is not None:
                         self._previous_model_path = Path(previous_path)
-                self._predictor = candidate
+                self._predictor = candidate  # type: ignore[assignment]
                 self._active_model_path = Path(candidate.model_path)
                 self._meta_cache = None
                 logger.info(
@@ -632,7 +631,7 @@ class InferenceEngine:
             logger.debug("MTF fusion unavailable: %s", exc)
             return None
 
-    def _get_online_learner(self):
+    def _get_online_learner(self) -> Any:
         """
         Return the SklearnOnlineLearner singleton if online learning is enabled.
 
@@ -649,13 +648,13 @@ class InferenceEngine:
         try:
             from ml.online_learner import get_online_learner
 
-            self._online_learner = get_online_learner()
+            self._online_learner = get_online_learner()  # type: ignore[assignment]
             return self._online_learner
         except Exception as exc:
             logger.debug("Online learner unavailable: %s", exc)
             return None
 
-    def _load_calibrator(self):
+    def _load_calibrator(self) -> Any:
         """Load isotonic calibrator from saved_models if available."""
         if self._calibrator is not None:
             return self._calibrator
@@ -678,7 +677,7 @@ class InferenceEngine:
             return None
 
         try:
-            import joblib
+            import joblib  # type: ignore[import-untyped]
 
             self._calibrator = joblib.load(cal_path)  # nosec B301 - integrity-checked immediately above
             logger.debug("InferenceEngine: isotonic calibrator loaded")
@@ -875,7 +874,7 @@ class InferenceEngine:
                 return True
 
             nan_cols = numeric.columns[numeric.isnull().any()].tolist()
-            inf_cols = numeric.columns[np.isinf(numeric).any()].tolist()
+            inf_cols = numeric.columns[np.isinf(numeric).any()].tolist()  # type: ignore[call-overload]
             bad_cols = sorted(set(nan_cols + inf_cols))
             if bad_cols:
                 logger.warning(
@@ -1272,10 +1271,10 @@ class InferenceEngine:
             return False
 
         try:
+            from core.task_handles import spawn
             from core.event_bus import bus as _event_bus
 
-            loop = asyncio.get_running_loop()
-            loop.create_task(
+            spawn(
                 _event_bus.publish(
                     "ml:prediction",
                     {
@@ -1302,7 +1301,7 @@ class InferenceEngine:
             logger.debug("InferenceEngine: ml:prediction publish setup failed: %s", event_exc)
         return False
 
-    def _model_quality_gate(self):
+    def _model_quality_gate(self) -> Any:
         """The gate, configured from the constants this file already enforced.
 
         Built per call rather than cached: the thresholds are module-level and
@@ -1317,7 +1316,7 @@ class InferenceEngine:
             minimum_data_quality=_MIN_DATA_QUALITY,
         )
 
-    def _evaluate_model_quality(self, *, drift_z: float | None, data_quality: float | None):
+    def _evaluate_model_quality(self, *, drift_z: float | None, data_quality: float | None) -> Any:
         """Score this prediction's calibration, drift and data quality.
 
         Returns the snapshot, or ``None`` if the gate could not be evaluated at
@@ -1356,7 +1355,7 @@ class InferenceEngine:
             logger.error("InferenceEngine: model quality gate could not be evaluated", exc_info=True)
             return None
 
-    def _enforce_model_quality(self, snapshot) -> None:
+    def _enforce_model_quality(self, snapshot: Any) -> None:
         """Refuse the prediction when the gate says so and blocking is enabled.
 
         Raises ``RuntimeError`` specifically: `HOPEFXDecisionEngine._phase2_ml`
@@ -1588,9 +1587,24 @@ class InferenceEngine:
         """The typed record for the most recent prediction, served or refused."""
         return getattr(self, "_last_contract", None)
 
-    def _artifact_digest(self) -> str:
-        """Digest of the artefact bytes behind the current predictor, or ""."""
-        predictor = getattr(self, "_predictor", None)
+    def _artifact_digest(self, symbol: str | None = None) -> str:
+        """Digest of the artefact that scored *symbol*, or "".
+
+        This read `self._predictor` unconditionally, the engine's shared
+        instance. With one global model that was correct. With the per-symbol
+        models it is not: the engine can hold `xau_global` while a `USD_JPY`
+        prediction was produced by `USD_JPY/xgb.pkl`, and the contract then
+        stamped the wrong bytes beside the probability. A decision record whose
+        provenance is another model's is worse than one with no digest at all,
+        so an unknown symbol yields "" rather than a plausible lie.
+        """
+        if symbol:
+            key = str(symbol).strip().upper()
+            predictor = getattr(self, "_symbol_predictors", {}).get(key)
+            if predictor is None:
+                return ""
+        else:
+            predictor = getattr(self, "_predictor", None)
         digest = getattr(predictor, "artifact_digest", "") if predictor is not None else ""
         return digest if isinstance(digest, str) else ""
 
@@ -1622,7 +1636,7 @@ class InferenceEngine:
             symbol=symbol,
             event_time=datetime.now(UTC),
             model_version=model_version,
-            artifact_digest=self._artifact_digest(),
+            artifact_digest=self._artifact_digest(symbol),
             provider_chain=tuple(provider_chain),
             calibrator="isotonic" if getattr(self, "_calibrator", None) is not None else "raw",
             feature_schema_digest=feature_schema_digest,
@@ -1700,7 +1714,17 @@ class InferenceEngine:
         """
         t0 = time.perf_counter()
         self._predict_count += 1
-        sym_label = symbol or "unknown"
+        # `symbol or "unknown"` raises `ValueError: The truth value of a DataFrame
+        # is ambiguous` when the caller passes arguments in the other order —
+        # `predict("XAUUSD", df)` is a plausible mistake given the signature is
+        # `(ohlcv, symbol)`, and the error names pandas rather than the swap. A
+        # wrong-order call is a programming error worth reporting as one.
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise TypeError(
+                f"predict(ohlcv, symbol) received symbol={type(symbol).__name__}; the signature is "
+                "predict(ohlcv, symbol), so check the argument order"
+            )
+        sym_label = symbol.strip()
 
         def _abstain(result: dict, reason: str, detail: str = "") -> dict:
             """Record an abstention once, where every consumer can see it.
@@ -1833,7 +1857,7 @@ class InferenceEngine:
         try:
             from data_layer.orchestrator import validate_features as _vf
 
-            X = _vf(X, strict=True, label_col="y")
+            X = _vf(X, strict=True, label_col="y")  # type: ignore[assignment]
         except Exception as _val_exc:
             logger.warning(
                 "InferenceEngine: feature validation failed for %s: %s — returning neutral",
@@ -2334,7 +2358,7 @@ class InferenceEngine:
         except Exception:
             return 0.0
 
-    def get_data_layer_tick(self):
+    def get_data_layer_tick(self) -> Any:
         """
         Return the latest validated GoldTick from the orchestrator.
 
@@ -2691,7 +2715,7 @@ class InferenceEngine:
                     self._previous_model_path = Path(previous_path)
 
             _install_advanced_predictor(new_predictor)
-            self._predictor = new_predictor
+            self._predictor = new_predictor  # type: ignore[assignment]
             self._active_model_path = target
             self._meta_cache = None
             self._reload_failure_reason = None

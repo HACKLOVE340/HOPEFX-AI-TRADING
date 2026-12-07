@@ -25,7 +25,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "ml" / "saved_models" / "registry.json"
-ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.pkl"
+# The quarantined artifact (sha dc7454d8...) the four registry rows share. This used to
+# be `advanced_oos.pkl`, a second file removed by owner decision OD-07 (30d097c28);
+# every registry row names the digest-suffixed file below, so this is the file the
+# test actually reasons about.
+ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca.pkl"
 
 
 def _candidate(name: str, info: dict, active: str | None = None) -> bool:

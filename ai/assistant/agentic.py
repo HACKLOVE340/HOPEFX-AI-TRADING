@@ -32,9 +32,12 @@ department. The first is narrower on purpose: the department's automatic
 turns. A model naming ``markets_execution.place_order`` is refused before
 anything reaches the bus.
 
-**No mutating tools exist yet.** An order or a settings change from chat needs
-a separate, explicitly confirmed step; ``run_loop`` refuses non-READ_ONLY
-actions structurally, so adding one here would not make it callable.
+**Chat has no mutating tools.** ``markets_execution.place_order`` and
+``cancel_order`` do have department handlers, at LIVE_TRADING behind a
+registry-issued approval nothing in production issues, but they are not in
+:data:`CHAT_TOOLS` and ``run_loop`` refuses non-READ_ONLY actions structurally,
+so chat cannot reach them. An order or a settings change from chat would need a
+separate, explicitly confirmed step.
 """
 
 from __future__ import annotations
@@ -369,6 +372,7 @@ async def converse_with_tools(
                 bus=tool_bus,
                 operator=caller.subject,
                 planner=planner,
+                agent_id=_chat_agent_id(),
                 budget=LoopBudget(
                     max_steps=MAX_TOOL_CALLS + 1,
                     max_tool_calls=MAX_TOOL_CALLS,
@@ -392,9 +396,7 @@ async def converse_with_tools(
         # The route owns the honest offline/timeout reply. Generating another
         # final answer here used to restart spending after the turn expired.
         raise TimeoutError("chat turn exceeded its deadline")
-    if result.stopped_reason == "tool_refused" and turn.planned:
-        refusal = next((s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused")
-        turn.outcomes.append(ToolOutcome(turn.planned, False, None, refusal))
+    _note_refusal(turn, result)
 
     if getattr(agent, "last_error", None):
         return turn.final or "", [o.as_dict() for o in turn.outcomes]
@@ -563,6 +565,7 @@ async def converse_with_tools_stream(
                 bus=tool_bus,
                 operator=caller.subject,
                 planner=planner,
+                agent_id=_chat_agent_id(),
                 budget=LoopBudget(
                     max_steps=MAX_TOOL_CALLS + 1,
                     max_tool_calls=MAX_TOOL_CALLS,
@@ -583,9 +586,7 @@ async def converse_with_tools_stream(
     _absorb(turn, result.observations)
     if turn.timed_out or result.stopped_reason == "time_budget_exhausted":
         raise TimeoutError("chat turn exceeded its deadline")
-    if result.stopped_reason == "tool_refused" and turn.planned:
-        refusal = next((s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused")
-        turn.outcomes.append(ToolOutcome(turn.planned, False, None, refusal))
+    _note_refusal(turn, result)
 
     if getattr(agent, "last_error", None):
         return turn.final or "", [o.as_dict() for o in turn.outcomes]
@@ -607,6 +608,22 @@ async def converse_with_tools_stream(
         )
     agent.remember_exchange(message, final, images=len(images))
     return final, [o.as_dict() for o in turn.outcomes]
+
+
+def _note_refusal(turn: _Turn, result: Any) -> None:
+    """A bus refusal or an AgentSpec denial becomes a visible failed outcome."""
+    phases = {"tool_refused": "execute", "agent_tool_not_permitted": "govern"}
+    phase = phases.get(result.stopped_reason)
+    if phase and turn.planned:
+        refusal = next((s.detail for s in reversed(result.steps) if s.phase == phase), "refused")
+        turn.outcomes.append(ToolOutcome(turn.planned, False, None, refusal))
+
+
+def _chat_agent_id() -> str:
+    """The approved chat AgentSpec governs every live loop (audit WP-13)."""
+    from ai.agent.specs.chat import ensure_chat_agent
+
+    return ensure_chat_agent()
 
 
 def _default_bus() -> Any:

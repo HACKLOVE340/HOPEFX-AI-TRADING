@@ -1,0 +1,9 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). The driver's own condition: it logs "POSTER STILL VISIBLE" when the poster has not gone.
+const { chromium } = require('playwright'); const { execSync } = require('child_process');
+const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const tag=process.argv[2]||'e0';
+(async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await (await b.newContext({viewport:{width:1700,height:1000}})).newPage(); const logs=[]; p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,300))); p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,200)); });
+await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForFunction('window.__proto && Object.keys(window.__proto.forms).length===3',null,{timeout:150000}).catch(()=>{}); await wait(3500);
+await p.evaluate(()=>{ const P=window.__proto; P.CP.paused=true; for (const k of ['tl','tr','bl','br']) { const el=document.querySelector('#slot'+k.toUpperCase()+' .slotText'); if (el) { el.textContent=P.CP.live.slots[k].items[0]; el.classList.remove('out'); } } }); await new Promise(r=>setTimeout(r,400)); const pv=await p.evaluate(()=>{const e=document.getElementById('poster'); return getComputedStyle(e).display!=='none' && !e.classList.contains('gone');}); if(pv) logs.push('POSTER STILL VISIBLE: not a live frame'); await p.evaluate(()=>{const e=document.getElementById('poster'); e.style.display='none';}); await p.locator('#frame').screenshot({path:`env_${tag}.png`,timeout:120000}); console.log(logs.join('|')||'no errors');
+A.check('tenv: once the forms exist the poster is gone, so the screenshot is a live frame, and no page or console error was recorded', logs.length===0, logs);
+await b.close(); })();

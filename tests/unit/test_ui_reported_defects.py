@@ -66,6 +66,27 @@ os.environ.setdefault("CSRF_PROTECTION", "false")
 os.environ["STARTUP_GATE"] = "false"
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _configuration_store():
+    """The purchase route records the entitlement with `db_set_or_refuse` and answers 503
+    when it cannot - intended fail-closed behaviour. Without a database schema a unit test
+    must supply a working store, or every purchase is (correctly) refused (hosted run
+    47319785208)."""
+    from api import db_store
+
+    data: dict = {}
+
+    def _set(key, value, **_k):
+        data[key] = value
+        return True
+
+    patch = pytest.MonkeyPatch()
+    patch.setattr(db_store, "db_set", _set)
+    patch.setattr(db_store, "db_get", lambda key: data.get(key))
+    yield
+    patch.undo()
+
+
 @pytest.fixture(scope="module")
 def client():
     from fastapi.testclient import TestClient

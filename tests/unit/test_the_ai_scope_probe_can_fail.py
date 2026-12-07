@@ -72,14 +72,42 @@ def test_a_record_that_drops_one_answer_is_open(tmp_path, monkeypatch):
     assert "(c)" in evidence
 
 
+def _with_one_unimplemented_action(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Make ONE department genuinely not run: strip a handler from its first action.
+
+    These cases used to name `social_comms` and assume it was a department with no
+    handlers. Every department now has handlers for every declared action (all 19
+    run), so `social_comms` is already running and the "lie" changed nothing; the
+    probe was right and the fixture was stale. Rather than name a department that
+    happens to be unfinished today, the fixture MAKES one unfinished, so the case
+    keeps meaning the same thing however many departments are complete.
+    """
+    import dataclasses
+
+    from ai import departments
+
+    victim = next(key for key, dept in departments.DEPARTMENTS.items() if dept.actions)
+    dept = departments.DEPARTMENTS[victim]
+    stripped = (dataclasses.replace(dept.actions[0], handler=None), *dept.actions[1:])
+    patched = dict(departments.DEPARTMENTS)
+    patched[victim] = dataclasses.replace(dept, actions=stripped)
+    assert patched[victim].state != "running", "harness is live: the victim must really not run"
+    monkeypatch.setattr(departments, "DEPARTMENTS", patched)
+    return victim
+
+
 def test_a_row_that_calls_itself_running_is_partial(monkeypatch):
     """The defect the whole answer exists to prevent: a typed label."""
-    real_directory = register_directory()
+    from ai import departments
+
+    victim = _with_one_unimplemented_action(monkeypatch)
+    honest_directory = departments.directory
 
     def _lying_directory():
-        rows = real_directory()
+        rows = honest_directory()
         for row in rows:
-            if row["key"] == "social_comms":
+            if row["key"] == victim:
+                assert row["state"] != "running", "harness is live: the honest row is not running"
                 row["state"] = "running"
                 row["actions_implemented"] = row["actions_declared"]
         return rows
@@ -87,22 +115,19 @@ def test_a_row_that_calls_itself_running_is_partial(monkeypatch):
     monkeypatch.setattr("ai.departments.directory", _lying_directory)
     status, evidence = register._p_ai_scope()
     assert status == register.PARTIAL
-    assert "social_comms" in evidence
+    assert victim in evidence
 
 
 def test_a_running_set_wider_than_the_handlers_support_is_partial(monkeypatch):
     """`running_departments()` is read fresh, so widening it must move the status."""
     real = register_running()
-    monkeypatch.setattr("ai.departments.running_departments", lambda: (*real, "social_comms"))
+    victim = _with_one_unimplemented_action(monkeypatch)
+    # The reported set still includes the victim, which the handlers no longer support.
+    monkeypatch.setattr("ai.departments.running_departments", lambda: real)
+    assert victim in real
     status, evidence = register._p_ai_scope()
     assert status == register.PARTIAL
-    assert "returns 10 where the handlers support 9" in evidence
-
-
-def register_directory():
-    from ai.departments import directory
-
-    return directory
+    assert f"returns {len(real)} where the handlers support {len(real) - 1}" in evidence
 
 
 def register_running():

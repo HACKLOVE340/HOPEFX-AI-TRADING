@@ -5,7 +5,7 @@
  */
 
 import React, { useState, Suspense, lazy, Component, useEffect, useCallback, useRef } from 'react';
-import { AlertTriangle, Banknote, BarChart3, Bell, BookOpen, Brain, Building2, CircleDot, ClipboardList, Flag, Globe, Landmark, Laptop, Link2, Lock, LockOpen, Microscope, OctagonAlert, OctagonX, Play, Plug, RefreshCw, Scale, Search, Settings, Shield, Stethoscope, Tag, TrendingUp, Users, Wrench, Zap } from 'lucide-react';
+import { AlertTriangle, Banknote, BarChart3, Bell, BookOpen, Bot, Brain, Building2, CircleDot, ClipboardList, Flag, Globe, Landmark, Laptop, Link2, Lock, LockOpen, Microscope, OctagonAlert, OctagonX, Play, Plug, RefreshCw, Scale, Search, Settings, Shield, Stethoscope, Tag, TrendingUp, Users, Wrench, Zap } from 'lucide-react';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import VoiceTradingPanel from '../components/voice/VoiceTradingPanel';
@@ -44,6 +44,7 @@ const AutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSectio
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
 const ImproveSection         = lazy(() => import('./superadmin/ImproveSection'));
 const DevicesSection         = lazy(() => import('./superadmin/DevicesSection'));
+const AIAssistantSection     = lazy(() => import('./superadmin/AIAssistantSection'));
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
@@ -66,6 +67,7 @@ const TABS: TabDef[] = [
   { id: 'users',             label: 'Users',          icon: <Users size={16} aria-hidden />, description: 'User management & roles',         accent: 'var(--gain)', group: 'core' },
   { id: 'platform',          label: 'Platform',       icon: <Settings size={16} aria-hidden />, description: 'Config, maintenance, banners',    accent: 'var(--accent)', group: 'core' },
   { id: 'ml-ai',             label: 'ML / AI',        icon: <Brain size={16} aria-hidden />, description: 'Models, RL agent, metrics',       accent: 'var(--ai-model)', group: 'core' },
+  { id: 'ai-assistant',      label: 'AI Assistant',    icon: <Bot size={16} aria-hidden />, description: 'AI chat + capability dashboards',  accent: 'var(--ai-model)', group: 'core' },
   { id: 'trading-engine',    label: 'Trading Engine', icon: <TrendingUp size={16} aria-hidden />, description: 'Engine, kill switch, risk',       accent: 'var(--loss)', group: 'core' },
   { id: 'financial',         label: 'Financial',      icon: <Banknote size={16} aria-hidden />, description: 'Revenue, payments, refunds',      accent: 'var(--warn)', group: 'core' },
   { id: 'security',          label: 'Security',       icon: <Shield size={16} aria-hidden />, description: 'Events, IPs, sessions',           accent: 'var(--loss)', group: 'core' },
@@ -329,6 +331,7 @@ const SuperAdminDashboard: React.FC = () => {
       case 'users':             return <UsersSection />;
       case 'platform':          return <PlatformSection />;
       case 'ml-ai':             return <MLAISection />;
+      case 'ai-assistant':      return <AIAssistantSection />;
       case 'trading-engine':    return <><VoiceTradingPanel /><TradingEngineSection /></>;
       case 'financial':         return <FinancialSection />;
       case 'security':          return <SecuritySection />;

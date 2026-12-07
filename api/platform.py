@@ -8,7 +8,7 @@ Platform Quality API — Tasks 35–41
 
 Task 35 — Session Management (Multi-Device Logout)
   GET    /api/auth/sessions          — list active sessions
-  DELETE /api/auth/sessions/{id}     — revoke specific session
+  DELETE /api/auth/sessions/{id}     — served by auth/router.py, not here
   DELETE /api/auth/sessions          — revoke all sessions (logout everywhere)
 
 Task 36 — User Admin Panel
@@ -74,6 +74,7 @@ router = APIRouter(tags=["Platform"])
 
 import json as _json
 from utils.redaction import redact_url
+from typing import Any
 
 _REDIS_SESSION_TTL = 60 * 60 * 24 * 30  # 30 days
 _REDIS_AUDIT_MAX = 10_000  # cap audit log list length
@@ -95,7 +96,7 @@ _users_admin: dict[str, dict] = {}  # user_id → admin view (DB-backed via subs
 _flag_overrides: dict[str, dict[str, bool]] = {}  # flag_name → {user_id: bool}
 
 
-def _get_sync_redis():
+def _get_sync_redis() -> Any:
     """Return a synchronous Redis client or None when unavailable."""
     try:
         # get_redis_client may be async; use sync variant if available
@@ -260,7 +261,7 @@ def _client_ip(request: Request) -> str:
     return ""
 
 
-def _log_audit(user_id: str, event_type: str, detail: str, ip: str = ""):
+def _log_audit(user_id: str, event_type: str, detail: str, ip: str = "") -> Any:
     event = {
         "event_id": str(uuid.uuid4()),
         "user_id": user_id,
@@ -278,31 +279,29 @@ def _log_audit(user_id: str, event_type: str, detail: str, ip: str = ""):
 
 
 @router.get("/api/auth/sessions")
-async def list_sessions(user: TokenPayload = Depends(get_current_user)):
+async def list_sessions(user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all active sessions for the current user."""
     user_sessions = [s for s in _sessions_for_user(user.sub) if not s.get("revoked")]
     return {"sessions": user_sessions, "total": len(user_sessions)}
 
 
-@router.delete("/api/auth/sessions/{session_id}")
-async def revoke_session(
-    session_id: str,
-    request: Request,
-    user: TokenPayload = Depends(get_current_user),
-):
-    """Revoke a specific session (log out that device)."""
-    session = _session_get(session_id)
-    if not session or session["user_id"] != user.sub:
-        raise HTTPException(status_code=404, detail="Session not found")
-    session["revoked"] = True
-    session["revoked_at"] = datetime.now(UTC).isoformat()
-    _session_set(session_id, session)
-    _log_audit(user.sub, "session.revoked", f"Session {session_id[:8]} revoked", ip=_client_ip(request))
-    return {"revoked": True, "session_id": session_id}
+# ── DELETE /api/auth/sessions/{session_id} lives in auth/router.py ─────────
+# It used to be declared here too, with a different contract: this file returned
+# `{"revoked": true, "session_id": …}` and a 404 for a session belonging to
+# somebody else, while the live handler scopes its lookup to the token subject
+# and answers an id it cannot revoke with the same idempotent 200 a nonexistent
+# id gets — so the call stays idempotent and does not become an enumeration
+# oracle — and raises 503 when the write fails, because "Session revoked" over a
+# failed revocation is the one answer that costs an operator their account. Two
+# declarations of one path meant anyone auditing this file believed the wrong
+# semantics; the duplicate is gone rather than reconciled (owner ruling,
+# 2026-11-18, the same call made for the shadowed kill-switch registrar).
+# `tests/integration/test_money_and_access_boundaries.py` pins what the live
+# route does, so if this file ever re-declares the path, a test says so.
 
 
 @router.delete("/api/auth/sessions")
-async def revoke_all_sessions(request: Request, user: TokenPayload = Depends(get_current_user)):
+async def revoke_all_sessions(request: Request, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Revoke all sessions for the current user (logout everywhere)."""
     count = 0
     for s in _sessions_for_user(user.sub):
@@ -370,7 +369,7 @@ async def list_users(
     limit: int = 20,
     status_filter: str | None = Query(None, alias="status"),
     admin: TokenPayload = Depends(_require_admin_dep),
-):
+) -> Any:
     """List all users with subscription status. Admin only."""
     users = list(_get_users_from_subscriptions().values())
     if status_filter:
@@ -385,7 +384,7 @@ async def list_users(
 
 
 @router.post("/api/admin/users/{user_id}/ban")
-async def ban_user(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)):
+async def ban_user(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Ban a user. Cancels their subscription and blocks login. Admin only."""
     users = _get_users_from_subscriptions()
     if user_id not in users:
@@ -405,7 +404,7 @@ async def ban_user(user_id: str, request: Request, admin: TokenPayload = Depends
 
 
 @router.post("/api/admin/users/{user_id}/unban")
-async def unban_user(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)):
+async def unban_user(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Unban a user. Admin only."""
     users = _get_users_from_subscriptions()
     if user_id not in users:
@@ -416,8 +415,19 @@ async def unban_user(user_id: str, request: Request, admin: TokenPayload = Depen
 
 
 @router.post("/api/admin/users/{user_id}/reset-password")
-async def reset_password(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)):
+async def reset_password(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Trigger a password reset email for a user. Admin only."""
+    # The `except` used to be the last thing between the admin and a lie: the handler logged a
+    # warning and fell through to `{"reset_triggered": true}` below, so "the reset email went
+    # out" and "the mailer is down" were the same response, to the person who would not try a
+    # second time. An unknown recipient is still answered uniformly on purpose — that is what
+    # keeps this route from being an existence oracle — but a failure to *send* is not a
+    # nothing-to-learn-about case, so it refuses.
+    #
+    # (The template it sends is `send_risk_halt_email`, a risk-halt mail reusing its `reason`
+    # field for reset wording. Left alone: retargeting an email template is a product call
+    # about what users receive, not part of making the answer honest.)
+    sent = False
     try:
         from notifications.email_triggers import send_risk_halt_email
 
@@ -431,17 +441,34 @@ async def reset_password(user_id: str, request: Request, admin: TokenPayload = D
                 limit_pct=0.0,
                 to=recipient,
             )
+            sent = True
     except Exception as exc:
-        logger.warning("reset_password.email_failed: %s", exc)
-    _log_audit(admin.sub, "user.password_reset", f"Password reset triggered for {user_id}", ip=_client_ip(request))
-    return {"reset_triggered": True, "user_id": user_id}
+        logger.error("reset_password.email_failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The reset email could not be sent, so no reset was triggered. This is not a "
+                "claim that the user is unaffected — set a temporary password instead."
+            ),
+        ) from exc
+    _log_audit(
+        admin.sub,
+        "user.password_reset",
+        f"Password reset email {'sent' if sent else 'not sent: no address on file'} for {user_id}",
+        ip=_client_ip(request),
+    )
+    # `reset_triggered` keeps its meaning for the unknown-user case (the request was accepted,
+    # and the answer must not distinguish a missing account from an account with no address),
+    # but the audit line above now says which of the two happened, because that is the record
+    # an operator reads afterwards.
+    return {"reset_triggered": True, "email_delivered": sent, "user_id": user_id}
 
 
 @router.get("/api/admin/users/{user_id}/trades")
 async def get_user_trades(
     user_id: str,
     admin: TokenPayload = Depends(_require_admin_dep),
-):
+) -> Any:
     """View a user's trade history from the database. Admin only."""
     trades: list[dict] = []
     try:
@@ -467,7 +494,23 @@ async def get_user_trades(
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("get_user_trades.db_unavailable: %s — returning empty list", exc)
+        # Not an empty list. This handler used to log at DEBUG and return
+        # `{"trades": [], "total": 0}`, which is the exact response a user with no trades
+        # gets, shown to the one caller with the authority to act on it — an admin could
+        # read an outage as "this account never traded" and close the case on that.
+        #
+        # Not a 404 either, and the shape is deliberately the one this repository already
+        # uses for the distinction (`GET /api/trading/orders/{order_id}/risk-decision`,
+        # `api/nucleus.py`): the answer names what it is *not* claiming, so nobody has to
+        # infer the difference between "none" and "unknown" from a status code.
+        logger.error("get_user_trades.db_unavailable: %s — refusing to report an empty history", exc)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Trade history for {user_id} could not be read — this is not a claim that the "
+                "user has no trades. Retry shortly."
+            ),
+        ) from exc
     return {"trades": trades, "user_id": user_id, "total": len(trades)}
 
 
@@ -476,7 +519,7 @@ async def impersonate_user(
     user_id: str,
     request: Request,
     admin: TokenPayload = Depends(require_role("superadmin")),
-):
+) -> Any:
     """
     Generate a short-lived JWT impersonation token for support purposes.
 
@@ -531,7 +574,7 @@ async def get_audit_log(
     user_id: str | None = Query(None, max_length=255),
     event_type: str | None = Query(None, max_length=100),
     admin: TokenPayload = Depends(_require_admin_dep),
-):
+) -> Any:
     """Return paginated audit log with optional filters. Admin only."""
     # Fetch enough events to support filtering; cap at audit log max
     all_events = _audit_list(limit=_REDIS_AUDIT_MAX, offset=0)
@@ -549,7 +592,7 @@ async def get_audit_log(
 
 
 @router.get("/api/admin/audit-log/export")
-async def export_audit_log(admin: TokenPayload = Depends(_require_admin_dep)):
+async def export_audit_log(admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Export full audit log as CSV. Admin only."""
     output = io.StringIO()
     writer = csv.DictWriter(
@@ -586,7 +629,7 @@ async def export_audit_log(admin: TokenPayload = Depends(_require_admin_dep)):
 
 
 @router.get("/api/admin/feature-flags")
-async def list_feature_flags(admin: TokenPayload = Depends(_require_admin_dep)):
+async def list_feature_flags(admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Return all feature flags with their current state and metadata. Admin only."""
     from config.feature_flags import flags as _flags
 
@@ -607,7 +650,7 @@ async def list_feature_flags(admin: TokenPayload = Depends(_require_admin_dep)):
 
 
 @router.post("/api/admin/feature-flags/{flag_name}/enable")
-async def enable_flag(flag_name: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)):
+async def enable_flag(flag_name: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Enable a feature flag at runtime (sets env var for this process). Admin only."""
     from config.feature_flags import flags as _flags
 
@@ -621,7 +664,7 @@ async def enable_flag(flag_name: str, request: Request, admin: TokenPayload = De
 
 
 @router.post("/api/admin/feature-flags/{flag_name}/disable")
-async def disable_flag(flag_name: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)):
+async def disable_flag(flag_name: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Disable a feature flag at runtime. Admin only."""
     from config.feature_flags import flags as _flags
 
@@ -645,7 +688,7 @@ async def override_flag_for_user(
     body: FlagOverrideBody,
     request: Request,
     admin: TokenPayload = Depends(_require_admin_dep),
-):
+) -> Any:
     """Set a per-user feature flag override (e.g. give beta users early access). Admin only."""
     from config.feature_flags import flags as _flags
 
@@ -667,7 +710,35 @@ async def override_flag_for_user(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def setup_rate_limiting(app):
+def install_state_unavailable_handler(app: Any) -> Any:
+    """Answer 503, not 500, when the shared platform store will not take a write.
+
+    `SafePlatformState` raises `StateUnavailableError` from its transactional
+    commit. Every endpoint that persists would otherwise surface that as a
+    generic server error, which reads as a bug in the endpoint rather than an
+    outage in the store behind it.
+
+    Registered once on the app so all of them are covered, rather than a
+    try/except repeated at each of the twenty write sites. Nothing is
+    swallowed: the request still fails, and it still fails closed.
+    """
+    from fastapi.responses import JSONResponse
+
+    from api.state_store import StateUnavailableError
+
+    async def _handler(_request: Any, exc: Exception) -> Any:
+        logger.error("Shared platform state write failed: %s", exc)
+        return JSONResponse(
+            status_code=503,
+            content={"detail": ("Shared platform state is unavailable. The change was not recorded. Retry later.")},
+            headers={"Retry-After": "1"},
+        )
+
+    app.add_exception_handler(StateUnavailableError, _handler)
+    return app
+
+
+def setup_rate_limiting(app: Any) -> Any:
     """Attach Redis-backed slowapi rate limiter to the FastAPI app.
 
     Falls back to an in-memory backend when Redis is unavailable (single-process
@@ -719,7 +790,7 @@ def setup_rate_limiting(app):
     return limiter
 
 
-def init_sentry():
+def init_sentry() -> Any:
     """
     Initialise Sentry SDK with full performance monitoring.
 

@@ -1,0 +1,15 @@
+{
+ "note": "v3 (2026-12-01): v2 plus one data change, measured (docs/ai/presence/HF_ENHANCEMENTS_BY_PART.md, part 'globe'). The land-data block is regenerated from Natural Earth 1:110m land, unsimplified, in the page's own half-degree format, fetched from the Hub by sha256 at build time (never committed). No template or script change.",
+ "seams": [],
+ "data": {
+  "land-data": {
+   "generator": "natural_earth_land",
+   "hub": "yuiseki/natural-earth",
+   "path": "parquet/v5.1.2/110m_physical/ne_110m_land.parquet",
+   "sha256": "193cbb273ab2b3c4e21d2de66e669bc45f0f753fdb02553cec2bcc02f6bbac0b",
+   "licence": "public domain (Natural Earth terms of use, quoted in the dataset's LICENSE)",
+   "simplify_deg": 0,
+   "scale": 2
+  }
+ }
+}

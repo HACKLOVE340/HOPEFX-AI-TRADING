@@ -91,7 +91,7 @@ def _normalise_metrics(payload: Any, period: str) -> dict[str, Any] | None:
 
     result.setdefault("period", period)
     result.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
-    result.update(_status(availability, measurement_status, result.get("unavailable_reason")))
+    result.update(_status(availability, measurement_status, result.get("unavailable_reason")))  # type: ignore[arg-type]
     return result
 
 
@@ -108,7 +108,7 @@ router = APIRouter(
 )
 
 
-def _get_telemetry():
+def _get_telemetry() -> Any:
     """Retrieve the telemetry system from app state."""
     try:
         from core.app_state import app_state
@@ -140,13 +140,13 @@ async def get_traces(
     limit: int = Query(50, ge=1, le=500),
     service: str | None = Query(None),
     min_duration_ms: int | None = Query(None),
-):
+) -> Any:
     """
     Retrieve recent distributed traces across all services.
     Each trace includes: trace_id, service, operation, duration_ms, status, timestamp.
     """
     telemetry = _get_telemetry()
-    traces = []
+    traces = []  # type: ignore[var-annotated]
     availability = "unavailable"
     unavailable_reason = "telemetry_not_configured"
 
@@ -155,7 +155,7 @@ async def get_traces(
             raw_traces = await telemetry.get_recent_traces(limit=limit)
             traces = raw_traces if raw_traces else []
             availability = "measured"
-            unavailable_reason = None
+            unavailable_reason = None  # type: ignore[assignment]
         except Exception as e:
             logger.warning(f"Trace retrieval failed: {e}")
             unavailable_reason = "telemetry_read_failed"
@@ -172,7 +172,7 @@ async def get_traces(
         "traces": traces[:limit],
         "total": len(traces),
         **_status(
-            availability,
+            availability,  # type: ignore[arg-type]
             "measured" if availability == "measured" else "unmeasured",
             unavailable_reason if availability == "unavailable" else None,
         ),
@@ -183,18 +183,18 @@ async def get_traces(
 @router.get("/metrics")
 async def get_metrics(
     period: str = Query("1h", pattern="^(5m|15m|1h|4h|1d|7d)$"),
-):
+) -> Any:
     """
     Retrieve system metrics for the specified period.
     Returns: cpu, memory, request_rate, error_rate, latency_p50/p95/p99.
     """
     telemetry = _get_telemetry()
-    metrics = {}
+    metrics = {}  # type: ignore[var-annotated]
     telemetry_reason = "telemetry_not_configured"
 
     if telemetry:
         try:
-            metrics = _normalise_metrics(await telemetry.get_metrics(period=period), period)
+            metrics = _normalise_metrics(await telemetry.get_metrics(period=period), period)  # type: ignore[assignment]
             if metrics is not None:
                 return metrics
             telemetry_reason = "telemetry_returned_no_measurement"
@@ -219,7 +219,7 @@ async def get_metrics(
 async def get_observability_alerts(
     limit: int = Query(50, ge=1, le=200),
     severity: str | None = Query(None, pattern="^(critical|warning|info)$"),
-):
+) -> Any:
     """
     Retrieve active observability alerts (latency spikes, error bursts, etc.).
     """
@@ -257,13 +257,13 @@ async def get_observability_alerts(
 
 
 @router.get("/services")
-async def get_services():
+async def get_services() -> Any:
     """
     Retrieve the list of all registered services and their health status.
     """
     app_state = None
     try:
-        from core.app_state import app_state
+        from core.app_state import app_state  # type: ignore[assignment]
 
         registry = getattr(app_state, "component_registry", None)
     except Exception:
@@ -331,7 +331,7 @@ async def get_services():
 async def get_latency_histogram(
     service: str | None = Query(None),
     period: str = Query("1h", pattern="^(5m|15m|1h|4h|1d)$"),
-):
+) -> Any:
     """
     Get latency distribution histogram for request processing.
     """

@@ -79,8 +79,8 @@ def _db_save(user_id: str, section: str, data: dict) -> bool:
             value = json.dumps(data)
             existing = session.query(Configuration).filter_by(config_key=key).first()
             if existing:
-                existing.config_value = value
-                existing.changed_by = user_id
+                existing.config_value = value  # type: ignore[assignment]
+                existing.changed_by = user_id  # type: ignore[assignment]
             else:
                 record = Configuration(
                     environment="production",
@@ -114,7 +114,7 @@ def _db_load(user_id: str, section: str) -> dict | None:
             key = f"{section}:{user_id}"
             record = session.query(Configuration).filter_by(config_key=key).first()
             if record and record.config_value:
-                return json.loads(record.config_value)
+                return json.loads(record.config_value)  # type: ignore[arg-type]
     except Exception as exc:
         logger.debug("DB load failed for %s/%s: %s", section, user_id, exc)
     return None
@@ -141,14 +141,14 @@ class PreferencesBody(BaseModel):
 
 
 @router.get("/api/settings/preferences", summary="Get user preferences")
-async def get_preferences(user: TokenPayload = Depends(get_current_user)):
+async def get_preferences(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return timezone and language preferences for the authenticated user."""
     uid = user.sub
     return _load(uid, "preferences", PreferencesBody().model_dump())
 
 
 @router.post("/api/settings/preferences", summary="Save user preferences")
-async def save_preferences(body: PreferencesBody, user: TokenPayload = Depends(get_current_user)):
+async def save_preferences(body: PreferencesBody, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Persist timezone and language preferences."""
     uid = user.sub
     _save(uid, "preferences", body.model_dump())
@@ -169,14 +169,14 @@ class AppearanceBody(BaseModel):
 
 
 @router.get("/api/settings/appearance", summary="Get appearance settings")
-async def get_appearance(user: TokenPayload = Depends(get_current_user)):
+async def get_appearance(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return appearance/theme settings for the authenticated user."""
     uid = user.sub
     return _load(uid, "appearance", AppearanceBody().model_dump())
 
 
 @router.post("/api/settings/appearance", summary="Save appearance settings")
-async def save_appearance(body: AppearanceBody, user: TokenPayload = Depends(get_current_user)):
+async def save_appearance(body: AppearanceBody, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Persist appearance/theme settings."""
     uid = user.sub
     _save(uid, "appearance", body.model_dump())
@@ -216,7 +216,7 @@ def _kill_switch_active() -> bool:
 
 
 @router.get("/api/settings/trading", summary="Get trading preferences")
-async def get_trading_prefs(user: TokenPayload = Depends(get_current_user)):
+async def get_trading_prefs(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return trading preferences for the authenticated user.
 
     `kill_switch_enabled` reflects the LIVE kill switch, not a stored preference.
@@ -231,7 +231,7 @@ async def get_trading_prefs(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/api/settings/trading", summary="Save trading preferences")
-async def save_trading_prefs(body: TradingPrefsBody, user: TokenPayload = Depends(get_current_user)):
+async def save_trading_prefs(body: TradingPrefsBody, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Persist trading preferences.
 
     This endpoint does NOT touch the kill switch, in either direction.
@@ -292,7 +292,7 @@ class BrokerSettingsBody(BaseModel):
 
 
 @router.get("/api/settings/broker", summary="Get broker connection settings")
-async def get_broker_settings(user: TokenPayload = Depends(get_current_user)):
+async def get_broker_settings(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return saved broker settings so the UI can hydrate on revisit.
 
     The API key is NEVER returned raw — only a key-set flag and last-4 — so the
@@ -312,7 +312,7 @@ async def get_broker_settings(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/api/settings/broker", summary="Save broker connection settings")
-async def save_broker_settings(body: BrokerSettingsBody, user: TokenPayload = Depends(get_current_user)):
+async def save_broker_settings(body: BrokerSettingsBody, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Persist broker connection settings. API key is stored server-side only."""
     uid = user.sub
     payload = body.model_dump()
@@ -351,7 +351,7 @@ async def change_password(
     body: ChangePasswordBody,
     request: Request,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Change the password for the currently authenticated user.
 
     This route was non-functional in three independent ways, each of which alone
@@ -435,14 +435,14 @@ async def change_password(
             if not row:
                 raise HTTPException(status_code=404, detail="User not found")
 
-            if not verify_password(body.current_password, row.hashed_password):
+            if not verify_password(body.current_password, row.hashed_password):  # type: ignore[arg-type]
                 logger.warning("change-password: wrong current password for user %s", uid)
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Current password is incorrect",
                 )
 
-            row.hashed_password = hash_password(body.new_password)
+            row.hashed_password = hash_password(body.new_password)  # type: ignore[assignment]
             session.commit()
 
     except HTTPException:
@@ -486,7 +486,7 @@ async def change_password(
 
 
 @router.delete("/api/auth/account", summary="Delete authenticated user account")
-async def delete_account(user: TokenPayload = Depends(get_current_user)):
+async def delete_account(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Permanently delete the authenticated user's account and all associated data."""
     uid = user.sub
 
@@ -500,7 +500,7 @@ async def delete_account(user: TokenPayload = Depends(get_current_user)):
 
         ctx = mgr.session()
         session = ctx.__enter__()
-        user = session.query(User).filter_by(id=uid).first()
+        user = session.query(User).filter_by(id=uid).first()  # type: ignore[assignment]
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
 

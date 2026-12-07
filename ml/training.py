@@ -248,6 +248,33 @@ class FeatureEngineer:
         exit_price = data[target_col].shift(-prediction_horizon)  # lookahead-ok: label construction
         future_returns = (exit_price - entry_price) / entry_price.replace(0, float("nan"))
 
+        # A close-only source (one official fix per day, no intrabar bar) has
+        # open == close on every row, so the label above is identically zero:
+        # nothing goes up, nothing goes down, and the model scores 100%
+        # accuracy on a single class while an F1 of 0.0 says it learned
+        # nothing. That is a broken label, not a broken model — the reference
+        # data is fine, the entry it was paired with is not.
+        #
+        # For those sources the entry moves to the straddle median, which is
+        # the only defensible mid here: the bar opens at the previous fix and
+        # closes at this one, so the midpoint is the price at which neither
+        # side is favoured. Detection is over the whole column, not a sample:
+        # if *every* other bar has open == close then the open is derived.
+        _o = data["open"]
+        _c = data[target_col]
+        _flat_ratio = float((_o == _c).mean()) if len(data) else 0.0  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
+        if _flat_ratio > 0.99:
+            # Entry is the mid of the bar being predicted into: close[t] to
+            # close[t+1]. Anchor for a bar that is one price, not a range.
+            entry_price = (_c + _c.shift(-1)) / 2.0  # lookahead-ok: label construction, not a feature
+            future_returns = (exit_price - entry_price) / entry_price.replace(0, float("nan"))
+            logger.info(
+                "Close-only series (%.0f%% of bars have open==close): label entry "
+                "uses the close-to-close straddle median instead of open, so the "
+                "direction target is not identically zero",
+                _flat_ratio * 100,
+            )
+
         # Classification target: 1 if price goes up from entry, 0 if down
         data["target_class"] = (future_returns > 0).astype(int)
 

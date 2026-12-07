@@ -689,6 +689,12 @@ algo task dies on its first child. Meanwhile _route_via_algo returned
 => orders >= ALGO_LARGE_ORDER_THRESHOLD (default 10.0) are never sent anywhere, and
 the system books a full-size position it does not hold. Closing that phantom later
 sends a REAL opposite-side market order.
+**Resolved 2026-11-25 (lane1-smartrouter2):** the child fn takes AlgoOrder's keyword
+call. A large order is refused (`algo_delegation_disabled`) unless the risk manager,
+the data orchestrator and a fill sink are all wired. When it does run, every child is
+re-approved, priced from a fresh tick and booked into one position, and the root
+engine reads `algo_submitted` as handed off, never as a fill. See CLAUDE.md, "SmartRouter
+runs a large order as an algo only when fully wired".
 
 ## F50 — cancel never reaches the broker · HIGH (agent-reported)
 oms.py:334-340 cancel_order() only transitions to PENDING_CANCEL. Nothing in the
@@ -8489,6 +8495,13 @@ already installed; `uv.lock` just gave the scanner something it could read.
 **The tempting fix — delete `uv.lock` and go green — is the F221 defect
 exactly:** restoring a number by shrinking what it describes. It would remove
 the only file that exposed a live critical vulnerability.
+
+> **2026-12-04: `uv.lock` was deleted anyway, and this warning was checked
+> first.** It no longer applies because `ci.yml` now feeds `requirements.lock`
+> itself to Trivy (the "pinned" scan); on 2026-12-04 that scan still reported
+> chromadb x4 and ecdsa, so nothing live was hidden. Evidence and the guard:
+> `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md` ("Owner decisions executed",
+> d) and `tests/unit/test_uv_lock_has_no_reader.py`.
 
 **Disposition of the six, after checking each:** all are accepted in
 `.trivyignore.yaml` with a written exploit-path argument and a 2026-12-05

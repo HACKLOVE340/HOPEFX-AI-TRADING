@@ -546,7 +546,15 @@ class SignalFilter:
                     hurst = self._hurst_exponent(closes)
                     log_ret = np.nan_to_num(np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0)
                     rv_14 = float(np.nan_to_num(np.std(log_ret[-14:]), nan=0.0)) if len(log_ret) >= 14 else 0.0
-                    rv_90 = float(np.nan_to_num(np.std(log_ret), nan=0.0)) if len(log_ret) >= 20 else rv_14
+                    # S-84: rv_90 must be computed on a *disjoint* baseline — the
+                    # returns before the last 14. When rv_90 included the last 14,
+                    # `14·var(last 14) ≤ 49·var(all 49)` bounded rv_14 at
+                    # √(49/14)·rv_90 ≈ 1.87·rv_90, so the 2.0× threshold was
+                    # unreachable by construction and the HIGH_VOL tightening in
+                    # _gate_confidence never applied through this path. Comparing
+                    # against a disjoint baseline makes the branch reachable.
+                    baseline = log_ret[:-14] if len(log_ret) > 14 else log_ret
+                    rv_90 = float(np.nan_to_num(np.std(baseline), nan=0.0)) if len(baseline) >= 20 else rv_14
                     if rv_90 > 0 and rv_14 > 2.0 * rv_90:
                         return "HIGH_VOL"
                     if hurst < 0.45:

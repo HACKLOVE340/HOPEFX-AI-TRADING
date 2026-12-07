@@ -35,9 +35,22 @@ import json
 import logging
 import os
 import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
+
+try:  # POSIX
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
+try:  # Windows
+    import msvcrt as _msvcrt
+except ImportError:  # POSIX
+    _msvcrt = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +155,79 @@ def read_json(path: Path, default: Any) -> Any:
         return default
 
 
+# ── Inter-process lock ───────────────────────────────────────────────────────
+
+#: Serialises threads of one process on the same lock file. The OS lock below
+#: serialises processes (flock is per open file description, so it also
+#: excludes threads, but msvcrt and the spin fallback need this guard).
+_THREAD_LOCKS: dict[str, threading.Lock] = {}
+_THREAD_LOCKS_GUARD = threading.Lock()
+
+
+def _thread_lock(path: Path) -> threading.Lock:
+    with _THREAD_LOCKS_GUARD:
+        return _THREAD_LOCKS.setdefault(str(path), threading.Lock())
+
+
+@contextmanager
+def interprocess_lock(path: Path, *, timeout_s: float = 30.0) -> Iterator[None]:
+    """Exclusive lock on *path* across threads and processes.
+
+    ``fcntl.flock`` on POSIX, ``msvcrt.locking`` on Windows, and, where neither
+    exists, an ``O_EXCL`` lock file. Raises ``TimeoutError`` rather than
+    proceeding unlocked: a read-modify-write done without the lock is exactly
+    the defect this exists to stop.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    thread_lock = _thread_lock(path)
+    if not thread_lock.acquire(timeout=timeout_s):
+        raise TimeoutError(f"timed out waiting for {path.name}")
+    try:
+        if _fcntl is not None:
+            with path.open("a+b") as handle:
+                _fcntl.flock(handle.fileno(), _fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    _fcntl.flock(handle.fileno(), _fcntl.LOCK_UN)
+            return
+        if _msvcrt is not None:  # pragma: no cover - Windows
+            with path.open("a+b") as handle:
+                deadline = time.monotonic() + timeout_s
+                while True:
+                    try:
+                        handle.seek(0)
+                        _msvcrt.locking(handle.fileno(), _msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        if time.monotonic() > deadline:
+                            raise TimeoutError(f"timed out waiting for {path.name}") from None
+                        time.sleep(0.01)
+                try:
+                    yield
+                finally:
+                    handle.seek(0)
+                    _msvcrt.locking(handle.fileno(), _msvcrt.LK_UNLCK, 1)
+            return
+        marker = path.with_suffix(path.suffix + ".excl")  # pragma: no cover - no OS lock
+        deadline = time.monotonic() + timeout_s
+        while True:
+            try:
+                fd = os.open(str(marker), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.close(fd)
+                break
+            except FileExistsError:
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"timed out waiting for {marker.name}") from None
+                time.sleep(0.01)
+        try:
+            yield
+        finally:
+            os.unlink(str(marker))
+    finally:
+        thread_lock.release()
+
+
 # ── Store ────────────────────────────────────────────────────────────────────
 
 
@@ -201,32 +287,71 @@ class ScanStore:
             return self._approval_db.approvals()
         return self._read_list("approvals")
 
+    def _approvals_lock(self) -> Any:
+        return interprocess_lock(self.root / ".approvals.lock")
+
     def set_approvals(self, rows: Iterable[dict]) -> None:
         if self._approval_db is not None:
             self._approval_db.replace(list(rows))
             return
-        self._write_list("approvals", rows)
+        with self._approvals_lock():
+            self._write_list("approvals", rows)
+
+    def consume_approval(
+        self,
+        approval_id: str,
+        *,
+        actor: str,
+        run_id: str,
+        used_at: datetime,
+        check: Callable[[dict | None], tuple[bool, str]],
+    ) -> dict:
+        """Atomically move one approval from ``approved`` to ``consumed``.
+
+        Exactly one caller can win: the database path is a single conditional
+        UPDATE (``state='approved' AND expires_at > now``) checked by rowcount;
+        the JSON path does its read-check-write under an inter-process lock.
+        Actor and run id are bound in the same transition. Raises
+        ``ApprovalStorageRefused`` with the reason when the approval is unusable.
+        """
+        if self._approval_db is not None:
+            return self._approval_db.consume(approval_id, actor=actor, run_id=run_id, used_at=used_at, check=check)
+        with self._approvals_lock():
+            rows = self._read_list("approvals")
+            record = next((row for row in rows if row.get("id") == approval_id), None)
+            usable, reason = check(record)
+            if not usable or record is None:
+                raise ApprovalStorageRefused(reason or "Approval not found.")
+            record["state"] = "consumed"
+            record["used_at"] = used_at.isoformat()
+            record["used_by"] = actor
+            record["run_id"] = run_id
+            self._write_list("approvals", rows)
+            return dict(record)
 
     def revoke_approval(self, approval_id: str, actor: str, reason: str) -> dict:
         """Persist a revocation and its append-only reason when DB-backed."""
         if self._approval_db is not None:
             return self._approval_db.revoke(approval_id, actor, reason)
-        rows = self.approvals()
-        record = next((row for row in rows if row.get("id") == approval_id), None)
-        if record is None:
-            raise ApprovalStorageRefused("Approval not found.")
-        if record.get("state") == "consumed":
-            raise ApprovalStorageRefused("Consumed approvals cannot be revoked.")
-        if record.get("state") == "revoked":
-            raise ApprovalStorageRefused("Approval is already revoked.")
         if not actor.strip() or not reason.strip():
             raise ApprovalStorageRefused("revocation requires a non-empty actor and reason")
-        record["state"] = "revoked"
-        record["revoked_by"] = actor
-        record["revoked_at"] = _iso(_now())
-        record["revocation_reason"] = reason
-        self.set_approvals(rows)
-        return record
+        # Under the same lock as consume: a revocation and a consumption of one
+        # approval cannot both read "approved" and both claim to have won.
+        with self._approvals_lock():
+            rows = self._read_list("approvals")
+            record = next((row for row in rows if row.get("id") == approval_id), None)
+            if record is None:
+                raise ApprovalStorageRefused("Approval not found.")
+            if record.get("state") == "consumed":
+                raise ApprovalStorageRefused("Consumed approvals cannot be revoked.")
+            if record.get("state") == "revoked":
+                raise ApprovalStorageRefused("Approval is already revoked.")
+            record["state"] = "revoked"
+            record["revoked_by"] = actor
+            record["revoked_at"] = _iso(_now())
+            record["revocation_reason"] = reason
+            self._write_list("approvals", rows)
+            return record
 
     def runs(self) -> list[dict]:
         return self._read_list("runs")
@@ -333,7 +458,14 @@ class ScanStore:
 
         The digest covers the previous digest, so any edit to any earlier entry
         invalidates every entry after it.
+
+        The read of the tail and the append happen under one inter-process
+        lock, so two workers cannot both take ``seq = n`` and fork the chain.
         """
+        with interprocess_lock(self.root / ".audit.lock"):
+            return self._append_audit(actor, action, detail)
+
+    def _append_audit(self, actor: str, action: str, detail: Any) -> dict:
         entries = self.audit_entries()
         seq = len(entries) + 1
         prev = entries[-1].get("hash", _GENESIS) if entries else _GENESIS

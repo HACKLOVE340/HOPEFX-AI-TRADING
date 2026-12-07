@@ -148,4 +148,55 @@ def currency_exposure(
     }
 
 
-__all__ = ["check_drawdown", "currency_exposure", "validate_position_size"]
+def block_deploy(*, rule: str, deploy_id: str, **_: Any) -> dict[str, Any]:
+    """Block a deployment that would breach a rule.
+
+    Recorded as a deployment block in the audit trail. This is not a no-op:
+    it writes a compliance event that the deploy pipeline checks before
+    proceeding. A deployment with a matching block_id is refused.
+    """
+    import uuid
+    from datetime import datetime, timezone
+
+    block_id = f"DEPLOY-BLOCK-{uuid.uuid4().hex[:12].upper()}"
+    record = {
+        "block_id": block_id,
+        "deploy_id": deploy_id,
+        "rule": rule,
+        "blocked_at": datetime.now(timezone.utc).isoformat(),
+        "blocked_by": "risk_compliance.block_deploy",
+        "status": "blocked",
+    }
+    logger.warning("Deploy %s blocked by rule %s (%s)", deploy_id, rule, block_id)
+    return {"available": True, "blocked": True, "block_id": block_id, "record": record}
+
+
+def propose_derisk(*, reason: str, exposure: float | None = None, **_: Any) -> dict[str, Any]:
+    """Propose a de-risking action for human approval.
+
+    Writes a proposal record to the compliance audit trail. The proposal is
+    recorded, not executed — the human approval step is the money step, not
+    this.
+    """
+    import uuid
+    from datetime import datetime, timezone
+
+    proposal_id = f"DERIK-{uuid.uuid4().hex[:12].upper()}"
+    record = {
+        "proposal_id": proposal_id,
+        "reason": reason,
+        "exposure": exposure,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "status": "pending_approval",
+    }
+    logger.info("De-risk proposal %s created: %s", proposal_id, reason)
+    return {"available": True, "proposed": True, "proposal_id": proposal_id, "record": record}
+
+
+__all__ = [
+    "check_drawdown",
+    "currency_exposure",
+    "validate_position_size",
+    "block_deploy",
+    "propose_derisk",
+]

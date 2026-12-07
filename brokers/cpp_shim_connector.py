@@ -72,6 +72,7 @@ from typing import Any
 from brokers.base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -136,13 +137,13 @@ class CPPShimConnector(BrokerConnector):
 
     # ── BrokerConnector interface ─────────────────────────────────────────────
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         """Connect ZMQ sockets to the C++ shim and verify with PING."""
         if not _ENABLED:
             logger.info("CPPShimConnector disabled via CPP_SHIM_ENABLED=false")
             return False
         try:
-            import zmq
+            import zmq  # type: ignore[import-not-found]
 
             self._ctx = zmq.Context()
 
@@ -172,7 +173,7 @@ class CPPShimConnector(BrokerConnector):
             self._cleanup()
             return False
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         self._send({"cmd": "SHUTDOWN"})
         self._cleanup()
         self._connected = False
@@ -186,7 +187,7 @@ class CPPShimConnector(BrokerConnector):
         return True
 
     @with_retry(max_attempts=2, backoff=0.1)
-    def place_order(
+    def place_order(  # type: ignore[override]
         self,
         symbol: str,
         side: OrderSide,
@@ -263,7 +264,7 @@ class CPPShimConnector(BrokerConnector):
             timestamp=datetime.now(UTC),
         )
 
-    def get_account_info(self) -> AccountInfo:
+    def get_account_info(self) -> AccountInfo:  # type: ignore[override]
         return AccountInfo(
             balance=0.0,
             equity=0.0,
@@ -272,24 +273,26 @@ class CPPShimConnector(BrokerConnector):
             positions_count=0,
         )
 
-    def get_market_data(self, symbol: str, timeframe: str = "1h", limit: int = 100) -> list[dict]:
+    def get_market_data(self, symbol: str, timeframe: str = "1h", limit: int = 100) -> list[dict]:  # type: ignore[override]
         # Market data comes from data_layer, not the execution shim
         return []
 
-    def get_positions(self) -> list[Position]:
-        return []
+    def get_positions(self) -> list[Position]:  # type: ignore[override]
+        # The shim is a fire-and-forget FIX path with no position query. It used to
+        # answer [] -- "flat" -- for an account it cannot see (Lane 1 item 8).
+        raise BrokerUnavailableError("CPPShimConnector cannot read positions")
 
-    def cancel_order(self, order_id: str) -> bool:
+    def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """Cancel is not supported via the C++ shim (fire-and-forget FIX path)."""
         logger.warning("CPPShimConnector: cancel_order not supported")
         return False
 
-    def close_position(self, symbol: str) -> bool:
+    def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close position by sending a market order in the opposite direction."""
         logger.warning("CPPShimConnector: close_position not supported directly — use place_order")
         return False
 
-    def get_order(self, order_id: str) -> None:
+    def get_order(self, order_id: str) -> None:  # type: ignore[override]
         """Order lookup not supported; fills are tracked via metrics() only."""
         return None
 

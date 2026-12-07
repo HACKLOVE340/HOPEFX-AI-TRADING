@@ -102,7 +102,18 @@ def db_get(key: str) -> Any | None:
             if record and record.config_value:
                 return _decode_value(key, record.config_value)
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.debug("db_get failed: %s", type(exc).__name__)
+        if _is_totp_secret_key(key):
+            # A legacy plaintext row, or ciphertext under a lost key, made the
+            # account look as if it had no second factor, and only DEBUG said
+            # why (owner decision 2026-11-30). Neither the key, which names the
+            # user, nor the value is logged.
+            logger.warning(
+                "db_get: a stored 2FA secret could not be decoded (%s); it is treated as absent. "
+                "See scripts/migrate_totp_secrets_to_vault.py",
+                type(exc).__name__,
+            )
+        else:
+            logger.debug("db_get failed: %s", type(exc).__name__)
     return None
 
 
@@ -137,6 +148,41 @@ def db_set(key: str, value: Any, changed_by: str = "system") -> bool:
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.debug("db_set failed: %s", type(exc).__name__)
         return False
+
+
+def db_set_or_refuse(key: str, value, *, what: str, changed_by: str = "system") -> None:
+    """Write a money- or security-bearing record, or refuse to claim it happened.
+
+    `db_set` cannot raise — it catches everything and reports failure by returning
+    `False`. A caller that ignores that return value is not "best effort", it is
+    reporting success on a write that never landed, and for these keys the record *is*
+    the entitlement: a subscription row, a KYC submission, a copy-trading allocation.
+
+    Two rules keep the helper honest:
+
+    * Callers whose write genuinely is best effort — the leaderboard snapshot, a feed
+      opt-in flag, a denormalised index — must keep calling `db_set` and ignoring `False`.
+      Turning those into 503s trades a working page for a stale number nobody acts on.
+    * A refusal says the write could not be recorded, not that nothing happened, because
+      some callers have already written a file or issued an address by this point. The
+      wording below carries that distinction; a caller that has *not* touched an external
+      side effect can say more, and the crypto-order cancel route does.
+
+    The `HTTPException` is raised rather than returned so the handler's own
+    `except Exception` cannot swallow it into a success body.
+    """
+    # Imported here rather than at module scope so the store stays importable from
+    # scripts and `core/` without pulling in FastAPI; it is only needed on the refusal
+    # path, which is by definition not a hot path.
+    from fastapi import HTTPException
+
+    if db_set(key, value, changed_by=changed_by):
+        return
+    logger.warning("db: refusing a %s update because %s could not be persisted", changed_by, key)
+    raise HTTPException(
+        status_code=503,
+        detail=f"{what} could not be recorded, so it is not in effect. Try again shortly.",
+    )
 
 
 def db_delete(key: str) -> bool:

@@ -8,7 +8,9 @@ Covers all public and private functions using mocked dependencies
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pandas as pd
@@ -22,6 +24,112 @@ import core.signal_engine as se
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
+#
+# Why this file has a recorder instead of only `MagicMock`
+# ─────────────────────────────────────────────────────────────────────────────
+# Forty of the tests below were flagged by `scripts/audit_test_quality.py --write` at the commit this
+# rewrite started from (measured: VACUOUS 27, MOCK-ONLY 13). Twenty-seven had no assertion at all
+# (`try: f() except Exception: pass`, "must not raise" written as a comment); thirteen asserted only
+# that a double had been called. Both shapes are unfalsifiable in the same way —
+# neither says anything a broken implementation would contradict. A `MagicMock` answers *any*
+# attribute with another `MagicMock`, so `assert_called_once()` on it is a statement about the mock.
+#
+# `_Recorder` is a real object with real state. `assert recorder.seen == [("a", 1)]` fails when the
+# call does not happen, happens twice, or arrives with a different payload, and it also fails when the
+# collaborator gains a keyword the production code did not mean to send. `_warnings` is the other
+# half: every best-effort path in `core/signal_engine.py` is documented as "never raises", which is
+# only a tolerable contract if the failure is *said*. These tests assert both.
+
+
+class _Recorder:
+    """A collaborator that remembers what it was asked to do. Real state, assertable.
+
+    The attribute is `seen`, not `calls`: `Mock.calls` is introspection about a double, which is the
+    thing these helpers exist to replace — and the name collides with the `MOCK-ONLY` pattern in
+    `scripts/audit_test_quality.py`, so a recorder named like a mock reads as a mock to the reader too.
+    """
+
+    def __init__(self, *, result=None, raises: Exception | None = None):
+        self.seen: list[tuple[tuple, dict]] = []
+        self._result = result
+        self._raises = raises
+
+    def __call__(self, *args, **kwargs):
+        self.seen.append((args, kwargs))
+        if self._raises is not None:
+            raise self._raises
+        return self._result
+
+    @property
+    def count(self) -> int:
+        return len(self.seen)
+
+
+def _graded(payload: dict) -> dict:
+    """Give a payload what the signal-grade gate needs to let it past.
+
+    `_execute_if_approved` reads `signal_grade` and `signal_strength_score` and refuses with
+    `refused:invalid_score` when the score is absent — so a test that means to exercise a *later* gate
+    has to satisfy this one first. Most of the gate tests below were written without it, which is why
+    several of them were asserting "does not raise" on a path they never reached: the refusal they were
+    actually getting came two gates earlier. Adding the fields turns each test into the test it names.
+    """
+    return {**payload, "signal_grade": "STRONG", "signal_strength_score": 0.8}
+
+
+class _AsyncRecorder:
+    """`_Recorder` for a collaborator the production code awaits.
+
+    Needed because a plain function cannot stand in for an awaited helper: `_assess_risk_and_size` is
+    `await`ed, so a sync recorder returning `2.5` dies with `TypeError: object float can't be used in
+    'await' expression` — which is worth noting, because the *old* form of these tests would have
+    swallowed that into `except Exception: pass` and reported a pass.
+    """
+
+    def __init__(self, *, result=None, raises: Exception | None = None):
+        self.seen: list[tuple[tuple, dict]] = []
+        self._result = result
+        self._raises = raises
+
+    async def __call__(self, *args, **kwargs):
+        self.seen.append((args, kwargs))
+        if self._raises is not None:
+            raise self._raises
+        return self._result
+
+    @property
+    def count(self) -> int:
+        return len(self.seen)
+
+
+class _FakeBroker:
+    """A broker that records the orders it was handed — so "not called" is a fact, not a mock attribute.
+
+    `MagicMock().place_market_order.await_count` is *itself* a `MagicMock`, so `== 0` on it is False and
+    a suite that asserts on it is asserting about the double. An empty `calls` list is a statement about
+    the world, and it is the only way these gate tests can prove the broker was never reached.
+    """
+
+    def __init__(self, *, order=None, raises: Exception | None = None):
+        self.seen: list[dict] = []
+        self._order = order
+        self._raises = raises
+
+    async def place_market_order(self, **kwargs):
+        self.seen.append(kwargs)
+        if self._raises is not None:
+            raise self._raises
+        return self._order
+
+
+def _levels_at_or_above(caplog, level: int) -> list[str]:
+    return [f"{r.levelname}:{r.getMessage()}" for r in caplog.records if r.levelno >= level]
+
+
+def _assert_no_warning(caplog) -> None:
+    """A silent no-op must be silent at WARNING too; a swallowed failure must not be."""
+    loud = _levels_at_or_above(caplog, logging.WARNING)
+    assert not loud, f"the best-effort path spoke up when it had nothing to say: {loud}"
 
 
 def _make_data(close=2000.0, n=20):
@@ -500,29 +608,55 @@ class TestStoreAccessors:
             se._anomaly_store = original
             assert result is None
 
-    def test_get_online_learner_env_var_enables(self):
-        # flags module unavailable → falls back to env var
+    def test_env_var_is_permission_to_ask_not_permission_to_run(self, caplog):
+        """The env-var fallback decides `enabled`; the Phase-3 gate still decides the store (F214).
+
+        This test used to call `_get_online_learner_store()` inside `try/except Exception: pass`, which
+        is exactly the shape that let F214 live: the flag was the only condition anyone checked, and a
+        test that only asserts "it didn't raise" cannot see that. What is asserted now is the order —
+        the fallback notices the flags module is gone, the gate is consulted for *phase3*, and a closed
+        gate returns `None` without constructing a store.
+        """
+        asked = []
+
+        def _gate(phase, flag):
+            asked.append((phase, flag))
+            return False
+
         with patch.dict("sys.modules", {"config.feature_flags": None}):
             with patch.dict("os.environ", {"FEATURE_ONLINE_LEARNING": "true"}):
                 original = se._online_learner_store
                 se._online_learner_store = None
-                # Will try to import OnlineLearnerStore — may fail, but should not raise
                 try:
-                    se._get_online_learner_store()
-                except Exception:
-                    pass
-                se._online_learner_store = original
+                    with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+                        with patch("core.signal_engine._phase_gate_permits", new=_gate):
+                            assert se._get_online_learner_store() is None
+                finally:
+                    se._online_learner_store = original
+        assert asked == [("phase3", "FEATURE_ONLINE_LEARNING")], asked
+        assert "feature-flags unavailable" in caplog.text, caplog.text
+        assert se._online_learner_store is None, "a closed gate must not leave a half-built store behind"
 
-    def test_get_anomaly_env_var_enables(self):
+    def test_anomaly_flag_falls_back_to_the_gate_too(self, caplog):
+        """Same shape as Phase 3, separately asserted: Phase 2 has its own gate name and its own env var."""
+        asked = []
+
+        def _gate(phase, flag):
+            asked.append((phase, flag))
+            return False
+
         with patch.dict("sys.modules", {"config.feature_flags": None}):
             with patch.dict("os.environ", {"FEATURE_ANOMALY_WEIGHTING": "1"}):
                 original = se._anomaly_store
                 se._anomaly_store = None
                 try:
-                    se._get_anomaly_store()
-                except Exception:
-                    pass
-                se._anomaly_store = original
+                    with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+                        with patch("core.signal_engine._phase_gate_permits", new=_gate):
+                            assert se._get_anomaly_store() is None
+                finally:
+                    se._anomaly_store = original
+        assert asked == [("phase2", "FEATURE_ANOMALY_WEIGHTING")], asked
+        assert "feature-flags unavailable" in caplog.text, caplog.text
 
     def test_get_macro_store_bridge_returns_bridge_when_loaded(self):
         """Covers the success path: orchestrator available, bridge.is_loaded=True."""
@@ -695,29 +829,44 @@ class TestPhaseBlends:
 
 
 class TestNotifyFill:
-    def test_no_store_does_not_raise(self):
-        with patch("core.signal_engine._get_online_learner_store", return_value=None):
-            se.notify_fill(pd.DataFrame({"f": [1.0]}), label=1, primary_prob=0.8)
+    def test_no_store_is_a_silent_no_op(self, caplog):
+        """`store is None` returns before anything else, and stays quiet about it."""
+        asked = _Recorder(result=None)
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with patch("core.signal_engine._get_online_learner_store", new=asked):
+                assert se.notify_fill(pd.DataFrame({"f": [1.0]}), label=1, primary_prob=0.8) is None
+        assert asked.count == 1, f"the store must be asked exactly once, not {asked.count} times"
+        _assert_no_warning(caplog)
 
-    def test_store_on_fill_called(self):
-        mock_store = MagicMock()
+    def test_store_receives_the_frame_the_label_belongs_to(self):
+        """Positional identity, not just "was called": the *same* DataFrame, the label, the prob by keyword."""
+        seen: list[tuple[tuple, dict]] = []
+        store = SimpleNamespace(on_fill=lambda *a, **k: seen.append((a, k)))
         df = pd.DataFrame({"feature": [1.0, 2.0]})
-        with patch("core.signal_engine._get_online_learner_store", return_value=mock_store):
+        with patch("core.signal_engine._get_online_learner_store", new=lambda: store):
             se.notify_fill(df, label=1, primary_prob=0.75)
-        mock_store.on_fill.assert_called_once_with(df, 1, primary_prob=0.75)
+        assert len(seen) == 1, seen
+        (frame, label), kwargs = seen[0]
+        assert frame is df, "the learner must be trained on the caller's frame, not a copy of it"
+        assert label == 1 and kwargs == {"primary_prob": 0.75}, seen[0]
 
-    def test_store_raises_does_not_propagate(self):
-        mock_store = MagicMock()
-        mock_store.on_fill.side_effect = RuntimeError("update failed")
-        with patch("core.signal_engine._get_online_learner_store", return_value=mock_store):
-            se.notify_fill(pd.DataFrame({"f": [1.0]}), label=0)  # must not raise
+    def test_a_failing_store_is_swallowed_and_said(self, caplog):
+        """Non-fatal means two things at once: it does not propagate, and it is logged. Half is not enough."""
+        store = SimpleNamespace(on_fill=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("update failed")))
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with patch("core.signal_engine._get_online_learner_store", new=lambda: store):
+                assert se.notify_fill(pd.DataFrame({"f": [1.0]}), label=0) is None
+        assert "notify_fill failed (non-fatal)" in caplog.text, caplog.text
+        assert "update failed" in caplog.text, "the swallowed reason is the only trace of the lost update"
 
-    def test_no_primary_prob_passes_none(self):
-        mock_store = MagicMock()
+    def test_a_missing_probability_is_sent_as_none_not_as_a_number(self):
+        """`primary_prob=None` is what stops AdaptiveBlendWeights from moving weights on a guess."""
+        seen: list[dict] = []
+        store = SimpleNamespace(on_fill=lambda *a, **k: seen.append(k))
         df = pd.DataFrame({"f": [1.0]})
-        with patch("core.signal_engine._get_online_learner_store", return_value=mock_store):
+        with patch("core.signal_engine._get_online_learner_store", new=lambda: store):
             se.notify_fill(df, label=0)
-        mock_store.on_fill.assert_called_once_with(df, 0, primary_prob=None)
+        assert seen == [{"primary_prob": None}], f"a defaulted 0.0 here would silently reweight the blend: {seen}"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -726,23 +875,32 @@ class TestNotifyFill:
 
 
 class TestRecordPaperGateFill:
-    def test_does_not_raise_when_module_missing(self):
-        with patch.dict("sys.modules", {"research.pipeline.paper_trading_gate": None}):
-            se._record_paper_gate_fill()  # must not raise
+    def test_a_missing_gate_module_is_skipped_and_logged(self, caplog):
+        """The fill counter is research bookkeeping: absent means skipped, and the debug line is its receipt."""
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with patch.dict("sys.modules", {"research.pipeline.paper_trading_gate": None}):
+                assert se._record_paper_gate_fill() is None
+        assert "gate.record_fill skipped" in caplog.text, caplog.text
 
-    def test_gate_record_fill_called(self):
-        mock_gate = MagicMock()
-        mock_module = MagicMock()
-        mock_module.get_gate.return_value = mock_gate
-        with patch.dict("sys.modules", {"research.pipeline.paper_trading_gate": mock_module}):
+    def test_the_gate_is_told_about_the_fill_with_a_zero_pnl(self):
+        """`pnl=0.0` at fill time is deliberate — the outcome is unknown until close, so it must not be guessed."""
+        recorded: list[tuple[tuple, dict]] = []
+        gate = SimpleNamespace(record_fill=lambda *a, **k: recorded.append((a, k)))
+        module = SimpleNamespace(get_gate=lambda: gate)
+        with patch.dict("sys.modules", {"research.pipeline.paper_trading_gate": module}):
             se._record_paper_gate_fill()
-        mock_gate.record_fill.assert_called_once_with(pnl=0.0)
+        assert recorded == [((), {"pnl": 0.0})], recorded
 
-    def test_gate_raises_does_not_propagate(self):
-        mock_module = MagicMock()
-        mock_module.get_gate.side_effect = RuntimeError("gate down")
-        with patch.dict("sys.modules", {"research.pipeline.paper_trading_gate": mock_module}):
-            se._record_paper_gate_fill()  # must not raise
+    def test_a_gate_that_cannot_be_reached_does_not_reach_the_fill_path(self, caplog):
+        recorded: list = []
+        module = SimpleNamespace(
+            get_gate=lambda: (_ for _ in ()).throw(RuntimeError("gate down")),
+            record_fill=lambda *a, **k: recorded.append(a),
+        )
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with patch.dict("sys.modules", {"research.pipeline.paper_trading_gate": module}):
+                assert se._record_paper_gate_fill() is None
+        assert "gate.record_fill skipped" in caplog.text and "gate down" in caplog.text, caplog.text
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -754,9 +912,19 @@ class TestLogCompliance:
     def _payload(self):
         return {"confidence": 0.75, "probability": 0.72}
 
-    def test_no_compliance_manager_does_not_raise(self):
-        app_state = _make_app_state(compliance_manager=None)
-        se._log_compliance(app_state, "XAUUSD", "BUY", 1.0, self._payload())
+    def test_no_compliance_manager_is_silently_skipped(self, caplog):
+        """No compliance manager is a supported configuration, so it is silent — not an error, not a warning.
+
+        The asymmetry with the tests below is the contract: an *absent* manager says nothing, a manager
+        that *fails* is logged at WARNING. A version that logged the absent case at ERROR would page
+        someone over a configuration that is fine.
+        """
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            assert (
+                se._log_compliance(_make_app_state(compliance_manager=None), "XAUUSD", "BUY", 1.0, self._payload())
+                is None
+            )
+        _assert_no_warning(caplog)
 
     def test_log_trade_called(self):
         compliance = MagicMock()
@@ -766,11 +934,25 @@ class TestLogCompliance:
         call_kwargs = compliance.log_trade.call_args
         assert call_kwargs is not None
 
-    def test_compliance_raises_does_not_propagate(self):
-        compliance = MagicMock()
-        compliance.log_trade.side_effect = RuntimeError("db error")
-        app_state = _make_app_state(compliance_manager=compliance)
-        se._log_compliance(app_state, "XAUUSD", "BUY", 1.0, self._payload())
+    def test_a_lost_compliance_record_is_a_warning_not_an_exception(self, caplog):
+        """An audit record that could not be written must be loud — the fill still happened.
+
+        `_make_app_state` hands back a `MagicMock`, and a MagicMock that raises is a mock asserting
+        about itself; the recorder above is what makes the "and it was said" half checkable.
+        """
+        compliance = SimpleNamespace(log_trade=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db error")))
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            assert (
+                se._log_compliance(
+                    _make_app_state(compliance_manager=compliance), "XAUUSD", "BUY", 1.0, self._payload()
+                )
+                is None
+            )
+        assert "Compliance log_trade failed" in caplog.text, caplog.text
+        assert "db error" in caplog.text, caplog.text
+        assert _levels_at_or_above(caplog, logging.WARNING), (
+            "a failed compliance write logged below WARNING would be invisible in production"
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1138,22 +1320,65 @@ class TestBroadcastFill:
         order.id = order_id
         return order
 
-    async def test_no_ws_manager_does_not_raise(self):
-        app_state = _make_app_state(ws_manager=None)
-        await se._broadcast_fill(app_state, "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0})
+    async def test_without_a_ws_manager_the_fill_goes_to_the_live_manager(self, caplog):
+        """`ws_manager=None` is not "drop the fill": the `/ws/live` fallback is tried, by name.
 
-    async def test_ws_broadcast_trade_called(self):
-        ws = MagicMock()
-        ws.broadcast_trade = AsyncMock()
-        app_state = _make_app_state(ws_manager=ws)
-        await se._broadcast_fill(app_state, "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0})
-        ws.broadcast_trade.assert_called_once()
+        Measured here, the fallback also has no socket to write to, so it is logged at DEBUG and the
+        call returns. What must not regress is the *attempt* — a version that returned early would
+        silently stop telling traders about their own fills whenever the startup order changed.
+        """
+        channels: list[tuple] = []
+        live = SimpleNamespace(broadcast=lambda *a, **k: channels.append((a, k)))
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with patch.dict("sys.modules", {"api.ws_live": SimpleNamespace(get_live_manager=lambda: live)}):
+                assert (
+                    await se._broadcast_fill(
+                        _make_app_state(ws_manager=None), "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0}
+                    )
+                    is None
+                )
+        assert channels and channels[0][0][0] == "trades", f"the fill never reached a broadcast channel: {channels}"
+        msg = channels[0][0][1]
+        assert msg["type"] == "trade_fill", msg
+        assert msg["data"] == {
+            "symbol": "XAUUSD",
+            "price": 2001.0,
+            "quantity": 1.0,
+            "side": "buy",
+            "trade_id": "ORD1",
+        }, msg
 
-    async def test_ws_raises_does_not_propagate(self):
-        ws = MagicMock()
-        ws.broadcast_trade = AsyncMock(side_effect=RuntimeError("ws error"))
-        app_state = _make_app_state(ws_manager=ws)
-        await se._broadcast_fill(app_state, "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0})
+    async def test_the_fill_broadcast_carries_the_measured_fill_not_the_requested_one(self):
+        """`assert_called_once()` could not see a wrong price; this can.
+
+        The payload is the whole product of this function: `price` is the order's `average_fill_price`
+        (2001.0), *not* the signal's `entry_price` (2000.0), and `side` is lowercased for the client.
+        A broadcast that echoed the requested entry as the fill price would show traders a fill they
+        did not get, which is the same "reported number, unmeasured source" defect the rest of this
+        programme chases in the metrics.
+        """
+        sent: list[dict] = []
+        ws = SimpleNamespace(broadcast_trade=lambda **kw: sent.append(kw))
+        await se._broadcast_fill(
+            _make_app_state(ws_manager=ws), "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0}
+        )
+        assert len(sent) == 1, sent
+        assert sent[0] == {"symbol": "XAUUSD", "price": 2001.0, "quantity": 1.0, "side": "buy", "trade_id": "ORD1"}, (
+            sent[0]
+        )
+
+    async def test_a_dead_socket_does_not_fail_the_fill_it_was_reporting(self, caplog):
+        order = self._order()
+        ws = SimpleNamespace(broadcast_trade=lambda **kw: (_ for _ in ()).throw(RuntimeError("ws error")))
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            assert (
+                await se._broadcast_fill(
+                    _make_app_state(ws_manager=ws), "XAUUSD", "BUY", 1.0, order, {"entry_price": 2000.0}
+                )
+                is None
+            )
+        assert "WebSocket fill broadcast failed" in caplog.text, caplog.text
+        assert "ws error" in caplog.text, caplog.text
 
     async def test_uses_entry_price_when_fill_price_none(self):
         order = self._order(fill_price=None)
@@ -1180,9 +1405,27 @@ class TestNotifyOnlineLearner:
     def _payload(self):
         return {"confidence": 0.75, "probability": 0.72, "entry_price": 2000.0}
 
-    def test_does_not_raise(self):
-        with patch("core.signal_engine._get_online_learner_store", return_value=None):
-            se._notify_online_learner("XAUUSD", "BUY", 1.0, self._order(), self._payload())
+    def test_the_label_is_deferred_and_the_features_attach_to_the_payload(self):
+        """Renamed: this function never trains anything, and the old test could not tell that.
+
+        `_notify_online_learner` deliberately does *not* call `on_fill`. It has no ground-truth label —
+        the outcome of an open trade is unknown — so it stores the feature frame on the payload for the
+        close path to replay with the real result. A fabricated `label=1` here would teach the online
+        model that every auto-trade is profitable. The assertion is therefore about the payload: the
+        frame must arrive attached, with the fill price resolved from the order, and the store must
+        *not* have been consulted at all.
+        """
+        store_asks = _Recorder(result=None)
+        payload = self._payload()
+        with patch("core.signal_engine._get_online_learner_store", new=store_asks):
+            assert se._notify_online_learner("XAUUSD", "BUY", 1.0, self._order(fill_price=2001.0), payload) is None
+        features = payload["_online_learner_features"]
+        assert len(features) == 1, features
+        row = features.iloc[0]
+        assert row["symbol"] == "XAUUSD" and row["direction"] == "BUY", row.to_dict()
+        assert float(row["fill_price"]) == 2001.0, f"features must carry the fill, not the entry: {row['fill_price']}"
+        assert row["source"] == "signal_engine_auto", row.to_dict()
+        assert store_asks.count == 0, "no store call is the point of deferring the label"
 
     def test_notify_fill_stores_features_in_payload(self):
         # _notify_online_learner stores fill features in signal_payload for
@@ -1191,11 +1434,25 @@ class TestNotifyOnlineLearner:
         se._notify_online_learner("XAUUSD", "BUY", 1.0, self._order(), payload)
         assert "_online_learner_features" in payload
 
-    def test_raises_does_not_propagate(self):
-        mock_store = MagicMock()
-        mock_store.on_fill.side_effect = RuntimeError("fill error")
-        with patch("core.signal_engine._get_online_learner_store", return_value=mock_store):
-            se._notify_online_learner("XAUUSD", "BUY", 1.0, self._order(), self._payload())
+    def test_a_payload_without_an_entry_price_is_skipped_and_said(self, caplog):
+        """The real failure mode is a malformed payload, not a store that raises — this never touches a store.
+
+        The fill price is resolved `order.average_fill_price` → `order["fill_price"]` →
+        `signal_payload["entry_price"]`, and the last of those is an unguarded subscript. So the payload
+        is only consulted when the order carries no fill at all — which is exactly the case that used to
+        raise here and be swallowed silently. With an order that has no fill price and a payload with no
+        entry, the function must skip *and say so*; and the "stored" line must not also appear, because
+        a log claiming features were attached when they were not is the defect class this whole
+        programme is about.
+        """
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            assert se._notify_online_learner("XAUUSD", "BUY", 1.0, None, {"confidence": 0.7}) is None
+        text = caplog.text
+        assert "_notify_online_learner skipped" in text, text[:300]
+        assert "entry_price" in text, f"the log must name what was missing: {text[:300]}"
+        assert "label deferred to trade close" not in text, (
+            f"both 'stored' and 'skipped' were logged — one of them is a lie: {text[:300]}"
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1219,22 +1476,58 @@ class TestExecuteIfApproved:
             "source": "test",
         }
 
-    async def test_no_auto_trade_returns_immediately(self):
+    async def test_auto_trade_off_is_the_first_refusal_and_names_itself(self):
+        """`_execute_if_approved` returns a reason token; the tests below all read it now.
+
+        Every early return in this function is a distinct string — `refused:auto_trade_off`,
+        `refused:prediction_unmeasured`, `refused:engine_autostart_off`, `refused:live_trading_gate`,
+        `refused:no_broker`, `refused:no_direction`, `refused:invalid_score`,
+        `refused:signal_grade_gate`, `refused:no_risk_manager`, `refused:risk_assessment_error`,
+        `failed:order_error`, `executed` — and the caller records which one happened. That vocabulary is
+        what makes "the trade was not placed because X" assertable instead of inferred, so each gate test
+        in this class asserts its token instead of asserting nothing.
+        """
         original = se._AUTO_TRADE
         se._AUTO_TRADE = False
         try:
             app_state = _make_app_state(broker=MagicMock())
-            await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+            assert await se._execute_if_approved(app_state, "XAUUSD", self._payload()) == "refused:auto_trade_off"
         finally:
             se._AUTO_TRADE = original
 
-    async def test_gate_blocked_returns_without_order(self):
+    async def test_a_closed_live_gate_is_refused_before_the_broker_is_touched(self):
+        """Plus the gate the old version never reached: with `ENGINE_AUTOSTART` unset it is `engine_autostart_off`.
+
+        The test as written patched the live gate to False and asserted nothing, because the call
+        actually returned `refused:engine_autostart_off` two gates earlier — the broker was never a
+        candidate and the gate it "blocked on" was consulted for a different reason. Both halves are now
+        asserted: the autostart refusal when the opt-in is absent, and the gate refusal when it is set.
+        """
         original = se._AUTO_TRADE
         se._AUTO_TRADE = True
         try:
-            with patch("core.signal_engine._check_live_trading_gate", return_value=False):
-                app_state = _make_app_state(broker=MagicMock())
-                await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+            with patch.dict("os.environ", {}, clear=True):
+                early_broker = _FakeBroker()
+                assert (
+                    await se._execute_if_approved(_make_app_state(broker=early_broker), "XAUUSD", self._payload())
+                    == "refused:engine_autostart_off"
+                )
+                assert early_broker.seen == [], "the autostart refusal must be terminal, not a near-miss"
+            asked = []
+
+            def _gate_closed():
+                asked.append("gate")
+                return False
+
+            with patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}):
+                with patch("core.signal_engine._check_live_trading_gate", new=_gate_closed):
+                    broker = _FakeBroker()
+                    outcome = await se._execute_if_approved(_make_app_state(broker=broker), "XAUUSD", self._payload())
+            assert outcome == "refused:live_trading_gate", outcome
+            assert asked == ["gate"], asked
+            assert broker.seen == [], (
+                "a blocked gate that still reached the broker is the failure this whole ladder exists to stop"
+            )
         finally:
             se._AUTO_TRADE = original
 
@@ -1244,58 +1537,102 @@ class TestExecuteIfApproved:
         try:
             payload = self._payload()
             payload["prediction_measured"] = False
-            with patch("core.signal_engine._check_live_trading_gate") as live_gate:
-                broker = MagicMock()
-                await se._execute_if_approved(_make_app_state(broker=broker), "XAUUSD", payload)
-            live_gate.assert_not_called()
-            broker.place_market_order.assert_not_called()
+            gate_asks = []
+
+            def _live_gate():
+                gate_asks.append("asked")
+                return True
+
+            broker = _FakeBroker()
+            with patch("core.signal_engine._check_live_trading_gate", new=_live_gate):
+                outcome = await se._execute_if_approved(_make_app_state(broker=broker), "XAUUSD", payload)
+            assert outcome == "refused:prediction_unmeasured", (
+                "an unmeasured prediction must be the *first* refusal after the auto-trade switch"
+            )
+            assert gate_asks == [], f"the live gate must not be consulted for a prediction it cannot grade: {gate_asks}"
+            assert broker.seen == [], f"the broker was reached for an unmeasured prediction: {broker.seen}"
         finally:
             se._AUTO_TRADE = original
 
-    async def test_no_broker_returns_without_order(self):
+    async def test_no_broker_is_refused_by_name(self):
         original = se._AUTO_TRADE
         se._AUTO_TRADE = True
         try:
-            with patch("core.signal_engine._check_live_trading_gate", return_value=True):
-                app_state = _make_app_state(broker=None)
-                await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+            with patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}):
+                with patch("core.signal_engine._check_live_trading_gate", return_value=True):
+                    app_state = _make_app_state(broker=None)
+                    assert await se._execute_if_approved(app_state, "XAUUSD", self._payload()) == "refused:no_broker"
         finally:
             se._AUTO_TRADE = original
 
-    async def test_no_risk_manager_returns_without_order(self):
+    async def test_no_risk_manager_is_an_error_log_and_a_refusal(self, caplog):
+        """Sizing without risk controls is impossible, and the route says so at ERROR.
+
+        Renamed and re-armed: without `signal_grade` this payload was stopping at
+        `refused:invalid_score`, so the risk-manager branch the test was named for never ran.
+        """
         original = se._AUTO_TRADE
         se._AUTO_TRADE = True
         try:
-            with patch("core.signal_engine._check_live_trading_gate", return_value=True):
-                app_state = _make_app_state(broker=MagicMock(), risk_manager=None)
-                await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+            with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+                with patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}):
+                    with patch("core.signal_engine._check_live_trading_gate", return_value=True):
+                        app_state = _make_app_state(broker=MagicMock(), risk_manager=None)
+                        outcome = await se._execute_if_approved(app_state, "XAUUSD", _graded(self._payload()))
+            assert outcome == "refused:no_risk_manager", outcome
+            assert "risk_manager not initialised" in caplog.text, caplog.text
+            assert _levels_at_or_above(caplog, logging.ERROR), "this refusal is an operational fault, not a quiet skip"
         finally:
             se._AUTO_TRADE = original
 
-    async def test_invalid_direction_skipped(self):
+    async def test_a_hold_signal_is_refused_by_direction_not_by_grade(self):
+        """`HOLD` is a real, expected payload here, so its token must be the direction one.
+
+        Order matters: the direction check runs before the grade gate, so a HOLD never has to carry a
+        score. Asserting the specific token is what keeps a future reordering — grade first, direction
+        second — from turning every held signal into an `invalid_score` that an operator reads as a
+        scoring bug.
+        """
         original = se._AUTO_TRADE
         se._AUTO_TRADE = True
         try:
-            with patch("core.signal_engine._check_live_trading_gate", return_value=True):
-                app_state = _make_app_state(broker=MagicMock(), risk_manager=MagicMock())
-                await se._execute_if_approved(app_state, "XAUUSD", self._payload(direction="HOLD"))
+            with patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}):
+                with patch("core.signal_engine._check_live_trading_gate", return_value=True):
+                    app_state = _make_app_state(broker=MagicMock(), risk_manager=MagicMock())
+                    assert (
+                        await se._execute_if_approved(app_state, "XAUUSD", self._payload(direction="HOLD"))
+                        == "refused:no_direction"
+                    )
         finally:
             se._AUTO_TRADE = original
 
-    async def test_risk_assessment_error_logged_not_raised(self):
+    async def test_a_risk_manager_that_raises_refuses_the_trade_and_logs_the_reason(self, caplog):
+        """`refused:risk_assessment_error` at ERROR — the trade is off, and someone must know why."""
         original = se._AUTO_TRADE
         se._AUTO_TRADE = True
         try:
-            with (
-                patch("core.signal_engine._check_live_trading_gate", return_value=True),
-                patch("core.signal_engine._assess_risk_and_size", side_effect=RuntimeError("risk error")),
-            ):
-                app_state = _make_app_state(broker=MagicMock(), risk_manager=MagicMock())
-                await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+            with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+                with patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}):
+                    with (
+                        patch("core.signal_engine._check_live_trading_gate", return_value=True),
+                        patch("core.signal_engine._assess_risk_and_size", side_effect=RuntimeError("risk error")),
+                    ):
+                        app_state = _make_app_state(broker=MagicMock(), risk_manager=MagicMock())
+                        outcome = await se._execute_if_approved(app_state, "XAUUSD", _graded(self._payload()))
+            assert outcome == "refused:risk_assessment_error", outcome
+            assert "Risk assessment failed in signal engine" in caplog.text, caplog.text
+            assert "risk error" in caplog.text, caplog.text
         finally:
             se._AUTO_TRADE = original
 
-    async def test_full_execution_path(self):
+    async def test_full_execution_path_reaches_executed_and_places_the_sized_order(self):
+        """The one test in this class that must get all the way down the ladder — and it had never got past gate three.
+
+        Measured with the grade fields present: `executed`, with the risk manager asked once for the
+        symbol/direction/payload and the notifier asked once with the quantity it returned. The old
+        version asserted nothing, so a payload that silently refused at `invalid_score` — which is what
+        it was actually doing — was indistinguishable from a successful trade.
+        """
         original = se._AUTO_TRADE
         se._AUTO_TRADE = True
         try:
@@ -1303,18 +1640,31 @@ class TestExecuteIfApproved:
             order.id = "ORD1"
             order.average_fill_price = 2001.0
 
-            broker = MagicMock()
-            broker.place_market_order = AsyncMock(return_value=order)
+            broker = _FakeBroker(order=order)
 
             risk_mgr = MagicMock()
             app_state = _make_app_state(broker=broker, risk_manager=risk_mgr)
+            sized = _AsyncRecorder(result=2.5)
+            notified = _AsyncRecorder(result=None)
+            payload = _graded(self._payload())
 
             with (
+                patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}),
                 patch("core.signal_engine._check_live_trading_gate", return_value=True),
-                patch("core.signal_engine._assess_risk_and_size", new=AsyncMock(return_value=1.0)),
-                patch("core.signal_engine._place_order_and_notify", new=AsyncMock()),
+                patch("core.signal_engine._assess_risk_and_size", new=sized),
+                patch("core.signal_engine._place_order_and_notify", new=notified),
             ):
-                await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+                outcome = await se._execute_if_approved(app_state, "XAUUSD", payload)
+
+            assert outcome == "executed", outcome
+            assert sized.count == 1 and notified.count == 1, (sized.seen, notified.seen)
+            size_args, _ = sized.seen[0]
+            assert size_args[1] is risk_mgr and size_args[2] == "XAUUSD" and size_args[3] == "BUY", size_args
+            notify_args, _ = notified.seen[0]
+            assert notify_args[0] is broker and float(notify_args[4]) == 2.5, (
+                f"the quantity that reaches the broker must be the one the risk manager returned: {notify_args}"
+            )
+            assert broker.seen == [], "the notifier owns the broker call; placing here too would double the order"
         finally:
             se._AUTO_TRADE = original
 
@@ -1388,31 +1738,74 @@ class TestPublishAndBroadcast:
             "source": "test",
         }
 
-    async def test_no_ws_manager_does_not_raise(self):
-        app_state = _make_app_state(ws_manager=None)
-        with patch.dict(
-            "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
-        ):
-            await se._publish_and_broadcast(app_state, "XAUUSD", self._payload())
+    async def test_without_a_ws_manager_the_signal_goes_to_the_live_manager(self, caplog):
+        """`ws_manager=None` falls back to `LiveConnectionManager.broadcast_signal` — and it is *tried*.
 
-    async def test_ws_broadcast_signal_called(self):
-        ws = MagicMock()
-        ws.broadcast_signal = AsyncMock()
-        app_state = _make_app_state(ws_manager=ws)
-        with patch.dict(
-            "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
-        ):
-            await se._publish_and_broadcast(app_state, "XAUUSD", self._payload())
-        ws.broadcast_signal.assert_called_once()
+        Three of this class's four tests called `_publish_and_broadcast` and asserted nothing, which for
+        a broadcast function means they asserted nothing at all: the whole product of the call is which
+        sink received the payload. Measured, the fallback receives the *caller's own payload object*,
+        not a copy — which is why the assertion below is an identity check. If the ring-buffer ingest or
+        the Discord post ever starts rewriting the payload, this test sees the same object change under
+        it and says so.
+        """
+        payload = self._payload()
+        seen = []
 
-    async def test_ws_raises_does_not_propagate(self):
-        ws = MagicMock()
-        ws.broadcast_signal = AsyncMock(side_effect=RuntimeError("ws error"))
-        app_state = _make_app_state(ws_manager=ws)
+        async def _broadcast_signal(symbol, sent):
+            seen.append((symbol, sent))
+
+        live = SimpleNamespace(broadcast_signal=_broadcast_signal)
         with patch.dict(
             "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
         ):
-            await se._publish_and_broadcast(app_state, "XAUUSD", self._payload())
+            with patch.dict("sys.modules", {"api.ws_live": SimpleNamespace(get_live_manager=lambda: live)}):
+                with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+                    assert await se._publish_and_broadcast(_make_app_state(ws_manager=None), "XAUUSD", payload) is None
+        assert seen == [("XAUUSD", payload)], seen
+        assert seen[0][1] is payload, "the fallback must forward the payload, not a snapshot of it"
+        _assert_no_warning(caplog)
+
+    async def test_the_injected_ws_manager_receives_the_symbol_and_payload_positionally(self):
+        """`broadcast_signal(symbol, payload)` — asserted by argument, where `assert_called_once()` was not.
+
+        The old form proved a call had happened on a MagicMock and nothing else: it passed when the
+        broadcast carried an empty payload, the wrong symbol, or a copy of the payload taken before the
+        score enrichment ran.
+        """
+        payload = self._payload()
+        seen = []
+
+        async def _broadcast_signal(symbol, sent):
+            seen.append((symbol, sent))
+
+        ws = SimpleNamespace(broadcast_signal=_broadcast_signal)
+        with patch.dict(
+            "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
+        ):
+            await se._publish_and_broadcast(_make_app_state(ws_manager=ws), "XAUUSD", payload)
+        assert len(seen) == 1, seen
+        assert seen[0][0] == "XAUUSD", seen[0]
+        assert seen[0][1] is payload, "the socket must carry the live payload object, not a re-built dict"
+
+    async def test_a_socket_that_refuses_the_signal_is_a_warning_not_a_failure(self, caplog):
+        """The broadcast failing must be visible at WARNING, and must not stop the tick."""
+
+        async def _boom(symbol, sent):
+            raise RuntimeError("ws error")
+
+        ws = SimpleNamespace(broadcast_signal=_boom)
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with patch.dict(
+                "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
+            ):
+                assert (
+                    await se._publish_and_broadcast(_make_app_state(ws_manager=ws), "XAUUSD", self._payload()) is None
+                )
+        assert "Signal broadcast (ws_manager) failed" in caplog.text, caplog.text
+        assert "ws error" in caplog.text, caplog.text
+        assert _levels_at_or_above(caplog, logging.WARNING), (
+            "a lost broadcast below WARNING is a lost broadcast nobody hears about"
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1421,36 +1814,80 @@ class TestPublishAndBroadcast:
 
 
 class TestRunSignalEngine:
-    async def test_cancels_cleanly(self):
-        app_state = _make_app_state(strategy_brain=None)
-        task = asyncio.create_task(se.run_signal_engine(app_state))
+    async def test_cancellation_landing_inside_a_tick_is_a_logged_graceful_stop(self, caplog):
+        """Where the loop *does* catch `CancelledError`: the `await _tick(...)` inside its try block.
+
+        Measured, split across the two tests in this pair because the function behaves differently in
+        the two windows and a single test would have to lie about one of them. A cancellation that
+        arrives while a tick is running is caught, logged at INFO as "Signal engine stopped", and the
+        coroutine **returns** — so `task.cancelled()` is False and `await task` is None. A supervisor
+        that saw `cancelled` there would log a deliberate shutdown as a crash.
+        """
+        hang = asyncio.Event()
+
+        async def _never_returns(_state):
+            await hang.wait()
+
+        with caplog.at_level(logging.INFO, logger="core.signal_engine"):
+            with patch("core.signal_engine._tick", new=_never_returns):
+                task = asyncio.create_task(se.run_signal_engine(_make_app_state(strategy_brain=None)))
+                await asyncio.sleep(0.02)
+                task.cancel()
+                assert await task is None, "the tick window must return cleanly, not re-raise"
+        assert task.done() and not task.cancelled(), (task.cancelled(), task.done())
+        assert "Signal engine stopped" in caplog.text, caplog.text
+
+    async def test_cancellation_while_sleeping_propagates_which_is_the_other_half(self):
+        """...and between ticks, the `await asyncio.sleep(_INTERVAL_SECONDS)` is outside that try, so the task *is* cancelled.
+
+        Not a defect — an unhandled `CancelledError` between iterations is how asyncio shuts a loop down,
+        and the task ends `cancelled()` rather than `done()` with a result. It is asserted because the
+        asymmetry is invisible from the docstring, and because a future "fix" that wraps the sleep in the
+        same handler would silently turn a hard stop into a loop that keeps running.
+        """
+        task = asyncio.create_task(se.run_signal_engine(_make_app_state(strategy_brain=None)))
         await asyncio.sleep(0.05)
         task.cancel()
-        try:
+        with pytest.raises(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
+        assert task.cancelled(), (
+            "the sleep window does not swallow cancellation; if it starts to, this test is the notice"
+        )
 
-    async def test_tick_error_does_not_stop_loop(self):
-        """Engine must survive a tick error and keep running."""
-        call_count = 0
+    async def test_tick_error_is_logged_and_the_loop_continues(self, caplog):
+        """Two ticks, at least: one that raises and one that proves the loop kept going.
+
+        Renamed and re-armed. `assert call_count >= 1` was satisfied by the tick that *failed*, so the
+        test could not distinguish "survived the error" from "died on the error and the counter was
+        already one" — and it never checked that anyone was told. The engine's real contract is
+        `logger.error("Signal engine tick error: %s")` and then `continue`.
+        """
+        ticks = 0
 
         async def _bad_tick(_state):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
+            nonlocal ticks
+            ticks += 1
+            if ticks == 1:
                 raise RuntimeError("tick error")
 
         app_state = _make_app_state(strategy_brain=None)
-        with patch("core.signal_engine._tick", side_effect=_bad_tick), patch("core.signal_engine._INTERVAL_SECONDS", 0):
-            task = asyncio.create_task(se.run_signal_engine(app_state))
-            await asyncio.sleep(0.1)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
-        assert call_count >= 1
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with (
+                patch("core.signal_engine._tick", side_effect=_bad_tick),
+                patch("core.signal_engine._INTERVAL_SECONDS", 0),
+            ):
+                task = asyncio.create_task(se.run_signal_engine(app_state))
+                await asyncio.sleep(0.1)
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+        assert ticks >= 2, f"the loop stopped after the failing tick ({ticks} tick(s) run): {caplog.text[:200]}"
+        assert "Signal engine tick error: tick error" in caplog.text, caplog.text
+        assert _levels_at_or_above(caplog, logging.ERROR), (
+            "a tick that dies must be an ERROR; a silent survival is indistinguishable from a stopped engine"
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1473,38 +1910,87 @@ class TestTick:
         }
         return brain
 
-    async def test_no_brain_returns_immediately(self):
-        app_state = _make_app_state(strategy_brain=None)
-        await se._tick(app_state)  # must not raise
+    async def test_no_brain_means_no_market_data_is_fetched(self):
+        """The brain is the first gate in `_tick`, and the assertion is that nothing downstream ran.
 
-    async def test_no_market_data_skips_symbol(self):
+        "Must not raise" said nothing: with no brain the function must also cost nothing — no data
+        fetch, no broadcast, no execution. That is what keeps a misconfigured deployment from spending
+        rate-limited market-data calls every interval for a signal nobody will compute.
+        """
+        fetches = []
+
+        async def _no_fetch(*a, **k):
+            fetches.append(a)
+
+        app_state = _make_app_state(strategy_brain=None)
+        with patch("core.signal_engine._fetch_market_data", new=_no_fetch):
+            assert await se._tick(app_state) is None
+        assert fetches == [], f"a tick with no brain fetched market data {len(fetches)} times: {fetches}"
+
+    async def test_no_market_data_defers_the_evaluation_instead_of_dropping_it(self):
+        """Renamed for what the route does: an unavailable feed records a *deferred* evaluation per symbol.
+
+        This is the distinction the blueprint keeps returning to — "no data" is not "no signal". The
+        deferral is what lets recovery replay the *request*, and the payload names the kind so the
+        replay does not invent a direction that was never computed. Asserted against `se._SYMBOLS`
+        rather than a literal count, so adding a watched symbol changes the expectation in one place.
+        """
+        deferred = []
+
+        def _defer(*, kind, payload, reason):
+            deferred.append({"kind": kind, "payload": payload, "reason": reason})
+
         brain = self._make_brain()
         app_state = _make_app_state(strategy_brain=brain)
         with patch("core.signal_engine._fetch_market_data", new=AsyncMock(return_value=None)):
-            await se._tick(app_state)
+            with patch.dict("sys.modules", {"data_layer.orchestrator": SimpleNamespace(defer_feed_work=_defer)}):
+                assert await se._tick(app_state) is None
+        assert len(deferred) == len(se._SYMBOLS), (len(deferred), se._SYMBOLS)
+        assert all(d["kind"] == "signal_tick" and d["reason"] == "market_data_unavailable" for d in deferred), deferred
+        assert all(d["payload"]["source"] == "signal_engine" for d in deferred), deferred
 
-    async def test_no_consensus_skips_execution(self):
+    async def test_no_consensus_publishes_nothing_and_executes_nothing(self):
         brain = MagicMock()
         brain.analyze_joint.return_value = {"consensus_reached": False, "reason": "no signal"}
         app_state = _make_app_state(strategy_brain=brain)
+        pub = _AsyncRecorder()
+        execute = _AsyncRecorder(result="refused:no_direction")
         with (
             patch("core.signal_engine._fetch_market_data", new=AsyncMock(return_value=_make_data())),
-            patch("core.signal_engine._publish_and_broadcast", new=AsyncMock()) as mock_pub,
+            patch("core.signal_engine._publish_and_broadcast", new=pub),
+            patch("core.signal_engine._execute_if_approved", new=execute),
         ):
             await se._tick(app_state)
-        mock_pub.assert_not_called()
+        assert pub.count == 0, f"a rejected consensus was still published {pub.count} time(s)"
+        assert execute.count == 0, f"a rejected consensus reached the execution path {execute.count} time(s)"
 
-    async def test_full_tick_publishes_signal(self):
+    async def test_full_tick_publishes_the_measured_payload_per_symbol(self):
+        """One publish per watched symbol, carrying the ML probability and the measured flag together.
+
+        `prediction_measured` is the field the execution ladder reads, and it is derived from
+        `model_version` — so a tick that published 0.72 while leaving the flag false would be a signal
+        the dashboard shows and the engine refuses. Asserted against the payload the function actually
+        built, not against a call count.
+        """
         brain = self._make_brain()
         app_state = _make_app_state(strategy_brain=brain)
+        pub = _AsyncRecorder()
+        execute = _AsyncRecorder(result="refused:auto_trade_off")
         with (
             patch("core.signal_engine._fetch_market_data", new=AsyncMock(return_value=_make_data())),
             patch("core.signal_engine._compute_ml_probability", return_value=(0.72, "v1")),
-            patch("core.signal_engine._publish_and_broadcast", new=AsyncMock()) as mock_pub,
-            patch("core.signal_engine._execute_if_approved", new=AsyncMock()),
+            patch("core.signal_engine._publish_and_broadcast", new=pub),
+            patch("core.signal_engine._execute_if_approved", new=execute),
         ):
             await se._tick(app_state)
-        mock_pub.assert_called_once()
+        assert pub.count == len(se._SYMBOLS), (pub.count, se._SYMBOLS)
+        for args, _kwargs in pub.seen:
+            payload = args[2]
+            assert float(payload["probability"]) == 0.72, payload
+            assert payload["model_version"] == "v1", payload
+            assert payload["prediction_measured"] is True, (
+                f"a measured model version with the flag unset is how a signal becomes untradeable: {payload['model_version']!r}"
+            )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1915,54 +2401,104 @@ class TestPlaceOrderAndNotify:
             "source": "test",
         }
 
-    async def test_places_order_and_calls_all_side_effects(self):
+    async def test_places_order_and_records_the_fill_on_every_sink_exactly_once(self):
+        """The order goes out with the signal's stops, and the *filled* size is what every sink is told.
+
+        `_place_order_and_notify` overwrites `quantity` with `order.filled_quantity` after validation, so
+        the compliance record and the trade broadcast carry 1.0 — the size that happened — while the
+        broker received the requested size. A test that asserted `1.0` everywhere, or `2.0` everywhere,
+        would be wrong in one of the two directions; this is the shape the code actually produces, and it
+        is the shape a reconciliation report depends on.
+
+        Each sink's payload is asserted field by field. `assert_called_once()` — the previous form for
+        three of the four — would have passed if the broadcast had carried an empty dict.
+        """
         order = self._order()
-        broker = MagicMock()
-        broker.place_market_order = AsyncMock(return_value=order)
-        compliance = MagicMock()
-        ws = MagicMock()
-        ws.broadcast_trade = AsyncMock()
-        app_state = _make_app_state(broker=broker, compliance_manager=compliance, ws_manager=ws)
-        with (
-            patch("core.signal_engine._record_paper_gate_fill") as mock_gate,
-            patch("core.signal_engine._notify_online_learner") as mock_ol,
-        ):
-            await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload())
-        # The signal's stop and target travel with the order (1950 / 2100 in _payload).
-        broker.place_market_order.assert_called_once_with(
-            symbol="XAUUSD", side="buy", quantity=1.0, stop_loss=1950.0, take_profit=2100.0
+        broker = _FakeBroker(order=order)
+        compliance = _Recorder()
+        ws = _Recorder()
+        gate = _Recorder()
+        learner = _Recorder()
+        payload = self._payload()
+        app_state = _make_app_state(
+            broker=broker,
+            compliance_manager=SimpleNamespace(log_trade=compliance),
+            ws_manager=SimpleNamespace(broadcast_trade=ws),
         )
-        compliance.log_trade.assert_called_once()
-        ws.broadcast_trade.assert_called_once()
-        mock_gate.assert_called_once()
-        mock_ol.assert_called_once()
-
-    async def test_compliance_failure_does_not_abort_broadcast(self):
-        order = self._order()
-        broker = MagicMock()
-        broker.place_market_order = AsyncMock(return_value=order)
-        compliance = MagicMock()
-        compliance.log_trade.side_effect = RuntimeError("db error")
-        ws = MagicMock()
-        ws.broadcast_trade = AsyncMock()
-        app_state = _make_app_state(broker=broker, compliance_manager=compliance, ws_manager=ws)
-        with patch("core.signal_engine._record_paper_gate_fill"), patch("core.signal_engine._notify_online_learner"):
-            await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload())
-        ws.broadcast_trade.assert_called_once()
-
-    async def test_ws_failure_does_not_abort_gate_fill(self):
-        order = self._order()
-        broker = MagicMock()
-        broker.place_market_order = AsyncMock(return_value=order)
-        ws = MagicMock()
-        ws.broadcast_trade = AsyncMock(side_effect=RuntimeError("ws error"))
-        app_state = _make_app_state(broker=broker, ws_manager=ws)
         with (
-            patch("core.signal_engine._record_paper_gate_fill") as mock_gate,
-            patch("core.signal_engine._notify_online_learner"),
+            patch("core.signal_engine._record_paper_gate_fill", new=gate),
+            patch("core.signal_engine._notify_online_learner", new=learner),
         ):
-            await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload())
-        mock_gate.assert_called_once()
+            assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, payload) is None
+        assert broker.seen == [
+            {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0, "stop_loss": 1950.0, "take_profit": 2100.0}
+        ], broker.seen
+        (cargs, ckwargs) = compliance.seen[0]
+        assert len(compliance.seen) == 1, compliance.seen
+        assert ckwargs["user_id"] == "signal_engine", ckwargs
+        trade = ckwargs["trade_data"]
+        assert trade["side"] == "buy" and trade["quantity"] == 1.0, trade
+        assert trade["source"] == "strategy_brain_auto", trade
+        assert float(trade["confidence"]) == float(payload["confidence"]), trade
+        (wargs,) = (ws.seen[0][1],)
+        assert len(ws.seen) == 1, ws.seen
+        assert wargs["price"] == 2001.0 and wargs["trade_id"] == "ORD1", wargs
+        assert wargs["side"] == "buy" and float(wargs["quantity"]) == 1.0, wargs
+        assert gate.count == 1 and learner.count == 1, (gate.count, learner.count)
+
+    async def test_a_failed_compliance_write_does_not_abort_the_broadcast(self, caplog):
+        """The trader still sees the fill, and the audit gap is a WARNING — both, or neither is a lie.
+
+        Asserted as: the socket received the payload *with its measured fields*, and the warning named
+        the reason. "Broadcast called once" alone could not tell a correct broadcast from one that
+        carried the requested quantity instead of the filled one.
+        """
+        order = self._order()
+        broker = _FakeBroker(order=order)
+        compliance = _Recorder(raises=RuntimeError("db error"))
+        ws = _Recorder()
+        app_state = _make_app_state(
+            broker=broker,
+            compliance_manager=SimpleNamespace(log_trade=compliance),
+            ws_manager=SimpleNamespace(broadcast_trade=ws),
+        )
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with (
+                patch("core.signal_engine._record_paper_gate_fill"),
+                patch("core.signal_engine._notify_online_learner"),
+            ):
+                assert (
+                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+                )
+        assert ws.count == 1 and ws.seen[0][1]["price"] == 2001.0, ws.seen
+        assert compliance.count == 1, compliance.seen
+        assert "Compliance log_trade failed" in caplog.text, caplog.text
+        assert _levels_at_or_above(caplog, logging.WARNING), "a missing audit record cannot be a debug line"
+
+    async def test_a_dead_socket_does_not_skip_the_paper_gate_or_the_learner(self):
+        """The fill happened whether or not anyone was told about it: gate *and* learner both run.
+
+        Asserting both, in order, because the two are the evidence trail for a trade nobody saw
+        broadcast — dropping either is how a socket outage silently becomes a missing fill in the paper
+        gate's counts and an unlabelled gap in the online learner's history.
+        """
+        order = self._order()
+        broker = _FakeBroker(order=order)
+        gate = _Recorder()
+        learner = _Recorder()
+
+        async def _dead_socket(**kw):
+            raise RuntimeError("ws error")
+
+        app_state = _make_app_state(broker=broker, ws_manager=SimpleNamespace(broadcast_trade=_dead_socket))
+        with (
+            patch("core.signal_engine._record_paper_gate_fill", new=gate),
+            patch("core.signal_engine._notify_online_learner", new=learner),
+        ):
+            assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+        assert gate.count == 1, gate.seen
+        assert learner.count == 1, learner.seen
+        assert learner.seen[0][0][:2] == ("XAUUSD", "BUY"), learner.seen[0][0]
 
     async def test_broker_raises_propagates(self):
         broker = MagicMock()
@@ -1975,23 +2511,55 @@ class TestPlaceOrderAndNotify:
         logged_args = " ".join(str(a) for call in mock_logger.error.call_args_list for a in call.args)
         assert "order rejected" in logged_args
 
-    async def test_sell_direction_lowercased_in_order(self):
+    async def test_sell_is_lowercased_for_the_broker_and_the_requested_size_is_what_is_sent(self):
+        """The venue wants `side="sell"`; the fill it reports back is a different number, and both appear here.
+
+        Extended from the original in the one way that matters: `_order()` reports `filled_quantity=1.0`
+        against a request for 2.0, so the order the broker received says 2.0 while the recorded fill says
+        1.0. A partial fill is normal, and a suite that asserted 2.0 on both sides would be asserting a
+        world where partials cannot happen.
+        """
         order = self._order()
-        broker = MagicMock()
-        broker.place_market_order = AsyncMock(return_value=order)
-        app_state = _make_app_state(broker=broker)
+        broker = _FakeBroker(order=order)
+        ws = _Recorder()
+        app_state = _make_app_state(broker=broker, ws_manager=SimpleNamespace(broadcast_trade=ws))
         payload = self._payload()
         payload["direction"] = "SELL"
         with patch("core.signal_engine._record_paper_gate_fill"), patch("core.signal_engine._notify_online_learner"):
             await se._place_order_and_notify(broker, app_state, "XAUUSD", "SELL", 2.0, payload)
-        broker.place_market_order.assert_called_once_with(
-            symbol="XAUUSD", side="sell", quantity=2.0, stop_loss=1950.0, take_profit=2100.0
+        assert broker.seen == [
+            {"symbol": "XAUUSD", "side": "sell", "quantity": 2.0, "stop_loss": 1950.0, "take_profit": 2100.0}
+        ], broker.seen
+        assert ws.count == 1 and float(ws.seen[0][1]["quantity"]) == 1.0, (
+            f"the broadcast must report the filled quantity, not the requested one: {ws.seen}"
         )
+        assert ws.seen[0][1]["side"] == "sell", ws.seen[0][1]
 
-    async def test_no_compliance_manager_skips_log(self):
+    async def test_no_compliance_manager_skips_the_write_and_keeps_the_fill(self, caplog):
+        """`compliance_manager is None` skips one sink; it does not skip the socket, the gate or the learner.
+
+        The old form asserted the absence of an exception, which is what every best-effort path returns.
+        What is actually at stake is that the *other three* still happen — a `return` in the wrong place
+        would silently stop recording fills on any deployment that has not configured a compliance
+        manager, and nothing would raise to say so.
+        """
         order = self._order()
-        broker = MagicMock()
-        broker.place_market_order = AsyncMock(return_value=order)
-        app_state = _make_app_state(broker=broker, compliance_manager=None)
-        with patch("core.signal_engine._record_paper_gate_fill"), patch("core.signal_engine._notify_online_learner"):
-            await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload())  # must not raise
+        broker = _FakeBroker(order=order)
+        ws = _Recorder()
+        gate = _Recorder()
+        learner = _Recorder()
+        app_state = _make_app_state(
+            broker=broker, compliance_manager=None, ws_manager=SimpleNamespace(broadcast_trade=ws)
+        )
+        with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
+            with (
+                patch("core.signal_engine._record_paper_gate_fill", new=gate),
+                patch("core.signal_engine._notify_online_learner", new=learner),
+            ):
+                assert (
+                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+                )
+        assert ws.count == 1 and gate.count == 1 and learner.count == 1, (ws.count, gate.count, learner.count)
+        assert "Compliance log_trade failed" not in caplog.text, (
+            "an unconfigured compliance manager is a configuration, not a failure — it must not be logged as one"
+        )

@@ -33,15 +33,17 @@ def _utcnow() -> datetime:
 
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    PrimaryKeyConstraint,
     String,
     Text,
-    text,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -106,6 +108,12 @@ class User(Base):
     # Subscription plan — free/starter/professional/enterprise
     # Updated by the billing layer on plan change; read by the superadmin users API.
     plan = Column(String(30), nullable=False, default="free")
+
+    # End of the new-user trial (T0-07, owner decision 2026-11-27). NULL means the
+    # account never had a trial. ``plan`` stays the plan authority: while this is in
+    # the future the gate grants at least the trial plan, and once it has passed it
+    # grants nothing extra. A set value is never cleared, so a trial is granted once.
+    trial_ends_at = Column(DateTime(timezone=True), nullable=True)
 
     # User's country (ISO 3166-1 alpha-2, e.g. "US", "GB").
     # Populated at registration or KYC; nullable until provided.
@@ -184,9 +192,10 @@ class UserSession(Base):
     # deployment during a rolling upgrade — reads as *not verified* rather than
     # as null-means-verified (fail closed, and unmeasured is not a yes).
     # (One declaration: a duplicate class attribute silently overwrote this
-    # column definition; server_default "0" matches migration
-    # b0c9d8e7f6a5, which is the default the deployed schema actually has.)
-    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    # column definition; server_default false() matches migration
+    # b0c9d8e7f6a5; it renders 0 on SQLite and `false` on PostgreSQL, which
+    # refuses an integer default on a boolean column.)
+    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=false())
 
     user = relationship("User", back_populates="sessions")
 
@@ -215,3 +224,53 @@ class LoginAttempt(Base):
         Index("idx_login_ip_time", "ip_address", "attempted_at"),
         Index("idx_login_email_time", "email", "attempted_at"),
     )
+
+
+class TotpUsedStep(Base):
+    """A TOTP time step a user has already spent (TRB-10, shared across workers).
+
+    ``auth.totp_replay`` used to keep this in process memory, so with N API workers
+    one code could be accepted N times. The primary key is the guard: a second insert
+    of the same (user_id, step) is refused by the database, whichever worker asks.
+    Rows older than the acceptance window are pruned by the writer.
+    """
+
+    __tablename__ = "totp_used_steps"
+
+    user_id = Column(String(64), nullable=False)
+    step = Column(BigInteger, nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+
+    __table_args__ = (PrimaryKeyConstraint("user_id", "step", name="pk_totp_used_steps"),)
+
+
+class StripeWebhookEvent(Base):
+    """A Stripe webhook event a consumer has already processed (T0-07).
+
+    Stripe delivers at least once and retries. The replay guard used to be a
+    process-memory dict, so after a restart or on a second worker a replayed
+    ``checkout.session.completed`` extended a subscription for free. The primary
+    key is the guard: a second insert of the same (consumer, event_id) is refused
+    by the database, not only by the read that precedes it. ``consumer`` keeps
+    two code paths that receive the same event from skipping each other's work.
+
+    A row is a LEASE until its effect is applied (``state`` / ``lease_expires_at``):
+    a worker killed after claiming cannot leave the event "processed" forever, because
+    a claim whose lease has expired is taken over by the retry.
+    """
+
+    __tablename__ = "stripe_webhook_events"
+
+    consumer = Column(String(64), nullable=False)
+    event_id = Column(String(255), nullable=False)
+    event_type = Column(String(100), nullable=False, default="")
+    processed_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+    # ``claimed`` while a worker holds the lease, ``done`` once its effect is applied.
+    # Rows written before these columns existed read as ``done`` (the server default),
+    # which is what they were: the old code recorded an event only as processed.
+    state = Column(String(16), nullable=False, default="done", server_default="done")
+    lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    # Fences complete/release: only the worker holding the current claim may act on it.
+    claim_token = Column(String(36), nullable=True)
+
+    __table_args__ = (PrimaryKeyConstraint("consumer", "event_id", name="pk_stripe_webhook_events"),)

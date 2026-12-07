@@ -41,12 +41,31 @@ def require_superadmin_2fa(
     access token without the ``two_factor_verified`` claim is rejected here
     before it reaches any nuclear control endpoint.
     """
-    if not getattr(user, "two_factor_verified", False):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=("Superadmin nuclear operations require 2FA verification. Log in again with a valid TOTP code."),
-        )
+    # No environment, flag or configuration lets a token without a proved factor through
+    # (owner decision 2026-11-23). The development exception that 4d4a8c651 added
+    # (`APP_ENV=development` plus `AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true`) is gone, and
+    # nothing reads that variable any more: a developer enrols TOTP like anyone else
+    # (`scripts/bootstrap_dev.py` enrols the seeded development superadmin and prints the
+    # secret once). `is not True`, so only a real boolean claim counts.
+    if getattr(user, "two_factor_verified", False) is not True:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_second_factor_refusal(user))
     return user
+
+
+def _second_factor_refusal(user: TokenPayload) -> str:
+    """Say what to do next, which differs for "never enrolled" and "enrolled, not proved".
+
+    Owner decision 2026-11-23, "No TOTP, no claim": an account with no TOTP enrolled can
+    sign in and reach the enrolment routes, but never receives the claim. Enrolling does
+    not promote the session it was done from, so the instruction includes signing in again.
+    """
+    if not bool(getattr(user, "second_factor_required", True)):
+        return (
+            "Superadmin nuclear operations require 2FA verification, and this account has no "
+            "second factor enrolled. Enrol TOTP (POST /api/auth/2fa/setup, then "
+            "POST /api/auth/2fa/confirm with a code), then sign in again with a valid TOTP code."
+        )
+    return "Superadmin nuclear operations require 2FA verification. Sign in again with a valid TOTP code."
 
 
 # D5 (docs/ai/AI_HUB_DECISIONS.md, owner decision 2026-10-18): every existing

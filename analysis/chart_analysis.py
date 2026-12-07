@@ -291,7 +291,7 @@ def load_macro() -> tuple[Any | None, str]:
             if not isinstance(entry, dict):
                 continue
             try:
-                values[name] = float(entry.get("value"))
+                values[name] = float(entry.get("value"))  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 continue
             raw_date = entry.get("date")
@@ -481,7 +481,7 @@ def classify_regime(closes: list[float], atr_value: float | None, price: float) 
 
     reasons: list[str] = []
     if vol == "high":
-        reasons.append(f"ATR is {atr_value / price * 100:.2f}% of price — high volatility")
+        reasons.append(f"ATR is {atr_value / price * 100:.2f}% of price — high volatility")  # type: ignore[operator]
 
     if abs(spread) > 0.005 and abs(price_vs_fast) > 0.003:
         # Confidence grows with separation but is capped: EMA alignment alone
@@ -602,7 +602,7 @@ def run_model(bars: list[dict[str, float]], symbol: str, engine: Any | None) -> 
         return verdict
 
     verdict.available = True
-    verdict.direction = str(result.get("direction", "neutral"))
+    verdict.direction = str(result.get("direction", "neutral"))  # type: ignore[assignment]
     verdict.confidence = float(result.get("confidence", 0.0) or 0.0)
     _raw_probability = result.get("probability")
     verdict.probability = None if _raw_probability is None else float(_raw_probability)
@@ -808,9 +808,9 @@ def compose(
             f"Stop {stop_loss:.4f} (1.5×ATR), target {take_profit:.4f} (2.5×ATR), R:R 1.67."
         )
     else:
-        stop_loss = take_profit = None
+        stop_loss = take_profit = None  # type: ignore[assignment]
         entry_zone = []
-        targets = {"bull": price, "bear": price, "base": price, "stop_loss": None, "take_profit": None}
+        targets = {"bull": price, "bear": price, "base": price, "stop_loss": None, "take_profit": None}  # type: ignore[dict-item]
         key_levels = []
         risk_assessment = (
             "No ATR could be computed from the available data, so no stop or target is offered. "

@@ -56,11 +56,18 @@ export interface PresenceDemo {
  * Returns the demo scene when `?presenceDemo=1` is set, otherwise `null`
  * and the caller runs on its real measured inputs. `readParam` is
  * injectable so tests can pin the query without touching `location`.
+ *
+ * Defect 8 (AI_PRESENCE_ACTUAL.md): the harness worked in production
+ * builds. It is a sandbox artifact for watching the anatomy respond where
+ * no broker feed exists, so it now activates only when `import.meta.env.DEV`
+ * is true — dev server and tests, never a production bundle.
  */
 export function usePresenceDemo(readParam: () => string | null = () =>
   typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('presenceDemo'),
 ): PresenceDemo | null {
-  const [enabled] = useState(() => readParam() !== null);
+  // Dev-only: `import.meta.env.DEV` is true in the dev server and in vitest,
+  // false in a production build, where the parameter is then ignored.
+  const [enabled] = useState(() => import.meta.env.DEV && readParam() !== null);
   const [ms, setMs] = useState(0);
   const raf = useRef(0);
   useEffect(() => {

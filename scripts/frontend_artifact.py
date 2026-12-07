@@ -165,7 +165,20 @@ def dockerfile_artifact_mismatches(root: Path, relative: str, built_dir: str, mo
         builder_workdir = builder["workdirs"][-1]
         produced = posixpath.normpath(posixpath.join(builder_workdir, out_dir))
 
-        consumers = [stage for stage in stages if any(copy["from"] == builder["name"] for copy in stage["copies"])]
+        # A copy from under the builder's node_modules/ ships an installed dependency
+        # (e.g. the presence page's local three.js), not the built artifact. It is
+        # not what this gate derives, so it is neither a consumer nor a mismatch.
+        # Anything else taken from the builder is still held to the artifact path.
+        vendored_root = posixpath.normpath(posixpath.join(builder_workdir, "node_modules"))
+
+        def _is_vendored(copy: dict, _root: str = vendored_root) -> bool:
+            return _normalise(copy["src"]).startswith(_normalise(_root) + "/")
+
+        consumers = [
+            stage
+            for stage in stages
+            if any(copy["from"] == builder["name"] and not _is_vendored(copy) for copy in stage["copies"])
+        ]
         if not consumers:
             errors.append(
                 f"{relative}: stage '{builder['name']}' builds the frontend but no later stage "
@@ -176,7 +189,7 @@ def dockerfile_artifact_mismatches(root: Path, relative: str, built_dir: str, mo
         for consumer in consumers:
             workdir = consumer["workdirs"][-1] if consumer["workdirs"] else "/"
             for copy in consumer["copies"]:
-                if copy["from"] != builder["name"]:
+                if copy["from"] != builder["name"] or _is_vendored(copy):
                     continue
                 if _normalise(copy["src"]) != _normalise(produced):
                     errors.append(

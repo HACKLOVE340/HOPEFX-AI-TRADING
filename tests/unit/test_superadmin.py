@@ -75,17 +75,34 @@ def _totp_not_completed(sa_client):
         app.dependency_overrides.update(saved)
 
 
-def _ensure_db_tables() -> None:
-    """Drop and recreate all SQLAlchemy tables for a clean test schema.
+_MISSING = object()
 
-    Uses an isolated in-memory SQLite DB so this module never touches the
-    shared hopefx.db file used by other test modules.
 
-    Resets the database.connection._db_manager singleton so that any prior
-    test that initialised the manager against a different DB (e.g.
-    test_api_exception_leak_fixes.py sets DATABASE_URL=sqlite:///./test_leak_fixes.db)
-    does not pollute this module's sessions.
+@contextmanager
+def _isolated_db():
+    """An isolated in-memory schema, and the module globals put back afterwards.
+
+    Two things this module needs that the shared `hopefx.db` cannot give it: a clean schema, and a
+    `database.connection._db_manager` bound to *this* engine rather than to whatever DB a previous
+    test module initialised (`test_api_exception_leak_fixes.py` points it at
+    `sqlite:///./test_leak_fixes.db`). So the singleton is re-pointed here.
+
+    It used to be re-pointed and left. That made this file a polluter of everything scheduled after
+    it in the same pytest process: the stand-in is built with `DatabaseManager.__new__`, which skips
+    `__init__`, so it has no `_circuit_open` — and `DatabaseManager.session()` reads that attribute
+    on every call. Running the two files together produced 8 fixture errors in
+    `tests/integration/test_money_and_access_boundaries.py`
+    (`AttributeError: 'DatabaseManager' object has no attribute '_circuit_open'`) that disappeared
+    when either file ran alone, so no per-tier run in this repository had ever seen them. Restoring
+    what a fixture replaces is the fix; the stand-in also carries the circuit attributes now, so an
+    object claiming to be a `DatabaseManager` answers the messages `DatabaseManager` sends itself.
     """
+    saved: list[tuple[object, str, object]] = []
+
+    def _replace(module: object, attr: str, value: object) -> None:
+        saved.append((module, attr, getattr(module, attr, _MISSING)))
+        setattr(module, attr, value)
+
     try:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
@@ -104,37 +121,31 @@ def _ensure_db_tables() -> None:
             Base.metadata.drop_all(mem_engine)
             Base.metadata.create_all(mem_engine)
 
-        # Reset the global _db_manager singleton so SessionLocal binds to our
-        # isolated in-memory DB, not whatever DB a prior test module initialised.
-        import database.connection as _db_conn
-
-        _db_conn.__dict__["_db_manager"] = None
-
-        # Re-initialise the manager with our isolated engine
         from database.connection import DatabaseManager
+
+        import database.connection as _db_conn
 
         new_manager = DatabaseManager.__new__(DatabaseManager)
         new_manager._engine = mem_engine
         new_manager._session_factory = sessionmaker(bind=mem_engine)
         new_manager.__dict__["_metrics"] = None
-        _db_conn._db_manager = new_manager
+        # The three attributes `__init__` would have set that `session()` consults. Set explicitly
+        # because `__new__` skipped the constructor, not because the class changed.
+        new_manager._circuit_open = False
+        new_manager._circuit_half_open = False
+        new_manager._circuit_failure_count = 0
 
-        # Also patch the module-level engine proxy
-        try:
-            _db_conn.__dict__["engine"] = mem_engine
-        except Exception:
-            pass
+        _replace(_db_conn, "_db_manager", new_manager)
+        _replace(_db_conn, "engine", mem_engine)  # the module-level proxy `session()` may read
 
-        # Patch SessionLocal in api.superadmin.users directly so it uses our engine
         try:
             import api.superadmin.users as _users_mod
 
-            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)
+            _replace(_users_mod, "SessionLocal", sessionmaker(bind=mem_engine))
         except Exception:
             pass
-
     except Exception:
-        # Fall back to the shared file DB — drop/recreate for a clean schema
+        # Fall back to the shared file DB - drop/recreate for a clean schema
         try:
             from database.connection import engine
             from database.models import Base
@@ -148,12 +159,120 @@ def _ensure_db_tables() -> None:
         except Exception:
             pass
 
+    try:
+        yield
+    finally:
+        for module, attr, previous in reversed(saved):
+            try:
+                if previous is _MISSING:
+                    delattr(module, attr)
+                else:
+                    setattr(module, attr, previous)
+            except Exception:  # a failed restore is reported by the next test that needs the global
+                pass
+
+
+@pytest.fixture(autouse=True)
+def _no_broker_retry_backoff(monkeypatch):
+    """Skip kombu's reconnect back-off sleeps; the retries themselves still happen.
+
+    With no Redis broker in the test environment, ``probe_celery`` fails with
+    "connection refused" and kombu's ``retry_over_time`` sleeps between its
+    reconnect attempts (about 2 s per probe attempt, twice because the probe
+    retries a refused connection once). That wall-clock wait added ~4 s to every
+    request that runs the Celery probe and nothing here asserts on it: the probe
+    still attempts to connect, still fails, still reports the same status and
+    detail. Only the delay between attempts is removed.
+    """
+    import kombu.utils.functional as kombu_functional
+
+    monkeypatch.setattr(kombu_functional, "sleep", lambda _seconds: None)
+
 
 @pytest.fixture(scope="module")
 def sa_client():
-    _ensure_db_tables()
-    app = _make_superadmin_app()
-    return TestClient(app, raise_server_exceptions=True)
+    # The `with` is the point: the isolation has to end when the module's tests do, so the fixture
+    # yields instead of returning and the globals are handed back on teardown.
+    with _isolated_db():
+        app = _make_superadmin_app()
+        yield TestClient(app, raise_server_exceptions=True)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_training_job(monkeypatch, tmp_path, refuse_runtime_state_writes):
+    """No test in this file may start a training job or write its state into the repo.
+
+    `POST /ml/retrain/{model}` is wired to `ops/training_job_runner` (d1b9458ab), so a
+    test that posts to it without a fake starts `scripts/retrain_horizon5.py` on a
+    background thread and records the job under `instance/`. Three layers, because
+    each alone has a hole:
+
+    * the runner's job table and artifact root are pointed at `tmp_path` (both are
+      read at call time), so a real `create_job` writes nowhere that outlives the test;
+    * `start_job_thread` is replaced by one that fails loudly, so nothing is spawned
+      unless a test installs its own fake and says what it expects;
+    * `refuse_runtime_state_writes` (tests/conftest.py) fails the test on any write
+      under `instance/training_jobs*` or `ml/saved_models/`, at teardown as well,
+      because the route turns a runner exception into a 503.
+    """
+    from ops import training_job_runner as runner
+
+    monkeypatch.setattr(runner, "DEFAULT_DB", tmp_path / "training_jobs.sqlite3")
+    monkeypatch.setattr(runner, "DEFAULT_ARTIFACT_ROOT", tmp_path / "training_jobs")
+
+    def _refuse_to_train(job, **_kwargs):
+        raise AssertionError(f"a test started a real training job ({job.job_id}); install a fake start_job_thread")
+
+    monkeypatch.setattr(runner, "start_job_thread", _refuse_to_train)
+
+
+class _FakeRunner:
+    """Stands in for `ops.training_job_runner` at the three calls the retrain route makes.
+
+    `JobSpec` stays the real class, so the spec the route builds is compared with
+    the real type. `create_job`, `start_job_thread` and `get_job` record what they
+    were given; `recorded_state` is what the job row says when the route reads it
+    back, which is the only state the route may report.
+    """
+
+    def __init__(self, monkeypatch, *, created=True, recorded_state="running", create_error=None):
+        from ops import training_job_runner as runner
+
+        self.runner = runner
+        self.created = created
+        self.recorded_state = recorded_state
+        self.create_error = create_error
+        self.create_calls: list[tuple] = []
+        self.started: list = []
+        self.job = runner.Job(
+            job_id="job_fake0000000001",
+            model_name="xgboost",
+            spec_digest="d" * 32,
+            state="queued",
+            argv=["<never run>"],
+            artifact_dir="<fake>",
+            log_path="<fake>.log",
+            requested_by="test-superadmin",
+            created_at="2026-11-23T00:00:00+00:00",
+        )
+        monkeypatch.setattr(runner, "create_job", self._create_job)
+        monkeypatch.setattr(runner, "start_job_thread", self._start_job_thread)
+        monkeypatch.setattr(runner, "get_job", self._get_job)
+
+    def _create_job(self, spec, *, requested_by=None, **kwargs):
+        self.create_calls.append((spec, requested_by, kwargs))
+        if self.create_error is not None:
+            raise self.create_error
+        return self.job, self.created
+
+    def _start_job_thread(self, job, **kwargs):
+        self.started.append((job, kwargs))
+
+    def _get_job(self, job_id, **_kwargs):
+        from dataclasses import replace
+
+        assert job_id == self.job.job_id
+        return replace(self.job, state=self.recorded_state)
 
 
 @pytest.fixture(scope="module")
@@ -544,14 +663,29 @@ class TestPlatformConfigEndpoints:
         assert resp.status_code == 200
         assert resp.json()["maintenance_mode"] is False
 
-    def test_post_broadcast_200(self, sa_client):
-        with patch("api.admin.log_activity"):
+    def test_post_broadcast_without_a_store_refuses(self, sa_client):
+        """F-50: this used to assert `{"ok": true}` from an endpoint that wrote nothing.
+
+        The test above it supplies no store either — there is no Redis in this harness — so the
+        endpoint skipped its `rc.lpush` and reported success anyway. A broadcast that was never
+        queued is not a broadcast; it now says so, in the body shape these endpoints already use for
+        failure, and the working path is pinned by
+        `test_broadcast_records_in_redis_and_caps_history` below, which patches a store.
+        """
+        # "Without a store" is stated, not inherited: the harness happens to have no Redis, but a
+        # developer shell or CI runner with REDIS_URL set would hand the endpoint a live one and this
+        # test would pass a claim it never checked.
+        with patch("api.admin.log_activity"), patch("cache.redis_client.get_sync_redis_client", return_value=None):
             resp = sa_client.post(
                 "/api/superadmin/platform/broadcast",
                 json={"title": "Test Alert", "body": "This is a test", "type": "warning"},
             )
         assert resp.status_code == 200
-        assert resp.json()["ok"] is True
+        body = resp.json()
+        assert body["ok"] is False
+        assert body["error"] == "redis_unavailable"
+        assert body["control"] == "broadcast_message"
+        assert "was NOT applied" in body["detail"]
 
     def test_broadcast_records_in_redis_and_caps_history(self, sa_client):
         redis = MagicMock()
@@ -979,16 +1113,96 @@ class TestMLEndpoints:
         resp = sa_client.get("/api/superadmin/ml/metrics")
         assert resp.status_code == 200
 
-    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client):
-        # Reason for change (2026-10-20, D-1): the route used to swallow the
-        # TypeError raised by calling the FastAPI route api.ml.trigger_retrain
-        # directly, then return status "retrain_queued". No job was created.
-        # The route must now refuse truthfully and never report a queued job.
+    def test_retrain_starts_exactly_the_requested_job_and_reports_its_recorded_state(self, sa_client, monkeypatch):
+        # Reason for change (2026-11-23): this test asserted 501 "no per-model training
+        # job is wired". d1b9458ab built the runner, so the route now answers 200, and
+        # the unfaked test started a real training job. The property it protected is
+        # kept in the next test; this one pins what the route hands the runner.
+        from ops.training_job_runner import JobSpec
+
+        fake = _FakeRunner(monkeypatch, created=True, recorded_state="running")
         with patch("api.admin.log_activity"):
             resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        assert resp.status_code == 501, resp.text[:300]
+
+        assert resp.status_code == 200, resp.text[:300]
+        assert len(fake.create_calls) == 1
+        spec, requested_by, _ = fake.create_calls[0]
+        assert spec == JobSpec(model_name="xgboost", years=8, oos_years=3, horizon=5, smoke=False, no_macro=False)
+        assert requested_by == "test-superadmin"
+        assert [job.job_id for job, _ in fake.started] == ["job_fake0000000001"]
+        body = resp.json()
+        # The state is the ROW's, read back after the start, not the route's intent.
+        assert body["status"] == "running"
+        assert body["job_id"] == "job_fake0000000001"
+        assert body["created"] is True
+        assert body["already_running"] is False
+        assert "NOT promote" in body["note"]
+
+    @pytest.mark.parametrize(
+        "error",
+        [OSError("disk full"), RuntimeError("database is locked")],
+        ids=["oserror", "runtimeerror"],
+    )
+    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client, monkeypatch, error):
+        # Reason for change (2026-11-23): was a 501 assertion (D-1, 2026-10-20), from
+        # when the route swallowed a TypeError and answered "retrain_queued" with
+        # nothing queued. The runner exists now (d1b9458ab); the property is the same:
+        # when no job could be recorded, the answer names no job and claims no queue.
+        fake = _FakeRunner(monkeypatch, create_error=error)
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 503, resp.text[:300]
+        assert fake.started == [], "a thread was started for a job that was never recorded"
+        assert "job_id" not in resp.text
         assert "retrain_queued" not in resp.text
-        assert resp.json().get("detail")
+        assert '"queued"' not in resp.text and '"running"' not in resp.text
+        assert "No job was queued" in resp.json()["detail"]
+
+    def test_retrain_reports_no_job_when_the_runner_cannot_be_imported(self, sa_client, monkeypatch):
+        import sys as _sys
+
+        import ops
+
+        # Both, because `from ops import training_job_runner` reads the package
+        # attribute first and only falls back to the import system without it.
+        monkeypatch.delattr(ops, "training_job_runner")
+        monkeypatch.setitem(_sys.modules, "ops.training_job_runner", None)
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 503, resp.text[:300]
+        assert "job_id" not in resp.text
+        assert "No job was queued" in resp.json()["detail"]
+
+    def test_retrain_of_an_already_active_spec_starts_no_second_job(self, sa_client, monkeypatch):
+        fake = _FakeRunner(monkeypatch, created=False, recorded_state="running")
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 200, resp.text[:300]
+        assert fake.started == [], "a second training was started into the same spec"
+        body = resp.json()
+        assert body["created"] is False
+        assert body["already_running"] is True
+        assert body["job_id"] == "job_fake0000000001"
+
+    def test_retrain_reports_a_failed_start_as_failed(self, sa_client, monkeypatch):
+        # The row moved to `failed` (e.g. the interpreter could not be spawned) before
+        # the route read it back. The response must say so, not "queued".
+        _FakeRunner(monkeypatch, created=True, recorded_state="failed")
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 200, resp.text[:300]
+        assert resp.json()["status"] == "failed"
+
+    def test_retrain_still_requires_two_factor(self, sa_client, monkeypatch):
+        fake = _FakeRunner(monkeypatch)
+        with _totp_not_completed(sa_client), patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+        assert resp.status_code == 403, resp.text[:300]
+        assert fake.create_calls == [] and fake.started == []
 
     def test_rollback_model_403_without_2fa(self, sa_client):
         # rollback() bypasses quality gates to force-promote a previous model
@@ -1265,11 +1479,24 @@ class TestMlAiSurfaceResponds:
         assert "Traceback" not in body
         assert "/home/" not in body, "a filesystem path in an error body is an information leak"
 
-    def test_retrain_accepts_a_known_model(self, sa_client):
+    def test_retrain_accepts_a_known_model(self, sa_client, monkeypatch):
+        # Reason for change (2026-11-23): accepted 501 (D-1) and, unfaked, started a
+        # real training job once d1b9458ab wired the runner. Accepting a model now
+        # means one job created and started for it, with the state the row records.
+        fake = _FakeRunner(monkeypatch, created=True, recorded_state="queued")
         resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        # 501: retrain is not wired to a per-model job (D-1); no job is queued.
-        assert resp.status_code in (400, 404, 409, 501, 503), resp.text[:300]
+        assert resp.status_code == 200, resp.text[:300]
+        assert [spec.model_name for spec, _, _ in fake.create_calls] == ["xgboost"]
+        assert len(fake.started) == 1
+        assert resp.json()["status"] == "queued"
         assert "retrain_queued" not in resp.text
+
+    @pytest.mark.parametrize("name", ["../etc", "a b", "x" * 65])
+    def test_retrain_refuses_a_model_name_that_is_not_an_identifier(self, sa_client, monkeypatch, name):
+        fake = _FakeRunner(monkeypatch)
+        resp = sa_client.post(f"/api/superadmin/ml/retrain/{name}")
+        assert resp.status_code in (404, 422), resp.text[:300]
+        assert fake.create_calls == []
 
     def test_rl_control_rejects_an_unknown_action(self, sa_client):
         resp = sa_client.post("/api/superadmin/ml/rl/control", json={"action": "definitely-not-an-action"})

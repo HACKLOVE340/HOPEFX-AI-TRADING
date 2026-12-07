@@ -57,3 +57,47 @@ References:
   `mtf_fetcher_redacts_provider_keys`; injection verified on a copied tree.
 - **No host default path.** `--output` is now required. The fetcher previously
   defaulted to a VPS path under `/home/ubuntu/jobs`.
+
+## Review findings (2026-12-04): closed-bar audit and the H1 path
+
+Tests: `tests/unit/test_mtf_closed_bar_alignment.py` (31 cases). Each one
+changes or removes only what lies after the decision and rebuilds from the raw
+bars; a planted leaky alignment must fail the same check.
+
+- **The daily -> W/M/Q path (`_resample_ohlcv` + `_align_to_daily`) passes,
+  unchanged.** Scaling every bar after day t by 3, or truncating the file at t,
+  moves no W-FRI, ME or QE value attached at or before t (three decision dates
+  each). A planted leak — weeks stamped at their start and forward-filled
+  without the shift — is caught. The conservative lag recorded above still
+  holds on synthetic business days: median 10 days weekly, about 45 monthly.
+- **Gap found: nothing built higher timeframes from H1.** The module takes
+  daily bars only (its "H4-equivalent via 4-bar aggregation" docstring line
+  describes daily bars, not hours). Extended, not duplicated, in the same
+  module: `resample_closed_bars(h1, tf)` for `tf` in `1h`, `4h`, `1D`, `1W`
+  (Monday 00:00 UTC), `1M`, and `align_closed_bars(htf, decision_times)`.
+  - Input is H1 stamped at bar **open**. Verified on the committed BTCUSD
+    history: D1 bars built from H1 match `BTCUSD_D1_raw.csv`'s open and close
+    on all 3,268 complete days.
+  - A bar closes at its **wall-clock** end (`closes_at` = open + period), not at
+    the last H1 bar present; `n_bars` shows a short period. A decision at T
+    receives the latest bar with `closes_at <= T`; a forming bar, including the
+    trailing bar of a truncated file, is never attached. Decision time is
+    `stamp + 1h` for an H1 row and `day + 1 day` for a daily row built from
+    the whole day. This is about one period less conservative than the daily
+    path's one-period shift, by design.
+  - Build from `ml.benchmark.data.load_h1` output, so the frozen-test cutoff
+    (2024-07-10) applies before aggregation.
+  - **Nothing below H1 is derived.** `1min`/`5min`/`15min`/`30min`/`M5`-style
+    requests raise: minute bars need a licensed minute/tick source, which is an
+    owner decision not yet made (owner, 2026-12-04: a licensed multi-asset
+    source is wanted; M5/M15 stay out of this layer until then).
+  - Mutation check: attaching a bar at half its period fails 11 of the 31 tests.
+- **Not added to any model or to the benchmark family.** Every new candidate
+  enlarges the Holm family and the deflated-Sharpe N. Against the current
+  default family (126 declared; units = 8 symbols + POOLED = 9): one
+  MTF-augmented variant of one model on one target and horizon adds **9**
+  trials; an MTF variant of each existing candidate (HGB and ridge/logistic)
+  on every declared target and horizon adds **108** (vol 2x2x9, regime 2x9,
+  adverse 2x9, direction 2x2x9), taking the family to 234 and the direction
+  trial count used as the deflated-Sharpe N from 36 to 72. Pre-register the
+  variant before running it.

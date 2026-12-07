@@ -29,14 +29,12 @@ from replay.router import create_replay_router
 @pytest.fixture()
 def engine() -> ChartReplayEngine:
     instance = ChartReplayEngine()
-    # A session with bars, so an order has a bar to fill against.
+    # Bars, so an order has a bar to fill against. The session itself is created
+    # through the router in `client` below: a session is owned by whoever created
+    # it, and one created on the engine directly is nobody's
+    # (test_replay_sessions_are_owner_scoped.py). The engine keeps a cached
+    # series, so creating the session after this does not replace these bars.
     start = datetime(2024, 1, 1, tzinfo=UTC)
-    instance.create_session(
-        symbol="XAUUSD",
-        timeframe="1h",
-        start_date=start,
-        end_date=start + timedelta(days=30),
-    )
     instance.data_cache["XAUUSD_1h"] = [
         type(
             "Bar",
@@ -63,7 +61,18 @@ def client(engine: ChartReplayEngine, monkeypatch: pytest.MonkeyPatch) -> TestCl
     from api.auth import get_current_user
 
     app.dependency_overrides[get_current_user] = lambda: type("U", (), {"sub": "operator-1", "role": "admin"})()
-    return TestClient(app, raise_server_exceptions=True)
+    client = TestClient(app, raise_server_exceptions=True)
+    created = client.post(
+        "/api/replay/sessions",
+        json={
+            "symbol": "XAUUSD",
+            "timeframe": "1h",
+            "start_date": "2024-01-01T00:00:00+00:00",
+            "end_date": "2024-01-31T00:00:00+00:00",
+        },
+    )
+    assert created.status_code == 200, created.text
+    return client
 
 
 def _a_session(engine: ChartReplayEngine) -> str:

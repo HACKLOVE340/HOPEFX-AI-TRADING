@@ -1013,7 +1013,7 @@ class RetrainingOrchestrator:
             record_artifact(model_path)
 
             end_value = training_data.index[-1] if len(training_data.index) else None
-            data_end = end_value.isoformat() if hasattr(end_value, "isoformat") else None
+            data_end = end_value.isoformat() if hasattr(end_value, "isoformat") else None  # type: ignore[union-attr]
             metrics: dict[str, Any] = {
                 "oos_accuracy": accuracy,
                 "oos_auc": auc,
@@ -1301,6 +1301,23 @@ class ShadowDeployment:
 # ── Champion/Challenger Promotion ─────────────────────────────────────────────
 
 
+def _promotion_approval_problem(run: Any, version_id: str) -> str | None:
+    """Why ``run`` does not authorise promoting ``version_id`` (None when it does)."""
+    if run is None:
+        return "no approved experiment-tracker run was supplied"
+    if getattr(run, "finished_at", None) is None:
+        return "the challenger's run is not finished"
+    params = getattr(run, "hyperparameters", {}) or {}
+    if str(params.get("version_id", "")) != str(version_id):
+        return f"the run records version {params.get('version_id')!r}, not {version_id!r}"
+    from ml.experiment_tracker import approver_problem
+
+    author = str(getattr(run, "author", "") or "")
+    if not any(approver_problem(a, author) is None for a in getattr(run, "approvals", ()) or ()):
+        return "the run has no approval from a human other than its author"
+    return None
+
+
 class ChampionChallenger:
     """
     Manages the promotion of challenger models to champion (production).
@@ -1318,6 +1335,8 @@ class ChampionChallenger:
         self,
         shadow_deployment: ShadowDeployment,
         version_id: str,
+        *,
+        approved_run: Any = None,
     ) -> bool:
         """
         Promote a challenger model if it passes all gates.
@@ -1328,6 +1347,13 @@ class ChampionChallenger:
         3. P&L improvement > threshold
         4. Statistical significance (binomial test)
         """
+        # M-04 / directive 16: a second person must have approved this exact
+        # challenger's training run (ml.experiment_tracker.ExperimentStore.approve,
+        # which refuses the run's author). The statistical gates below still run.
+        problem = _promotion_approval_problem(approved_run, version_id)
+        if problem:
+            logger.warning("Model promotion refused for %s: %s", version_id, problem)
+            return False
         if not shadow_deployment.evaluate_for_promotion(version_id):
             return False
 
@@ -1424,8 +1450,8 @@ class ContinuousLearningPipeline:
     """
     Orchestrates the full continuous learning lifecycle.
 
-    Combines drift detection, retraining, shadow deployment, and
-    champion/challenger promotion into a single automated pipeline.
+    Combines drift detection, retraining, and shadow evaluation. Production
+    model activation remains a separate, explicitly authorized operation.
     """
 
     def __init__(self) -> None:
@@ -1643,7 +1669,7 @@ class ContinuousLearningPipeline:
         if isinstance(target_raw, bool):
             return
         try:
-            target_horizon_bars = int(target_raw)
+            target_horizon_bars = int(target_raw)  # type: ignore[arg-type]
         except (TypeError, ValueError):
             return
         if target_horizon_bars <= 0:
@@ -1738,7 +1764,7 @@ class ContinuousLearningPipeline:
                 continue
             if frame.index.tz is None:
                 frame = frame.copy()
-                frame.index = frame.index.tz_localize("UTC")
+                frame.index = frame.index.tz_localize("UTC")  # type: ignore[attr-defined]
             else:
                 frame = frame.tz_convert("UTC")
             frame = frame[~frame.index.duplicated(keep="last")].sort_index()
@@ -1768,7 +1794,7 @@ class ContinuousLearningPipeline:
                     continue
 
                 try:
-                    target_close = float(frame.loc[target_ts, "close"])
+                    target_close = float(frame.loc[target_ts, "close"])  # type: ignore[arg-type]
                 except (TypeError, ValueError, KeyError):
                     continue
                 if not np.isfinite(target_close) or target_close <= 0:
@@ -1789,14 +1815,14 @@ class ContinuousLearningPipeline:
                 resolved.append(pending.decision_id)
 
         for decision_id in resolved:
-            pending = self._pending_predictions.pop(decision_id, None)
+            pending = self._pending_predictions.pop(decision_id, None)  # type: ignore[arg-type]
             self._resolved_prediction_ids[decision_id] = None
             if pending is not None:
                 bar_key = (pending.symbol, pending.timeframe_s, pending.bar_timestamp)
                 self._pending_bar_keys.pop(bar_key, None)
                 self._closed_bar_keys[bar_key] = None
         for decision_id in expired:
-            pending = self._pending_predictions.pop(decision_id, None)
+            pending = self._pending_predictions.pop(decision_id, None)  # type: ignore[arg-type]
             if pending is not None:
                 bar_key = (pending.symbol, pending.timeframe_s, pending.bar_timestamp)
                 self._pending_bar_keys.pop(bar_key, None)
@@ -1899,8 +1925,8 @@ class ContinuousLearningPipeline:
                 return
 
             self._drift_detector._reference_distributions.clear()
-            for col_name, values in references.items():
-                self._drift_detector.set_reference(col_name, values)
+            for col_name, values in references.items():  # type: ignore[assignment]
+                self._drift_detector.set_reference(col_name, values)  # type: ignore[arg-type]
             logger.info(
                 "Continuous-learning drift reference initialized: %d features from %d real %s bars",
                 len(references),
@@ -1958,7 +1984,7 @@ class ContinuousLearningPipeline:
                 # Resolve real next-bar labels before any promotion decision.
                 await self._resolve_pending_outcomes()
 
-                # Check shadow models for promotion
+                # Report shadow readiness; background monitoring never activates a model.
                 await self._check_promotions()
 
             except asyncio.CancelledError:
@@ -2021,14 +2047,20 @@ class ContinuousLearningPipeline:
             logger.error("Shadow deployment failed for %s: %s", version_id, exc)
 
     async def _check_promotions(self) -> None:
-        """Check if any shadow models are ready for promotion."""
+        """Report promotion-ready shadows without mutating the production model.
+
+        Only the explicit MLOps promotion endpoint may activate a model, and
+        that endpoint requires a superadmin token with verified 2FA.
+        """
         if not self._champion_challenger:
             return
 
         for version_id in list(self._shadow.get_shadow_results().keys()):
-            promoted = await self._champion_challenger.promote_if_ready(self._shadow, version_id)
-            if promoted:
-                logger.info("Model promoted from shadow: %s", version_id)
+            if self._shadow.evaluate_for_promotion(version_id):
+                logger.info(
+                    "Shadow model %s is ready for explicit superadmin approval; not auto-promoting",
+                    version_id,
+                )
 
     # ── Public API ────────────────────────────────────────────────────────────
 

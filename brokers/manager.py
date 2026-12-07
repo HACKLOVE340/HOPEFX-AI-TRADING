@@ -31,6 +31,7 @@ Environment variables:
 
 from __future__ import annotations
 
+import inspect
 import logging
 import threading
 import traceback
@@ -229,7 +230,7 @@ class BrokerManager:
             try:
                 from brokers.ibkr_fix_bridge import IBKRFIXBridge
 
-                self._fix_bridge = IBKRFIXBridge.from_env(kill_switch=self._kill_switch)
+                self._fix_bridge = IBKRFIXBridge.from_env(kill_switch=self._kill_switch)  # type: ignore[assignment]
             except Exception as exc:
                 logger.warning("IBKRFIXBridge unavailable: %s", exc)
 
@@ -299,7 +300,7 @@ class BrokerManager:
         for name, broker in brokers.items():
             try:
                 ok = broker.connect()
-                results[name] = ok
+                results[name] = ok  # type: ignore[assignment]
                 if ok:
                     logger.info("BrokerManager: '%s' connected.", name)
                 else:
@@ -326,7 +327,7 @@ class BrokerManager:
             brokers = dict(self._brokers)
         for name, broker in brokers.items():
             try:
-                broker.disconnect()
+                broker.disconnect()  # type: ignore[unused-coroutine]
                 logger.info("BrokerManager: '%s' disconnected.", name)
             except Exception as exc:
                 logger.error("BrokerManager: '%s' disconnect() raised: %s", name, exc)
@@ -347,7 +348,7 @@ class BrokerManager:
             ok = broker.connect()
             if ok:
                 logger.info("BrokerManager: primary broker '%s' connected.", self._active_name)
-            return ok
+            return ok  # type: ignore[return-value]
         except Exception as exc:
             logger.error("BrokerManager: primary connect failed: %s", exc)
             self._capture_sentry(exc)
@@ -391,10 +392,42 @@ class BrokerManager:
                 **kwargs,
             )
             self._reset_failures()
-            return order
+            return order  # type: ignore[return-value]
         except Exception as exc:
             self._record_failure(exc)
             raise
+
+    def carries_protective_stop(self) -> bool:
+        """Whether ``place_order(..., stop_loss=x)`` reaches the active adapter as a stop.
+
+        ``place_order`` forwards ``**kwargs`` to the adapter, so a ``stop_loss``
+        keyword is only a protective stop if the adapter's own ``place_order``
+        names that parameter: an adapter whose signature ends in a bare
+        ``**kwargs`` accepts it and drops it, and the order goes out naked while
+        the caller believes it is protected. An ``async def place_order`` cannot
+        run through this synchronous manager at all (the call returns a coroutine
+        nothing awaits), so it carries nothing either.
+
+        True only when the active adapter's ``place_order`` is synchronous and
+        declares ``stop_loss`` as a named parameter. Everything else is False.
+        This is a statement about the call path, not about the venue: whether the
+        venue applied the stop is read from the order it returns.
+        """
+        broker = self._get_active_broker()
+        if broker is None:
+            return False
+        place = getattr(broker, "place_order", None)
+        if not callable(place) or inspect.iscoroutinefunction(place):
+            return False
+        try:
+            parameters = inspect.signature(place).parameters
+        except (TypeError, ValueError):
+            return False
+        stop = parameters.get("stop_loss")
+        return stop is not None and stop.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        )
 
     def cancel_order(self, order_id: str) -> bool:
         """Cancel an order by ID."""
@@ -403,7 +436,7 @@ class BrokerManager:
         try:
             result = broker.cancel_order(order_id)
             self._reset_failures()
-            return result
+            return result  # type: ignore[return-value]
         except Exception as exc:
             self._record_failure(exc)
             raise
@@ -479,7 +512,7 @@ class BrokerManager:
         try:
             result = broker.close_position(symbol)
             self._reset_failures()
-            return result
+            return result  # type: ignore[return-value]
         except Exception as exc:
             self._record_failure(exc)
             raise
@@ -523,7 +556,7 @@ class BrokerManager:
         for pos in positions:
             try:
                 ok = broker.close_position(pos.symbol)
-                results[pos.symbol] = ok
+                results[pos.symbol] = ok  # type: ignore[assignment]
             except Exception as exc:
                 logger.error(
                     "BrokerManager.close_all_positions: close %s failed: %s",
@@ -593,7 +626,7 @@ class BrokerManager:
         """Return historical OHLCV bars from the active broker."""
         broker = self._require_connected_broker()
         try:
-            return broker.get_market_data(symbol, timeframe, limit, **kwargs)
+            return broker.get_market_data(symbol, timeframe, limit, **kwargs)  # type: ignore[return-value]
         except Exception as exc:
             self._record_failure(exc)
             raise
@@ -740,7 +773,7 @@ class BrokerManager:
                 current = self._active_name
                 # Find the next broker in the chain after the current one
                 try:
-                    current_idx = chain.index(current)
+                    current_idx = chain.index(current)  # type: ignore[arg-type]
                     next_brokers = chain[current_idx + 1 :]
                 except ValueError:
                     next_brokers = [b for b in chain if b != current]

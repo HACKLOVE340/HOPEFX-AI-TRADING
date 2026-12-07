@@ -254,3 +254,68 @@ class TestTemplateRenderFailure:
             result = send_trade_fill_email("XAUUSD", "buy", 0.1, 2050.0, to="t@example.com")
         # Log-only path returns True even with render failure
         assert result is True
+
+
+# ── The handle, not the return value, is what §A27 changed ────────────────────
+
+
+class TestScheduledSendIsHeld:
+    """`_send` used to schedule the send and drop the task.
+
+    The return value was already `True` and the log line was already clean, so nothing a
+    caller could see distinguished "sent" from "scheduled and possibly already collected".
+    The assertions below are on `core.task_handles.pending()` — the one observable that
+    separates the two — and they cannot pass on the old code, because the old code never
+    touched that registry at all.
+    """
+
+    async def test_an_in_loop_send_keeps_its_handle(self):
+        import asyncio
+
+        import core.task_handles as th
+
+        gate = asyncio.Event()
+        sent: list[int] = []
+
+        class _Channel:
+            async def send_email_async(self, *args, **kwargs):
+                await gate.wait()
+                sent.append(1)
+                return True
+
+        before = th.pending()
+        with patch("notifications.email_triggers._get_email_channel", return_value=_Channel()):
+            result = _send_for_test(to="ops@example.com", subject="Risk halt")
+            assert result is True, "an in-loop send reports 'scheduled', as it always did"
+            assert th.pending() == before + 1, (
+                "the send is not held by `task_handles` — it is reachable only from the loop, "
+                "which is exactly where it used to disappear"
+            )
+            gate.set()
+            assert await th.drain(timeout=2.0), "the held task never completed"
+        assert sent == [1]
+
+    def test_a_sync_caller_still_gets_the_real_result(self):
+        """Regression guard for the half that must NOT change: no loop, no lie.
+
+        Outside an event loop `_send` runs the coroutine to completion and reports its
+        result, so a failed SMTP send is `False` and not the optimistic `True` the async
+        branch returns. `spawn` preserved this deliberately; the fix was about the handle,
+        not about making the synchronous path decorative.
+        """
+        import asyncio
+
+        class _Failing:
+            async def send_email_async(self, *args, **kwargs):
+                return False
+
+        assert asyncio.get_event_loop_policy().new_event_loop() is not None  # loop-free thread
+        with patch("notifications.email_triggers._get_email_channel", return_value=_Failing()):
+            assert _send_for_test(to="ops@example.com", subject="Risk halt") is False
+
+
+def _send_for_test(*, to: str, subject: str) -> bool:
+    """One call site for both tests, so the template path stays what production uses."""
+    from notifications.email_triggers import _send
+
+    return _send(to=to, subject=subject, template="risk_halt.html", reason="max DD", drawdown_pct=5.0)

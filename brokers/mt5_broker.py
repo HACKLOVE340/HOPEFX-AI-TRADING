@@ -28,7 +28,16 @@ import logging
 import os
 from typing import Any
 
-from brokers.base import BrokerConnector, Order, OrderSide, OrderStatus, OrderType, Position, AccountInfo
+from brokers.base import (
+    BrokerConnector,
+    BrokerUnavailableError,
+    Order,
+    OrderSide,
+    OrderStatus,
+    OrderType,
+    Position,
+    AccountInfo,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +79,140 @@ TRADE_ACTION_SLTP = 6  # Modify SL/TP
 TRADE_ACTION_MODIFY = 7  # Modify pending order
 TRADE_ACTION_REMOVE = 8  # Delete pending order
 TRADE_ACTION_CLOSE_BY = 10  # Close by opposite position
+
+
+_TRADE_RETCODE_PLACED = 10008
+_TRADE_RETCODE_DONE = 10009
+_TRADE_RETCODE_DONE_PARTIAL = 10010
+#: Retcodes after which the venue certainly holds nothing for this request.
+_DEFINITE_REJECTIONS = frozenset(
+    {10006, 10007, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10022, 10026, 10027, 10030}
+)
+
+
+def _refused(reason: str) -> dict[str, Any]:
+    """A refusal before anything was sent: definitive, safe to report as rejected."""
+    logger.error("MT5 order refused before send: %s", reason)
+    return {"success": False, "status": "rejected", "order": 0, "reason": reason, "comment": reason}
+
+
+def _resolve_side(params: dict[str, Any]) -> str:
+    """Return "buy"/"sell", or a refusal reason. Every side field present must agree."""
+    from core.side import UnknownSideError, normalise_side
+
+    seen: set[str] = set()
+    for key in ("direction", "side", "action"):
+        if key not in params or params[key] is None:
+            continue
+        try:
+            seen.add(normalise_side(params[key]))
+        except UnknownSideError:
+            return f"unrecognised {key}={params[key]!r}"
+    if not seen:
+        return "no side (direction/side/action) given"
+    if len(seen) > 1:
+        return f"conflicting side fields: {sorted(seen)}"
+    return "buy" if seen.pop() == "BUY" else "sell"
+
+
+def _resolve_volume(params: dict[str, Any]) -> float | str:
+    """Return a positive finite volume, or a refusal reason. Never a default."""
+    import math
+
+    values: list[float] = []
+    for key in ("quantity", "volume", "lots"):
+        if key not in params or params[key] is None:
+            continue
+        raw = params[key]
+        if isinstance(raw, bool):
+            return f"{key} must be a number, got {raw!r}"
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return f"{key} must be a number, got {raw!r}"
+        if not math.isfinite(value) or value <= 0:
+            return f"{key} must be positive and finite, got {raw!r}"
+        values.append(value)
+    if not values:
+        return "no size (quantity/volume/lots) given"
+    if any(abs(v - values[0]) > 1e-12 for v in values):
+        return f"conflicting size fields: {values}"
+    return values[0]
+
+
+def _volume_violation(volume: float, sym_info: Any) -> str | None:
+    """None if *volume* is within the symbol's min/max and on its step; else why not."""
+    from decimal import Decimal
+
+    vmin = getattr(sym_info, "volume_min", None)
+    vmax = getattr(sym_info, "volume_max", None)
+    step = getattr(sym_info, "volume_step", None)
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in (vmin, vmax, step)):
+        return "symbol volume limits unavailable; refusing rather than guessing"
+    if volume < vmin - 1e-12 or volume > vmax + 1e-12:
+        return f"volume {volume} outside symbol limits [{vmin}, {vmax}]"
+    # Decimal on the repr, so 0.3 / 0.1 is exactly 3 and not 2.9999999999999996.
+    ratio = (Decimal(repr(float(volume))) - Decimal(repr(float(vmin)))) / Decimal(repr(float(step)))
+    if ratio != ratio.to_integral_value():
+        return f"volume {volume} is not a multiple of step {step} from {vmin}"
+    return None
+
+
+def _interpret_send_result(
+    result: Any, symbol: str, action_str: str, volume: float, *, pending: bool = False
+) -> dict[str, Any]:
+    """Map an order_send answer to filled / partial / pending / rejected / unknown.
+
+    A fill is reported only with the venue's own positive volume and price.
+    """
+    import math
+
+    retcode = getattr(result, "retcode", None)
+    ticket = getattr(result, "order", 0) or 0
+    comment = getattr(result, "comment", "")
+    filled = getattr(result, "volume", None)
+    price = getattr(result, "price", None)
+    base = {"order": ticket, "retcode": retcode, "comment": comment}
+
+    def _good(x: Any) -> bool:
+        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
+
+    if pending and retcode in (_TRADE_RETCODE_DONE, _TRADE_RETCODE_PLACED):
+        # A limit/stop accepted by the venue is a working order, not a fill.
+        if not ticket:
+            return {**base, "success": False, "status": "unknown", "reason": "placed_without_ticket"}
+        return {**base, "success": True, "status": "pending", "order_id": str(ticket), "quantity": 0.0}
+    if retcode in (_TRADE_RETCODE_DONE, _TRADE_RETCODE_DONE_PARTIAL):
+        if not (_good(filled) and _good(price) and ticket):
+            logger.error("MT5 retcode=%s without fill evidence for %s -- outcome UNKNOWN", retcode, symbol)
+            return {**base, "success": False, "status": "unknown", "reason": "incomplete_fill_evidence"}
+        partial = retcode == _TRADE_RETCODE_DONE_PARTIAL or float(filled) < volume - 1e-12
+        logger.info(
+            "MT5 order %s | ticket=%s | %s %s %.2f of %.2f @ %.5f",
+            "PARTIAL" if partial else "filled",
+            ticket,
+            symbol,
+            action_str,
+            float(filled),
+            volume,
+            float(price),
+        )
+        return {
+            **base,
+            "success": True,
+            "status": "partial" if partial else "filled",
+            "order_id": str(ticket),
+            "quantity": float(filled),
+            "requested_quantity": volume,
+            "fill_price": float(price),
+        }
+    if retcode == _TRADE_RETCODE_PLACED:
+        return {**base, "success": True, "status": "pending", "order_id": str(ticket)}
+    if retcode in _DEFINITE_REJECTIONS:
+        logger.warning("MT5 order_send rejected | retcode=%s | comment=%s", retcode, comment)
+        return {**base, "success": False, "status": "rejected", "reason": f"retcode={retcode}"}
+    logger.error("MT5 order_send retcode=%s (%s) for %s -- outcome UNKNOWN", retcode, comment, symbol)
+    return {**base, "success": False, "status": "unknown", "reason": f"ambiguous_retcode={retcode}"}
 
 
 class MT5Broker(BrokerConnector):
@@ -140,7 +283,7 @@ class MT5Broker(BrokerConnector):
     async def get_positions(self) -> list[Position]:
         """Return all open positions as Position objects (conforms to BrokerConnector interface)."""
         if not self._assert_connected("get_positions"):
-            return []
+            raise BrokerUnavailableError("MT5Broker.get_positions: broker is not connected")
         loop = asyncio.get_running_loop()
         raw_positions = await loop.run_in_executor(None, self._sync_positions)
         positions: list[Position] = []
@@ -166,7 +309,7 @@ class MT5Broker(BrokerConnector):
     async def get_positions_raw(self) -> list[dict[str, Any]]:
         """Return all open positions as raw MT5 dicts."""
         if not self._assert_connected("get_positions_raw"):
-            return []
+            raise BrokerUnavailableError("MT5Broker.get_positions_raw: broker is not connected")
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._sync_positions)
 
@@ -234,11 +377,26 @@ class MT5Broker(BrokerConnector):
         loop = asyncio.get_running_loop()
         result = await loop.run_in_executor(None, self._sync_place_order, order_params)
 
-        status = OrderStatus.FILLED if result.get("success") else OrderStatus.REJECTED
+        # MT5-001: report what the venue says filled, at the venue's price.
+        outcome = result.get("status")
+        filled = float(result.get("quantity") or 0.0) if outcome in ("filled", "partial") else 0.0
+        avg = result.get("fill_price") if outcome in ("filled", "partial") else None
+        if outcome == "filled":
+            status = OrderStatus.FILLED
+        elif outcome == "partial":
+            status = OrderStatus.PARTIAL
+        elif outcome == "rejected":
+            status = OrderStatus.REJECTED
+        elif outcome == "pending":
+            status = OrderStatus.PENDING
+        else:
+            # Unknown outcome: never FILLED, never REJECTED (a rejection
+            # permits a resend). PENDING is the "not yet known" state.
+            status = OrderStatus.PENDING
         import uuid as _uuid
 
-        return Order(
-            id=str(result.get("order", _uuid.uuid4())),
+        order = Order(
+            id=str(result.get("order") or _uuid.uuid4()),
             symbol=symbol,
             side=side,  # type: ignore[arg-type]
             type=order_type,  # type: ignore[arg-type]
@@ -246,9 +404,12 @@ class MT5Broker(BrokerConnector):
             price=price,
             stop_price=stop_price,
             status=status,
-            filled_quantity=quantity if result.get("success") else 0.0,
-            average_price=price,
+            filled_quantity=filled,
+            average_price=avg,
         )
+        if outcome not in ("filled", "partial", "rejected", "pending"):
+            logger.error("MT5Broker.place_order: outcome UNKNOWN for %s (%s)", symbol, result.get("comment"))
+        return order
 
     async def place_order_raw(self, order_params: dict[str, Any]) -> dict[str, Any]:
         """
@@ -277,7 +438,7 @@ class MT5Broker(BrokerConnector):
         Dict with keys: ``success`` (bool), ``order`` (int ticket), ``comment`` (str).
         """
         if not self._assert_connected("place_order_raw"):
-            return {"success": False, "order": 0, "comment": "Not connected"}
+            return {"success": False, "status": "rejected", "order": 0, "comment": "Not connected"}
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._sync_place_order, order_params)
 
@@ -493,8 +654,17 @@ class MT5Broker(BrokerConnector):
 
     def _sync_place_order(self, params: dict[str, Any]) -> dict[str, Any]:
         symbol: str = params.get("symbol", "XAUUSD")
-        action_str: str = params.get("action", "buy").lower()
-        volume: float = float(params.get("volume", 0.01))
+        # UNIT-002: side and size are never defaulted. SmartRouter sends
+        # `direction`/`quantity`; legacy callers send `action`/`volume`. A
+        # missing, unrecognised or conflicting value refuses before order_send.
+        side_or_reason = _resolve_side(params)
+        if side_or_reason not in ("buy", "sell"):
+            return _refused(side_or_reason)
+        action_str: str = side_or_reason
+        volume_or_reason = _resolve_volume(params)
+        if isinstance(volume_or_reason, str):
+            return _refused(volume_or_reason)
+        volume: float = volume_or_reason
         order_type_str: str = params.get("order_type", "market").lower()
         price: float = float(params.get("price", 0.0))
         sl: float = float(params.get("sl", 0.0))
@@ -529,11 +699,11 @@ class MT5Broker(BrokerConnector):
 
         sym_info = _mt5.symbol_info(symbol)
         if sym_info is None:
-            return {
-                "success": False,
-                "order": 0,
-                "comment": f"Symbol {symbol} not found",
-            }
+            return _refused(f"Symbol {symbol} not found")
+        # UNIT-004: the venue's own limits; never rounded up to fit.
+        volume_error = _volume_violation(volume, sym_info)
+        if volume_error is not None:
+            return _refused(volume_error)
 
         request = {
             "action": trade_action,
@@ -552,30 +722,16 @@ class MT5Broker(BrokerConnector):
 
         result = _mt5.order_send(request)
         if result is None:
-            return {"success": False, "order": 0, "comment": str(_mt5.last_error())}
-
-        success = result.retcode == _mt5.TRADE_RETCODE_DONE
-        if not success:
-            logger.warning(
-                "MT5 order_send failed | retcode=%s | comment=%s",
-                result.retcode,
-                result.comment,
-            )
-        else:
-            logger.info(
-                "MT5 order placed | ticket=%s | symbol=%s | %s %.2f @ %.5f",
-                result.order,
-                symbol,
-                action_str,
-                volume,
-                price,
-            )
-        return {
-            "success": success,
-            "order": result.order,
-            "retcode": result.retcode,
-            "comment": result.comment,
-        }
+            # MT5-001: no answer after the request left is not a rejection --
+            # the venue may hold the order. Outcome unknown; do not resend.
+            logger.error("MT5 order_send returned None for %s %s %.2f -- outcome UNKNOWN", symbol, action_str, volume)
+            return {
+                "success": False,
+                "status": "unknown",
+                "order": 0,
+                "comment": f"order_send returned None: {_mt5.last_error()}",
+            }
+        return _interpret_send_result(result, symbol, action_str, volume, pending=trade_action == TRADE_ACTION_PENDING)
 
     def _sync_close_position(self, ticket: int, volume: float | None) -> dict[str, Any]:
         positions = _mt5.positions_get(ticket=ticket)

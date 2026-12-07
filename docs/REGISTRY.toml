@@ -10,13 +10,13 @@
 adopted = "2026-09-08"
 # The ratchet. These record what was already wrong at adoption so that NEW
 # violations fail while existing debt is paid down. They may only shrink.
-unowned_count = 75
+unowned_count = 0
 known_duplicate_subjects = []
 
 [[document]]
 path = ".claude/skills/README.md"
 tier = "T2"
-subject = "claude-skills-readme"
+subject = "model_metrics_reconciliation"
 owner = "hacklove340"
 state = "draft"
 
@@ -1293,7 +1293,7 @@ state = "draft"
 path = "audit-2026-10/AI-HUB-RECONCILIATION.md"
 tier = "T2"
 subject = "ai-hub-reconciliation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1312,14 +1312,14 @@ state = "draft"
 path = "audit-2026-10/FINDINGS.md"
 tier = "T2"
 subject = "findings"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/HANDOVER.md"
 tier = "T2"
 subject = "handover"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1338,28 +1338,28 @@ state = "draft"
 path = "audit-2026-10/IMPLEMENTATION-BACKLOG.md"
 tier = "T2"
 subject = "implementation-backlog"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/INSTITUTIONAL-BASELINE.md"
 tier = "T2"
 subject = "institutional-baseline"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/REMAINING.md"
 tier = "T2"
 subject = "remaining"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/RESEARCH-notebook.md"
 tier = "T2"
 subject = "research-notebook"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1396,28 +1396,28 @@ state = "draft"
 path = "audit-2026-10/spec/DISPLAY-PLAN.md"
 tier = "T2"
 subject = "display-plan"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/INSTITUTIONAL-PAGE-SPEC.md"
 tier = "T2"
 subject = "institutional-page-spec"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/PER-PAGE-OPERATION.md"
 tier = "T2"
 subject = "per-page-operation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/SCORECARD.md"
 tier = "T2"
 subject = "scorecard"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1449,11 +1449,39 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "audit/REFERENCE_233_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): provisional 91-reference to 233-capability crosswalk; not owner-approved, not runtime proof."
+
+[[document]]
+path = "audit/REFERENCE_320_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): provisional reference to 320-capability candidate map; not owner-approved, not runtime proof."
+
+[[document]]
+path = "audit/REFERENCE_CAPABILITY_MATRIX_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): 91-reference to capability-family matrix; exact mapping still open."
+
+[[document]]
 path = "audit/REFERENCE_EVIDENCE_MATRIX.md"
 tier = "T2"
 subject = "reference_evidence_matrix"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "audit/REFERENCE_WIRING_EVIDENCE_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): static source cross-reference of candidate capability wiring; not runtime verification."
 
 [[document]]
 path = "audit/reference-01.md"
@@ -2142,6 +2170,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "data/real/README.md"
+tier = "T2"
+subject = "data_real_fixtures"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "deployment/lowlatency/README.md"
 tier = "T2"
 subject = "deployment-lowlatency-readme"
@@ -2354,6 +2389,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/FRONTEND_UNIFICATION.md"
+tier = "T2"
+subject = "frontend_unification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/GRAFANA_SETUP.md"
 tier = "T2"
 subject = "grafana_setup"
@@ -2364,6 +2406,13 @@ state = "draft"
 path = "docs/HARDENING_BACKLOG.md"
 tier = "T2"
 subject = "hardening_backlog"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/HOPEFX_MASTER_PROJECT_REGISTER.md"
+tier = "T2"
+subject = "hopefx_master_project_register"
 owner = "hacklove340"
 state = "draft"
 
@@ -2418,6 +2467,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/LOCAL_CI.md"
+tier = "T2"
+subject = "local_ci"
+owner = "hacklove340"
+state = "active"
+note = "Owner-controlled replacement for GitHub Actions while billing is blocked: scripts/local_ci.py, hash-chained evidence in docs/audit/evidence/local-ci/, runtime_evidence rule for the capability registers."
+
+[[document]]
 path = "docs/LOCAL_DEVELOPMENT.md"
 tier = "T2"
 subject = "local_development"
@@ -2445,6 +2502,13 @@ tier = "T3"
 owner = "hacklove340"
 state = "archived"
 note = "Point-in-time retraining evidence; the candidate failed promotion gates and was not copied into serving models. Recheck data and runtime before relying on this snapshot."
+
+[[document]]
+path = "docs/ML_SERVING_VERDICT.md"
+tier = "T1"
+subject = "ml_serving_verdict"
+owner = "hacklove340"
+state = "active"
 
 [[document]]
 path = "docs/MOBILE_GUIDE.md"
@@ -2518,6 +2582,14 @@ state = "active"
 note = "Current quote-source safety and remediation evidence; provider-key availability and market-live status still require runtime revalidation."
 
 [[document]]
+path = "docs/RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md"
+tier = "T1"
+subject = "release_qualification"
+owner = "hacklove340"
+state = "active"
+note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: no runner has ever been assigned (F95)."
+
+[[document]]
 path = "docs/RISK_MANAGEMENT.md"
 tier = "T2"
 subject = "risk_management"
@@ -2569,6 +2641,13 @@ state = "draft"
 path = "docs/SETUP_GUIDE.md"
 tier = "T2"
 subject = "setup"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/TESTING_TRACEABILITY.md"
+tier = "T2"
+subject = "testing_traceability"
 owner = "hacklove340"
 state = "draft"
 
@@ -2652,6 +2731,29 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/ai/AI_OPERATING_SYSTEM.md"
+tier = "T2"
+subject = "ai_operating_system"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/AI_PRESENCE_ACTUAL.md"
+tier = "T2"
+subject = "ai_presence_actual"
+owner = "hacklove340"
+state = "active"
+note = "What the AI presence actually is, measured from code and Chromium. Shape only; the presence signals route holds the live state."
+
+[[document]]
+path = "docs/ai/AI_UNIFICATION_AUDIT.md"
+tier = "T2"
+subject = "ai_unification_audit"
+owner = "hacklove340"
+state = "active"
+note = "Inventory of the AI components, P0-P3 defects and the WP-1..WP-14 plan that bonds them. Snapshot; scripts and tests hold the current state."
+
+[[document]]
 path = "docs/ai/BACKLOG_GROUPS.md"
 tier = "T1"
 subject = "backlog_groups"
@@ -2675,6 +2777,48 @@ state = "draft"
 [[document]]
 path = "docs/ai/COVERAGE_ANALYSIS_2026-10-25.md"
 tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DATA_AND_MODELS.md"
+tier = "T2"
+subject = "data_and_models"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DEPLOYMENT_GUIDE.md"
+tier = "T2"
+subject = "ai_operating_system_deployment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_CHANGE_REGISTER.md"
+tier = "T2"
+subject = "directive_change_register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_IMPLEMENTATION_REPORT.md"
+tier = "T2"
+subject = "directive_implementation_report"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_OUTSTANDING_WORK.md"
+tier = "T2"
+subject = "directive_outstanding_work"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_TEST_REPORT.md"
+tier = "T2"
+subject = "directive_test_report"
 owner = "hacklove340"
 state = "draft"
 
@@ -2714,6 +2858,14 @@ subject = "master_outstanding"
 owner = "hacklove340"
 state = "active"
 note = "The one place answering what is outstanding. Shape only; scripts/backlog_report.py holds the numbers."
+
+[[document]]
+path = "docs/ai/ML_BENCHMARK.md"
+tier = "T1"
+subject = "ml_out_of_sample_benchmark"
+owner = "hacklove340"
+state = "active"
+note = "The out-of-sample benchmark harness and the regression promotion gate: what a trial is, how the frozen test split is kept out, and what was measured."
 
 [[document]]
 path = "docs/ai/MOBILE_VOICE.md"
@@ -2772,6 +2924,28 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/ai/RAG_ARCHITECTURE.md"
+tier = "T2"
+subject = "rag_architecture"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/REF16_AGENT_REGISTRY_UNIFICATION_PROPOSAL.md"
+tier = "T2"
+subject = "ref16_agent_registry_unification"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, owner approval required before any code change: unify the supervisor AgentRegistry with ai/agent/registry.py."
+
+[[document]]
+path = "docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): working baseline of the reference-to-capability reconciliation; runtime verification outstanding."
+
+[[document]]
 path = "docs/ai/REFERENCE_RESEARCH.md"
 tier = "T2"
 subject = "reference_research"
@@ -2783,6 +2957,14 @@ path = "docs/ai/REFERENCE_USAGE_2026-11-04.md"
 tier = "T3"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/ai/REFERENCE_UTILIZATION.md"
+tier = "T2"
+subject = "reference_utilization"
+owner = "hacklove340"
+state = "active"
+note = "Which references the AI actually uses, checked against code with file:line, and the ranked unused techniques."
 
 [[document]]
 path = "docs/ai/RL_OOF_EVIDENCE.md"
@@ -2821,6 +3003,122 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/handover/2026-11/BACKLOG_NOTES.md"
+tier = "T3"
+subject = "handover_2026_11_backlog_notes"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/COPY_AUDIT.md"
+tier = "T3"
+subject = "handover_2026_11_copy_audit"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/HANDOFF_2026-11-27.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated handover (2026-11-27): single entry point for the next agent: rules, pushed state, order of work, owner-only actions, corrections owed."
+
+[[document]]
+path = "docs/ai/handover/2026-11/HOPEFX_MASTER_PLAN.md"
+tier = "T3"
+subject = "handover_2026_11_hopefx_master_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/HOPEFX_PLAN.md"
+tier = "T3"
+subject = "handover_2026_11_hopefx_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/INDEX.md"
+tier = "T2"
+subject = "handover_2026_11_index"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/INVENTORY.md"
+tier = "T3"
+subject = "handover_2026_11_inventory"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/KAWAII_PHYSICS_REPORT.md"
+tier = "T3"
+subject = "handover_2026_11_kawaii_physics_report"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/NEXT_DISPATCH.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated handover (2026-11-27): ready-to-run next jobs after the platform and presence queues, each with goal, prompt, model, files, tests, safety rules, dependencies and owner actions."
+
+[[document]]
+path = "docs/ai/handover/2026-11/OWNER_DECISIONS_2026-11-12.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/ai/handover/2026-11/PLUGIN_3D_SURVEY.md"
+tier = "T3"
+subject = "handover_2026_11_plugin_3d_survey"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/PRESENCE_SUMMON_DESIGN.md"
+tier = "T3"
+subject = "handover_2026_11_presence_summon_design"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/VERIFIED_CLAIMS.md"
+tier = "T3"
+subject = "handover_2026_11_verified_claims"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/WORK_QUEUE_PLATFORM.md"
+tier = "T2"
+subject = "work_queue_platform_2026_11_27"
+owner = "hacklove340"
+state = "active"
+note = "Living queue of the platform work unblocked by the owner's 2026-11-27 answers: one item per commit, status, commit, evidence and what is UNVERIFIED; updated in the same commit as each item."
+
+[[document]]
+path = "docs/ai/handover/2026-11/WORK_QUEUE_PRESENCE.md"
+tier = "T3"
+subject = "presence_agent_work_queue_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated working record (2026-11-27) of the PRESENCE agent queue for the mock-data presence world prototype, with status, commit and evidence per item. Snapshot; scripts and registers are the source of truth."
+
+[[document]]
 path = "docs/ai/plans/OPEN_WORK_AND_BUILD_PLAN_2026-10-09.md"
 tier = "T4"
 owner = "hacklove340"
@@ -2833,10 +3131,891 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/prototypes/presence-world/DRIVERS.md"
+tier = "T3"
+subject = "presence_world_driver_index_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated index (2026-11-27) of the presence world prototype test drivers: what each checks, whether it asserts, last measured result. Private review only; snapshot, the runner output is the source of truth."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/MOCK_TO_REAL.md"
+tier = "T3"
+subject = "presence_world_mock_to_real_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated map (2026-11-27) from every mock value in the presence world prototype to the real route or module that should feed it, with file and line on the tip and the gaps. Port-plan input, no code. Private review only."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/PORT_PLAN.md"
+tier = "T3"
+subject = "presence_world_port_plan_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated port-readiness note and test-first work breakdown for the presence world (documentation only, React port not started, needs the owner flow-prototype approval). Private review only."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/README.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/REMAINING.md"
+tier = "T3"
+subject = "presence_world_prototype_remaining_work_2026_11_26"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-26) of everything that remains about the mock-data presence world prototype, with evidence and owner decisions. Snapshot, not a plan; scripts and registers are the source of truth."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/built/README.md"
+tier = "T3"
+subject = "presence_world_built_page_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the rebuilt presence world prototype page stored as split gzip parts, with reassembly steps, hash and verification; embeds non-redistributable Mixamo-derived models and the owner picture: private review only. Snapshot; scripts and registers are the source of truth."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/built/rebuild-2026-11-27-camera-removed/README.md"
+tier = "T3"
+subject = "presence_world_rebuilt_page_camera_removed_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the presence world prototype page rebuilt from current sources with the mock camera tiles removed, stored as split gzip parts, with reassembly, hash and verification: private review only (Mixamo-derived models, owner picture). Snapshot."
+
+[[document]]
 path = "docs/ai/reference-realisation-2026-11-04.md"
 tier = "T3"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/01-42.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-01-42"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/02-39.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-02-39"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/03-38.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-03-38"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/04-48.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-04-48"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/05-03-open-terminal.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-05-03-open-terminal"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/06-01.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-06-01"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/07-07.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-07-07"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/08-22.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-08-22"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/09-15-livekit-agents.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-09-15-livekit-agents"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/10-52.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-10-52"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/11-31.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-11-31"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/12-66-wcag22.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-12-66-wcag22"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/13-67.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-13-67"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/14-68.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-14-68"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/15-70.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-15-70"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/01-apex-ui.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-01-apex-ui"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/02-rea.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-02-rea"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/03-open-terminal.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-03-open-terminal"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/04-nautilus-trader.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-04-nautilus-trader"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/05-manimgx.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-05-manimgx"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/06-bops.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-06-bops"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/07-d-id.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-07-d-id"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/08-synthesia.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-08-synthesia"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/09-heygen.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-09-heygen"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/10-tavus.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-10-tavus"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/11-nvidia-ace.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-11-nvidia-ace"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/12-metahuman.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-12-metahuman"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/13-inworld.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-13-inworld"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/14-convai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-14-convai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/15-livekit-agents.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-15-livekit-agents"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/16-openvoice.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-16-openvoice"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/17-wav2lip.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-17-wav2lip"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/18-musetalk.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-18-musetalk"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/19-sadtalker.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-19-sadtalker"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/20-rhubarb.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-20-rhubarb"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/21-web-speech.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-21-web-speech"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/22-openai-realtime.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-22-openai-realtime"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/23-elevenlabs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-23-elevenlabs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/24-whisper.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-24-whisper"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/25-piper.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-25-piper"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/26-coqui-tts.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-26-coqui-tts"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/27-mediadevices.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-27-mediadevices"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/28-webaudio.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-28-webaudio"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/29-audio-worklet.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-29-audio-worklet"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/30-html-media.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-30-html-media"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/31-threejs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-31-threejs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/32-react-three-fiber.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-32-react-three-fiber"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/33-babylonjs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-33-babylonjs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/34-webgpu.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-34-webgpu"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/35-theatrejs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-35-theatrejs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/36-webxr.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-36-webxr"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/37-mozilla-hubs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-37-mozilla-hubs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/38-react-flow.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-38-react-flow"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/39-langgraph.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-39-langgraph"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/40-autogen.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-40-autogen"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/41-crewai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-41-crewai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/42-openhands.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-42-openhands"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/43-browser-use.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-43-browser-use"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/44-browsergym.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-44-browsergym"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/45-swe-agent.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-45-swe-agent"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/46-mcp-spec.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-46-mcp-spec"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/47-composio.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-47-composio"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/48-agentops.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-48-agentops"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/49-otel-genai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-49-otel-genai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/50-d3.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-50-d3"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/51-observable-plot.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-51-observable-plot"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/52-echarts.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-52-echarts"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/53-plotly.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-53-plotly"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/54-vega-lite.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-54-vega-lite"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/55-cytoscape.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-55-cytoscape"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/56-mermaid.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-56-mermaid"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/57-comfyui.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-57-comfyui"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/58-invokeai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-58-invokeai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/59-blender.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-59-blender"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/60-manim.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-60-manim"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/61-remotion.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-61-remotion"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/62-ffmpeg.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-62-ffmpeg"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/63-wavesurfer.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-63-wavesurfer"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/64-audacity.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-64-audacity"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/65-excalidraw.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-65-excalidraw"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/66-wcag22.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-66-wcag22"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/67-aria-apg.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-67-aria-apg"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/68-reduced-motion.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-68-reduced-motion"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/69-khronos-webgl.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-69-khronos-webgl"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/70-web-vitals.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-70-web-vitals"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/71-webkit-safari.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-71-webkit-safari"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/72-voiceover-ipad.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-72-voiceover-ipad"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/73-apple-hig.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-73-apple-hig"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/74-rive.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-74-rive"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/75-lottie.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-75-lottie"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/voice-playback-ownership.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-voice-playback-ownership"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-11-13/AVATAR_ASSET_AND_TOOLING_EVALUATION.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Blender MCP, TRELLIS/TRELLIS.2, Nerfstudio and rigged-character asset sources, verified from READMEs/LICENSEs 2026-11-13; input to ADR 0061."
+
+[[document]]
+path = "docs/ai/research/2026-11-25/HARDWARE_PORTABLE_COMPUTE.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Hardware-portable training/inference research for ml/compute: vLLM sampling schema and safetensors layout read from source 2026-11-25; launcher and scheduler claims are search summaries, marked UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-26/CAPABILITY_GAP_ANALYSIS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Platform-wide missing-capability analysis, measured 2026-11-26: 62 gaps in 10 domains with repo evidence and 22 outside sources read that day; no code changed, nothing activated; legal and owner-decision items flagged, everything unread marked UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/OWNER_DECISIONS_ANSWERED.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record of the owner's 2026-11-27 answers to the first ten decisions (T0-01..T0-09 subset, T1-01, T1-02, T1-04): options chosen, two pushed back on, what each unblocks, what stays open; nothing built or activated, not legal advice."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/OWNER_DECISION_LIST.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Ranked owner decision list, 2026-11-27: 58 de-duplicated decisions in four tiers built from the capability gap analysis, the presence-world remaining list, MASTER_OUTSTANDING section A, the owner directives and ADRs 0059-0065; options, recommendations, dependencies, already-decided list and contradictions between sources; documentation only, nothing activated, not legal advice."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the UNRECONCILED-FILL-BLOCK-BYPASSABLE exposure re-measured on the tip (run and read, per path), the spelling and restart bypasses found, three options (per-path checks, durable per-symbol flag, both) with failure modes, failing-test sketches and rollout order, a recommendation and the owner question. Documentation only; nothing built."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/camera_evidence_retention_design.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Design only (2026-11-27, T0-06 option B, directive 32): stored revocable consent, 7-day clip retention with audited automatic deletion, pinned-owner-only access, threat model, required tests, and the DPIA and counsel gate before any storage is built."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/README.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Index of the 2026-11-27 legal FACT drafts (T0-03, directive 29): DRAFT, not legal advice, market-agnostic; each cites file paths and marks UNVERIFIED what is not in the repo."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/ai_act_feature_table.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: AI features with a draft EU AI Act tier, reasoning and the question for counsel; the Act text was not read (UNVERIFIED)."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/aml_screening_facts.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: AML withdrawal-gate rules and sanctions-screening code facts; no sanctions list is stored in the repo, so list age is UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/counsel_questions.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: questions for the scoped counsel review by market-agnostic topic; first question is the owner naming a first market."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/personal_data_map.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: personal data held per ORM table, who reads it, retention today and flows off the host (hosted AI vendors, KYC, sanctions, payments)."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/retention_matrix.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: retention per record class today, planning defaults (camera evidence 7 days, terminal recordings 1 year) and what counsel must set."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/xauusd_intraday_provider_terms.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of Twelve Data's terms and pricing as read (internal use only; display to third parties needs a Redistribution Rights Add-On or agreement; XAU/USD intraday coverage UNVERIFIED) and the admission rule for any provider under T1-04."
 
 [[document]]
 path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
@@ -2999,6 +4178,54 @@ subject = "capability-adapter-architecture"
 owner = "engineering"
 state = "active"
 note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
+
+[[document]]
+path = "docs/architecture/model-tiers.md"
+tier = "T2"
+subject = "model-tier-architecture"
+owner = "engineering"
+state = "active"
+note = "S/M/L/XL hardware-gated model tiers: registry, router, launcher, pinned model manifest. L/XL registered, not run; no weights stored."
+
+
+[[document]]
+path = "docs/architecture/knowledge-vault.md"
+tier = "T2"
+subject = "knowledge-vault-architecture"
+owner = "engineering"
+state = "active"
+note = "Knowledge vault: zones, two backends, exactly-one primary, required backups of irreplaceable data, governed ingestion, directive 63.7 boundary guard (restricted classes never leave; per-run approvals), the HF Storage Bucket adapter, and the owner volume layer (locations A and B, departments, 70 TB ceiling, scrub, setup/verify scripts; MASTER_OUTSTANDING A29). Unwired."
+
+[[document]]
+path = "docs/architecture/planner-and-escalation.md"
+tier = "T2"
+subject = "planner-escalation-guard-gate-architecture"
+owner = "engineering"
+state = "active"
+note = "Planner slot, small-to-big escalation and guard-model adoption gate. Unwired; no model runs; hosted planners need the egress decision."
+
+[[document]]
+path = "docs/architecture/distillation-pipeline.md"
+tier = "T2"
+subject = "distillation-pipeline-architecture"
+owner = "engineering"
+state = "active"
+note = "Governed distillation and LoRA plan pipeline in ml/distill; toy-tested only, no real training, registers nothing."
+
+[[document]]
+path = "docs/architecture/model-eval.md"
+tier = "T2"
+subject = "model-tier-eval-harness"
+owner = "engineering"
+state = "active"
+note = "Frozen 75-item eval set and deterministic harness feeding TierRegistry.record_eval from held_out only. No real model evaluated."
+
+[[document]]
+path = "docs/architecture/capability-worker-contract.md"
+tier = "T2"
+subject = "docs-architecture-capability-worker-contract"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/architecture/frontend-layers.md"
@@ -3658,6 +4885,69 @@ owner = ""
 state = "archived"
 
 [[document]]
+path = "docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md"
+tier = "T2"
+subject = "dependency_advisory_review"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/GO_NOGO_ASSESSMENT.md"
+tier = "T2"
+subject = "go_nogo_assessment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/MASTER_TESTING_INVENTORY.md"
+tier = "T2"
+subject = "master_testing_inventory"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/MISSING_TEST_REGISTER.md"
+tier = "T2"
+subject = "missing_test_register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/PHASE0_BASELINE.md"
+tier = "T2"
+subject = "phase0_baseline"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/PRODUCTION_READINESS_EVIDENCE_MATRIX.md"
+tier = "T2"
+subject = "production_readiness_evidence_matrix"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/README.md"
+tier = "T2"
+subject = "assurance_readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/ROUTE_TRUTHFULNESS.md"
+tier = "T2"
+subject = "route_truthfulness"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/assurance/WEAK_TEST_REGISTER.md"
+tier = "T2"
+subject = "weak_test_register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit-2026-08-remediation.md"
 tier = "T2"
 subject = "audit-2026-08-remediation"
@@ -3977,6 +5267,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/BALANCE_SOURCE_MEASUREMENT_2026-10-28.md"
 tier = "T3"
 owner = "hacklove340"
@@ -3987,6 +5283,34 @@ path = "docs/audit/BRANCH_CONSOLIDATION_2026-10-30.md"
 tier = "T3"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/audit/BRANCH_INVENTORY_2026-11-12.md"
+tier = "T3"
+subject = "branch_inventory_2026_11_12"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/BRANCH_SALVAGE_2026-11-12.md"
+tier = "T3"
+subject = "branch_salvage_2026_11_12"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/BRANCH_SALVAGE_TRIAGE_2026-11-13.md"
+tier = "T3"
+subject = "branch_salvage_triage_2026_11_13"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/CALIBRATION-FIX-ACCEPTANCE-CRITERIA.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-14): acceptance bar fixed before the calibration run; not a current measurement."
 
 [[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
@@ -4001,6 +5325,13 @@ tier = "T1"
 subject = "correction_register"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/audit/CORPUS_PIN_REVIEW_2026-12-04.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-12-04): the document_registry corpus pin drifted by reordering only; prepared for owner re-approval, nothing approved."
 
 [[document]]
 path = "docs/audit/DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md"
@@ -4059,6 +5390,19 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/ML-RESEARCH-PROGRAMME-2026-11-14.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/MODEL_METRICS_RECONCILIATION.md"
+tier = "T2"
+subject = "model_metrics_reconciliation_audit"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/OPEN_PR_WALK_2026-10-18.md"
 tier = "T3"
 owner = "hacklove340"
@@ -4086,6 +5430,55 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/RED_TEAM_ADAPTER_COVERAGE_VERIFICATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-adapter-coverage-verification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_FINAL_RECONCILIATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-final-reconciliation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_MASTER_SPEC.md"
+tier = "T2"
+subject = "docs-audit-red-team-master-spec"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_OPERATIONAL_DOCUMENTATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-operational-documentation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_CATALOG.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-catalog"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_SAFE_EQUIVALENTS.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-safe-equivalents"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md"
+tier = "T2"
+subject = "regime-threshold-future-leakage"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/REMAINING_WORK_2026-10-09.md"
 tier = "T4"
 owner = "hacklove340"
@@ -4095,6 +5488,13 @@ state = "draft"
 path = "docs/audit/REMEDIATION_PLAN.md"
 tier = "T2"
 subject = "remediation_plan"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md"
+tier = "T2"
+subject = "retrain-collapse-root-cause"
 owner = "hacklove340"
 state = "draft"
 
@@ -4116,8 +5516,15 @@ state = "active"
 path = "docs/audit/STEP_UP_AUTHORIZATION.md"
 tier = "T2"
 subject = "step_up_authorization"
-owner = ""
+owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/THE-THREE-REMAINING-FINDINGS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-18): what each of the three open findings needs; figures are a snapshot."
 
 [[document]]
 path = "docs/audit/TODO.md"
@@ -4135,6 +5542,25 @@ state = "draft"
 [[document]]
 path = "docs/audit/evidence/ai-trading-tests-2026-10-06.txt"
 tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/consolidation_disposition_2026-11-26.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/data-depth-2026-11-24.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+note = "Per-symbol history depth for the 15 allowed symbols; seven symbols UNMEASURED because egress to the approved sources was blocked."
+
+[[document]]
+path = "docs/audit/evidence/enhanced_ml_predictor_ndarray_fix_2026-11-19.md"
+tier = "T3"
 owner = "hacklove340"
 state = "draft"
 
@@ -4279,6 +5705,41 @@ state = "draft"
 path = "docs/ci_cd_pipeline.md"
 tier = "T2"
 subject = "ci_cd_pipeline"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/FRONTEND_UNIFICATION_MANIFEST.md"
+tier = "T2"
+subject = "frontend_unification_manifest"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/MASTER_ENGINEERING_COMPLETION_REPORT.md"
+tier = "T2"
+subject = "master_engineering_completion_report"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/MISSION001_UNIFIED_SYSTEM_AUDIT.md"
+tier = "T2"
+subject = "docs-completion-mission001-unified-system-audit"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/completion/PHASE4_COMPLETION_ASSESSMENT_2026-11-14.md"
+tier = "T2"
+subject = "docs-completion-phase4-completion-assessment-2026-11-14"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/RELEASE_GATE_EVIDENCE.md"
+tier = "T2"
+subject = "release_gate_evidence"
 owner = "hacklove340"
 state = "draft"
 
@@ -4469,70 +5930,70 @@ state = "active"
 path = "docs/decisions/0027-a-prediction-carries-a-typed-verified-contract.md"
 tier = "T2"
 subject = "0027-a-prediction-carries-a-typed-verified-contract"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0028-the-wallet-ledger-is-authoritative-and-is-seeded-once.md"
 tier = "T2"
 subject = "0028-the-wallet-ledger-is-authoritative-and-is-seeded-once"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0029-numeric-spacing-reads-the-density-scale.md"
 tier = "T2"
 subject = "0029-numeric-spacing-reads-the-density-scale"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0030-the-type-scale-gains-the-exact-sizes-the-literals-were.md"
 tier = "T2"
 subject = "0030-the-type-scale-gains-the-exact-sizes-the-literals-were"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0031-reads-run-free-every-write-send-or-payment-asks.md"
 tier = "T2"
 subject = "0031-reads-run-free-every-write-send-or-payment-asks"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read.md"
 tier = "T2"
 subject = "0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0033-memory-is-per-workspace-and-follows-a-person-across-channels.md"
 tier = "T2"
 subject = "0033-memory-is-per-workspace-and-follows-a-person-across-channels"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor.md"
 tier = "T2"
 subject = "0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0035-the-schedule-inventory-reports-it-never-schedules.md"
 tier = "T2"
 subject = "0035-the-schedule-inventory-reports-it-never-schedules"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read.md"
 tier = "T2"
 subject = "0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4690,6 +6151,97 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-11-12: sandboxed superadmin terminal, governed non-financial presence actions, owner self-approval with 2FA. Supersedes MASTER_OUTSTANDING A26 no-terminal clause."
+
+[[document]]
+path = "docs/decisions/0060-owner-answers-to-0059-s-open-questions.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner answers 2026-11-12: superadmin + fresh 2FA self-approval, scans and red-team stay two-person, terminal on separate VM (design only), 1-year recordings, weekly review, 3D in AI Core, Mixamo private-only, camera consent."
+
+[[document]]
+path = "docs/decisions/0061-a-rigged-3d-character-for-the-presence-beside-the-artwork.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: rigged 3D presence character vs ADR 0045/0049; options a/b/c, b recommended; superadmin-only and no-fabrication hold in every option."
+
+[[document]]
+path = "docs/decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: governed non-financial writes for chat agent and AI Core (ADR 0059 S1-S3), tenant AI Core design only, market-data provider universe (OANDA executor only, never fabricate), AI-authored branch+PR with human merge (supersedes ADR 0022 step 4 only)."
+
+[[document]]
+path = "docs/decisions/0063-an-unrestricted-local-model-as-a-red-team-attack-prompt-generator.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: a local unrestricted model as a red-team test-text generator only, inside authorized-scan scope, approval and kill switch; offensive-tooling rule otherwise unchanged; one-human approval is an open question."
+
+[[document]]
+path = "docs/decisions/0064-hosted-model-egress-an-assistant-code-sandbox-cpu-torch-in-the-default-image-and-an-eval-call-budget-lane.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: hosted models authorized but only effective when a superadmin saves the egress policy (A22; O4 training-on-output stays open), a sandboxed assistant code-run tool separate from the terminal, supersedes ADR 0015 constraint 2 in part (CPU torch in default image, GPU stack in -ml), separate eval call-budget lane. Nothing built."
+
+[[document]]
+path = "docs/decisions/0065-superadmin-terminal-on-one-vm-with-gvisor-and-the-owner-stated-pinned-account.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: terminal on ONE VM behind gVisor, flag off and runner unit masked (supersedes ADR 0059 guardrail 1 sentence, 0060 answer 3, 0062 item 10; residual host-kernel risk accepted; /dev/kvm check outstanding; nothing built); pinned owner account Hopefx recorded as owner-stated and UNVERIFIED, fail closed until confirmed; eval budget numbers set by the owner on the deployment."
+
+[[document]]
+path = "docs/decisions/0066-the-rigged-3d-character-replaces-the-presence-artwork-and-the-owner-may-override-his-own-rules.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-11-27: the rigged 3D character replaces the presence artwork (ADR 0061 option a; fallback the built-in 3D figure; text status without WebGL), superseding ADR 0045 and the hub head rule; owner override scoped to the 3D-replacement rules only; blocked on a licensed asset; no code changed."
+
+[[document]]
+path = "docs/decisions/0067-layered-containment-and-escape-response-for-the-one-vm-superadmin-terminal.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-11-30, extends ADR 0065 (does not supersede): layered containment (gVisor box, vault, Tetragon/Falco eBPF detection with in-kernel SIGKILL, canary tokens), automatic response that ends in a platform-wide NEW-order halt cleared only with fresh owner 2FA (open positions keep SL/TP, not flattened), off-host hash-chained witness with dead-man heartbeat, kernel-verified identity; honest limits incl. eBPF visibility under gVisor unknown. Design only, nothing built."
+
+[[document]]
+path = "docs/decisions/0068-owner-answers-to-adr-0067-s-open-points-heartbeat-pinned-account-and-gvisor-visibility.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner answers 2026-11-30 extending ADR 0067: a missed heartbeat only locks the terminal and alerts (orders stop only on a canary key used or a Tetragon enforcement event); the pinned owner account is verified at first deploy and the terminal stays disabled if the check fails; host eBPF probably sees only the gVisor sentry, gVisor runtime monitoring named as the unverified candidate in-sandbox detector. Design only."
+
+[[document]]
+path = "docs/decisions/0069-terminal-red-blue-hardening-for-the-one-vm-design.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: options A-D from the 2026-11-30 terminal red/blue tabletop (cheap clarifications; host-independent controls; second VM). Nothing built."
+
+[[document]]
+path = "docs/decisions/0071-a-portfolio-volatility-target-that-can-only-reduce-paper-size.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "PROPOSED, not accepted: a reduce-only portfolio volatility target (10%, EWMA, clamp [0,1]) for paper sizing behind VOL_TARGET_PAPER_ENABLED (default off), fail-closed on missing/stale/non-finite vol. Options (a) size_order cap + order-route refusal, (b) PreTradeGate check, (c) PMS overlay, (d) nothing; owner preferences D0-D6 recorded pending acceptance; T0/T0b (claude/quant-research f227a5d0e) survive the pre-registered rule (maxDD -0.46 vs -1.83), edge gates fail. Nothing built."
+
+[[document]]
+path = "docs/risk/VOL_TARGET_LAYER_DESIGN.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Design only (2026-11-30): portfolio vol-targeting risk layer for paper trading; inventory of existing sizing, reduce-only rule, fail-closed table, estimator, Decimal boundary, order-path coverage, kill-switch/staleness interaction, tests T0-T12 that must fail before a build. See ADR 0071 (proposed)."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4826,7 +6378,7 @@ state = "active"
 path = "docs/decisions/outcomes/0019.md"
 tier = "T2"
 subject = "0019"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4882,70 +6434,70 @@ state = "active"
 path = "docs/decisions/outcomes/0027.md"
 tier = "T2"
 subject = "0027"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0028.md"
 tier = "T2"
 subject = "0028"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0029.md"
 tier = "T2"
 subject = "0029"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0030.md"
 tier = "T2"
 subject = "0030"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0031.md"
 tier = "T2"
 subject = "0031"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0032.md"
 tier = "T2"
 subject = "0032"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0033.md"
 tier = "T2"
 subject = "0033"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0034.md"
 tier = "T2"
 subject = "0034"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0035.md"
 tier = "T2"
 subject = "0035"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0036.md"
 tier = "T2"
 subject = "0036"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5103,6 +6655,69 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/outcomes/0059.md"
+tier = "T2"
+subject = "0059"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0060.md"
+tier = "T2"
+subject = "0060"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0061.md"
+tier = "T2"
+subject = "0061"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0062.md"
+tier = "T2"
+subject = "0062"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0064.md"
+tier = "T2"
+subject = "0064"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0065.md"
+tier = "T2"
+subject = "0065"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0066.md"
+tier = "T2"
+subject = "0066"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0067.md"
+tier = "T2"
+subject = "0067"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0068.md"
+tier = "T2"
+subject = "0068"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/design/trader-book-reference.md"
 tier = "T2"
 subject = "trader-book-reference"
@@ -5226,21 +6841,28 @@ state = "draft"
 path = "docs/runbooks/balance-source-split.md"
 tier = "T2"
 subject = "balance-source-split"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/ci-self-hosted-runner.md"
 tier = "T2"
 subject = "ci-self-hosted-runner"
-owner = ""
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/cloudflare-pages-deployment.md"
+tier = "T2"
+subject = "cloudflare-pages-deployment"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/credential-rotation.md"
 tier = "T2"
 subject = "credential-rotation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5252,17 +6874,24 @@ state = "active"
 note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
 
 [[document]]
+path = "docs/runbooks/forward-paper-campaign.md"
+tier = "T2"
+subject = "forward-paper-campaign"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/runbooks/model-bundle-promotion.md"
 tier = "T2"
 subject = "model-bundle-promotion"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/model-retrain-and-register.md"
 tier = "T2"
 subject = "model-retrain-and-register"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5288,6 +6917,37 @@ subject = "totp-secret-vault-migration"
 owner = "hacklove340"
 state = "active"
 note = "Operator runbook for moving TOTP secrets from CONFIG_ENCRYPTION_KEY to the KeyManager vault. Dry run first; --apply requires --backup."
+
+[[document]]
+path = "docs/security/API_SECURITY_ASSESSMENT.md"
+tier = "T2"
+subject = "api_security_assessment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/security/OWNER_SELF_APPROVAL.md"
+tier = "T2"
+subject = "owner_self_approval"
+owner = "hacklove340"
+state = "draft"
+note = "Design (ADR 0059): every approver-not-proposer site, which honour owner self-approval and which must not, owner identity, 2FA step-up, marker, weekly review. Nothing implemented."
+
+[[document]]
+path = "docs/security/TERMINAL_DESIGN.md"
+tier = "T2"
+subject = "superadmin_terminal_design"
+owner = "hacklove340"
+state = "draft"
+note = "STRIDE threat model and design for the sandboxed superadmin terminal (ADR 0059). Off by default; nothing implemented."
+
+[[document]]
+path = "docs/security/TERMINAL_RED_BLUE_2026-11-30.md"
+tier = "T3"
+subject = "superadmin_terminal_red_blue_2026_11_30"
+owner = "hacklove340"
+state = "draft"
+note = "Tabletop red/blue review of the one-VM terminal containment (ADR 0065/0067/0068): attack tree, coverage matrix, ranked gaps, tests T-15..T-28, open campaign entries TRB-01..16. Design only; unmeasured."
 
 [[document]]
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
@@ -5336,20 +6996,27 @@ state = "draft"
 path = "frontend/src/hub/AGENTS.md"
 tier = "T2"
 subject = "frontend-hub-agent-guidance"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "frontend/vendor/braces/PATCH.md"
 tier = "T2"
 subject = "patch"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "ml/saved_models/MODEL_IDENTITY.md"
 tier = "T2"
 subject = "ml-saved-models-model-identity"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/README_RETIRED_ARTIFACTS.md"
+tier = "T2"
+subject = "readme_retired_artifacts"
 owner = "hacklove340"
 state = "draft"
 
@@ -5394,3 +7061,532 @@ tier = "T2"
 subject = "tooling-agent-sdk-readme"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/DATA_PLAN_MULTI_SYMBOL.md"
+tier = "T2"
+subject = "ml_data_plan_multi_symbol"
+owner = "hacklove340"
+state = "draft"
+note = "Multi-symbol data plan (2026-11-29): universe, sources, per-symbol quality contract, storage, retrain cadence. Figures from scripts/measure_symbol_data.py and its evidence JSON, which are the source of truth."
+
+[[document]]
+path = "docs/audit/evidence/component-skill-per-symbol-2026-11-29.md"
+tier = "T3"
+subject = "component_skill_per_symbol_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated evidence (2026-11-29): 11 strategies measured on 7 non-XAUUSD symbols, development rows only; 0 of 77 pass. scripts/measure_component_skill.py --symbol regenerates it."
+
+[[document]]
+path = "docs/ai/presence/GATE_A_REPORT.md"
+tier = "T3"
+subject = "presence_gate_a_report_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated Gate A record (2026-11-29): presence repository audit, external research, architecture proposal, ADR 0061 evidence, Gate B/C plan and owner decisions. Snapshot; tests and scripts are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/REFERENCE_MATRIX_91.md"
+tier = "T3"
+subject = "presence_reference_matrix_91_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated Gate A matrix (2026-11-29) of R-01..R-91 for the presence: original record, recommendation, licence, prior status and Gate A decision. Highest status is Decision recorded."
+
+[[document]]
+path = "docs/ai/presence/research/R01-R23.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r01_r23"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-01-R-23: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R24-R46.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r24_r46"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-24-R-46: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R47-R69.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r47_r69"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-47-R-69: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R70-R91.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r70_r91"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-70-R-91: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R92-R99.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r92_r99"
+owner = "hacklove340"
+state = "draft"
+note = "Dated research (2026-11-29) for R-92..R-99: the owner's Nuance Labs brief and full-duplex references (Moshi, PersonaPlex, LiveKit turn detection, backchannel timing, CANDOR, sycophancy, expression variability). Snapshot."
+
+[[document]]
+path = "docs/ai/presence/research/TURN_TAKING_OPEN_REFERENCES_2026-11-30.md"
+tier = "T3"
+subject = "presence_turn_taking_open_references"
+owner = "hacklove340"
+state = "draft"
+note = "Dated research (2026-11-30): open turn-taking models and data (smart-turn v3, Silero VAD adopt; LiveKit turn detector do-not-adopt) and published human turn-gap figures. Snapshot."
+
+[[document]]
+path = "docs/audit/evidence/presence-turn-timing-baseline-2026-11-29.md"
+tier = "T3"
+subject = "presence_turn_timing_baseline_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-29): the presence reply-timing baseline is UNMEASURED (no recorded turns, no cleared human reference). ai/evals/turn_timing.py is the harness."
+
+[[document]]
+path = "docs/audit/evidence/xauusd-flat-bars-2026-11-29.md"
+tier = "T3"
+subject = "xauusd_flat_bars_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated investigation (2026-11-29) of the open==close bars in the frozen XAUUSD file: 51 close-only fills in 2021-2024, excluded at load for training, file untouched."
+
+[[document]]
+path = "docs/decisions/0070-owner-accepts-option-c-of-0069-terminal-red-blue-hardening.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-11-30: owner chose option C of 0069, canary = presentation only, latch on own volume, pin by immutable user id. Second VM is a live-trading release blocker. Nothing built."
+
+[[document]]
+path = "docs/decisions/outcomes/0070.md"
+tier = "T2"
+subject = "0070"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0072-owner-accepts-option-a-of-0071-reduce-only-vol-target.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-11-30: owner accepts option (a) of 0071 after T0b; reduce-only vol target and trimmer, paper only, both flags off by default. Not built yet."
+
+[[document]]
+path = "docs/decisions/outcomes/0072.md"
+tier = "T2"
+subject = "0072"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/presence/OWNER_DECISION_2026-12-01_MIXAMO_PRIMARY.md"
+tier = "T2"
+subject = "presence_owner_decision_mixamo_primary_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-12-01: the owner's private Mixamo-derived file is the primary presence character, Rose first fallback, built-in figure last. Amends ADR 0060's private-review note; Adobe terms UNVERIFIED (proxy 403)."
+
+[[document]]
+path = "docs/ai/presence/OWNER_REQUEST_2026-12-01_ACTION_SCOPE.md"
+tier = "T2"
+subject = "presence_owner_request_action_scope_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Owner request (terminal, red team, whole platform) awaiting a new ADR; the presence stays read-only under ADR 0059 and directive 15."
+
+[[document]]
+path = "docs/ai/presence/REFERENCE_REREVIEW_2026-12-01.md"
+tier = "T3"
+subject = "presence_reference_rereview_2026_12_01"
+owner = "hacklove340"
+state = "draft"
+note = "Fresh decisions for R-51, R-54..R-56 and R-58 against the presence as a 3D world; nothing wired, R-58 stays blocked."
+
+[[document]]
+path = "docs/ai/presence/HF_PRESENCE_PLAN.md"
+tier = "T3"
+subject = "presence_hf_plan_2026_12_01"
+owner = "hacklove340"
+state = "draft"
+note = "Hugging Face plan for the presence: landed items with evidence, unlanded hf-adoption-2 work, and remaining gaps all UNMEASURED as of 2026-12-01."
+
+[[document]]
+path = "docs/audit/evidence/presence-world-port-2026-12-01/README.md"
+tier = "T3"
+subject = "presence_world_port_captures_2026_12_01"
+owner = "hacklove340"
+state = "draft"
+note = "Dated captures of the presence World and Command center (reference side by side, iPad and phone widths, reduced motion, 2D fallback, role-denied); jitter not reproduced; Command center phone overlap found, not fixed."
+
+[[document]]
+path = "docs/ai/presence/STAGING_THE_OWNER_PAGE.md"
+tier = "T2"
+subject = "presence_owner_page_staged_unchanged_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "How the owner's presence world page is AI Core's presence page, byte for byte (sha256 pin), superadmin only: options (a) static, (a') split, (b) route, (c) modules compared; (b) chosen, three@0.186.1 local via a scoped service worker; runtime proof 2026-12-01."
+
+[[document]]
+path = "docs/ai/presence/HF_ENHANCEMENTS_BY_PART.md"
+tier = "T2"
+subject = "presence_owner_page_hf_enhancements_by_part_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Measured record 2026-12-01: per page part, 2-3 Hub candidates with licence and sha256 pins; adopted: Natural Earth 1:110m land (page v3, IoU vs 1:10m 0.8185 -> 0.9511) and Kokoro-82M voice; the rest lost on licence or unmeasured (no GPU), with reasons."
+
+[[document]]
+path = "docs/ai/presence/OWNER_PAGE_V2_REAL_DATA.md"
+tier = "T2"
+subject = "presence_owner_page_v2_real_data_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "v2 of the owner's presence page (pin 3a36efdc...): owner source + overlay-v2 (3 template seams, appended m31_real.js), real readings or Unavailable, plugin agents hidden, reviewer controls behind #review; original e8a5b386 stays the fallback; run proof 2026-12-01."
+
+[[document]]
+path = "docs/ai/presence/OWNER_PAGE_VOICE.md"
+tier = "T2"
+subject = "presence_owner_page_voice_kokoro_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Local Kokoro-82M (Apache-2.0, onnx-community export pinned by sha256, fetched not committed) speaks the owner page's captions; off by default; voice lease and barge-in (R-45/R-91); measured RTF 0.33-0.47 CPU; espeak-ng GPL-3.0 noted for the owner."
+
+[[document]]
+path = "docs/ai/research/MODEL_LICENCE_REVIEW_2026-12-03.md"
+tier = "T3"
+subject = "model_licence_review_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Technical reading (not legal advice) of open-weight model licence text for local/rented-GPU use, fine-tuning and distillation, classified under directive 63 item 3; authorises no use; UNREADABLE and UNVERIFIED items listed."
+
+[[document]]
+path = "docs/ai/research/MODEL_LICENCE_REVIEW_ADDENDUM_2026-12-03.md"
+tier = "T3"
+subject = "model_licence_review_addendum_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Addendum to the model licence review: Gemma Terms and Prohibited Use Policy, Gemma 4 Apache-2.0, Codestral MNPL-0.1 (BLOCKED under directive 63.3), NVIDIA Open Model License and Falcon TII licences read from text; Falcon section numbers approximate; five owner questions for a lawyer; not legal advice, authorises no use."
+
+[[document]]
+path = "docs/ai/research/hf-inference-providers/01-core-platform.md"
+tier = "T3"
+subject = "hf_inference_providers_core_platform_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Read-only research note on the Hugging Face Inference Providers docs (routing via OpenRouter, billing, security, prompt caching, Hub API, provider list): who sees the data, collision with directives 43 and 63 item 7 and §A22, mapping onto the tier and planner design; no endpoint was called; UNVERIFIED items listed."
+
+[[document]]
+path = "docs/ai/research/hf-inference-providers/02-text-and-api-tasks.md"
+tier = "T3"
+subject = "hf_inference_providers_text_and_api_tasks"
+owner = "hacklove340"
+state = "draft"
+note = "Read-at-source summary of Hugging Face Inference Providers chat-completion, Responses, Messages, tool calling, structured output, feature-extraction and classic task pages (2026-12-03), with a critical mapping onto gateway, ToolBus, egress policy and the memory vault boundary; authorises no hosted use; UNVERIFIED items listed."
+
+[[document]]
+path = "docs/ai/research/hf-inference-providers/03-media-and-integrations.md"
+tier = "T3"
+subject = "hf_inference_providers_media_and_integrations_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Read-at-source summary of Hugging Face Inference Providers text-to-image, text-to-video, speech-to-text and the agent integration pages (Claude Code, Codex, OpenCode, Pi, Hermes, VS Code) with Messages/Responses/routing guides; what routing through HF means for ToolBus governance, directives 43 and 63, and the A22 egress policy; authorises nothing; UNVERIFIED items and unread pages listed."
+
+[[document]]
+path = "docs/ai/research/EDGE_DIAGNOSIS_2026-12-04.md"
+tier = "T3"
+subject = "edge_diagnosis_2026_12_04"
+owner = "hacklove340"
+state = "draft"
+note = "Why no direction model has an edge, measured on development rows only: power per unit, volatility vs direction targets, return vs absolute-return dependence, cost break-evens, and a ranked pre-registered experiment plan with Gate C items marked. Trains and registers nothing."
+
+[[document]]
+path = "docs/audit/DEPENDENCY_SECURITY_2026-12-04.md"
+tier = "T3"
+subject = "dependency_security_2026_12_04"
+owner = "hacklove340"
+state = "draft"
+note = "Dependency security pass: pip-audit on the pinned Python sets, npm audit on three lockfiles, Dependabot reconciliation (118 of 167 stale); CI lock moved to the production lock's patched dnspython, opentelemetry and soupsieve; uv.lock, npm and no-fix advisories deferred with owner decisions."
+
+[[document]]
+path = "docs/ai/HANDOVER_2026-12-04.md"
+tier = "T2"
+subject = "handover_2026_12_04_usage_limit_takeover"
+owner = "hacklove340"
+state = "active"
+note = "Authoritative takeover document written 2026-12-04 at the owner's usage limit; a dated snapshot: scripts and registers are the source of truth, and it marks what is UNVERIFIED."
+
+[[document]]
+path = "docs/audit/handover-2026-12/README.md"
+tier = "T3"
+subject = "handover_2026_12_working_notes_index"
+owner = "hacklove340"
+state = "draft"
+note = "Index of rescued working notes and the deliberately NOT-applied lint patch; see docs/ai/HANDOVER_2026-12-04.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/ci-run-47288838320-failing_files.txt"
+tier = "T3"
+subject = "ci_run_47288838320_failing_files"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/ci-run-47319785208-failing_ids.txt"
+tier = "T3"
+subject = "ci_run_47319785208_failing_ids"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/data_path_and_vendors.md"
+tier = "T3"
+subject = "handover_2026_12_data_path_and_vendors"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/minute_data_shortlist.md"
+tier = "T3"
+subject = "handover_2026_12_minute_data_shortlist"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/programme_state_part1.md"
+tier = "T3"
+subject = "handover_2026_12_programme_state_part1"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/programme_state_part2.md"
+tier = "T3"
+subject = "handover_2026_12_programme_state_part2"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/triage_state.md"
+tier = "T3"
+subject = "handover_2026_12_triage_state"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Quant research lane log (2026-11-30): pre-registered trial family Q01-Q13 on development data only (before 2024-07-10), HF model licence survey, results with CIs, Holm and DSR, and verdicts; nothing registered or promoted."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30_R2.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Quant research round 2 (2026-11-30): data-gap fetch record (HF mirrors, Treasury CC0, refused sources, blocked hosts) and the pre-registered per-symbol and pooled intraday-direction and vol-sizing family; development data only; nothing registered."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30_R3.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Quant research round 3 (2026-11-30): primary-source fetch record (Treasury real/nominal yields, CFTC COT; FRED, WGC, Cboe, SPDR, iShares, IMF refused or blocked with reasons) and the pre-registered per-symbol and pooled macro-direction and M1-volatility sizing family; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30_C1.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered single GBPUSD confirmation trial C1 on the frozen round-3 spec (explicitly not independent), how a true out-of-sample test can be run without opening the frozen split, and the Exness/Cboe/SPDR terms checks that stopped round 4."
+
+[[document]]
+path = "ml_pipeline/PIPELINE.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "ml-pipeline record for the single frozen GBPUSD C1 forward fit: steps 1-8 with figures, model rationale and the owner's Gate A/B record (scope: that one fit; never registered, promoted or traded)."
+
+[[document]]
+path = "docs/ai/research/QUANT_VOLTARGET_REDUCE_ONLY_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registered T0/T0b: B4 re-measured with a reduce-only clip [0,1] (T0) and a covariance-based ex-ante portfolio vol (T0b); decision rule gates the build of ADR 0071's vol-target layer on T0b."
+
+[[document]]
+path = "docs/ai/research/QUANT_PREMIA_REPLICATION_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered replication audit (MOP 2012 TSMOM, Baz et al. MACD trend, Moreira-Muir vol-managed, Faber SMA; DMN not run) and portfolio premia study across 9 symbols with results; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_GAP_ANALYSIS_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Ranked gap analysis (2026-11-30) of our ML/quant pipeline against published trend and premia pipelines: universe, framing, horizon, portfolio construction, carry data, costs, validation, data depth, training gates."
+
+[[document]]
+path = "docs/ai/research/QUANT_ROUND5_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Round 5 (2026-11-30): universe sources and licences checked, pre-registered B5b equal-risk combination rerun after a test-first fix, and the trend-signal ML lane plan; development data only."
+
+[[document]]
+path = "research/trend_lane/ml_pipeline/PIPELINE.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "ml-pipeline record (steps 1-8, figures, model rationale) for the trend-signal lane: continuous vol-scaled signal, 1-12 month horizons, 21-asset month-end panel; development data only; no gate lines written by the agent."
+
+[[document]]
+path = "docs/ai/research/QUANT_TREND_LANE_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered trend-lane trials T1-T8 (ridge then HGB, 1/3/6/12-month vol-normalised targets, costed portfolio Sharpe vs TSMOM-12 and MACD rule books) and their results; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_UNIVERSE21_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered family U1-U4: TSMOM-12 and MACD on the 21-asset universe, each with and without the T0b reduce-only covariance vol-target overlay, with per-asset-class results; development data only."
+
+
+[[document]]
+path = "docs/audit/evidence/dependency-triage-2026-11-30.md"
+tier = "T3"
+subject = "dependency_triage_2026_11_30"
+owner = "hacklove340"
+state = "draft"
+note = "Dated triage (2026-11-30) of the 165 open Dependabot alerts: 66 critical/high stale against the pre-67fac37a8 uv.lock, dev/CI lock drift fixed, chromadb and ecdsa unfixed upstream and not reached."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/DATA_VALIDATION.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_data_validation"
+owner = "hacklove340"
+state = "active"
+note = "Validation of the Hugging Face XAUUSD datasets used by the 2026-12-06 trials: integrity, cross-source agreement, licences (NEEDS-REVIEW, research only)."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/PREREG.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration of the 2026-12-06 gold-model trials, written before results; a record, paths kept as run."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/README.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_readme"
+owner = "hacklove340"
+state = "active"
+note = "Index of the 2026-12-06 gold-model research folder and how to rerun it without doubling the trial count."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/RESULTS.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of 23 pre-registered gold-model trials: none passes after correction (best DSR 0.0008). Snapshot; summary.json is the source."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06_features/INVENTORY.md"
+tier = "T3"
+subject = "research_gold_features_2026_12_06_inventory"
+owner = "hacklove340"
+state = "active"
+note = "Inventory of every feature builder in the repository and whether each is causal. Snapshot of 2026-12-06."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06_features/PREREG.md"
+tier = "T3"
+subject = "research_gold_features_2026_12_06_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for the 22 feature, cross-asset and macro trials on gold direction. Frozen; do not edit."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06_features/RESULTS.md"
+tier = "T3"
+subject = "research_gold_features_2026_12_06_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of 22 pre-registered feature, cross-asset and macro trials: none passes after correction. Snapshot; summary.json is the source."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/README.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_readme"
+owner = "hacklove340"
+state = "active"
+note = "How to rerun the gold volatility study and where its inputs come from."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/PREREG.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for the gold volatility-forecasting trials. Frozen; sha256 in PREREG.sha256."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/PREREG_ADDENDUM_T10.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_prereg_t10"
+owner = "hacklove340"
+state = "active"
+note = "Addendum registering T10, the daily-bar volatility-targeting re-test with costs. Frozen; sha256 beside it."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/DATA_VALIDATION.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_data_validation"
+owner = "hacklove340"
+state = "active"
+note = "Validation of the OANDA M1 and Dukascopy inputs used by the volatility study. Licences NEEDS REVIEW: research only."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/RESULTS.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of 10 pre-registered volatility trials: TTM does not beat Log-HAR; T08 sizing passes on 1-minute data; T10 on daily bars fails on drawdown, so the sizing switch stays off. Snapshot; summary.json is the source."
+
+[[document]]
+path = "docs/ai/research/HF_USE_OF_ASSETS_2026-12-06.md"
+tier = "T3"
+subject = "research_hf_use_of_assets_2026_12_06"
+owner = "hacklove340"
+state = "active"
+note = "Review of how the platform could use its Hugging Face assets. Snapshot of 2026-12-06; recommendations, nothing implemented."
+
+[[document]]
+path = "docs/ai/research/INTRADAY_FEED_OPTIONS_2026-12-06.md"
+tier = "T3"
+subject = "research_intraday_feed_options_2026_12_06"
+owner = "hacklove340"
+state = "active"
+note = "Licensed intraday gold feed options with terms and costs. Snapshot of 2026-12-06; owner chose OANDA v20 pending written permission."

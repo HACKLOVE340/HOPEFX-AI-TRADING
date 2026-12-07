@@ -14,15 +14,19 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+
+from api.auth import get_current_user
 import contextlib
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/news", tags=["News Feed"])
+# T0-02 (owner decision 2026-11-27): news and sentiment require a token.
+router = APIRouter(prefix="/api/news", tags=["News Feed"], dependencies=[Depends(get_current_user)])
 
 
-def _get_news_manager():
+def _get_news_manager() -> Any:
     """Retrieve the news feed manager from app state."""
     try:
         from core.app_state import app_state
@@ -32,14 +36,14 @@ def _get_news_manager():
             from data_layer.feeds.news.manager import NewsFeedManager
 
             mgr = NewsFeedManager()
-            app_state.news_feed_manager = mgr
+            app_state.news_feed_manager = mgr  # type: ignore[attr-defined]
         return mgr
     except Exception as e:
         logger.warning(f"News manager init failed: {e}")
         return None
 
 
-def _get_nuclear_scorer():
+def _get_nuclear_scorer() -> Any:
     """Retrieve the geopolitical risk scorer (WORDMAP + optional LLM).
 
     Returns an LLMGeopoliticalScorer, which wraps the deterministic
@@ -55,14 +59,14 @@ def _get_nuclear_scorer():
             from news.geopolitical_llm import LLMGeopoliticalScorer
 
             scorer = LLMGeopoliticalScorer()
-            app_state.nuclear_scorer = scorer
+            app_state.nuclear_scorer = scorer  # type: ignore[attr-defined]
         return scorer
     except Exception as e:
         logger.warning(f"Nuclear scorer init failed: {e}")
         return None
 
 
-async def _severity(scorer, text: str) -> int:
+async def _severity(scorer: Any, text: str) -> int:
     """Return the 0–10 geopolitical severity for a text.
 
     Uses the scorer's async LLM path when available (falls back to WORDMAP
@@ -78,12 +82,40 @@ async def _severity(scorer, text: str) -> int:
         return 0
 
 
+MARKET_MOOD_SCOPE = "general market mood, not gold-specific"
+
+
+def _attach_market_mood(articles: list[dict[str, Any]]) -> None:
+    """Show the optional financial-sentiment reading per headline, at weight 0.
+
+    Owner decision 2026-11-30: information only. It feeds no trading or signal
+    path (a test forbids those packages importing it) until it is proven
+    predictive for gold. Absent model or a failure is shown as ``absent``.
+    """
+    from ai.nlp import fin_sentiment
+
+    absent = {"label": None, "status": "absent", "weight": 0, "scope": MARKET_MOOD_SCOPE}
+    model = fin_sentiment.active_model()
+    labels: list[str] | None = None
+    if model is not None and articles:
+        try:
+            labels = model.predict([a.get("title", "") for a in articles])
+        except Exception as exc:  # optional display; never breaks the feed
+            logger.warning("market mood unavailable (%s)", type(exc).__name__)
+    for i, a in enumerate(articles):
+        if labels is None:
+            a["market_mood"] = dict(absent)
+        else:
+            a["market_mood"] = {"label": labels[i], "status": "measured", "weight": 0, "scope": MARKET_MOOD_SCOPE,
+                                "model": fin_sentiment.PROVENANCE["model"]}  # fmt: skip
+
+
 @router.get("/feed")
 async def get_news_feed(
     limit: int = Query(50, ge=1, le=200),
     symbol: str | None = Query(None),
     impact: str | None = Query(None, pattern="^(high|medium|low)$"),
-):
+) -> Any:
     """
     Retrieve the latest news articles with sentiment scoring.
     Each article includes: title, source, published_at, url, sentiment,
@@ -119,6 +151,8 @@ async def get_news_feed(
         except Exception as e:
             logger.error(f"News feed fetch failed: {e}")
 
+    _attach_market_mood(articles)
+
     # Apply impact filter
     if impact:
         articles = [a for a in articles if a.get("impact") == impact]
@@ -129,7 +163,7 @@ async def get_news_feed(
 @router.get("/nuclear-score")
 async def get_nuclear_score(
     symbol: str | None = Query("XAUUSD"),
-):
+) -> Any:
     """
     Get the current nuclear wordmap score for a symbol.
     Returns the aggregate sentiment danger level based on recent news.
@@ -169,7 +203,7 @@ async def get_nuclear_score(
 @router.get("/calendar")
 async def get_economic_calendar(
     days_ahead: int = Query(7, ge=1, le=30),
-):
+) -> Any:
     """
     Get upcoming economic events that may impact trading.
     """
@@ -188,13 +222,13 @@ async def get_economic_calendar(
 
 # ── Sentiment sub-router ──────────────────────────────────────────────────────
 
-sentiment_router = APIRouter(prefix="/api/sentiment", tags=["Sentiment"])
+sentiment_router = APIRouter(prefix="/api/sentiment", tags=["Sentiment"], dependencies=[Depends(get_current_user)])
 
 
 @sentiment_router.get("/latest")
 async def get_sentiment_latest(
     symbol: str | None = Query("XAUUSD"),
-):
+) -> Any:
     """
     Get the latest aggregated sentiment overview for a symbol.
     Returns: overall_score, bullish/bearish/neutral percentages, nuclear_alert.
@@ -223,7 +257,7 @@ async def get_sentiment_latest(
             text = article.get("title", "") + " " + article.get("summary", "")
             scores.append(await _severity(scorer, text))
         if scores:
-            overall_score = sum(scores) / len(scores)
+            overall_score = sum(scores) / len(scores)  # type: ignore[assignment]
             # Severity scale 0–10: ≥5 means at least "pause new entries".
             nuclear_alert = overall_score >= 5
 

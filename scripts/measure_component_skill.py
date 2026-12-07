@@ -69,6 +69,11 @@ HISTORY_YEARS = 7
 WINDOW = 500
 WARMUP = 250
 CSV = ROOT / "data" / "XAUUSD_40Y.csv"
+#: The symbol being measured. XAUUSD keeps the committed ledger and its data
+#: path; any other symbol is read through ml.cached_series (owner rule 2026-11-29).
+SYMBOL = "XAUUSD"
+#: Set by load_symbol for a non-XAUUSD run: the file and cutoff it measured.
+_SOURCE: dict[str, Any] = {}
 #: Resamples for the family-corrected bound: its tail is 0.025/m, so 1,000 is too few.
 N_BOOT_FAMILY = 5000
 
@@ -142,6 +147,30 @@ def load_gold(years: int = HISTORY_YEARS) -> Any:
     return df[["open", "high", "low", "close", "volume"]].astype(float)
 
 
+def default_out(symbol: str) -> Path:
+    """Each symbol writes its own ledger; XAUUSD's is the committed one."""
+    from ml.component_skill import ledger_path_for
+
+    return ledger_path_for(symbol)
+
+
+def load_symbol(symbol: str) -> Any:
+    """Development rows of *symbol*'s clean window (Gate C: before the frozen test split)."""
+    import pandas as pd
+
+    from ml.benchmark.data import FROZEN_TEST_START_TS
+    from ml.cached_series import canonical_symbol, clean_since, load_cached_daily
+
+    key = canonical_symbol(symbol)
+    if key == "XAUUSD":
+        return load_gold()
+    series = load_cached_daily(key)  # a close-only symbol is refused here, naming why
+    frame = series.frame[series.frame.index >= pd.Timestamp(clean_since(key), tz="UTC")]
+    df = frame[frame.index < FROZEN_TEST_START_TS]
+    _SOURCE.update(path=Path(series.source), cutoff=str(FROZEN_TEST_START_TS.date()))
+    return df[["open", "high", "low", "close", "volume"]].astype(float)
+
+
 def _strategies() -> dict[str, tuple[type, str]]:
     """Every directional strategy class → how it is driven ("frame" or "stream")."""
     from strategies.bollinger_bands import BollingerBandsStrategy
@@ -180,9 +209,9 @@ def _series_for(cls: type, mode: str, df: Any, idx: list[int]) -> tuple[list[flo
 
     key = next((k for k, c in STRATEGY_REGISTRY.items() if c is cls), None)
     if key is not None:
-        strategy = build(key, "XAUUSD", timeframe="1d")  # the registry knows each constructor
+        strategy = build(key, SYMBOL, timeframe="1d")  # the registry knows each constructor
     else:
-        strategy = cls(StrategyConfig(name=cls.__name__, symbol="XAUUSD", timeframe="1d"))
+        strategy = cls(StrategyConfig(name=cls.__name__, symbol=SYMBOL, timeframe="1d"))
     out: list[float] = []
     errors = 0
     if mode == "frame":
@@ -223,7 +252,7 @@ def _series_for(cls: type, mode: str, df: Any, idx: list[int]) -> tuple[list[flo
     lookback = 100
     for i in range(max(0, first - WARMUP), idx[-1] + 1):
         bar = {
-            "symbol": "XAUUSD",
+            "symbol": SYMBOL,
             **bars[i],
             "price": bars[i]["close"],
             "prices": bars[max(0, i - lookback + 1) : i + 1],
@@ -244,7 +273,7 @@ def measure(only: set[str] | None = None) -> dict[str, Any]:
     from ml.component_skill import LEDGER_SCHEMA, skill_weight, source_identity
     from ml.oos_skill import ROUND_DP, block_bootstrap_auc_ci, oos_skill_metrics
 
-    df = load_gold()
+    df = load_symbol(SYMBOL)
     close = df["close"].to_numpy()
     last = df.index[-1]
     oos_start = last - dt.timedelta(days=round(365.25 * OOS_YEARS))
@@ -324,8 +353,8 @@ def measure(only: set[str] | None = None) -> dict[str, Any]:
         "generated_by": "scripts/measure_component_skill.py",
         "rule": "ml.component_skill.skill_weight -> ml.oos_skill.skill_over_base_rate_check",
         "window": {
-            "data": str(CSV.relative_to(ROOT)),
-            "data_sha256": _sha256_file(CSV),
+            "data": str((_SOURCE.get("path") or CSV).relative_to(ROOT)),
+            "data_sha256": _sha256_file(_SOURCE.get("path") or CSV),
             "oos_start": df.index[idx[0]].date().isoformat(),
             "oos_end": df.index[idx[-1]].date().isoformat(),
             "n": len(idx),
@@ -333,6 +362,7 @@ def measure(only: set[str] | None = None) -> dict[str, Any]:
             "base_rate_up": round(float(y.mean()), 4),
             "family_size": m,
             "auc_bound_level": round(level, 6),
+            **({"symbol": SYMBOL, "frozen_test_cutoff": _SOURCE["cutoff"]} if SYMBOL != "XAUUSD" else {}),
         },
         "components": dict(sorted(components.items())),
     }
@@ -369,10 +399,26 @@ def check(path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--out", default=str(ROOT / "ml" / "component_skill_ledger.json"))
+    ap.add_argument("--symbol", default="XAUUSD", help="symbol to measure (default XAUUSD, the committed ledger)")
+    ap.add_argument("--all-symbols", action="store_true", help="measure every symbol ml.cached_series registers")
+    ap.add_argument("--out", default=None, help="ledger path (default: the symbol's own ledger)")
     ap.add_argument("--check", action="store_true", help="verify the committed ledger instead of measuring")
     ap.add_argument("--only", nargs="*", help="measure only these components (for tests)")
     args = ap.parse_args(argv)
+    if args.all_symbols:
+        from ml.cached_series import DEFAULT_FILES
+
+        rc = 0
+        for sym in sorted(DEFAULT_FILES):
+            rc |= main([a for a in (argv or sys.argv[1:]) if a != "--all-symbols"] + ["--symbol", sym])
+        return rc
+    global SYMBOL
+    from ml.cached_series import canonical_symbol
+
+    SYMBOL = canonical_symbol(args.symbol)
+    _SOURCE.clear()
+    if args.out is None:
+        args.out = str(default_out(SYMBOL))
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     for noisy in ("strategies", "ml", "data_layer"):
         logging.getLogger(noisy).setLevel(logging.CRITICAL)

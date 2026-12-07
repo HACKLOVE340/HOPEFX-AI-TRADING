@@ -43,6 +43,33 @@ from pathlib import Path
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _isolated_config_store(monkeypatch):
+    """Give the 2FA store a real, empty ``configurations`` table for each test.
+
+    ``api.db_store`` writes through ``database.connection.SessionLocal``. With no
+    ``DATABASE_URL`` that falls back to a ``hopefx.db`` SQLite file that has never
+    been migrated, so every durable write raised ``no such table: configurations``,
+    ``db_set_or_refuse`` answered 503, and these tests failed on any checkout that
+    had not run ``alembic upgrade head`` (they passed in CI only because CI
+    migrates a Postgres first). The tests depended on ambient state. This fixture
+    makes them self-contained, and it changes nothing in production code.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    import database.connection as dbc
+    from database.models import Configuration
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Configuration.__table__.create(engine)
+    monkeypatch.setattr(dbc, "SessionLocal", sessionmaker(bind=engine, expire_on_commit=False))
+    yield
+    engine.dispose()
+
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _QR_HOST = "api.qrserver.com"
 
@@ -76,6 +103,22 @@ class TestTwoFactorSetupResponse:
         """TOTP secrets are refused in plaintext (decision: fail closed). Tests
         that persist or enrol a secret must set a key, as production does."""
         monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "t" * 40)
+
+    @pytest.fixture(autouse=True)
+    def _configuration_store(self, monkeypatch):
+        """`setup_2fa` records the secret with `db_set_or_refuse` and answers 503 when it
+        cannot - the intended fail-closed behaviour. A unit test with no database schema
+        must therefore supply a store that works (hosted run 47319785208)."""
+        from api import db_store
+
+        data: dict = {}
+
+        def _set(key, value, **_k):
+            data[key] = value
+            return True
+
+        monkeypatch.setattr(db_store, "db_set", _set)
+        monkeypatch.setattr(db_store, "db_get", lambda key: data.get(key))
 
     def test_setup_response_has_no_qr_url_field(self):
         from api.two_factor import SetupResponse

@@ -281,6 +281,37 @@ def _stamps_match(a: float | None, b: float | None) -> bool:
     return a is not None and b is not None and abs(a - b) <= _STAMP_MATCH_TOLERANCE
 
 
+def _open_order_key(pos_dict) -> datetime:
+    """Sort key putting persisted position dicts back in the order they opened.
+
+    A missing or unreadable ``timestamp`` sorts first rather than raising here;
+    the restore below judges the record itself.
+    """
+    raw = pos_dict.get("timestamp") if isinstance(pos_dict, dict) else None
+    try:
+        value = datetime.fromisoformat(raw) if isinstance(raw, str) and raw else None
+    except ValueError:
+        value = None
+    if value is None:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def _close_order_key(record) -> tuple[datetime, datetime]:
+    """Sort key putting closed-trade records back in the order they closed.
+
+    A naive timestamp (a record written before every stamp carried a zone) is
+    read as UTC, so a mixed history sorts instead of raising.
+    """
+
+    def _aware(value) -> datetime:
+        if not isinstance(value, datetime):
+            return datetime.min.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+    return (_aware(getattr(record, "exit_time", None)), _aware(getattr(record, "entry_time", None)))
+
+
 def _tick_stamp_seconds(tick) -> float | None:
     """A tick's timestamp as epoch seconds, whether stored as float or datetime."""
     stamp = getattr(tick, "timestamp", None)
@@ -417,6 +448,7 @@ class PaperTradingBroker(BrokerConnector):
         # the reference passed to close_position (symbol and/or position id).
         # Consumed via get_last_close_fill_price() so callers book realised P&L
         # at the executed price rather than a stale mark.
+        self._last_close_records: dict[str, dict] = {}
         self._last_close_fills: dict[str, float] = {}
 
         # ── Redis namespace ───────────────────────────────────────────────────
@@ -585,7 +617,7 @@ class PaperTradingBroker(BrokerConnector):
 
             redis_url = inject_redis_password(redis_url, password)
 
-            r = _redis_lib.from_url(
+            r = _redis_lib.from_url(  # type: ignore[attr-defined]
                 redis_url_with_password(redis_url),
                 decode_responses=False,
                 socket_connect_timeout=2,
@@ -637,7 +669,19 @@ class PaperTradingBroker(BrokerConnector):
                     "filled_price": order.average_price,
                     "filled_quantity": order.filled_quantity,
                     "stop_price": order.stop_price,
-                    "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,
+                    # The client's idempotency id must round-trip through the SNAPSHOT
+                    # as well as through save_order. `invoke_consistent` suspends
+                    # save_order and publishes the account snapshot instead, and the
+                    # restore rebuilds every order from that snapshot — so a field
+                    # missing here is a field missing after every restart.
+                    "metadata": getattr(order, "metadata", None),
+                    # Whether the caller's stop/take-profit was asked for and applied.
+                    # Every invoke_consistent() rebuilds orders from this snapshot, so
+                    # without these two fields an order sent with a stop read back as
+                    # brackets_requested=False after the next account operation.
+                    "brackets_requested": bool(getattr(order, "brackets_requested", False)),
+                    "brackets_applied": bool(getattr(order, "brackets_applied", False)),
+                    "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,  # type: ignore[union-attr]
                 }
             )
         positions = []
@@ -654,8 +698,9 @@ class PaperTradingBroker(BrokerConnector):
                     "realized_pnl": getattr(pos, "realized_pnl", 0.0),
                     "stop_loss": getattr(pos, "stop_loss", None),
                     "take_profit": getattr(pos, "take_profit", None),
-                    "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,
+                    "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,  # type: ignore[union-attr]
                     "entry_commission": getattr(pos, "entry_commission", 0.0),
+                    "entry_mid": getattr(pos, "entry_mid", None),
                     "model_version": getattr(pos, "model_version", None),
                     "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
                 }
@@ -666,7 +711,7 @@ class PaperTradingBroker(BrokerConnector):
             for key in ("entry_time", "exit_time"):
                 value = payload.get(key)
                 if hasattr(value, "isoformat"):
-                    payload[key] = value.isoformat()
+                    payload[key] = value.isoformat()  # type: ignore[union-attr]
             trades.append(payload)
         market_state = []
         for symbol, stamp in self._price_timestamps.items():
@@ -695,13 +740,13 @@ class PaperTradingBroker(BrokerConnector):
         method = getattr(self, method_name)
         if depth:
             result = method(*args, **kwargs)
-            return asyncio.run(result) if inspect.isawaitable(result) else result
+            return asyncio.run(result) if inspect.isawaitable(result) else result  # type: ignore[arg-type]
 
         if self._redis_state is None:
             if self._api_workers() > 1:
                 raise RuntimeError("Redis is required for coherent per-user paper accounts when API_WORKERS>1")
             result = method(*args, **kwargs)
-            return asyncio.run(result) if inspect.isawaitable(result) else result
+            return asyncio.run(result) if inspect.isawaitable(result) else result  # type: ignore[arg-type]
 
         with self._redis_state.account_lock():
             self._restore_state_from_redis(log_restored=False)
@@ -716,7 +761,7 @@ class PaperTradingBroker(BrokerConnector):
             try:
                 result = method(*args, **kwargs)
                 if inspect.isawaitable(result):
-                    result = asyncio.run(result)
+                    result = asyncio.run(result)  # type: ignore[arg-type]
                 self._redis_state.save_account_snapshot(**self._snapshot_payload())
                 # SQL is a projection of committed account history. Publishing
                 # inside _persist_trade would leave phantom closes on rollback.
@@ -806,7 +851,7 @@ class PaperTradingBroker(BrokerConnector):
         self._history_restore_failed = False
         self._account_restore_failed = False
         try:
-            persisted_balance = self._redis_state.load_balance()
+            persisted_balance = self._redis_state.load_balance()  # type: ignore[union-attr]
             # None means "never saved" — a new namespace, which correctly keeps
             # initial_balance. It is not the same as a balance of 0.0, which is
             # an account that has been wiped out and must restore as zero.
@@ -825,7 +870,7 @@ class PaperTradingBroker(BrokerConnector):
             logger.warning("PaperTradingBroker: balance restore from Redis failed: %s", exc)
 
         try:
-            state = self._redis_state.load_state_on_boot()
+            state = self._redis_state.load_state_on_boot()  # type: ignore[union-attr]
             self._restore_market_state(state.get("market_state", []))
             self.orders.clear()
             self.positions.clear()
@@ -842,6 +887,11 @@ class PaperTradingBroker(BrokerConnector):
                     average_price=raw.get("filled_price"),
                     filled_quantity=float(raw.get("filled_quantity", 0)),
                     timestamp=(datetime.fromisoformat(raw["timestamp"]) if raw.get("timestamp") else datetime.now(UTC)),
+                    metadata=raw.get("metadata"),
+                    # A record written before these fields existed restores as
+                    # "not recorded" (the dataclass default), never as protected.
+                    brackets_requested=raw.get("brackets_requested") is True,
+                    brackets_applied=raw.get("brackets_applied") is True,
                 )
             load_history = getattr(self._redis_state, "load_paper_trades", None)
             if load_history is not None:
@@ -862,6 +912,12 @@ class PaperTradingBroker(BrokerConnector):
                     self._history_restore_failed = True
                     self._account_restore_failed = True
                     logger.error("Paper history restore unavailable: %s", type(exc).__name__)
+                # The history is a Redis HASH, and a hash returns its values in no
+                # defined order (a real Redis switches to an unordered encoding once
+                # the JSON values pass 64 bytes, which every trade record does). In
+                # memory the list is in close order, so restore it in close order:
+                # without this a restore reshuffled the book's history.
+                self._closed_trades.sort(key=_close_order_key)
             load_equity = getattr(self._redis_state, "load_equity_history", None)
             if load_equity is not None:
                 try:
@@ -874,7 +930,11 @@ class PaperTradingBroker(BrokerConnector):
                     logger.error("Paper equity history restore unavailable: %s", type(exc).__name__)
 
             restored_positions = 0
-            for pos_dict in state.get("positions", []):
+            # The open book is indexed by a Redis SET, which returns its members
+            # in no defined order, and `close_all_positions` closes in the book's
+            # order. In memory the book is in the order positions opened, so
+            # restore it in that order.
+            for pos_dict in sorted(state.get("positions", []), key=_open_order_key):
                 sym = pos_dict.get("symbol")
                 measurements = {
                     "entry_price": pos_dict.get("entry_price"),
@@ -931,6 +991,8 @@ class PaperTradingBroker(BrokerConnector):
                     timestamp=(datetime.fromisoformat(pos_dict["timestamp"]) if pos_dict.get("timestamp") else None),
                 )
                 self.positions[sym].entry_commission = float(pos_dict.get("entry_commission", 0))
+                _em = pos_dict.get("entry_mid")
+                self.positions[sym].entry_mid = float(_em) if _em is not None else None
                 self.positions[sym].model_version = pos_dict.get("model_version")
                 self.positions[sym].model_realized_pnl = pos_dict.get("model_realized_pnl", 0.0)
                 restored_positions += 1
@@ -974,19 +1036,19 @@ class PaperTradingBroker(BrokerConnector):
                     or value <= 0
                     for value in values
                 )
-                or stamp > time.time() + 5
+                or stamp > time.time() + 5  # type: ignore[operator]
             ):
                 raise ValueError("Invalid persisted paper quote evidence")
             if has_quote and not row["bid"] <= mid <= row["ask"]:
                 raise ValueError("Invalid persisted paper spread")
-            prices[symbol], stamps[symbol] = float(mid), float(stamp)
+            prices[symbol], stamps[symbol] = float(mid), float(stamp)  # type: ignore[arg-type]
             if has_quote:
                 ticks[symbol] = SimpleNamespace(
                     symbol=symbol,
                     bid=float(row["bid"]),
                     ask=float(row["ask"]),
-                    mid=float(mid),
-                    timestamp=datetime.fromtimestamp(stamp, UTC),
+                    mid=float(mid),  # type: ignore[arg-type]
+                    timestamp=datetime.fromtimestamp(stamp, UTC),  # type: ignore[arg-type]
                     source="paper_account_restore",
                 )
         self.market_prices.update(prices)
@@ -1019,6 +1081,21 @@ class PaperTradingBroker(BrokerConnector):
             self._current_spread = spread
             logger.debug("PaperTrading: default spread updated → %.5f", spread)
 
+    def _order_for_client_id(self, client_order_id: str) -> Order | None:
+        """The live order already submitted under *client_order_id*, if any.
+
+        Scans `self.orders` rather than consulting a side index, because the index
+        does not survive the persistence round trip: `_restore_state_from_redis`
+        clears and rebuilds `self.orders` from Redis, so an index built at
+        submission time is empty after a restart — and the retry that follows a
+        restart is precisely the case this guard exists for.
+        """
+        for order in self.orders.values():
+            meta = getattr(order, "metadata", None)
+            if isinstance(meta, dict) and str(meta.get("client_order_id")) == client_order_id:
+                return order
+        return None
+
     @_consistent_account
     def place_order(
         self,
@@ -1046,6 +1123,36 @@ class PaperTradingBroker(BrokerConnector):
         for value in (price, stop_price, stop_loss, take_profit):
             if value is not None and (not math.isfinite(value) or value <= 0):
                 raise ValueError("Order prices must be finite and positive")
+
+        # A RETRIED SUBMISSION MUST NOT EXECUTE TWICE.
+        #
+        # `client_order_id` arrived here through `**kwargs` and was silently
+        # ignored, so a caller retrying after a timeout — the ordinary thing a
+        # network layer does — got two fills for one intent. Measured before this
+        # guard, posting three orders with the same `client_order_id="same-id"`:
+        #
+        #     first : OrderStatus.FILLED
+        #     second: OrderStatus.FILLED
+        #     third (new id): OrderStatus.FILLED
+        #     positions: [('XAUUSD', 5.4)]
+        #
+        # Three intended orders' worth of position for four submissions, and no
+        # error anywhere. The venue's own idempotency would have caught this; a
+        # simulator has to implement it, because the executor under test is what
+        # decides whether a strategy's results are real.
+        client_order_id = kwargs.get("client_order_id")
+        if client_order_id is not None:
+            client_order_id = str(client_order_id)
+            existing = self._order_for_client_id(client_order_id)
+            if existing is not None:
+                logger.warning(
+                    "duplicate client_order_id %r: returning the existing order %s (%s) "
+                    "instead of executing a second fill",
+                    client_order_id,
+                    existing.id,
+                    existing.status,
+                )
+                return existing
 
         # Generate order ID
         order_id = str(uuid.uuid4())
@@ -1142,6 +1249,13 @@ class PaperTradingBroker(BrokerConnector):
             stop_price=stop_price,
             status=OrderStatus.PENDING,
             timestamp=datetime.now(UTC),
+            # The client's own id lives ON the order rather than in a side map.
+            # A side map is lost whenever orders are rebuilt from persistence, and
+            # the rebuild path clears and repopulates `self.orders` — so a retry
+            # after a restart would have executed a second fill. Carrying the id in
+            # metadata means there is exactly one place to look and it survives the
+            # round trip.
+            metadata={"client_order_id": client_order_id} if client_order_id is not None else None,
         )
 
         # Process order
@@ -1201,6 +1315,10 @@ class PaperTradingBroker(BrokerConnector):
 
             # Deduct opening commission
             commission = self._deduct_commission(quantity)
+            # The fill reports the fee it was charged, so the open can post it as
+            # its own ledger line. Without this the REST route read `commission`
+            # from an object that had none and posted no fee at all.
+            order.commission = commission
 
             # Update position at the slippage-adjusted fill price
             self._update_position(
@@ -1213,6 +1331,7 @@ class PaperTradingBroker(BrokerConnector):
                 commission=commission,
                 model_version=model_version,
                 order_id=order_id,
+                reference_mid=current_price,
             )
             order.brackets_requested = stop_loss is not None or take_profit is not None
             order.brackets_applied = True
@@ -1220,7 +1339,7 @@ class PaperTradingBroker(BrokerConnector):
             # Record equity snapshot after every fill
             self._snapshot_equity()
 
-            _ref_price: float = (
+            _ref_price: float = (  # type: ignore[no-redef]
                 (_live_ask if _live_ask is not None else current_price)
                 if _is_buy
                 else (_live_bid if _live_bid is not None else current_price)
@@ -1257,8 +1376,15 @@ class PaperTradingBroker(BrokerConnector):
                         "filled_price": order.average_price,
                         "filled_quantity": order.filled_quantity,
                         "stop_price": order.stop_price,
+                        # The client's idempotency id must survive a restart. Without
+                        # it, the order comes back with no record of which client
+                        # intent it answered, and a retry after a reboot executes a
+                        # second fill — the exact case the guard exists for.
+                        "metadata": getattr(order, "metadata", None),
+                        "brackets_requested": bool(getattr(order, "brackets_requested", False)),
+                        "brackets_applied": bool(getattr(order, "brackets_applied", False)),
                         "timestamp": (
-                            order.timestamp.isoformat()
+                            order.timestamp.isoformat()  # type: ignore[union-attr]
                             if hasattr(order.timestamp, "isoformat")
                             else str(order.timestamp)
                         ),
@@ -1361,8 +1487,65 @@ class PaperTradingBroker(BrokerConnector):
         if not math.isfinite(quantity) or not 0 < quantity < position.quantity:
             raise ValueError("Partial quantity must be positive and below the open quantity")
         side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        entry_price = position.entry_price
+        realized_before = float(getattr(position, "realized_pnl", 0.0) or 0.0)
+        entry_fee_before = float(getattr(position, "entry_commission", 0.0) or 0.0)
+        closed_before = len(self._closed_trades)
         self.place_order(position.symbol, side, OrderType.MARKET, quantity)
-        return {"status": "ok", "position_id": position_id, "closed_quantity": quantity}
+
+        # REPORT WHAT THE FILL MEASURED, not what was asked for.
+        #
+        # This used to return only `closed_quantity: quantity` — the REQUEST — and
+        # no exit price and no realised P&L. The REST route then posted that
+        # requested quantity as if it were filled and fell back to the position's
+        # MARK as the exit price, so a partial close was booked at a price nobody
+        # traded and a size nobody confirmed. `quantity` is bounded by the check
+        # above and a market order fills in full here, so the size is right; the
+        # price and the P&L are the figures that were previously invented, and
+        # they exist only in the closed-trade record the fill just produced.
+        filled = quantity
+        exit_price: float | None = None
+        realized_pnl: float | None = None
+        new_records = self._closed_trades[closed_before:]
+        fill_ref: str | None = None
+        fees: dict = {"gross_pnl": None, "entry_fee": None, "exit_fee": None, "position_entry_fee": None}
+        if new_records:
+            last = new_records[-1]
+            summary = self._close_summary(last, entry_fee_before)
+            fees = {name: summary[name] for name in fees}
+            exit_price = float(getattr(last, "exit_price", 0.0) or 0.0) or None
+            filled = float(getattr(last, "exit_quantity", filled) or filled)
+            realized_pnl = float(getattr(last, "realized_pnl", 0.0) or 0.0)
+            # Each close produces its own Trade row with its own trade_id. That
+            # id is the only thing that distinguishes two equal-sized partial
+            # closes on the same position, whose order_ref and quantity are
+            # identical — without it the second close deduplicates against the
+            # first in the ledger and disappears.
+            fill_ref = str(getattr(last, "trade_id", "") or "") or None
+        elif position.symbol in self.positions:
+            # No closed record means the order did not reduce the position at all.
+            # Say so instead of returning a success-shaped dict.
+            return {
+                "status": "rejected",
+                "position_id": position_id,
+                "closed_quantity": 0.0,
+                "reason": "market order did not reduce the position",
+            }
+        else:
+            realized_pnl = float(getattr(position, "realized_pnl", 0.0) or 0.0) - realized_before
+        return {
+            "status": "ok",
+            "position_id": position_id,
+            "closed_quantity": filled,
+            "exit_price": exit_price,
+            "realized_pnl": realized_pnl,
+            "entry_price": entry_price,
+            "side": str(position.side),
+            "fill_ref": fill_ref,
+            # Gross P&L and each fee separately: `realized_pnl` above is NET of both
+            # fees, and the books post gross plus one line per fee.
+            **fees,
+        }
 
     @_consistent_account
     def _check_brackets(self, symbol: str, tick=None) -> None:
@@ -1566,9 +1749,16 @@ class PaperTradingBroker(BrokerConnector):
 
         position = self.positions[symbol]
         side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        entry_fee_before = float(getattr(position, "entry_commission", 0.0) or 0.0)
+        closed_before = len(self._closed_trades)
         order = self.place_order(symbol, side, OrderType.MARKET, position.quantity)
         self._last_close_fills[symbol_or_id] = order.average_price
         self._last_close_fills[symbol] = order.average_price
+        new_records = self._closed_trades[closed_before:]
+        if new_records:
+            summary = self._close_summary(new_records[-1], entry_fee_before)
+            self._last_close_records[symbol_or_id] = summary
+            self._last_close_records[symbol] = summary
         return True
 
     def get_last_close_fill_price(self, position_ref: str) -> float | None:
@@ -1576,14 +1766,72 @@ class PaperTradingBroker(BrokerConnector):
         *position_ref* (symbol or position id), or None if not recorded."""
         return self._last_close_fills.get(position_ref)
 
+    def get_last_close_record(self, position_ref: str) -> dict | None:
+        """The most recent full close of *position_ref* (symbol or id), or None.
+
+        `close_position` returns a bare bool — the `is False` -> 404 contract and
+        the acknowledgement reader depend on it — so the measured figures of the
+        close are read here: gross P&L, the entry fee share and the exit fee as
+        separate values, the closed quantity, the exit price and the fill id.
+        """
+        record = self._last_close_records.get(position_ref)
+        return dict(record) if record is not None else None
+
+    def get_last_close_commission(self, position_ref: str) -> float | None:
+        """The EXIT fee of the most recent close of *position_ref*, or None.
+
+        Exit only, never entry + exit: the entry fee is posted when the position
+        opens, so a close that reported the total would post it a second time.
+        """
+        record = self._last_close_records.get(position_ref)
+        return None if record is None else record["exit_fee"]
+
+    @staticmethod
+    def _close_summary(record: Any, position_entry_fee: float) -> dict:
+        """The measured figures of one close record, fees kept apart from P&L."""
+        return {
+            "closed_quantity": float(record.exit_quantity),
+            "exit_price": float(record.exit_price),
+            "gross_pnl": record.gross_pnl,
+            "entry_fee": record.entry_commission,
+            "exit_fee": record.exit_commission,
+            # The whole position's outstanding entry fee before this close. A
+            # position opened before entry fees were posted at open has no fee
+            # line yet; the close posts this, once, if none exists.
+            "position_entry_fee": position_entry_fee,
+            # Net of both fees, exactly as this broker always reported it.
+            "realized_pnl": record.realized_pnl,
+            "fill_ref": str(getattr(record, "trade_id", "") or "") or None,
+        }
+
     def _persist_trade(
         self,
         position: "Position",
         exit_price: float,
         realized_pnl: float,
         commission: float = 0.0,
+        exit_mid: float | None = None,
+        *,
+        gross_pnl: float | None = None,
+        entry_fee: float | None = None,
+        exit_fee: float | None = None,
     ) -> None:
-        """Stage closed history; defer SQL until a shared account commit succeeds."""
+        """Stage closed history; defer SQL until a shared account commit succeeds.
+
+        `realized_pnl` is NET of both fees and `commission` is their total, as they
+        always were (persistence and the model-outcome feed read them). *gross_pnl*,
+        *entry_fee* and *exit_fee* are the same close kept apart, which is what the
+        books post: gross P&L, and each fee as its own line.
+
+        *exit_mid* and the position's own `entry_mid` are recorded alongside the
+        fill prices because the broker's trading costs live in the PRICES, not in
+        the `commission` field: it crosses a per-symbol half-spread and applies a
+        slippage model before the fill exists, while `commission_per_lot` defaults
+        to 0.0. Without the mid there is no way for a downstream reader (or the
+        paper-evidence recorder) to tell what execution actually cost, and reading
+        the reported commission as "the cost" makes a strategy look cheaper than
+        it traded.
+        """
         from core.side import normalise_side
 
         record = SimpleNamespace(
@@ -1599,6 +1847,11 @@ class PaperTradingBroker(BrokerConnector):
             realized_pnl=realized_pnl,
             total_pnl=realized_pnl,
             commission=commission,
+            gross_pnl=gross_pnl,
+            entry_commission=entry_fee,
+            exit_commission=exit_fee,
+            entry_mid=getattr(position, "entry_mid", None),
+            exit_mid=exit_mid,
             status="closed",
             is_open=False,
             strategy=getattr(position, "strategy", "paper"),
@@ -1845,7 +2098,7 @@ class PaperTradingBroker(BrokerConnector):
                 raise RuntimeError("Paper account restore incomplete; refusing equity history")
             return list(self._equity_history)
 
-    async def place_market_order(
+    async def place_market_order(  # type: ignore[override]
         self,
         symbol: str,
         side: str,
@@ -1889,7 +2142,7 @@ class PaperTradingBroker(BrokerConnector):
                 logger.warning("Failed to close position %s: %s", symbol, exc)
         return closed
 
-    def get_market_data(
+    def get_market_data(  # type: ignore[override]
         self,
         symbol: str,
         timeframe: str = "1h",
@@ -2009,8 +2262,15 @@ class PaperTradingBroker(BrokerConnector):
         commission: float = 0.0,
         model_version: str | None = None,
         order_id: str | None = None,
+        reference_mid: float | None = None,
     ):
-        """Update or create position"""
+        """Update or create position.
+
+        *reference_mid* is the pre-slippage mid the fill was priced from. It is
+        stored on the position (and on the closed record) so realised execution
+        cost stays measurable instead of being inferred from a commission field
+        that defaults to zero.
+        """
         position_side = "LONG" if side == OrderSide.BUY else "SHORT"
 
         if symbol in self.positions and self.positions[symbol].side != side:
@@ -2030,14 +2290,38 @@ class PaperTradingBroker(BrokerConnector):
                 timestamp=position.timestamp,
             )
             closed.model_version = getattr(position, "model_version", None)
+            closed.entry_mid = getattr(position, "entry_mid", None)
             prior_pnl = getattr(position, "model_realized_pnl", 0.0)
             if isinstance(prior_pnl, bool) or not isinstance(prior_pnl, (int, float)):
                 prior_pnl = float("nan")
             aggregate_net_pnl = prior_pnl + gross - entry_fee - exit_fee
             closed.model_outcome_pnl = aggregate_net_pnl if closed_qty == position.quantity else None
             self.balance += gross
+            # `_deduct_commission` already set `self.equity = self.balance` when
+            # the exit fee was charged, BEFORE this gross P&L was credited --
+            # leaving the `self.equity` ATTRIBUTE short of `self.balance` by
+            # exactly the gross just realised, for one step, until another fill
+            # or `_deduct_commission` call touches it again. `get_account_info`
+            # / `_snapshot_equity` are unaffected -- they recompute equity fresh
+            # from `self.balance` plus live positions' unrealised P&L on every
+            # call and never read this attribute. No caller in this repository
+            # reads `broker.equity` directly instead (checked); this keeps the
+            # attribute correct for anything that does, present or future.
+            # `equity` mirrors `balance` in this broker (not a true
+            # mark-to-market of other open positions' unrealised P&L -- that
+            # convention is unchanged); keep the mirror correct here too.
+            self.equity = self.balance
             self._save_balance_to_redis()
-            self._persist_trade(closed, price, gross - entry_fee - exit_fee, commission=entry_fee + exit_fee)
+            self._persist_trade(
+                closed,
+                price,
+                gross - entry_fee - exit_fee,
+                commission=entry_fee + exit_fee,
+                exit_mid=reference_mid,
+                gross_pnl=gross,
+                entry_fee=entry_fee,
+                exit_fee=exit_fee,
+            )
             if quantity < position.quantity:
                 position.model_realized_pnl = aggregate_net_pnl
                 position.entry_commission = getattr(position, "entry_commission", 0.0) - entry_fee
@@ -2074,6 +2358,8 @@ class PaperTradingBroker(BrokerConnector):
             position.quantity = total_quantity
             position.entry_price = avg_price
             position.entry_commission = getattr(position, "entry_commission", 0.0) + commission
+            if reference_mid is not None and getattr(position, "entry_mid", None) is None:
+                position.entry_mid = reference_mid
             if getattr(position, "model_version", None) != model_version:
                 position.model_version = None  # mixed/unattributed entries stay unmeasured
             # Update SL/TP when explicitly provided
@@ -2096,6 +2382,7 @@ class PaperTradingBroker(BrokerConnector):
                 timestamp=datetime.now(UTC),
             )
             self.positions[symbol].entry_commission = commission
+            self.positions[symbol].entry_mid = reference_mid
             self.positions[symbol].model_version = (
                 model_version
                 if isinstance(model_version, str)
@@ -2116,7 +2403,7 @@ class PaperTradingBroker(BrokerConnector):
                 self._redis_state.save_position(
                     {
                         "symbol": symbol,
-                        "side": pos.side.value,
+                        "side": pos.side.value,  # type: ignore[union-attr]
                         "quantity": pos.quantity,
                         "entry_price": pos.entry_price,
                         "current_price": pos.current_price,

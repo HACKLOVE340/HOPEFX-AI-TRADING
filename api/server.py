@@ -145,7 +145,7 @@ def _stop_scheduler(scheduler: Any) -> None:
             logger.debug("Suppressed exception: %s", _exc)
 
 
-def create_api_app(trading_app=None) -> Any | None:
+def create_api_app(trading_app: Any = None) -> Any | None:
     """Create FastAPI application"""
     if not FASTAPI_AVAILABLE:
         return None
@@ -170,20 +170,16 @@ def create_api_app(trading_app=None) -> Any | None:
             "Set ALLOWED_ORIGINS=https://app.yourdomain.com before deploying."
         )
         _sys.exit(1)
-    # Imported, not repeated. The literal that used to live here omitted ETHUSD
-    # while api/auth.py's included it, so the order routes and
-    # validate_order_symbol() enforced two different instrument lists.
-    from api.auth import DEFAULT_ALLOWED_SYMBOLS, parse_allowed_symbols
-
-    _ALLOWED_SYMBOLS = parse_allowed_symbols(os.getenv("ALLOWED_SYMBOLS", DEFAULT_ALLOWED_SYMBOLS))
-    _MAX_QTY = float(os.getenv("MAX_ORDER_QUANTITY", "100.0"))
-
+    # (The symbol and quantity limits this app used to parse for its compatibility routes are
+    # resolved by `api/auth.py` and applied by the canonical router, which is the only order path
+    # now. The literal that lived here once omitted ETHUSD while `api/auth.py`'s included it, so
+    # the order routes and `validate_order_symbol()` enforced two different instrument lists.)
     # ── Health checker resolved before lifespan ───────────────────────────────
     health_checker = get_health_checker(trading_app) if trading_app else get_health_checker()
 
     # ── Lifespan defined before FastAPI() so it can be passed at construction ─
     @asynccontextmanager
-    async def lifespan(_app: FastAPI):
+    async def lifespan(_app: FastAPI) -> Any:
         logger.info("API server starting...")
         if trading_app:
             _t = asyncio.create_task(health_checker.start_monitoring())
@@ -323,17 +319,23 @@ def create_api_app(trading_app=None) -> Any | None:
 
     # ── Auth dependencies ─────────────────────────────────────────────────────
     _bearer = HTTPBearer(auto_error=True)
-    _get_current_user, _require_trader, _require_admin = _build_auth_deps(_bearer)
+    _get_current_user, _require_admin = _build_auth_deps(_bearer)
 
     # Store reference to trading app
     app.state.trading_app = trading_app
 
     _register_probe_routes(app, trading_app, health_checker)
-    _register_trading_routes(app, trading_app, _get_current_user, _require_trader, _ALLOWED_SYMBOLS, _MAX_QTY)
 
-    # The dedicated trading router owns the paper-trading controls and the
-    # authenticated trading API under /api/trading. Keep it mounted alongside
-    # the legacy /api/v1 routes so existing clients remain compatible.
+    # The dedicated trading router owns the paper-trading controls and the authenticated trading
+    # API under /api/trading, and it is the only place those guards are implemented. The
+    # compatibility registrars that used to sit here (`_register_account_routes`,
+    # `_register_order_routes`) are gone on owner decision 2026-11-18: they registered
+    # `/api/v1/orders`, `/api/v1/positions*` and `/api/v1/status` on an app nothing builds
+    # (`create_api_app` has no caller outside this file), they duplicated behaviour the canonical
+    # router and `api.status` already provide, and a second copy of an order-mutating path is where
+    # a bypass appears later. Their signatures were already misleading rather than protective —
+    # `allowed_symbols` and `max_qty` were passed in and never consulted, because the bodies
+    # forwarded to `Depends(trading.place_order)`, which enforces both.
     from api.trading import router as trading_router
 
     app.include_router(trading_router)
@@ -347,7 +349,7 @@ def create_api_app(trading_app=None) -> Any | None:
     from security.authorized_scan import anomalies as _scan_anomalies
     from security.authorized_scan.api import router as authorized_scan_router
 
-    _scan_anomalies.set_default_tick_provider(lambda symbol, limit: list(get_tick_store().query(symbol, limit=limit)))
+    _scan_anomalies.set_default_tick_provider(lambda symbol, limit: list(get_tick_store().query(symbol, limit=limit)))  # type: ignore[arg-type]
     app.include_router(authorized_scan_router, prefix="/api/superadmin")
     _register_brain_routes(app, trading_app, _get_current_user, _require_admin)
     _register_system_routes(app, trading_app, _require_admin)
@@ -358,7 +360,7 @@ def create_api_app(trading_app=None) -> Any | None:
 # ── Helpers extracted from create_api_app ─────────────────────────────────────
 
 
-def _configure_middleware(app, allowed_origins, BaseHTTPMiddleware, StarletteRequest):
+def _configure_middleware(app: Any, allowed_origins: Any, BaseHTTPMiddleware: Any, StarletteRequest: Any) -> Any:
     """Add CORS and security-headers middleware."""
     app.add_middleware(
         CORSMiddleware,
@@ -369,7 +371,7 @@ def _configure_middleware(app, allowed_origins, BaseHTTPMiddleware, StarletteReq
     )
 
     class _SecurityHeaders(BaseHTTPMiddleware):
-        async def dispatch(self, request: StarletteRequest, call_next):
+        async def dispatch(self: Any, request: StarletteRequest, call_next: Any) -> Any:
             response = await call_next(request)
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
@@ -382,11 +384,16 @@ def _configure_middleware(app, allowed_origins, BaseHTTPMiddleware, StarletteReq
     app.add_middleware(_SecurityHeaders)
 
 
-def _build_auth_deps(bearer):
-    """Return (get_current_user, require_trader, require_admin) dependency callables."""
+def _build_auth_deps(bearer: Any) -> Any:
+    """Return (get_current_user, require_admin) dependency callables.
+
+    No `require_trader`: the only consumer was the deleted order registrar, and `api/trading.py`
+    enforces the role on the canonical route with `require_role("trader")`. Keeping a second role
+    ladder here would be a second thing to keep in agreement.
+    """
     _role_rank = {"user": 0, "trader": 1, "admin": 2, "superadmin": 3}
 
-    def _get_current_user(credentials=Depends(bearer)):
+    def _get_current_user(credentials: Any = Depends(bearer)) -> Any:
         try:
             from api.auth import _decode_token
 
@@ -399,48 +406,42 @@ def _build_auth_deps(bearer):
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
 
-    def _require_trader(credentials=Depends(bearer)):
-        user = _get_current_user(credentials)
-        if _role_rank.get(user.role, -1) < _role_rank["trader"]:
-            raise HTTPException(status_code=403, detail="Role 'trader' required")
-        return user
-
-    def _require_admin(credentials=Depends(bearer)):
+    def _require_admin(credentials: Any = Depends(bearer)) -> Any:
         user = _get_current_user(credentials)
         if _role_rank.get(user.role, -1) < _role_rank["admin"]:
             raise HTTPException(status_code=403, detail="Role 'admin' required")
         return user
 
-    return _get_current_user, _require_trader, _require_admin
+    return _get_current_user, _require_admin
 
 
-def _register_probe_routes(app, trading_app, health_checker):
+def _register_probe_routes(app: Any, trading_app: Any, health_checker: Any) -> Any:
     """Register /health, /ready, /live, /metrics probes."""
 
     @app.get("/health")
-    async def health():
+    async def health() -> Any:
         health_data = await health_checker.run_all_checks()
         status_code = 503 if health_data.status in (HealthStatus.UNHEALTHY, HealthStatus.DEGRADED) else 200
         return JSONResponse(content=health_data.to_dict(), status_code=status_code)
 
     @app.get("/ready")
-    async def ready():
+    async def ready() -> Any:
         if not trading_app:
             return JSONResponse(content={"ready": False}, status_code=503)
         is_ready = trading_app._components_initialized and trading_app.running
         return JSONResponse(content={"ready": is_ready}, status_code=200 if is_ready else 503)
 
     @app.get("/live")
-    async def live():
+    async def live() -> Any:
         return {"alive": True}
 
     @app.get("/metrics")
-    async def metrics():
+    async def metrics() -> Any:
         registry = get_metrics_registry()
         return PlainTextResponse(content=registry.export_prometheus(), media_type="text/plain")
 
     @app.get("/health/invariants")
-    async def invariants_health():
+    async def invariants_health() -> Any:
         """Live constitutional-invariant enforcement status for the control center.
 
         Surfaces the enforcement mode (off/monitor/enforce), engine self-check,
@@ -458,64 +459,11 @@ def _register_probe_routes(app, trading_app, health_checker):
             return JSONResponse(content={"ok": False, "error": safe_error(exc)}, status_code=503)
 
 
-def _register_account_routes(app: Any, trading_app: Any, get_current_user: Any) -> None:
-    """Register status, account, and position read routes."""
-
-    @app.get("/api/v1/status")
-    async def get_status(user=Depends(get_current_user)):
-        if not trading_app:
-            raise HTTPException(status_code=503, detail="Trading app not available")
-        return trading_app.get_status()
-
-    from api import trading
-
-    @app.get("/api/v1/account")
-    async def get_account(user=Depends(trading.get_current_user)):
-        # Preserve the legacy AccountInfo contract, including venue metadata,
-        # while resolving the same personal account as the canonical router.
-        return await trading._user_broker_call(user.sub, "get_account_info")
-
-    @app.get("/api/v1/positions")
-    async def get_positions(positions=Depends(trading.get_positions)):
-        return {"positions": positions, "count": len(positions)}
-
-
-def _register_order_routes(
-    app: Any, trading_app: Any, require_trader: Any, allowed_symbols: Any, max_qty: float
-) -> None:
-    """Register order placement and position close routes."""
-
-    # Compatibility routes use the canonical caller boundary. Forwarding
-    # directly to a broker here bypassed risk, kill, live-mode, KYC and account
-    # ownership controls while the guarded /api/trading route existed beside it.
-    from api import trading
-
-    @app.post("/api/v1/orders", status_code=201)
-    async def place_order(result=Depends(trading.place_order)):
-        return {
-            "order_id": result["order_id"],
-            "status": "filled" if result["status"] == "success" else result["status"],
-            "filled_quantity": result["filled_quantity"],
-            "average_price": result["filled_price"],
-            "reason": result.get("reason"),
-        }
-
-    @app.delete("/api/v1/positions/{position_id}")
-    async def close_position(result=Depends(trading.close_position)):
-        return {"success": True, "position_id": result["position_id"]}
-
-
-def _register_trading_routes(app, trading_app, get_current_user, require_trader, allowed_symbols, max_qty):
-    """Register account, position, and order endpoints."""
-    _register_account_routes(app, trading_app, get_current_user)
-    _register_order_routes(app, trading_app, require_trader, allowed_symbols, max_qty)
-
-
-def _register_brain_routes(app, trading_app, get_current_user, require_admin):
+def _register_brain_routes(app: Any, trading_app: Any, get_current_user: Any, require_admin: Any) -> Any:
     """Register brain control and state endpoints."""
 
     @app.post("/api/v1/brain/pause")
-    async def pause_brain(user=Depends(require_admin)):
+    async def pause_brain(user: Any = Depends(require_admin)) -> Any:
         if not trading_app or not trading_app.brain:
             raise HTTPException(status_code=503, detail="Brain not available")
         trading_app.brain.pause()
@@ -523,7 +471,7 @@ def _register_brain_routes(app, trading_app, get_current_user, require_admin):
         return {"status": "paused"}
 
     @app.post("/api/v1/brain/resume")
-    async def resume_brain(user=Depends(require_admin)):
+    async def resume_brain(user: Any = Depends(require_admin)) -> Any:
         if not trading_app or not trading_app.brain:
             raise HTTPException(status_code=503, detail="Brain not available")
         trading_app.brain.resume()
@@ -531,7 +479,7 @@ def _register_brain_routes(app, trading_app, get_current_user, require_admin):
         return {"status": "resumed"}
 
     @app.get("/api/v1/brain/state")
-    async def get_brain_state(user=Depends(get_current_user)):
+    async def get_brain_state(user: Any = Depends(get_current_user)) -> Any:
         if not trading_app or not trading_app.brain:
             raise HTTPException(status_code=503, detail="Brain not available")
         return {
@@ -541,15 +489,15 @@ def _register_brain_routes(app, trading_app, get_current_user, require_admin):
         }
 
     @app.get("/api/v1/metrics/json")
-    async def get_metrics_json(user=Depends(require_admin)):
+    async def get_metrics_json(user: Any = Depends(require_admin)) -> Any:
         return get_metrics_registry().get_all_metrics()
 
 
-def _register_system_routes(app, trading_app, require_admin):
+def _register_system_routes(app: Any, trading_app: Any, require_admin: Any) -> Any:
     """Register logs and system-control endpoints."""
 
     @app.get("/api/v1/logs/recent")
-    async def get_recent_logs(lines: int = 100, user=Depends(require_admin)):
+    async def get_recent_logs(lines: int = 100, user: Any = Depends(require_admin)) -> Any:
         import json as _json
         import os as _os
         from pathlib import Path as _Path
@@ -584,7 +532,7 @@ def _register_system_routes(app, trading_app, require_admin):
             return {"logs": [], "source": str(log_path), "error": "Log file unavailable — check server logs"}
 
     @app.post("/api/v1/system/shutdown")
-    async def shutdown_system(background_tasks: BackgroundTasks, user=Depends(require_admin)):
+    async def shutdown_system(background_tasks: BackgroundTasks, user: Any = Depends(require_admin)) -> Any:
         if not trading_app:
             raise HTTPException(status_code=503, detail="Trading app not available")
         logger.critical("System shutdown initiated by user=%s", user.sub)
@@ -593,7 +541,7 @@ def _register_system_routes(app, trading_app, require_admin):
 
 
 # Standalone server starter
-async def start_api_server(host: str = "0.0.0.0", port: int = 8000, trading_app=None):  # nosec B104 - host configurable via parameter
+async def start_api_server(host: str = "0.0.0.0", port: int = 8000, trading_app: Any = None) -> Any:  # nosec B104 - host configurable via parameter
     """Start API server"""
     if not FASTAPI_AVAILABLE:
         logger.error(

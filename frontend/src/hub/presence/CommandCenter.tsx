@@ -132,7 +132,26 @@ export function CommandCenter({
         ))}
       </div>
 
-      <div style={{ gridColumn: '1 / -1', gridRow: '1 / -1', position: 'relative', zIndex: 1 }}>
+      <div
+        style={{
+          gridColumn: '1 / -1',
+          gridRow: '1 / -1',
+          position: 'relative',
+          zIndex: 1,
+          // The slots are grid lines, so this layer must itself be the grid:
+          // without it every panel stacked full-width over the figure
+          // (measured in Chromium 2026-11-09).
+          display: 'grid',
+          gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+          gridTemplateRows: 'repeat(9, minmax(0, 1fr))',
+          gap: 'inherit',
+          minHeight: 0,
+          // The wordmark's own band (iPad 1390x2000, 2026-12-01: the PRESENCE
+          // card started at the top edge and "HOPEFX AI HUB" was drawn over it).
+          paddingTop: '44px',
+        }}
+        data-panel-grid
+      >
         {shown.map((panel, i) => (
           <Panel
             key={panel.id}
@@ -159,11 +178,12 @@ export function CommandCenter({
             utterance={utterance}
             speechProgress={speechProgress}
             speaking={speaking}
+            announce={attentionSentence(alarming, overflow)}
           />
         </div>
       </div>
 
-      <Chrome onSummon={onSummon} alarming={alarming} overflow={overflow} reducedMotion={tuned} />
+      <Chrome onSummon={onSummon} reducedMotion={tuned} />
     </div>
   );
 }
@@ -325,15 +345,23 @@ function Viz({ kind }: { kind: NonNullable<PanelDescriptor['viz']> }) {
   );
 }
 
+/**
+ * What the operator should hear about the panels. Read through PresenceCore's
+ * polite region (the hub's only one), not a region of this component's own.
+ */
+function attentionSentence(alarming: string[], overflow: number): string {
+  const head =
+    alarming.length > 0
+      ? `${alarming.length} of ${alarming.length} panels need attention: ${alarming.join(', ')}.`
+      : 'All panels nominal.';
+  return head + (overflow > 0 ? ` ${overflow} further surface${overflow === 1 ? '' : 's'} hidden.` : '');
+}
+
 function Chrome({
   onSummon,
-  alarming,
-  overflow,
   reducedMotion,
 }: {
   onSummon?: () => void;
-  alarming: string[];
-  overflow: number;
   reducedMotion: boolean;
 }) {
   const corner: React.CSSProperties = {
@@ -348,6 +376,7 @@ function Chrome({
   return (
     <>
       <div
+        data-wordmark
         style={{
           position: 'absolute',
           top: 12,
@@ -367,9 +396,10 @@ function Chrome({
         <span style={{ fontSize: 'var(--fs-plane-micro)', letterSpacing: '0.18em', color: 'rgba(150,175,215,0.5)' }}>AI HUB</span>
       </div>
 
-      <span style={{ ...corner, top: 14, right: 16 }}>secure channel</span>
+      {/* Only a label nothing has to measure. "secure channel" and "paper
+          execution" used to sit in these corners as if they were state; no
+          source backs either, so they are gone (2026-11-09). */}
       <span style={{ ...corner, top: '48%', left: 8, writingMode: 'vertical-rl' }}>operator view</span>
-      <span style={{ ...corner, bottom: 12, right: 16 }}>paper execution</span>
 
       <div
         style={{
@@ -387,6 +417,7 @@ function Chrome({
         <button
           type="button"
           onClick={onSummon}
+          disabled={!onSummon}
           style={{
             appearance: 'none',
             border: '1px solid rgba(150,190,255,0.3)',
@@ -404,29 +435,10 @@ function Chrome({
         </button>
       </div>
 
-      {/* One polite region: the operator learns that something is wrong without
-          the whole field re-announcing itself on every render. */}
-      <p aria-live="polite" style={SCREEN_READER_ONLY}>
-        {alarming.length > 0
-          ? `${alarming.length} of ${alarming.length} panels need attention: ${alarming.join(', ')}.`
-          : 'All panels nominal.'}
-        {overflow > 0 ? ` ${overflow} further surface${overflow === 1 ? '' : 's'} hidden.` : ''}
-      </p>
     </>
   );
 }
 
-const SCREEN_READER_ONLY: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  padding: 0,
-  margin: -1,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-  border: 0,
-};
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {

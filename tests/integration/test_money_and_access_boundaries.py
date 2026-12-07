@@ -1,0 +1,432 @@
+"""Money- and access-boundary routes that move something a user owns.
+
+Three P0 write paths where the only prior coverage was a unit test calling the
+handler directly (or a different handler that never answers).  What matters on
+each is the same single property: **a caller may only act on their own** — an
+account they own, a session they issued, commission that accrued under their
+affiliate id.  These mistakes are silent because the happy path is easy to
+reach: a test with one user and one token cannot see a missing ownership check.
+
+    DELETE /api/auth/account                   -> the caller's row is really gone,
+                                                  and no other row is
+    DELETE /api/auth/sessions/{session_id}     -> yours flips in the database;
+                                                  someone else's is refused without
+                                                  saying it exists
+    POST   /monetization/affiliate/{id}/withdraw -> a foreign affiliate id is 404
+                                                  before any payment call is made
+
+Deliberately real: SQLite through the app's own DB manager and a real
+``TestClient``, no mocked session, because the assertion is about what the
+database ends up holding.  A mocked session would decide that for us.
+
+One thing this file had to discover first is *which* handler answers.  A
+``DELETE /api/auth/sessions/{session_id}`` is also declared in
+``api/platform.py`` with a different body (``{"revoked": true, ...}`` and a 404
+for a foreign id); the ``auth/router.py`` one wins, and the two are not
+equivalent.  Pinning the answering handler's contract is the only way this file
+tests the API instead of a file that happens to contain a similar function.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+
+from app import app
+
+JWT_SECRET = os.getenv("SECURITY_JWT_SECRET", "test-only-jwt-secret-key-minimum-32-chars!!")
+JWT_ALG = os.getenv("JWT_ALGORITHM", "HS256")
+
+
+def _headers(sub: str, role: str = "user") -> dict:
+    now = int(time.time())
+    tok = jwt.encode(
+        {"sub": sub, "role": role, "type": "access", "iat": now, "exp": now + 3600},
+        JWT_SECRET,
+        algorithm=JWT_ALG,
+    )
+    return {"Authorization": f"Bearer {tok}"}
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app, raise_server_exceptions=False) as c:
+        _ensure_user_schema()
+        yield c
+
+
+def _ensure_user_schema() -> None:
+    """Create the tables this file inserts into, on the manager the routes read.
+
+    The rows go in through `get_db_manager()`, whose default database is the work tree's
+    `hopefx.db`, and nothing on that path guaranteed a `users` table there: app startup's
+    migrations do not build it. So the file passed only on a tree where an earlier run had left a
+    populated `hopefx.db`. On a clean checkout, and after `tests/unit/test_superadmin.py`, it failed
+    with 8 `no such table: users` setup errors. Measured 2026-11-29. That made
+    TEST-FIXTURE-REPOINTS-THE-DB-SINGLETON-AND-NEVER-RESTORES-IT read FIXED or OPEN depending on
+    which run went last. `checkfirst` leaves an existing schema alone.
+    """
+    from database.connection import get_db_manager
+    from database.models import Base
+
+    import database.user_models  # noqa: F401  (registers User/Session on Base)
+
+    mgr = get_db_manager()
+    engine = getattr(mgr, "_engine", None)
+    if engine is not None:
+        Base.metadata.create_all(engine, checkfirst=True)
+
+
+def _insert_user(mgr, sub: str) -> None:
+    from database.models import User
+
+    ses = mgr.session().__enter__()
+    try:
+        ses.add(
+            User(
+                id=sub,
+                email=f"{sub}@example.test",
+                username=sub,
+                hashed_password="x" * 60,
+                role="user",
+                status="active",
+            )
+        )
+        ses.commit()
+    finally:
+        ses.close()
+
+
+def _delete_user(mgr, sub: str) -> None:
+    from database.models import User
+
+    ses = mgr.session().__enter__()
+    try:
+        row = ses.query(User).filter_by(id=sub).first()
+        if row is not None:
+            ses.delete(row)
+            ses.commit()
+    finally:
+        ses.close()
+
+
+@pytest.fixture
+def user_row():
+    """A real ``users`` row and bearer headers for it; the row is removed after.
+
+    Inserted directly rather than through ``POST /register``: these tests are
+    about the delete/revoke/withdraw side, and going through registration would
+    couple them to password policy and e-mail verification for no gain.
+    """
+    from database.connection import get_db_manager
+
+    mgr = get_db_manager()
+    if mgr is None:
+        pytest.skip("DatabaseManager not initialised")
+    sub = f"bound-{uuid.uuid4().hex[:10]}"
+    _insert_user(mgr, sub)
+    try:
+        yield sub, _headers(sub)
+    finally:
+        _delete_user(mgr, sub)
+
+
+class TestAccountDeletion:
+    """``DELETE /api/auth/account`` — a destructive route, so the control is the row."""
+
+    def test_anonymous_is_refused(self, client):
+        assert client.delete("/api/auth/account").status_code in (401, 403)
+
+    def test_the_bare_prefix_is_the_api_and_not_the_spa_catchall(self, client):
+        r = client.delete("/api/auth/account")
+        assert r.status_code in (401, 403), r.text[:200]
+        assert "text/html" not in r.headers.get("content-type", ""), (
+            "DELETE /api/auth/account is answered by the SPA fallback, so the route is not mounted"
+        )
+
+    def test_the_v1_alias_does_not_accept_the_deletion(self, client):
+        """Documented asymmetry, asserted so it cannot change unnoticed.
+
+        ``/api/v1`` mounts the auth router, and that mount answers the path —
+        but not with DELETE: 405, not 401.  A client that assumes the two
+        prefixes are interchangeable would read 405 as "the server is broken"
+        and retry, and a future edit that quietly opens the v1 alias to DELETE
+        would double the surface of an irreversible route.  Both directions are
+        caught by asserting the exact code.
+        """
+        r = client.delete("/api/v1/api/auth/account", headers=_headers("nobody"))
+        assert r.status_code == 405, (r.status_code, r.text[:200])
+
+    def test_deletes_the_callers_row_and_leaves_every_other_row(self, client, user_row):
+        sub, headers = user_row
+        other = f"other-{uuid.uuid4().hex[:10]}"
+        from database.connection import get_db_manager
+
+        mgr = get_db_manager()
+        _insert_user(mgr, other)
+        try:
+            r = client.delete("/api/auth/account", headers=headers)
+            assert r.status_code == 200, r.text[:200]
+            assert r.json().get("status") == "deleted"
+
+            ses = mgr.session().__enter__()
+            try:
+                from database.models import User
+
+                assert ses.query(User).filter_by(id=sub).first() is None, "the caller's row survived the delete"
+                # The half that makes the assertion above mean something: a
+                # delete that removed *everything* would pass "mine is gone".
+                assert ses.query(User).filter_by(id=other).first() is not None, (
+                    "deleting one account deleted another — the handler is not scoped to the token subject"
+                )
+            finally:
+                ses.close()
+        finally:
+            _delete_user(mgr, other)
+
+    def test_deleting_twice_refuses_rather_than_acting_on_an_empty_subject(self, client, user_row):
+        sub, headers = user_row
+        assert client.delete("/api/auth/account", headers=headers).status_code == 200
+
+        r = client.delete("/api/auth/account", headers=headers)
+        assert r.status_code == 404, (
+            f"a second deletion of a gone account returned {r.status_code}: {r.text[:200]}. "
+            "An idempotent 200 would be acceptable only if it cannot be confused with 'I deleted the row "
+            "that now occupies this id'; 404 says the subject no longer exists."
+        )
+        assert sub not in r.text, "the refusal echoed the user id back"
+
+
+class TestSessionRevocation:
+    """``DELETE /api/auth/sessions/{session_id}`` — revocation is the control you
+    reach for when you think a device is compromised, so it must be scoped to the
+    owner and must be true when it says it happened."""
+
+    @staticmethod
+    def _insert_session(sub: str, sid: str):
+        from database.connection import SessionLocal
+        from database.user_models import UserSession
+
+        db = SessionLocal()
+        try:
+            now = datetime.now(UTC)
+            row = UserSession(
+                id=sid,
+                user_id=sub,
+                refresh_token_hash=uuid.uuid4().hex,
+                device_info="pytest",
+                ip_address="127.0.0.1",
+                created_at=now,
+                expires_at=now + timedelta(days=1),
+                is_revoked=False,
+            )
+            db.add(row)
+            db.commit()
+        finally:
+            db.close()
+        return sid
+
+    @staticmethod
+    def _session_row(sid: str):
+        from database.connection import SessionLocal
+        from database.user_models import UserSession
+
+        db = SessionLocal()
+        try:
+            row = db.query(UserSession).filter_by(id=sid).first()
+            if row is None:
+                return None
+            return {"user_id": row.user_id, "is_revoked": bool(row.is_revoked), "revoked_at": row.revoked_at}
+        finally:
+            db.close()
+
+    @staticmethod
+    def _purge(sid: str) -> None:
+        from database.connection import SessionLocal
+        from database.user_models import UserSession
+
+        db = SessionLocal()
+        try:
+            row = db.query(UserSession).filter_by(id=sid).first()
+            if row is not None:
+                db.delete(row)
+                db.commit()
+        finally:
+            db.close()
+
+    def test_anonymous_is_refused(self, client):
+        assert client.delete("/api/auth/sessions/anything").status_code in (401, 403)
+
+    def test_the_owner_revocation_flips_the_database_row(self, client, user_row):
+        sub, headers = user_row
+        sid = self._insert_session(sub, f"own-{uuid.uuid4().hex[:12]}")
+        try:
+            r = client.delete(f"/api/auth/sessions/{sid}", headers=headers)
+            assert r.status_code == 200, r.text[:200]
+            assert r.json() == {"message": "Session revoked"}, r.text[:200]
+            rec = self._session_row(sid)
+            assert rec is not None and rec["is_revoked"] is True, (
+                "the route said 'Session revoked' without revoking it — the failure mode this endpoint "
+                "was hardened against once already"
+            )
+            assert rec["revoked_at"] is not None, "revoked with no timestamp: the audit trail cannot place it"
+        finally:
+            self._purge(sid)
+
+    def test_a_foreign_session_id_is_not_revoked(self, client, user_row):
+        """The cross-tenant half, same store, same code path.
+
+        The handler scopes its lookup to ``user_id`` taken from the token, so a
+        borrowed id resolves to nothing.  It then answers the same 200 it would
+        give for an id that never existed — deliberate, so the call stays
+        idempotent and does not turn into an enumeration oracle.  What is *not*
+        negotiable is the database: another user's row must still be live.
+        """
+        _sub, headers = user_row
+        # The victim needs a real `users` row: user_sessions.user_id is a foreign
+        # key, and inserting a session for a nonexistent user fails in the fixture
+        # instead of testing the route.
+        from database.connection import get_db_manager
+
+        mgr = get_db_manager()
+        victim = f"victim-{uuid.uuid4().hex[:10]}"
+        _insert_user(mgr, victim)
+        sid = self._insert_session(victim, f"forg-{uuid.uuid4().hex[:12]}")
+        try:
+            r = client.delete(f"/api/auth/sessions/{sid}", headers=headers)
+            assert r.status_code == 200, (r.status_code, r.text[:200])
+            rec = self._session_row(sid)
+            assert rec is not None, "a foreign session row was deleted rather than refused"
+            assert rec["is_revoked"] is False, "another user's session was revoked by a caller who does not own it"
+            assert victim not in r.text and sid not in r.text, "the response echoed the other user's identifiers"
+        finally:
+            self._purge(sid)
+            _delete_user(mgr, victim)
+
+    def test_the_answering_handler_is_the_auth_router_not_the_platform_duplicate(self, client, user_row):
+        """A shadowed duplicate, asserted so the shadowing stays visible.
+
+        ``api/platform.py`` also declares ``DELETE /api/auth/sessions/{session_id}``
+        with a different contract (``{"revoked": true, "session_id": ...}``, and a
+        404 for a foreign id).  It is not the handler that answers.  A reviewer
+        who audits that file believes sessions are revoked with a 404 for foreign
+        ids; the live behaviour is the idempotent 200 above.  This assertion is
+        the tie between the two files and the route the app really serves.
+        """
+        sub, headers = user_row
+        sid = self._insert_session(sub, f"which-{uuid.uuid4().hex[:12]}")
+        try:
+            r = client.delete(f"/api/auth/sessions/{sid}", headers=headers)
+            assert r.json().get("message") == "Session revoked", (
+                f"the answering handler changed shape ({r.text[:160]}); if the duplicate in "
+                "api/platform.py is now live, its body and status codes differ and every test here needs "
+                "re-reading against it"
+            )
+            assert "revoked" not in r.json(), "the platform duplicate is now answering — its body is different"
+        finally:
+            self._purge(sid)
+
+
+class TestAffiliateWithdrawal:
+    """``POST /api/v1/monetization/affiliate/{affiliate_id}/withdraw``.
+
+    The ownership helper lets operators through by design, so every negative
+    control here uses an ordinary ``user`` token; asserting that an ``admin`` is
+    refused would be asserting a bug against a documented carve-out.
+    """
+
+    def test_anonymous_is_refused(self, client):
+        r = client.post("/api/v1/monetization/affiliate/aff_x/withdraw", json={"amount": 10})
+        assert r.status_code in (401, 403), r.text[:160]
+
+    def test_a_foreign_affiliate_id_is_refused_before_any_payment_call(self, client, user_row, monkeypatch):
+        """404 from the ownership check — and the payment manager is never touched.
+
+        The counter is the assertion that pins it.  A bad amount and a
+        not-found both look like a refused request, but only the counter proves
+        the ownership check ran *before* the money call; if a future edit moves
+        the check after, ``request_withdrawal`` records the call and this fails.
+        """
+        import api.monetization as mon
+
+        _sub, headers = user_row
+        calls = []
+
+        class _Manager:
+            def get_affiliate(self, affiliate_id):
+                class _Aff:
+                    user_id = "somebody-else"
+
+                return _Aff()
+
+            def request_withdrawal(self, affiliate_id, amount):
+                calls.append((affiliate_id, amount))
+                raise AssertionError("payment attempted for an affiliate the caller does not own")
+
+        monkeypatch.setattr(mon, "affiliate_manager", _Manager())
+        r = client.post(
+            "/api/v1/monetization/affiliate/aff-of-another-user/withdraw", json={"amount": 25.0}, headers=headers
+        )
+        assert r.status_code == 404, (r.status_code, r.text[:200])
+        assert "not found" in r.text.lower(), r.text[:200]
+        assert calls == [], f"payment reached for a foreign affiliate id: {calls}"
+
+    def test_a_missing_affiliate_is_refused_the_same_way(self, client, user_row, monkeypatch):
+        """No enumeration oracle: unknown id and foreign id are the same answer."""
+        import api.monetization as mon
+
+        _sub, headers = user_row
+
+        class _Manager:
+            def get_affiliate(self, affiliate_id):
+                return None
+
+        monkeypatch.setattr(mon, "affiliate_manager", _Manager())
+        r_missing = client.post(
+            "/api/v1/monetization/affiliate/no-such-aff/withdraw", json={"amount": 5.0}, headers=headers
+        )
+        assert r_missing.status_code == 404, (r_missing.status_code, r_missing.text[:200])
+        assert r_missing.json()["detail"] == "Affiliate account not found", r_missing.text[:200]
+
+    def test_an_owned_affiliate_gets_past_the_ownership_check(self, client, user_row, monkeypatch):
+        """Positive control: the route is reachable and the check is permissive.
+
+        Without this, the 404 in the two tests above would only prove the route
+        does not work.  Here the same request against an affiliate the caller
+        *does* own reaches validation — and a zero amount is refused before the
+        manager is called, so money cannot move on a malformed body either.
+        """
+        import api.monetization as mon
+
+        sub, headers = user_row
+        seen = []
+
+        class _Manager:
+            def get_affiliate(self, affiliate_id):
+                class _Aff:
+                    user_id = sub
+
+                return _Aff()
+
+            def request_withdrawal(self, affiliate_id, amount):
+                seen.append((affiliate_id, amount))
+                raise ValueError("manager refused")
+
+        monkeypatch.setattr(mon, "affiliate_manager", _Manager())
+        r = client.post(f"/api/v1/monetization/affiliate/{sub}/withdraw", json={"amount": 0}, headers=headers)
+        assert r.status_code == 400, (r.status_code, r.text[:200])
+        assert "amount" in r.text.lower(), r.text[:200]
+        assert seen == [], "a zero amount still reached the payment manager"
+
+        r2 = client.post(f"/api/v1/monetization/affiliate/{sub}/withdraw", json={"amount": 10.0}, headers=headers)
+        assert r2.status_code == 400, (r2.status_code, r2.text[:200])
+        assert seen and seen[0][1] == 10.0, "a valid amount for your own affiliate never reached the manager"
+        assert "payment" in r2.text.lower(), (
+            "the manager's refusal must surface as the payment error, not as a stack-trace 500"
+        )

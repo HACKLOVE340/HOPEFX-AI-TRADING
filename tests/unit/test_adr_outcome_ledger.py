@@ -43,6 +43,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.git_env import scrubbed_env
+
 ROOT = Path(__file__).resolve().parents[2]
 
 #: Named by GROUP4_CONSTITUTION Chapter 9, not read from the implementation —
@@ -251,7 +253,7 @@ class TestImmutabilityIsUnchanged:
 
         def git(*args):
             subprocess.run(  # nosec B603 B607 — fixed args, throwaway repo
-                ["git", *args], cwd=str(repo), check=True, capture_output=True
+                ["git", *args], cwd=str(repo), check=True, capture_output=True, env=scrubbed_env()
             )
 
         git("init", "-q")

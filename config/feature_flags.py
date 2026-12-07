@@ -371,9 +371,12 @@ class FeatureFlags:
         default=True,
         status=FeatureStatus.STABLE,
         description="ML ensemble price-direction predictions (XGBoost/LightGBM/RF). "
-        "Requires ml/saved_models/advanced_oos.pkl (68% OOS accuracy, p=0.0000, "
-        "122 stationary features). Falls back to rule-based signal when model file "
-        "is absent.",
+        "Requires the served advanced artifact (193 stationary features). Measured "
+        "clean-OOS directional accuracy is 0.534 against an always-up baseline of "
+        "0.5578 — BELOW the base rate, not the 68% this description used to claim. "
+        "That figure came from a leakage-contaminated window the registry's own "
+        "metrics_caveat disowns. Falls back to rule-based signal when the model "
+        "file is absent.",
     )
     ML_FEATURE_ENGINEERING = _FeatureDef(
         "FEATURE_ML_FEATURE_ENGINEERING",
@@ -620,8 +623,15 @@ class FeatureFlags:
             "Prerequisites: "
             "(1) Train a DeepPredictor model using research/pipeline/models_deep.py "
             "and save to ml/saved_models/lstm_signal.pt. "
-            "(2) Evaluate OOS accuracy — only enable if LSTM improves Sharpe. "
-            "(3) Set LSTM_SIGNAL_WEIGHT=0.3 (or desired blend weight). "
+            "(2) Record its sha256 in ml/saved_models/model_checksums.json. There is "
+            "no row for this file — `*.pt` is gitignored, so it never ships, and it "
+            "was removed from the manifest on 2026-11-18 because a recorded hash for "
+            "an artifact nobody commits is a pre-approved pickle.load. Under "
+            "APP_ENV=production an unlisted file is REFUSED, not merely unverified. "
+            "The flag below then fails silently by design, so skipping this step "
+            "looks exactly like an LSTM that does nothing. "
+            "(3) Evaluate OOS accuracy — only enable if LSTM improves Sharpe. "
+            "(4) Set LSTM_SIGNAL_WEIGHT=0.3 (or desired blend weight). "
             "Enable with LSTM_SIGNAL_ENABLED=true in .env. "
             "Fails silently if model file is absent — XGBoost signal is unaffected."
         ),

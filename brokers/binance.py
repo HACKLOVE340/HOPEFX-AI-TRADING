@@ -23,6 +23,7 @@ import requests
 
 from .base import (
     AccountInfo,
+    BrokerUnavailableError,
     BrokerConnector,
     Order,
     OrderSide,
@@ -115,12 +116,12 @@ class BinanceConnector(BrokerConnector):
         self.base_url = self.TESTNET_URL if self.testnet else self.LIVE_URL
 
         self.connected = False
-        self.session = None
+        self.session: requests.Session | None = None
 
         if not self.api_key or not self.api_secret:
             raise ValueError("Binance requires 'api_key' and 'api_secret' in config")
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         """
         Connect to Binance API.
 
@@ -129,7 +130,7 @@ class BinanceConnector(BrokerConnector):
         """
         try:
             self.session = _session_with_timeout(_REQUEST_TIMEOUT)
-            self.session.headers.update({"X-MBX-APIKEY": self.api_key})
+            self.session.headers.update({"X-MBX-APIKEY": self.api_key})  # type: ignore[dict-item]
 
             # Test connection
             response = self.session.get(f"{self.base_url}/api/v3/ping")
@@ -155,7 +156,7 @@ class BinanceConnector(BrokerConnector):
             self.connected = False
             return False
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         """
         Disconnect from Binance API.
 
@@ -173,7 +174,7 @@ class BinanceConnector(BrokerConnector):
 
             return False
 
-    def place_order(  # pylint: disable=arguments-differ
+    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         side: OrderSide,
@@ -236,7 +237,7 @@ class BinanceConnector(BrokerConnector):
             params = self._sign(params)
 
             # Send order
-            response = self.session.post(f"{self.base_url}/api/v3/order", params=params)
+            response = self.session.post(f"{self.base_url}/api/v3/order", params=params)  # type: ignore[union-attr]
 
             try:
                 result = response.json()
@@ -285,7 +286,7 @@ class BinanceConnector(BrokerConnector):
 
             return None
 
-    def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:
+    def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:  # type: ignore[override]
         """
         Cancel an open order.
 
@@ -313,7 +314,7 @@ class BinanceConnector(BrokerConnector):
                 }
             )
 
-            response = self.session.delete(
+            response = self.session.delete(  # type: ignore[union-attr]
                 f"{self.base_url}/api/v3/order",
                 params=params,
             )
@@ -328,7 +329,7 @@ class BinanceConnector(BrokerConnector):
 
             return False
 
-    def get_order(self, order_id: str, symbol: str | None = None) -> Order | None:
+    def get_order(self, order_id: str, symbol: str | None = None) -> Order | None:  # type: ignore[override]
         """
         Get order details.
 
@@ -356,7 +357,7 @@ class BinanceConnector(BrokerConnector):
                 }
             )
 
-            response = self.session.get(f"{self.base_url}/api/v3/order", params=params)
+            response = self.session.get(f"{self.base_url}/api/v3/order", params=params)  # type: ignore[union-attr]
             response.raise_for_status()
 
             result = response.json()
@@ -389,7 +390,7 @@ class BinanceConnector(BrokerConnector):
 
             return None
 
-    def get_positions(self) -> list[Position]:
+    def get_positions(self) -> list[Position]:  # type: ignore[override]
         """
         Get all open positions (non-zero balances).
 
@@ -399,14 +400,14 @@ class BinanceConnector(BrokerConnector):
         Returns:
             List of Position objects
         """
+        # "Could not read" is not "flat" (Lane 1 item 8): raise, never [].
         if not self.connected:
-            logger.error("Not connected to Binance")
-            return []
+            raise BrokerUnavailableError("Binance get_positions: broker is not connected")
 
         try:
             params = self._sign({})
 
-            response = self.session.get(
+            response = self.session.get(  # type: ignore[union-attr]
                 f"{self.base_url}/api/v3/account",
                 params=params,
             )
@@ -417,7 +418,7 @@ class BinanceConnector(BrokerConnector):
 
             # Fetch current prices in bulk for all held assets
             try:
-                price_resp = self.session.get(f"{self.base_url}/api/v3/ticker/price")
+                price_resp = self.session.get(f"{self.base_url}/api/v3/ticker/price")  # type: ignore[union-attr]
                 price_map: dict[str, float] = {}
                 if price_resp.ok:
                     for item in price_resp.json():
@@ -452,10 +453,9 @@ class BinanceConnector(BrokerConnector):
 
         except Exception as e:
             logger.error("Failed to get positions: %s", e)
+            raise BrokerUnavailableError(f"Binance get_positions failed: {type(e).__name__}") from e
 
-            return []
-
-    def close_position(self, symbol: str, quantity: float | None = None) -> bool:
+    def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """
         Close a position by selling the asset.
 
@@ -474,7 +474,7 @@ class BinanceConnector(BrokerConnector):
             # Get current balance
             params = self._sign({})
 
-            response = self.session.get(
+            response = self.session.get(  # type: ignore[union-attr]
                 f"{self.base_url}/api/v3/account",
                 params=params,
             )
@@ -520,7 +520,7 @@ class BinanceConnector(BrokerConnector):
 
             return False
 
-    def get_account_info(self) -> AccountInfo | None:
+    def get_account_info(self) -> AccountInfo | None:  # type: ignore[override]
         """
         Get account information.
 
@@ -534,7 +534,7 @@ class BinanceConnector(BrokerConnector):
         try:
             params = self._sign({})
 
-            response = self.session.get(
+            response = self.session.get(  # type: ignore[union-attr]
                 f"{self.base_url}/api/v3/account",
                 params=params,
             )
@@ -544,7 +544,7 @@ class BinanceConnector(BrokerConnector):
 
             # Fetch current prices to convert non-USDT holdings to USDT value
             try:
-                price_resp = self.session.get(f"{self.base_url}/api/v3/ticker/price")
+                price_resp = self.session.get(f"{self.base_url}/api/v3/ticker/price")  # type: ignore[union-attr]
                 price_map: dict[str, float] = {}
                 if price_resp.ok:
                     for item in price_resp.json():
@@ -587,7 +587,7 @@ class BinanceConnector(BrokerConnector):
 
             return None
 
-    def get_market_data(
+    def get_market_data(  # type: ignore[override]
         self,
         symbol: str,
         timeframe: str = "1m",
@@ -617,7 +617,7 @@ class BinanceConnector(BrokerConnector):
                 "limit": min(limit, 1000),
             }
 
-            response = self.session.get(f"{self.base_url}/api/v3/klines", params=params)
+            response = self.session.get(f"{self.base_url}/api/v3/klines", params=params)  # type: ignore[union-attr, arg-type]
             response.raise_for_status()
 
             candles = []
@@ -656,7 +656,7 @@ class BinanceConnector(BrokerConnector):
         """Generate HMAC SHA256 signature for Binance API"""
         query_string = "&".join([f"{k}={v}" for k, v in params.items()])
         signature = hmac.new(
-            self.api_secret.encode("utf-8"),
+            self.api_secret.encode("utf-8"),  # type: ignore[union-attr]
             query_string.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
@@ -698,9 +698,26 @@ class BinanceConnector(BrokerConnector):
         return mapping.get(binance_status, OrderStatus.PENDING)
 
     def _format_quantity(self, symbol: str, quantity: float) -> str:
-        """Format quantity according to symbol's LOT_SIZE filter"""
-        # Simplified - in production, should fetch exchange info for precise formatting
-        return f"{quantity:.8f}".rstrip("0").rstrip(".")
+        """Format quantity to eight decimal places, rounded TOWARD ZERO.
+
+        Not the symbol's LOT_SIZE ``stepSize`` — that needs exchange info this
+        adapter does not fetch, so a size off the step is still rejected by the
+        venue. What this guarantees is that formatting never sends MORE than
+        asked: ``f"{q:.8f}"`` rounded half-even, so 0.999999999 went out as 1.
+        A quantity that is zero at this precision, or not finite, is refused.
+        """
+        from decimal import ROUND_DOWN, Decimal, InvalidOperation
+
+        try:
+            requested = Decimal(str(quantity))
+        except InvalidOperation as exc:
+            raise ValueError(f"Quantity {quantity!r} is not a number") from exc
+        if not requested.is_finite() or requested <= 0:
+            raise ValueError(f"Quantity {quantity!r} must be a finite positive number")
+        truncated = requested.quantize(Decimal("0.00000001"), rounding=ROUND_DOWN)
+        if truncated <= 0:
+            raise ValueError(f"Quantity {quantity!r} is zero at eight decimal places; refusing to send it")
+        return f"{truncated:f}".rstrip("0").rstrip(".")
 
 
 # Alias for consistent naming across the codebase

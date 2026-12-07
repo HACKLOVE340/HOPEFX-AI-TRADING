@@ -40,6 +40,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -75,6 +76,49 @@ try:
     _PROM_ORCH_AVAILABLE = True
 except ImportError:
     _PROM_ORCH_AVAILABLE = False
+
+# ── Hedge order capability ────────────────────────────────────────────────────
+
+_HEDGE_CALL = "place_order(symbol=, units=, order_type=, label=) with signed units and no side"
+
+
+def hedge_order_problem(place: Any, adapter: str, **call: Any) -> str | None:
+    """Why *place* (adapter *adapter*'s order method) cannot take the hedge call.
+
+    ``None`` when its signature accepts it. The caller looks the method up
+    (``getattr(broker, "place_order", None)``), so this inspection is not
+    itself an order call site.
+
+    Decided from the adapter's DECLARED signature, before anything is sent. The
+    call used to be made blind: no adapter the engine can inject accepts it
+    (measured 2026-11-24 -- every ``BrokerFactory`` class and ``OANDAStream``
+    require a ``side``, BaseBroker adapters a ``quantity``, and ``MT5Bridge``
+    has no ``place_order``), so every real activation failed with a bare
+    ``TypeError``, which cannot be told apart from one raised inside a broker
+    after it had sent the order.
+
+    It is not translated to those signatures on purpose: ``hedge_units``
+    (default 1000) would be 1000 oz on OANDA against the engine's
+    ``MAX_LIVE_POSITION_SIZE`` of 1 oz, and this path runs no kill switch, risk
+    manager, approval token or decision ledger. Wiring it to a venue is an owner
+    decision, not a signature fix.
+    """
+    call = call or {"symbol": "XAU_USD", "units": -1.0, "order_type": "MARKET", "label": "NUCLEAR_HEDGE"}
+    if not callable(place):
+        return f"hedge needs a broker adapter accepting {_HEDGE_CALL}; {adapter} has no place_order"
+    try:
+        signature = inspect.signature(place)
+    except (TypeError, ValueError):
+        return f"hedge needs a broker adapter accepting {_HEDGE_CALL}; {adapter}.place_order has no readable signature"
+    try:
+        signature.bind(**call)
+    except TypeError as exc:
+        return (
+            f"hedge needs a broker adapter accepting {_HEDGE_CALL}; "
+            f"{adapter}.place_order{signature} does not ({exc}). No shipped adapter does: nothing was sent"
+        )
+    return None
+
 
 # ── Data classes ──────────────────────────────────────────────────────────────
 
@@ -114,10 +158,15 @@ class RiskOrchestrator:
     default_max_risk : float
         Starting max-risk fraction (default 1.0 = full budget).
     hedge_units : float
-        Default units for hedge positions (default 1000 = 0.01 lot on XAU).
+        Default units for hedge positions (default 1000). On OANDA XAU_USD a
+        unit is one troy ounce, so 1000 would be 10 standard lots -- not the
+        0.01 lot this line used to claim (the engine caps live orders at 1 oz).
     broker : optional
-        Broker adapter with async place_order(symbol, units, side) method.
-        Injected lazily if not provided at construction.
+        Broker adapter whose ``place_order`` accepts
+        ``place_order(symbol=, units=, order_type=, label=)`` (signed units, no
+        side). Injected lazily if not provided at construction. No shipped
+        adapter accepts that call (see ``hedge_order_problem``), so with a real
+        adapter every hedge is refused before the broker is called.
     """
 
     # Default path for hedge-state persistence (env-overridable)
@@ -331,24 +380,24 @@ class RiskOrchestrator:
             if broker is None:
                 failure = "no broker configured"
             else:
-                try:
-                    result = await broker.place_order(
-                        symbol=symbol,
-                        units=-self._hedge_units,  # negative = short
-                        order_type="MARKET",
-                        label="NUCLEAR_HEDGE",
-                    )
-                    order_id = str(result.get("id", "")) if isinstance(result, dict) else str(result)
-                    if not order_id:
-                        # An empty response is not a fill. Recording a position
-                        # with order_id=None is how an unplaced hedge became a
-                        # tracked one.
-                        order_id = None
-                        failure = "broker returned no order id"
-                    else:
-                        logger.info("Hedge order placed: %s", order_id)
-                except Exception as exc:
-                    failure = f"{type(exc).__name__}: {exc}"
+                hedge_call = {
+                    "symbol": symbol,
+                    "units": -self._hedge_units,  # negative = short
+                    "order_type": "MARKET",
+                    "label": "NUCLEAR_HEDGE",
+                }
+                # Refused BEFORE the call when the adapter cannot take it.
+                failure = hedge_order_problem(getattr(broker, "place_order", None), type(broker).__name__, **hedge_call)
+                if failure is None:
+                    try:
+                        result = await broker.place_order(**hedge_call)
+                        from execution.broker_call import read_order_answer
+
+                        order_id, failure = read_order_answer(result)
+                        if failure is None:
+                            logger.info("Hedge order placed: %s", order_id)
+                    except Exception as exc:
+                        failure = f"{type(exc).__name__}: {exc}"
 
             if failure is not None:
                 logger.error(
@@ -439,16 +488,37 @@ class RiskOrchestrator:
                     self._alert_hedge_failure(pos.symbol, "no broker configured to close the hedge")
                     still_open.append(pos)
                     continue
+                close_call = {
+                    "symbol": pos.symbol,
+                    "units": pos.units,  # positive = buy back short
+                    "order_type": "MARKET",
+                    "label": "NUCLEAR_HEDGE_CLOSE",
+                }
+                cannot = hedge_order_problem(getattr(broker, "place_order", None), type(broker).__name__, **close_call)
+                if cannot is not None:
+                    logger.error("Hedge close on %s NOT sent (%s) — the short is STILL OPEN", pos.symbol, cannot)
+                    self._alert_hedge_failure(pos.symbol, f"close not sent: {cannot}")
+                    still_open.append(pos)
+                    continue
                 try:
                     # Close by placing opposite order
-                    await broker.place_order(
-                        symbol=pos.symbol,
-                        units=pos.units,  # positive = buy back short
-                        order_type="MARKET",
-                        label="NUCLEAR_HEDGE_CLOSE",
-                    )
+                    close_result = await broker.place_order(**close_call)
+                    # The answer used to be discarded, so a refused or silent
+                    # close dropped a still-open short from tracking.
+                    from execution.broker_call import read_order_answer
+
+                    _close_id, close_failure = read_order_answer(close_result)
+                    if close_failure is not None:
+                        logger.error(
+                            "Hedge close on %s NOT confirmed (%s) — the short is STILL OPEN",
+                            pos.symbol,
+                            close_failure,
+                        )
+                        self._alert_hedge_failure(pos.symbol, f"close not confirmed: {close_failure}")
+                        still_open.append(pos)
+                        continue
                     closed.append(pos.symbol)
-                    logger.info("Hedge closed on %s", pos.symbol)
+                    logger.info("Hedge closed on %s (order %s)", pos.symbol, _close_id)
                 except Exception as exc:
                     logger.error("Failed to close hedge on %s: %s — the short is STILL OPEN", pos.symbol, exc)
                     self._alert_hedge_failure(pos.symbol, f"close failed: {type(exc).__name__}: {exc}")

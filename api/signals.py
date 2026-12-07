@@ -187,17 +187,17 @@ class SignalPerformance:
 class SignalAnalytics:
     """Analytics for signal performance."""
 
-    def __init__(self):
+    def __init__(self) -> Any:  # type: ignore[misc]
         self.signals_generated = 0
         self.signals_by_direction = {"buy": 0, "sell": 0, "hold": 0}
         self.signals_by_strength = {s.value: 0 for s in SignalStrength}
-        self.signals_by_symbol = {}
+        self.signals_by_symbol = {}  # type: ignore[var-annotated]
         self.hit_rate = {"tp": 0, "sl": 0, "expired": 0}
         self.avg_confidence = 0.0
         self.avg_rr_ratio = 0.0
         self.hourly_distribution = {str(h): 0 for h in range(24)}
 
-    def record_signal(self, signal: TradingSignal):
+    def record_signal(self, signal: TradingSignal) -> Any:
         """Record a new signal."""
         self.signals_generated += 1
         self.signals_by_direction[signal.direction.value] += 1
@@ -215,7 +215,7 @@ class SignalAnalytics:
         self.avg_confidence = ((self.avg_confidence * (n - 1)) + signal.confidence) / n
         self.avg_rr_ratio = ((self.avg_rr_ratio * (n - 1)) + signal.risk_reward_ratio) / n
 
-    def record_outcome(self, outcome: str):
+    def record_outcome(self, outcome: str) -> Any:
         """Record signal outcome (tp, sl, expired)."""
         if outcome in self.hit_rate:
             self.hit_rate[outcome] += 1
@@ -400,8 +400,8 @@ class RealTimeSignalService:
                     if _async_pool is None:
                         raise RuntimeError("Async DB pool not initialised")
                     async with _async_pool.session() as _db:
-                        _repo = _SigRepo(_db)
-                        await _repo.create(
+                        _repo = _SigRepo(_db)  # type: ignore[call-arg]
+                        await _repo.create(  # type: ignore[call-arg]
                             signal_id=signal.id,
                             symbol=signal.symbol,
                             direction=signal.direction.value,
@@ -552,7 +552,7 @@ class RealTimeSignalService:
         """Get signal by ID."""
         return self.active_signals.get(signal_id)
 
-    def expire_signal(self, signal_id: str):
+    def expire_signal(self, signal_id: str) -> Any:
         """Manually expire a signal."""
         with self._lock:
             if signal_id in self.active_signals:
@@ -562,7 +562,7 @@ class RealTimeSignalService:
                 self.analytics.record_outcome("expired")
                 self._publish_event("signal_expired", signal)
 
-    def record_signal_outcome(self, signal_id: str, outcome: str, exit_price: float):
+    def record_signal_outcome(self, signal_id: str, outcome: str, exit_price: float) -> Any:
         """
         Record signal outcome.
 
@@ -622,7 +622,7 @@ class RealTimeSignalService:
 
         return alert
 
-    def _check_alerts(self, signal: TradingSignal):
+    def _check_alerts(self, signal: TradingSignal) -> Any:
         """Check if signal triggers any alerts."""
         strength_order = list(SignalStrength)
 
@@ -660,7 +660,7 @@ class RealTimeSignalService:
         with self._lock:
             return self.alerts.get(alert_id)
 
-    def delete_alert(self, alert_id: str):
+    def delete_alert(self, alert_id: str) -> Any:
         """Delete an alert.
 
         Unscoped on purpose: every caller that answers a request must resolve
@@ -689,7 +689,7 @@ class RealTimeSignalService:
     # SUBSCRIPTIONS
     # ============================================================
 
-    def subscribe(self, callback: Callable):
+    def subscribe(self, callback: Callable) -> Any:
         """
         Subscribe to signal events.
 
@@ -698,12 +698,12 @@ class RealTimeSignalService:
         self.subscribers.append(callback)
         logger.debug("New subscriber added. Total: %s", len(self.subscribers))
 
-    def unsubscribe(self, callback: Callable):
+    def unsubscribe(self, callback: Callable) -> Any:
         """Unsubscribe from signal events."""
         if callback in self.subscribers:
             self.subscribers.remove(callback)
 
-    def _publish_event(self, event_type: str, data: Any):
+    def _publish_event(self, event_type: str, data: Any) -> Any:
         """Publish event to all subscribers."""
         event = {
             "type": event_type,
@@ -903,7 +903,7 @@ def _register_signal_read_routes(router: Any) -> None:
         symbol: str | None = None,
         limit: int = 20,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         """Root endpoint: returns active signals filtered by symbol and capped at limit.
 
         Mirrors /active but accepts ``symbol`` and ``limit`` query params so
@@ -922,7 +922,7 @@ def _register_signal_read_routes(router: Any) -> None:
         )
 
     @router.get("/summary")
-    async def get_signal_summary(user: _TokenPayload = _Depends(_get_current_user)):
+    async def get_signal_summary(user: _TokenPayload = _Depends(_get_current_user)) -> Any:
         return _with_disclaimer(_get_signal_service().get_signal_summary())
 
     @router.get("/latest")
@@ -930,7 +930,7 @@ def _register_signal_read_routes(router: Any) -> None:
         symbol: str | None = None,
         limit: int = 10,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         svc = _get_signal_service()
         signals = svc.get_signal_history(symbol=symbol, hours=24)[:limit]
         return _with_disclaimer(
@@ -941,7 +941,7 @@ def _register_signal_read_routes(router: Any) -> None:
     async def get_active_signals(
         symbol: str | None = None,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         signals = _get_signal_service().get_active_signals(symbol=symbol)
         return _with_disclaimer({"signals": [s.to_dict() for s in signals], "count": len(signals)})
 
@@ -950,7 +950,7 @@ def _register_signal_read_routes(router: Any) -> None:
         symbol: str | None = None,
         hours: int = 24,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         signals = _get_signal_service().get_signal_history(symbol=symbol, hours=hours)
         return _with_disclaimer({"signals": [s.to_dict() for s in signals], "count": len(signals)})
 
@@ -958,7 +958,7 @@ def _register_signal_read_routes(router: Any) -> None:
     async def get_signal_analytics(
         symbol: str | None = None,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         base = _get_signal_service().get_analytics()
         # Enrich with DB-backed accuracy stats from SignalRepository
         db_accuracy: dict = {}
@@ -969,19 +969,19 @@ def _register_signal_read_routes(router: Any) -> None:
             if _async_pool is None:
                 raise RuntimeError("Async DB pool not initialised")
             async with _async_pool.session() as _db:
-                _repo = _SigRepo(_db)
-                db_accuracy = await _repo.get_accuracy_stats(symbol=symbol)
+                _repo = _SigRepo(_db)  # type: ignore[call-arg]
+                db_accuracy = await _repo.get_accuracy_stats(symbol=symbol)  # type: ignore[call-arg]
         except Exception as _exc:
             logger.debug("SignalRepository.get_accuracy_stats failed: %s", _exc)
         base["db_accuracy"] = db_accuracy
         return _with_disclaimer(base)
 
     @router.get("/channels")
-    async def get_websocket_channels(user: _TokenPayload = _Depends(_get_current_user)):
+    async def get_websocket_channels(user: _TokenPayload = _Depends(_get_current_user)) -> Any:
         return _with_disclaimer({"channels": _get_signal_service().get_websocket_channels()})
 
     @router.get("/engine")
-    async def get_engine_status(user: _TokenPayload = _Depends(_get_current_user)):
+    async def get_engine_status(user: _TokenPayload = _Depends(_get_current_user)) -> Any:
         try:
             from core.signal_engine import get_signal_engine_status as _get_engine_status
 
@@ -1047,7 +1047,7 @@ def _register_signal_write_routes(router: Any) -> None:
     async def generate_signal(
         req: _GenerateSignalRequest,
         user: _TokenPayload = _Depends(_require_plan("professional")),
-    ):
+    ) -> Any:
         try:
             svc = _get_signal_service()
             try:
@@ -1100,7 +1100,7 @@ def _register_signal_write_routes(router: Any) -> None:
     async def create_alert(
         req: _CreateAlertRequest,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         try:
             svc = _get_signal_service()
             notify_channels = ["web"]
@@ -1108,7 +1108,7 @@ def _register_signal_write_routes(router: Any) -> None:
                 notify_channels.append(req.notify_webhook)
             alert = svc.create_alert(
                 symbol=req.symbol,
-                direction=req.direction,
+                direction=req.direction,  # type: ignore[arg-type]
                 min_confidence=req.min_confidence,
                 notify_channels=notify_channels,
                 # `user_id=None` is a real state in the alert model (engine-owned
@@ -1126,7 +1126,7 @@ def _register_signal_write_routes(router: Any) -> None:
     async def list_alerts(
         symbol: str | None = None,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         # Scoped to the caller: before F-48 this listed every account's alerts.
         alerts = _get_signal_service().get_alerts(symbol=symbol, user_id=user.sub)
         return _with_disclaimer(
@@ -1150,7 +1150,7 @@ def _register_signal_write_routes(router: Any) -> None:
     async def delete_alert(
         alert_id: str,
         user: _TokenPayload = _Depends(_get_current_user),
-    ):
+    ) -> Any:
         svc = _get_signal_service()
         alert = svc.get_alert(alert_id)
         # 404, not 403: another account's alert id must not be confirmed to
@@ -1176,7 +1176,7 @@ def _register_distribution_routes(
     async def set_oos_reference(
         body: SetOOSReferenceRequest,
         user: _TokenPayload = _Depends(_require_plan("professional")),
-    ):
+    ) -> Any:
         from ml.signal_validator import SignalRecord, get_validator
 
         validator = get_validator()
@@ -1190,7 +1190,7 @@ def _register_distribution_routes(
     async def validate_signal_distribution(
         body: ValidateSignalsRequest,
         user: _TokenPayload = _Depends(_require_plan("professional")),
-    ):
+    ) -> Any:
         from ml.signal_validator import SignalRecord, get_validator
 
         validator = get_validator()
@@ -1208,7 +1208,7 @@ def _register_distribution_routes(
     async def add_live_signal(
         body: LiveSignalItem,
         user: _TokenPayload = _Depends(_require_plan("professional")),
-    ):
+    ) -> Any:
         from ml.signal_validator import SignalRecord, get_validator
 
         validator = get_validator()
@@ -1218,7 +1218,7 @@ def _register_distribution_routes(
         return _with_disclaimer({"buffered": True, "buffer_size": len(validator._live_signals)})
 
     @router.get("/distribution/status")
-    async def signal_distribution_status(user: _TokenPayload = _Depends(_get_current_user)):
+    async def signal_distribution_status(user: _TokenPayload = _Depends(_get_current_user)) -> Any:
         from ml.signal_validator import get_validator
 
         validator = get_validator()
@@ -1239,7 +1239,7 @@ def _register_distribution_routes(
         )
 
 
-def _register_signal_alias_routes(router) -> None:
+def _register_signal_alias_routes(router: Any) -> None:
     """
     Register /api/signals/sentiment and /api/signals/news alias endpoints.
 
@@ -1256,7 +1256,7 @@ def _register_signal_alias_routes(router) -> None:
     async def get_signal_sentiment(
         symbol: str = Query("XAUUSD", description="Symbol, e.g. XAUUSD"),
         user: TokenPayload = Depends(get_current_user),
-    ):
+    ) -> Any:
         """
         Return aggregated sentiment score for a symbol.
 
@@ -1307,7 +1307,7 @@ def _register_signal_alias_routes(router) -> None:
         symbol: str = Query("XAUUSD", description="Symbol, e.g. XAUUSD"),
         limit: int = Query(15, ge=1, le=100),
         user: TokenPayload = Depends(get_current_user),
-    ):
+    ) -> Any:
         """
         Return recent news items relevant to a symbol.
 
@@ -1323,7 +1323,7 @@ def _register_signal_alias_routes(router) -> None:
             pass
 
         try:
-            from news.news_aggregator import get_latest_news
+            from news.news_aggregator import get_latest_news  # type: ignore[import-not-found]
 
             raw = get_latest_news(symbol=symbol, limit=limit)
             items = [

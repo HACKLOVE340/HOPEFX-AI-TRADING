@@ -1,0 +1,31 @@
+{
+  "status": "MEASURED",
+  "n": 1919,
+  "sessions": 16,
+  "detector": "energy",
+  "quantiles_ms": {
+    "p10": -430.0,
+    "p25": -130.0,
+    "p50": 240.0,
+    "p75": 1025.0,
+    "p90": 1990.0
+  },
+  "mean_ms": 533.9812402292861,
+  "overlap_share": 0.3465346534653465,
+  "share_in_published_band": 0.34549244398124024,
+  "share_over_600ms": 0.3559145388223033,
+  "source": "otoearth/otoSpeech-full-duplex-280h",
+  "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); attribution: otoearth, otoSpeech full-duplex 280h",
+  "measured_on": "2026-11-30",
+  "revision": "0001f929 (short form; detect-secrets flags the full 40-hex sha)",
+  "files": [
+    "data/train/shard-000000.tar",
+    "data/train/shard-000001.tar"
+  ],
+  "method": "ai.evals.otospeech_gaps (energy detector per channel, 16 kHz, Heldner & Edlund-style floor transfers, redacted ranges skipped, gaps over 10 s dropped)",
+  "caveats": [
+    "detector is the energy incumbent, not validated against hand labels",
+    "channel bleed can create false overlaps",
+    "16 sessions from 2 of 151 shards: a sample, not the corpus"
+  ]
+}

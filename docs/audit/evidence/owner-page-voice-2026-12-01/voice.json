@@ -1,0 +1,54 @@
+{
+  "at": "2026-12-01T05:07:05.032Z",
+  "src": "/api/presence/world/page?v=2026-12-01-real-data",
+  "default_off": "false",
+  "speak_requests_while_off": 0,
+  "after_click": "true",
+  "captions": [
+    "You asked why this route.",
+    "The route is BALANCED.",
+    "Here is why, and each claim names its source.",
+    "Sources are on the right. Each has an age. A figure without a source would be marked UNMEASURED."
+  ],
+  "speak_requests": [
+    {
+      "ms_after_explain": 4691,
+      "status": 200,
+      "type": "audio/wav",
+      "bytes": 63532,
+      "text": "You asked why this route."
+    },
+    {
+      "ms_after_explain": 9198,
+      "status": 200,
+      "type": "audio/wav",
+      "bytes": 63532,
+      "text": "The route is BALANCED."
+    },
+    {
+      "ms_after_explain": 12904,
+      "status": 200,
+      "type": "audio/wav",
+      "bytes": 120876,
+      "text": "Here is why, and each claim names its source."
+    },
+    {
+      "ms_after_explain": 18034,
+      "status": 200,
+      "type": "audio/wav",
+      "bytes": 259116,
+      "text": "Sources are on the right. Each has an age. A figure without a source would be marked UNMEASURED."
+    }
+  ],
+  "audio_starts": [
+    {
+      "at": 47183.799999999814,
+      "dur": 1.3226530612244898
+    },
+    {
+      "at": 62145.39999999944,
+      "dur": 5.3973242630385485
+    }
+  ],
+  "every_request_was_a_caption": true
+}

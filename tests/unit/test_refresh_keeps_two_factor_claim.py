@@ -108,7 +108,9 @@ class TestClaimSurvivesRefresh:
 
         _make_user(session_factory, "owner")
         secret = _enrol_totp(svc, "owner")
-        tokens = _login(svc, "owner", totp_code=pyotp.TOTP(secret).now())
+        tokens = _login(
+            svc, "owner", totp_code=pyotp.TOTP(secret).at(__import__("time").time() + 30)
+        )  # enrolment used this step; steps are single-use (TRB-10)
         assert _claim(tokens["access_token"]) is True
 
         current = tokens

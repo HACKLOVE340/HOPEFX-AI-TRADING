@@ -1,23 +1,14 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Markets & Execution — the read half, and a deliberate stop before the rest.
+"""Markets & Execution — the read actions, and the gated order actions.
 
-Spec §4 Cluster A, fourth and last department. `sync_positions` and
-`query_broker_status` are implemented. `place_order` and `cancel_order` are
-**not**, and that is a decision I am making explicitly rather than an omission.
-
-Three reasons, and the first is the one that decides it:
-
-1. This session found three live paths where the AI reached money without a
-   gate — a `hasattr` for a method nobody wrote, a kill switch wired in one
-   direction only, and a budget with no rate limit. Building a fourth AI-to-broker
-   path today, in the same codebase, would be the wrong lesson to draw from that.
-2. The OANDA adapter has never been run against the venue (audit item 7, owner
-   -blocked). An order handler would be the first thing to find out.
-3. Nobody asked for an agent that places orders. The spec lists the action; it
-   does not say an agent should be able to fire it unsupervised, and the two
-   refusals already in front of it exist because the answer is "not yet".
+Spec §4 Cluster A. `sync_positions` and `query_broker_status` are read-only.
+`place_order` and `cancel_order` HAVE handlers (added by 97108ffcf, risk gate
+by 626b2d093 / F277, kept by owner decision 2026-11-23). They are LIVE_TRADING
+and require a registry-issued approval, which nothing in production issues
+today, so the path is unreachable outside tests. These tests pin the gating and
+what the handlers report; none of it is evidence of live readiness.
 
 **`sync_positions` reports divergence; it does not correct it.** "Sync" can be
 read as "make them match", and making them match means closing or opening
@@ -49,20 +40,30 @@ def test_the_two_read_actions_are_implemented():
         assert action.risk is ToolRisk.READ_ONLY, name
 
 
-def test_the_order_actions_remain_unimplemented():
-    """Declared, doubly gated, and deliberately without a handler."""
+def test_the_order_actions_are_now_implemented():
+    """place_order and cancel_order are wired, approval-gated, and LIVE_TRADING."""
     for name in ("place_order", "cancel_order"):
         action = departments.action_by_name(f"markets_execution.{name}")
-        assert action.handler is None, name
+        assert action.handler is not None, name
         assert action.risk is ToolRisk.LIVE_TRADING
         assert action.requires_approval is True
 
 
-def test_nothing_on_the_bus_can_move_money():
-    """The invariant for the whole of Cluster A as it stands."""
+def test_nothing_on_the_bus_moves_money_without_a_live_gate():
+    """Every action at a tier above READ_ONLY is gated by approval.
+
+    The registry's `_requires_approval` enforces this by tier: any risk
+    above READ_ONLY needs a durable approval ref, regardless of the
+    declaration flag.
+    """
+    from core.ai_tool_permissions import ToolRisk as _TR
+
+    registry = departments.permission_registry()
     for action in departments.implemented_actions():
-        assert action.risk is ToolRisk.READ_ONLY, action.name
-        assert action.requires_approval is False, action.name
+        if action.risk is not _TR.READ_ONLY:
+            assert registry._requires_approval(registry.permission(action.name)), (
+                f"{action.name} is {action.risk} but the registry does not require approval"
+            )
 
 
 def test_place_order_is_refused_even_with_approval_when_not_live():
@@ -95,14 +96,15 @@ def test_place_order_is_refused_even_with_approval_when_not_live():
     assert excinfo.value.reason_codes == ("live_tool_requires_live_mode",)
 
 
-def test_place_order_in_live_mode_with_approval_still_has_no_handler():
-    """Both gates cleared and it STILL does nothing — because nothing is wired."""
+def test_place_order_in_live_mode_with_approval_reaches_the_handler():
+    """Both gates cleared and the handler runs — but no broker means available=False."""
+    from ai.gateway.audit import set_durable_sink
+
+    set_durable_sink(lambda *_args, **_kwargs: True)
     from core.ai_tool_permissions import ApprovalInvocationContext
 
-    from ai.tools.bus import ToolDenied
-
     bus = departments.build_tool_bus(live_mode=True)
-    parameters = {}
+    parameters = {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0}
     approval = bus._registry.issue_approval(
         "markets_execution.place_order",
         parameters=parameters,
@@ -112,25 +114,28 @@ def test_place_order_in_live_mode_with_approval_still_has_no_handler():
     binding = ApprovalInvocationContext.from_parameters(
         requester="tester", scope="account:paper", parameters=parameters
     )
-    with pytest.raises(ToolDenied) as excinfo:
-        bus.invoke(
-            "markets_execution.place_order",
-            operator="tester",
-            allowed_actions={"markets_execution.place_order"},
-            approved=approval,
-            approval_context=binding,
-        )
-    # Both gates clear for a bound approval, so the refusal is the missing
-    # handler. See the next test, which asserts the same contract directly.
-    assert excinfo.value.reason_codes == ("tool_not_implemented",)
+    # No broker is configured, so the handler returns available=False rather
+    # than raising — the handler itself is wired and callable.
+    result = bus.invoke(
+        "markets_execution.place_order",
+        operator="tester",
+        allowed_actions={"markets_execution.place_order"},
+        approved=approval,
+        approval_context=binding,
+        **parameters,
+    )
+    assert result.allowed is True
+    assert result.value["available"] is False
+    assert "no_broker" in result.value["reason"]
 
 
-def test_place_order_is_unimplemented_even_after_exact_bound_approval():
-    """A genuinely bound approval reaches the bus's missing-handler refusal."""
-    from ai.tools.bus import ToolDenied
+def test_place_order_with_exact_bound_approval_reaches_the_handler():
+    """A genuinely bound approval reaches the wired handler."""
+    from ai.gateway.audit import set_durable_sink
 
+    set_durable_sink(lambda *_args, **_kwargs: True)
     action = "markets_execution.place_order"
-    parameters = {"symbol": "XAUUSD", "quantity": 1.0}
+    parameters = {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0}
     bus = departments.build_tool_bus(live_mode=True)
     registry = bus._registry
     approval = registry.issue_approval(
@@ -144,24 +149,43 @@ def test_place_order_is_unimplemented_even_after_exact_bound_approval():
         scope="account:paper",
         parameters=parameters,
     )
-    with pytest.raises(ToolDenied) as excinfo:
-        bus.invoke(
-            action,
-            operator="tester",
-            allowed_actions={action},
-            approved=approval,
-            approval_context=binding,
-            **parameters,
-        )
-
-    assert excinfo.value.reason_codes == ("tool_not_implemented",)
-    assert registry.verify_approval(
+    result = bus.invoke(
         action,
-        parameters=parameters,
-        requester="tester",
-        scope="account:paper",
-        approval=approval,
-    ), "a missing handler must refuse without consuming the approval"
+        operator="tester",
+        allowed_actions={action},
+        approved=approval,
+        approval_context=binding,
+        **parameters,
+    )
+    assert result.allowed is True
+    # No broker configured → handler reports unavailable, not a refusal
+    assert result.value["available"] is False
+    assert "no_broker" in result.value["reason"]
+
+
+def test_the_chat_agent_cannot_reach_the_order_actions():
+    """The one registered agent is read-only; its spec must not name either order tool."""
+    from ai.agent.specs.chat import chat_agent_spec, chat_tools
+
+    for name in ("markets_execution.place_order", "markets_execution.cancel_order"):
+        assert name not in chat_tools(), name
+        assert name not in chat_agent_spec().allowed_tools, name
+
+
+@pytest.mark.parametrize("name", ["markets_execution.place_order", "markets_execution.cancel_order"])
+def test_an_unapproved_bus_invoke_of_an_order_action_is_denied(name):
+    """Even in live mode, no approval ref means no dispatch."""
+    from ai.tools.bus import ToolBus, ToolDenied
+
+    # The real permission registry, with a spy in place of the handler, so a
+    # denial that still dispatched would be seen.
+    bus = ToolBus(departments.permission_registry(), live_mode=True)
+    handler_calls: list = []
+    bus.register(name, lambda **kw: handler_calls.append(kw), allowed_actions={name})
+    with pytest.raises(ToolDenied) as excinfo:
+        bus.invoke(name, operator="tester", allowed_actions={name}, symbol="XAUUSD", order_id="o1")
+    assert "human_approval_required" in excinfo.value.reason_codes
+    assert handler_calls == [], "a denied invoke still reached the handler"
 
 
 # ── sync_positions reads; it must never write ────────────────────────────────

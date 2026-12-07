@@ -111,6 +111,13 @@ class GoldTick:
     Note: spread is computed as ask - bid when not explicitly provided.
     Because this is a frozen dataclass, spread must be passed explicitly
     or computed before construction. Use GoldTick.make() for auto-spread.
+
+    Synthetic data provenance (P0 — financial integrity):
+        ``is_synthetic``, ``source_type``, ``source_id``, ``environment``
+        and ``data_quality`` carry explicit data-class metadata. Synthetic
+        ticks set ``is_synthetic=True`` and ``source_type="synthetic"``.
+        These fields default to None/live values so existing construction
+        paths that don't pass them behave as before (treated as non-synthetic).
     """
 
     symbol: str  # always "XAU_USD"
@@ -124,6 +131,12 @@ class GoldTick:
     spread: float = 0.0
     lineage_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     raw: dict[str, Any] | None = field(default=None, compare=False)
+    # ── Synthetic data provenance (P0 — financial integrity) ──
+    is_synthetic: bool = False
+    source_type: str | None = None
+    source_id: str | None = None
+    environment: str | None = None
+    data_quality: str | None = None
 
     def __post_init__(self) -> None:
         # Auto-compute spread when not explicitly set (spread == 0 but ask > bid)
@@ -164,6 +177,53 @@ class GoldTick:
         # skew or a parse error and must never be treated as live — otherwise a
         # negative age trivially passes the upper bound.
         return -_FUTURE_SKEW_TOLERANCE_S() <= age <= budget
+
+
+# ── Provenance across serialised copies ───────────────────────────────────────
+
+#: ``data_quality`` set on a tick restored from a record that did not prove its
+#: provenance (written before provenance was persisted, or with a malformed flag).
+PROVENANCE_UNKNOWN = "provenance_unknown"
+
+PROVENANCE_FIELDS = ("is_synthetic", "source_type", "source_id", "environment", "data_quality")
+
+
+def provenance_record(tick: GoldTick) -> dict[str, Any]:
+    """The provenance fields of ``tick``, for any serialised copy of it (Redis, pub/sub)."""
+    return {
+        "is_synthetic": bool(tick.is_synthetic),
+        "source_type": tick.source_type,
+        "source_id": tick.source_id,
+        "environment": tick.environment,
+        "data_quality": tick.data_quality,
+    }
+
+
+def provenance_from_record(record: dict[str, Any]) -> dict[str, Any]:
+    """Restore provenance from a serialised record, failing closed.
+
+    A record whose ``is_synthetic`` is absent or is not a real boolean has not
+    proven that its price came from a real feed. It is restored as
+    ``is_synthetic=True`` with ``data_quality=PROVENANCE_UNKNOWN`` so that the
+    live-order synthetic-data guard refuses it, rather than reading it as the
+    dataclass default ``False`` (proven real).
+    """
+    flag = record.get("is_synthetic")
+    if not isinstance(flag, bool):
+        return {
+            "is_synthetic": True,
+            "source_type": record.get("source_type"),
+            "source_id": record.get("source_id"),
+            "environment": record.get("environment"),
+            "data_quality": PROVENANCE_UNKNOWN,
+        }
+    return {
+        "is_synthetic": flag,
+        "source_type": record.get("source_type"),
+        "source_id": record.get("source_id"),
+        "environment": record.get("environment"),
+        "data_quality": record.get("data_quality"),
+    }
 
 
 # ── OHLCV bar ─────────────────────────────────────────────────────────────────

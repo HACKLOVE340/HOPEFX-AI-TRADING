@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -83,12 +84,25 @@ class _TokenBlacklist:
     def _redacted(target: str) -> str:
         """*target* with any credential in it replaced, for logs and errors.
 
-        A Redis URL may carry the password (`redis://:secret@host:6379/0`) or an
-        ACL user's, and this string reaches log lines and readiness messages.
+        A Redis URL may carry the password four ways, and this string reaches log lines and the
+        readiness payload: `redis://:secret@host:6379/0`, the ACL user's `redis://user:secret@host`,  # pragma: allowlist secret -- placeholder examples, not credentials
+        `redis://host:6379?password=secret` and `?auth=secret` (both accepted by redis-py, both
+        emitted by managed providers), or the secret under a key no grammar names at all.
+
+        The query-string forms are the ones this helper used to miss, so a deployment that pastes a
+        managed connection string into `REDIS_URL` printed its credential to the application log
+        while every `user:pass@` test passed. The final pass replaces any surviving occurrence of
+        the configured `REDIS_PASSWORD` by value: it is the only one that can catch an unfamiliar
+        parameter name, and it is exact — a substring of the secret in a host name is not a secret.
         """
         password = os.getenv("REDIS_PASSWORD")
         if password:
             target = target.replace(f":{password}@", ":***@")
+        # A parameter, not userinfo: mask only the value, and only for the keys that mean
+        # "credential", so `?password_policy=strict` keeps its readable value.
+        target = re.sub(r"([?&](?:password|auth|token|secret)=)[^&\s]*", r"\1***", target)
+        if password:
+            target = target.replace(password, "***")
         if "://" in target and "@" in target.split("://", 1)[1]:
             scheme, _, rest = target.partition("://")
             creds, _, host = rest.rpartition("@")
@@ -151,10 +165,11 @@ class _TokenBlacklist:
             where = self._redacted(url) if url else "<REDIS_URL unset>"
             password = os.getenv("REDIS_PASSWORD") or None
             from redis_url import redis_url_with_password
+
             if kind == "url":
                 if not url:
                     raise ValueError("REDIS_URL is set but empty after whitespace")
-                client = _redis_lib.Redis.from_url(
+                client = _redis_lib.Redis.from_url(  # type: ignore[attr-defined]
                     redis_url_with_password(url),
                     password=None,  # already in the URL, or absent by configuration
                     socket_connect_timeout=0.5,
@@ -167,7 +182,7 @@ class _TokenBlacklist:
             else:
                 host = os.getenv("REDIS_HOST", "localhost")
                 port = int(os.getenv("REDIS_PORT", "6379"))
-                client = _redis_lib.Redis(
+                client = _redis_lib.Redis(  # type: ignore[attr-defined]
                     host=host,
                     port=port,
                     password=password,
@@ -421,10 +436,57 @@ try:
         return _pyotp.random_base32()
 
     def get_totp_uri(secret: str, email: str) -> str:
-        return _pyotp.totp.TOTP(secret).provisioning_uri(email, issuer_name="HOPEFX")
+        # `name` became keyword-only in pyotp 2.10, and the declared range
+        # (`pyotp>=2.9.0,<3.0.0`) installs 2.12 — so the positional form raised
+        # `TypeError: TOTP.provisioning_uri() takes 1 positional argument but 2
+        # positional arguments (and 1 keyword-only argument) were given` on every
+        # 2FA enrolment. Keyword form works on both sides of that line, which is why
+        # the fix is here rather than a pin change.
+        return _pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="HOPEFX")
 
-    def verify_totp(secret: str, code: str) -> bool:
-        return _pyotp.TOTP(secret).verify(code, valid_window=1)
+    def verify_totp(secret: str, code: str, *, user_id: str | None = None) -> bool:
+        """Verify a TOTP code, refusing rather than raising on a broken secret.
+
+        With ``user_id``, the accepted time step is claimed in ``auth.totp_replay``
+        and a second use of that step by the same user is refused (TRB-10). Every
+        ``AuthService`` call site passes it; without it the step is not recorded.
+
+        Measured 2026-11-14: `pyotp.TOTP(secret)` raises for a secret that is not
+        decodable base32 — `Error: Non-base32 digit found` for `'   '` or
+        `'!!!!'`, `ValueError: Secrets must be at least 80 bits` for `''` — and
+        `AuthService.login` calls this with no try/except around it. A corrupt or
+        truncated `totp_secret` column therefore escaped `login()` as an
+        exception: a 500 carrying a library error message, instead of a refusal
+        and an audit row. It also meant the failure was neither counted against
+        the lockout nor recorded as `invalid_2fa`.
+
+        A secret that cannot be decoded cannot verify anything, so the honest
+        answer is False — the same answer a wrong code gets. The distinction
+        that matters is between "this code is wrong" and "this account's 2FA is
+        broken", and both are refusals; logging at warning level preserves the
+        second without turning it into a crash.
+        """
+        try:
+            totp = _pyotp.TOTP(secret)
+            if user_id is None:
+                return bool(totp.verify(code, valid_window=1))
+            import hmac as _hmac
+
+            from auth.totp_replay import claim as _claim_step
+
+            now_step = int(time.time()) // int(totp.interval)
+            for offset in (0, -1, 1):
+                step = now_step + offset
+                if _hmac.compare_digest(str(totp.generate_otp(step)), str(code)):
+                    return _claim_step(user_id, step, now_step)
+            return False
+        except Exception as exc:  # pyotp raises Error/ValueError/TypeError here
+            logger.warning(
+                "auth: TOTP secret unusable (%s) — refusing the code rather than raising: %s",
+                type(exc).__name__,
+                exc,
+            )
+            return False
 
 except ImportError:
 
@@ -434,7 +496,7 @@ except ImportError:
     def get_totp_uri(secret: str, email: str) -> str:
         return f"otpauth://totp/HOPEFX:{email}?secret={secret}&issuer=HOPEFX"
 
-    def verify_totp(secret: str, code: str) -> bool:
+    def verify_totp(secret: str, code: str, *, user_id: str | None = None) -> bool:
         logger.warning("pyotp not installed — 2FA verification always fails")
         return False
 
@@ -848,11 +910,39 @@ class AuthService:
             if user.totp_enabled:
                 if not totp_code:
                     return False, "2FA code required", None
-                plain_secret = decrypt_totp_secret(user.totp_secret)
-                if not verify_totp(plain_secret, totp_code):
+                try:
+                    plain_secret = decrypt_totp_secret(user.totp_secret)
+                except Exception as _secret_exc:
+                    # A secret that cannot be decrypted is not a wrong code; it
+                    # is an account whose 2FA cannot be evaluated. Refuse, record
+                    # it, and do not leak the codec's error to the client.
+                    logger.error(
+                        "auth: cannot decrypt TOTP secret for user=%s (%s) — refusing login",
+                        user.id,
+                        type(_secret_exc).__name__,
+                    )
+                    _record(False, "totp_secret_unreadable")
+                    return False, "Two-factor authentication is unavailable for this account. Contact support.", None
+                if not verify_totp(plain_secret, totp_code, user_id=user.id):
                     _record(False, "invalid_2fa")
                     return False, "Invalid 2FA code", None
                 _totp_verified = True
+            else:
+                # 2026-11-18: this branch used to set `_totp_verified = True`, reasoned that
+                # an account with no factor has nothing to verify, and noted that this is
+                # what keeps superadmin nuclear endpoints reachable for a single operator.
+                # Both halves were load-bearing and they were tangled: the claim is read by
+                # `require_superadmin_2fa` and `api/ml_ops.py` as *"this token was issued
+                # after a TOTP check"* (owner decision D5), so granting it to an account that
+                # never enrolled TOTP made a password-only login nuclear-capable — and no
+                # consumer could tell the difference. The claim now means exactly one thing.
+                #
+                # "This account has no second factor configured" is still a fact worth
+                # carrying, so it is its own claim below (`second_factor_required`), and the
+                # gates that needed the old behaviour get it honestly: see
+                # `api.auth.factor_policy_satisfied` for the trader-level authority ladder and
+                # `api.superadmin._shared` for the development-only escape hatch.
+                _totp_verified = False
 
             # Issue tokens
             access_token = self._create_access_token(user, two_factor_verified=_totp_verified)
@@ -1168,7 +1258,7 @@ class AuthService:
             if not user or not user.totp_secret:
                 return False, "2FA not set up"
             plain_secret = decrypt_totp_secret(user.totp_secret)
-            if not verify_totp(plain_secret, code):
+            if not verify_totp(plain_secret, code, user_id=user.id):
                 return False, "Invalid code"
             user.totp_enabled = True
             session.commit()
@@ -1195,7 +1285,7 @@ class AuthService:
             if not getattr(user, "totp_enabled", False) or not user.totp_secret:
                 return False, "this account has no active TOTP secret, so it cannot prove a second factor"
             plain_secret = decrypt_totp_secret(user.totp_secret)
-            if not verify_totp(plain_secret, code):
+            if not verify_totp(plain_secret, code, user_id=user.id):
                 return False, "Invalid code"
         return True, "the TOTP code verified against this account's own secret"
 
@@ -1207,7 +1297,7 @@ class AuthService:
             if not user or not user.totp_enabled:
                 return False, "2FA not enabled"
             plain_secret = decrypt_totp_secret(user.totp_secret)
-            if not verify_totp(plain_secret, code):
+            if not verify_totp(plain_secret, code, user_id=user.id):
                 return False, "Invalid code"
             user.totp_enabled = False
             user.totp_secret = None
@@ -1217,6 +1307,9 @@ class AuthService:
     # ── Helpers ───────────────────────────────────────────────────────────────
 
     def _create_access_token(self, user, two_factor_verified: bool = False) -> str:
+        # `second_factor_required` is deliberately separate from `two_factor_verified`.
+        # Collapsing them is what made "no factor configured" indistinguishable from "factor
+        # proved", and a consumer cannot be stricter than a token that does not distinguish.
         from auth.jwt import JWT_AUDIENCE, JWT_ISSUER
 
         now = _now()
@@ -1234,6 +1327,7 @@ class AuthService:
             "iss": JWT_ISSUER,
             "aud": JWT_AUDIENCE,
             "two_factor_verified": two_factor_verified,
+            "second_factor_required": bool(getattr(user, "totp_enabled", False)),
         }
         return jwt.encode(payload, _get_secret(), algorithm=ALGORITHM)
 

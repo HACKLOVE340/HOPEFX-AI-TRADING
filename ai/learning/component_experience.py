@@ -350,9 +350,9 @@ class ComponentExperienceBridge:
         decision_event_id = None
         if input_event_id is not None:
             decision_event_id = (
-                input_event.parent_event_id
-                if input_event.event_type == "rl_state" and input_event.parent_event_id
-                else input_event.event_id
+                input_event.parent_event_id  # type: ignore[union-attr]
+                if input_event.event_type == "rl_state" and input_event.parent_event_id  # type: ignore[union-attr]
+                else input_event.event_id  # type: ignore[union-attr]
             )
         identity = {
             "component_kind": kind.value,
@@ -386,7 +386,7 @@ class ComponentExperienceBridge:
             "input_sample_id": input_sample_id,
             "input_event_id": input_event_id,
             "decision_event_id": decision_event_id,
-            "input_event_sha256": input_event.event_sha256 if input_event_id else None,
+            "input_event_sha256": input_event.event_sha256 if input_event_id else None,  # type: ignore[union-attr]
             "output_sha256": output_digest,
             "output_summary": summary,
             "available_at": available.isoformat(),
@@ -608,7 +608,7 @@ class ComponentExperienceBridge:
             outcomes_by_output[output_id] = outcome
         yielded = 0
         for output in outputs:
-            outcome = outcomes_by_output.get(output.event_id)
+            outcome = outcomes_by_output.get(output.event_id)  # type: ignore[assignment]
             if (
                 outcome is None
                 or output.event_id in ambiguous_outputs
@@ -638,13 +638,13 @@ class ComponentExperienceBridge:
                     output_event_sha256=output.event_sha256,
                     outcome_event_id=outcome.event_id,
                     outcome_event_sha256=outcome.event_sha256,
-                    component_kind=_component_kind(payload.get("component_kind")),
-                    component_name=_identifier(payload.get("component_name"), "component_name"),
-                    component_version=_identifier(payload.get("component_version"), "component_version"),
+                    component_kind=_component_kind(payload.get("component_kind")),  # type: ignore[arg-type]
+                    component_name=_identifier(payload.get("component_name"), "component_name"),  # type: ignore[arg-type]
+                    component_version=_identifier(payload.get("component_version"), "component_version"),  # type: ignore[arg-type]
                     model_version=payload.get("model_version"),
                     prompt_template_sha256=payload.get("prompt_template_sha256"),
-                    schema_version=_identifier(payload.get("record_schema_version"), "schema_version"),
-                    output_sha256=_hash(payload.get("output_sha256")),
+                    schema_version=_identifier(payload.get("record_schema_version"), "schema_version"),  # type: ignore[arg-type]
+                    output_sha256=_hash(payload.get("output_sha256")),  # type: ignore[arg-type]
                     input_manifest_id=manifest_id,
                     input_manifest_sha256=manifest["manifest_sha256"],
                     input_sample_id=payload.get("input_sample_id"),
@@ -652,7 +652,7 @@ class ComponentExperienceBridge:
                     input_event_sha256=input_event.event_sha256 if input_event else None,
                     decision_id=output.decision_id,
                     label=_label(outcome.payload["label"]),
-                    outcome_available_at=outcome.available_at,
+                    outcome_available_at=outcome.available_at,  # type: ignore[arg-type]
                     symbol=output.symbol,
                     timeframe=output.timeframe,
                 )

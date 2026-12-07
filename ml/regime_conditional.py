@@ -42,15 +42,15 @@ import time
 from pathlib import Path
 from typing import Any, ClassVar
 
-import joblib
+import joblib  # type: ignore[import-untyped]
 import numpy as np
 import pandas as pd
-from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.base import BaseEstimator, ClassifierMixin  # type: ignore[import-untyped]
+from sklearn.calibration import CalibratedClassifierCV  # type: ignore[import-untyped]
+from sklearn.ensemble import RandomForestClassifier  # type: ignore[import-untyped]
+from sklearn.metrics import accuracy_score, f1_score, roc_auc_score  # type: ignore[import-untyped]
+from sklearn.pipeline import Pipeline  # type: ignore[import-untyped]
+from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
 try:
     import xgboost as xgb
@@ -223,7 +223,7 @@ def is_parabolic_bubble_regime(
 
         # ── Condition 1: price > 1.30× MA(lookback) ──────────────────────────
         window = min(lookback, len(closes))
-        ma = float(np.mean(closes[-window:]))
+        ma = float(np.mean(closes[-window:]))  # type: ignore[arg-type]
         if ma > 0 and last / ma > _PARABOLIC_MA_RATIO:
             logger.debug(
                 "is_parabolic_bubble_regime: price/MA200=%.3f > %.2f → PARABOLIC",
@@ -234,10 +234,10 @@ def is_parabolic_bubble_regime(
 
         # ── Condition 2: extreme vol spike + post-bubble drawdown ─────────────
         if len(closes) >= 14:
-            log_ret = np.nan_to_num(np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0)
+            log_ret = np.nan_to_num(np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0)  # type: ignore[arg-type]
             rv14 = float(np.nan_to_num(np.std(log_ret[-14:]), nan=0.0)) if len(log_ret) >= 14 else 0.0
             rv90 = float(np.nan_to_num(np.std(log_ret[-90:]), nan=0.0)) if len(log_ret) >= 90 else rv14
-            peak = float(np.max(closes[-window:]))
+            peak = float(np.max(closes[-window:]))  # type: ignore[arg-type]
             drawdown = (peak - last) / peak if peak > 0 else 0.0
             if rv90 > 0 and rv14 > _PARABOLIC_RV_RATIO * rv90 and drawdown >= _PARABOLIC_DRAWDOWN_PCT:
                 logger.debug(
@@ -345,7 +345,7 @@ def _detect_parabolic_mask(X: pd.DataFrame) -> pd.Series:
     peak200 = closes.rolling(min(200, n), min_periods=10).max().shift(1)
 
     # Log-return realised vols
-    log_ret = np.log(closes.replace(0, np.nan)).diff()
+    log_ret = np.log(closes.replace(0, np.nan)).diff()  # type: ignore[attr-defined]
     rv14 = log_ret.rolling(14, min_periods=5).std().shift(1)
     rv90 = log_ret.rolling(90, min_periods=20).std().shift(1).fillna(rv14)
 
@@ -643,11 +643,11 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
 
         for regime in [REGIME_MEAN_REVERTING, REGIME_TRENDING, REGIME_MIXED, REGIME_HIGH_VOL_PARABOLIC]:
             mask = (labels == regime).values
-            if not mask.any():
+            if not mask.any():  # type: ignore[union-attr]
                 continue
             # Parabolic bars fall back to global model (no directional conviction)
             model = self._regime_models.get(regime, self._global_model)
-            proba[mask] = model.predict_proba(X.iloc[mask])
+            proba[mask] = model.predict_proba(X.iloc[mask])  # type: ignore[index, union-attr]
 
         if np.isnan(proba).any():
             raise RuntimeError("predict_proba: a regime label had no model; refusing to return unmeasured rows")
@@ -698,11 +698,11 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
         result = {
             "overall": _metrics(np.ones(len(X), dtype=bool), "overall"),
             "mean_reverting": _metrics(
-                (labels == REGIME_MEAN_REVERTING).values,
+                (labels == REGIME_MEAN_REVERTING).values,  # type: ignore[arg-type]
                 "mean_reverting",
             ),
-            "trending": _metrics((labels == REGIME_TRENDING).values, "trending"),
-            "mixed": _metrics((labels == REGIME_MIXED).values, "mixed"),
+            "trending": _metrics((labels == REGIME_TRENDING).values, "trending"),  # type: ignore[arg-type]
+            "mixed": _metrics((labels == REGIME_MIXED).values, "mixed"),  # type: ignore[arg-type]
             "regime_counts": self._regime_counts,
             "regime_models_trained": list(self._regime_models.keys()),
         }
@@ -929,7 +929,7 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
         model_used = "regime_specific" if regime_id in self._regime_models else "global_fallback"
 
         try:
-            proba = model.predict_proba(last_row)
+            proba = model.predict_proba(last_row)  # type: ignore[union-attr]
             prob_up = float(proba[0, 1]) if proba.shape[1] > 1 else float(proba[0, 0])
         except Exception as exc:
             # A model that raised has no probability to report. Refuse; do not
@@ -1161,10 +1161,10 @@ def walk_forward_regime_eval(
     breakdown for the last fold (most representative of live conditions).
     """
     from scipy import stats
-    from sklearn.model_selection import TimeSeriesSplit
+    from sklearn.model_selection import TimeSeriesSplit  # type: ignore[import-untyped]
 
     tscv = TimeSeriesSplit(n_splits=n_splits, gap=1)
-    fold_results: ClassVar[list[dict]] = []
+    fold_results: ClassVar[list[dict]] = []  # type: ignore[misc]
 
     for fold, (train_idx, test_idx) in enumerate(tscv.split(X)):
         X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]

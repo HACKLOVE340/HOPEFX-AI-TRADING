@@ -60,7 +60,20 @@ def _serve_the_injected_predictor(monkeypatch):
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ACTIVE_ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.pkl"
+# What the registry actually serves for paper inference. NOT `advanced_oos.pkl`.
+# `paper_serving()` names `advanced_oos.dc7454d8b0ca.pkl` (sha256 dc7454d8...)
+# at version `xgb_horizon5_v3`. `advanced_oos.pkl` is a different artifact: 195
+# features against this one's 193, and it *carries* `hopefx_feature_set_version
+# = 2`, so it is compliant and is correctly allowed.
+PAPER_SERVING_ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca.pkl"
+
+# A committed artifact that declares feature set 2 -- the real-file positive
+# control for the rule. This was `advanced_oos.pkl`, the artifact the old
+# `advanced_oos_meta.json` sidecar described; both were removed by owner decision
+# OD-07 (30d097c28, tombstone `ml/saved_models/README_RETIRED_ARTIFACTS.md`), so
+# the control now points at `xgb_horizon5_fs2.pkl`, which is tracked, registered
+# and pinned in `model_checksums.json`.
+COMPLIANT_ARTIFACT = ROOT / "ml" / "saved_models" / "xgb_horizon5_fs2.pkl"
 
 
 class _FakeModel:
@@ -82,15 +95,26 @@ class _FakeModel:
 # ── the rule ──────────────────────────────────────────────────────────────────
 
 
-def test_the_committed_active_model_is_refused(tmp_path):
-    """The real artifact, not a stand-in. Loaded from a COPY under tmp_path."""
+def test_the_model_that_actually_serves_is_refused(tmp_path):
+    """The real serving artifact, not a stand-in. Loaded from a COPY under tmp_path.
+
+    This asserted the same thing about `advanced_oos.pkl`, and stopped being
+    true when that file was replaced by a retrained artifact that carries
+    `hopefx_feature_set_version = 2` and consumes none of the removed features —
+    so it is compliant and *should* be allowed. The guard was not broken; the
+    test was pointing at the wrong file.
+
+    The file that serves is `advanced_oos.dc7454d8b0ca.pkl`, and it is the one
+    with the problem: it carries no feature-set version, so it is read as
+    feature set 1 while the code builds feature set 2.
+    """
     import importlib
 
     joblib = importlib.import_module("joblib")
     from ml.feature_set import FeatureSetMismatchError, assert_feature_set_compatible
 
-    copy = tmp_path / "advanced_oos_copy.pkl"
-    shutil.copyfile(ACTIVE_ARTIFACT, copy)
+    copy = tmp_path / "advanced_oos_serving_copy.pkl"
+    shutil.copyfile(PAPER_SERVING_ARTIFACT, copy)
     model = joblib.load(copy)  # nosec B301 - a copy of a checksummed committed artifact, test only
 
     with pytest.raises(FeatureSetMismatchError) as exc:
@@ -99,6 +123,30 @@ def test_the_committed_active_model_is_refused(tmp_path):
     for name in ("inst_poc", "inst_vah", "inst_val", "ri_regime_mom", "ri_vol_adj_mom", "ri_trend_vol_confirm"):
         assert name in msg, f"the refusal does not name {name}: {msg}"
     assert "feature set 1" in msg and "feature set 2" in msg, msg
+
+
+def test_the_measured_artifact_is_compliant_and_allowed(tmp_path):
+    """And a real artifact built on feature set 2 must not be refused.
+
+    Without a real compliant file, the refusal above could be a wall that
+    refuses every artifact. `advanced_oos.pkl` played this role until OD-07
+    retired it (it scored 0.4927), so the control moves to the committed
+    feature-set-2 artifact.
+    """
+    import importlib
+
+    joblib = importlib.import_module("joblib")
+    from ml.feature_set import MODEL_ATTR, assert_feature_set_compatible
+
+    copy = tmp_path / "xgb_horizon5_fs2_copy.pkl"
+    shutil.copyfile(COMPLIANT_ARTIFACT, copy)
+    model = joblib.load(copy)  # nosec B301 - test only
+
+    assert getattr(model, MODEL_ATTR, None) == 2, (
+        f"the compliant artifact no longer declares feature set 2 (got "
+        f"{getattr(model, MODEL_ATTR, 'ABSENT')!r}); re-measure before trusting its sidecar"
+    )
+    assert_feature_set_compatible(model)  # must not raise
 
 
 def test_a_legacy_model_that_consumes_no_changed_feature_is_allowed():

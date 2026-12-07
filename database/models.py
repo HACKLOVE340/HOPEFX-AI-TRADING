@@ -967,6 +967,414 @@ class ApprovalRevocation(Base):
     reason = Column(Text, nullable=False)
 
 
+class LedgerTransaction(Base):
+    """Immutable double-entry financial transaction.
+
+    This is the authoritative financial source of truth for HOPEFX.
+    Every monetary movement — deposits, withdrawals, trade settlements,
+    fees, commissions, adjustments — is recorded here as a transaction
+    with one or more double-entry lines.
+
+    Invariants enforced:
+    - A: Ledger integrity — sum of debit entries == sum of credit entries
+      for every transaction, by currency.
+    - C: Immutability — posted transactions are never updated or deleted;
+      corrections use reversing/adjusting entries with a reference to
+      the original transaction.
+    - F: Idempotency — `idempotency_key` is unique per account.
+    """
+
+    __tablename__ = "ledger_transactions"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'posted', 'reversed')", name="ck_ledger_txn_status"),
+        UniqueConstraint("account_id", "idempotency_key", name="uq_ledger_txn_idempotency"),
+    )
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    transaction_id = Column(String(36), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    reference = Column(String(120), nullable=True, index=True)  # e.g. "order:123", "stripe:pi_123"
+    idempotency_key = Column(String(120), nullable=True)  # deduplication key
+    status = Column(String(20), nullable=False, default="pending", index=True)
+    currency = Column(String(10), nullable=False, default="USD")
+    description = Column(String(200), nullable=True)
+    created_by = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+    posted_at = Column(DateTime(timezone=True), nullable=True)
+    reversed_by = Column(String(36), nullable=True, index=True)  # transaction_id of reversing entry
+
+
+#: The ledger's chart of accounts.
+#:
+#: `account_id` on a ledger row identifies WHOSE book the row belongs to (a
+#: trading account, a customer). It never identified WHICH PART of the book, so
+#: a debit and its matching credit sat side by side under one key and any
+#: balance summed to zero by construction. These are the parts.
+#:
+#: A double-entry transaction moves value BETWEEN two of these, which is what
+#: makes a per-account balance computable at all.
+LEDGER_ACCOUNTS: tuple[str, ...] = (
+    "trading_capital",  # the money committed to trading
+    "position_margin",  # margin reserved while a position is open
+    "realized_pnl",  # closed profit and loss
+    "commission",  # fees paid to the venue
+    "fees",  # platform and other fees
+    "deposits",  # external money in
+    "withdrawals",  # external money out
+    "suspense",  # an entry we cannot classify — never silently guessed
+)
+
+#: Rows written before the ledger had an account dimension.
+#:
+#: The backfill cannot know which side of the old pair was capital and which was
+#: margin: both were stamped with the same `account_id` and the distinction lived
+#: only in the memo text. Guessing from a memo would manufacture an audit trail
+#: that looks reconciled and is not. These rows are therefore marked
+#: `unclassified`, they are excluded from per-account balances, and reconciliation
+#: reports them as an explicit gap.
+UNCLASSIFIED_LEDGER_ACCOUNT = "unclassified"
+
+
+class LedgerEntry(Base):
+    """Double-entry line within a LedgerTransaction.
+
+    Each transaction has at least two entries: one debit, one credit,
+    in the same currency. The sum of debit amounts must equal the sum
+    of credit amounts for every transaction.
+
+    An entry names two things, and conflating them was a defect
+    ----------------------------------------------------------
+    ``account_id``  — whose book this belongs to.
+    ``ledger_account`` — which part of that book moved.
+
+    Before ``ledger_account`` existed, every entry in a balanced pair carried the
+    same ``account_id`` and there was no second dimension, so
+    ``get_account_balance`` summed credits-minus-debits over both sides and got
+    exactly zero for every real transaction. The balance was not merely wrong; it
+    was structurally incapable of being right.
+    """
+
+    __tablename__ = "ledger_entries"
+    __table_args__ = (
+        CheckConstraint("entry_type IN ('debit', 'credit')", name="ck_ledger_entry_type"),
+        CheckConstraint("amount >= 0", name="ck_ledger_entry_amount_nonneg"),
+        # Enforced in the database, not only in Python: a balance is only
+        # meaningful if every row names its part of the book.
+        CheckConstraint(
+            "ledger_account IN ("
+            + ", ".join(f"'{a}'" for a in LEDGER_ACCOUNTS)
+            + f", '{UNCLASSIFIED_LEDGER_ACCOUNT}')",
+            name="ck_ledger_entry_ledger_account",
+        ),
+    )
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    entry_id = Column(String(36), unique=True, nullable=False, index=True)
+    transaction_id = Column(
+        String(36),
+        ForeignKey("ledger_transactions.transaction_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    account_id = Column(String(50), nullable=False, index=True)
+    #: Which part of ``account_id``'s book this line moves. See LEDGER_ACCOUNTS.
+    ledger_account = Column(
+        String(32),
+        nullable=False,
+        default="suspense",
+        server_default="suspense",
+        index=True,
+    )
+    entry_type = Column(String(10), nullable=False)  # 'debit' or 'credit'
+    amount = Column(Numeric(20, 8), nullable=False)  # exact decimal, never float
+    currency = Column(String(10), nullable=False, default="USD")
+    memo = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class UnconfirmedFillTrace(Base):
+    """A fill the venue executed and the books could not record.
+
+    The database copy of `finance.fill_posting`'s JSONL trace, so reconciliation
+    on any host sees it. The JSONL is written first and remains the trace that
+    survives a database that cannot be written; this row is best effort.
+    `resolved_at` is set when the fill is later posted; nothing is deleted.
+    """
+
+    __tablename__ = "unconfirmed_fill_traces"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    trace_id = Column(String(32), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    order_ref = Column(String(120), nullable=False, default="")
+    symbol = Column(String(32), nullable=True)
+    side = Column(String(8), nullable=True)
+    quantity = Column(String(40), nullable=True)  # exact text as traced, never a float
+    price = Column(String(40), nullable=True)
+    reason = Column(Text, nullable=True)
+    recorded_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by = Column(String(120), nullable=True)
+    resolution_source = Column(String(200), nullable=True)
+
+
+class BrokerSnapshot(Base):
+    """Broker-reported account state, for reconciliation.
+
+    The broker is authoritative for what it reports about its own account.
+    HOPEFX is authoritative for its internal records. This table stores
+    the broker's reported balances so they can be compared with internal
+    ledger state using consistent timestamps, currencies, and account scope.
+    """
+
+    __tablename__ = "broker_snapshots"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    snapshot_id = Column(String(36), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    broker_name = Column(String(50), nullable=False)  # e.g. "oanda", "ibkr"
+    reported_equity = Column(Numeric(20, 8), nullable=False)
+    reported_balance = Column(Numeric(20, 8), nullable=False)
+    reported_margin_used = Column(Numeric(20, 8), nullable=False, default=0)
+    reported_free_margin = Column(Numeric(20, 8), nullable=False, default=0)
+    currency = Column(String(10), nullable=False, default="USD")
+    observed_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    ingested_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    provider = Column(String(100), nullable=True)
+
+
+class Reconciliation(Base):
+    """Reconciliation record comparing broker-reported state with internal ledger.
+
+    A reconciliation identifies differences rather than silently overwriting
+    either side. The internal ledger is authoritative for HOPEFX's records;
+    the broker is authoritative for what it reports. Discrepancies are
+    recorded with the difference amount, resolution status, and evidence.
+    """
+
+    __tablename__ = "reconciliations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'matched', 'discrepancy', 'resolved', 'escalated')",
+            name="ck_reconciliation_status",
+        ),
+    )
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    reconciliation_id = Column(String(36), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    broker_name = Column(String(50), nullable=False)
+    snapshot_id = Column(
+        String(36),
+        ForeignKey("broker_snapshots.snapshot_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    status = Column(String(20), nullable=False, default="pending", index=True)
+    internal_equity = Column(Numeric(20, 8), nullable=True)
+    broker_equity = Column(Numeric(20, 8), nullable=True)
+    equity_difference = Column(Numeric(20, 8), nullable=True)
+    internal_balance = Column(Numeric(20, 8), nullable=True)
+    broker_balance = Column(Numeric(20, 8), nullable=True)
+    balance_difference = Column(Numeric(20, 8), nullable=True)
+    discrepancy_reason = Column(Text, nullable=True)
+    resolution_note = Column(Text, nullable=True)
+    resolved_by = Column(String(100), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+
+
+class PositionEvent(Base):
+    """Position change event log.
+
+    Every position change — open, close, adjust, corporate action — is
+    recorded as an event. This makes position quantities explainable by
+    recorded executions and explicit adjustments (Invariant D).
+    """
+
+    __tablename__ = "position_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('open', 'close', 'adjust', 'corporate_action')",
+            name="ck_position_event_type",
+        ),
+    )
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    event_id = Column(String(36), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    instrument = Column(String(50), nullable=False, index=True)
+    event_type = Column(String(20), nullable=False)
+    quantity_change = Column(Numeric(20, 8), nullable=False)  # signed: +open, -close
+    entry_price = Column(Numeric(20, 8), nullable=True)
+    reference = Column(String(120), nullable=True, index=True)  # order_id, execution_id
+    occurred_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class RiskDecision(Base):
+    """Persisted risk decision with policy version and reason codes.
+
+    Every risk authorization decision is recorded so the decision, its
+    inputs, the policy version that applied, and the reason codes are
+    auditable. A previously approved decision carries an expiry — it does
+    not remain valid indefinitely.
+    """
+
+    __tablename__ = "risk_decisions"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('approved', 'rejected', 'suspended')",
+            name="ck_risk_decision_decision",
+        ),
+    )
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    decision_id = Column(String(36), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    order_id = Column(String(50), nullable=True, index=True)
+    decision = Column(String(20), nullable=False, index=True)
+    policy_version = Column(String(50), nullable=False)
+    reason_codes = Column(Text, nullable=True)  # JSON list of reason codes
+    inputs_json = Column(Text, nullable=True)  # JSON of inputs used
+    limits_evaluated = Column(Text, nullable=True)  # JSON of limits checked
+    decision_expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    decided_by = Column(String(100), nullable=True)
+    decided_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+    # ── What the decision approved ───────────────────────────────────────────
+    # Without these, a decision proves an account was approved for *something*.
+    # An approval issued for a 0.1-lot BUY of XAU_USD would then authorise a
+    # 10-lot SELL of EUR_USD for the rest of its TTL: the token would attest
+    # that a decision happened, not what it approved. Nullable because decisions
+    # recorded before these columns existed cannot be retro-fitted, and an
+    # unknown binding must not read as a match (see `is_decision_valid`).
+    symbol = Column(String(32), nullable=True, index=True)
+    side = Column(String(10), nullable=True)
+    quantity = Column(Float, nullable=True)
+
+
+class EventOutbox(Base):
+    """Transactional outbox event record.
+
+    Events are written to this table in the same database transaction
+    as the business state change that produced them. A publisher then
+    delivers pending records to the event bus, marking them published
+    on acknowledgment. After the maximum retry count, records move to
+    dead-letter for manual review.
+    """
+
+    __tablename__ = "event_outbox"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'published', 'retry', 'dead_letter')",
+            name="ck_event_outbox_status",
+        ),
+    )
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    event_id = Column(String(36), unique=True, nullable=False, index=True)
+    event_type = Column(String(100), nullable=False, index=True)
+    aggregate_id = Column(String(100), nullable=False, index=True)
+    payload_json = Column(Text, nullable=False)
+    status = Column(String(20), nullable=False, default="pending", index=True)
+    attempt_count = Column(Integer, nullable=False, default=0)
+    error_json = Column(Text, nullable=True)
+    claimed_by = Column(String(100), nullable=True)
+    claimed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+    published_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class LifecycleState(Base):
+    """Authoritative persistent lifecycle state for a component.
+
+    The LifecycleManager persists the current status of every component
+    (strategy, model, agent) here. On transition, the manager loads the
+    persisted state, validates the transition against the table, and
+    updates the stored status. Caller-supplied current state is checked
+    against the persisted record — a mismatch is rejected.
+
+    This ensures no component can claim a state it does not hold, and
+    no transition can be based on stale or fabricated current state.
+    """
+
+    __tablename__ = "lifecycle_states"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    component_id = Column(String(100), nullable=False, index=True)
+    component_type = Column(String(20), nullable=False, index=True)
+    current_status = Column(String(40), nullable=False, index=True)
+    transition_count = Column(Integer, nullable=False, default=0)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+
+    __table_args__ = (UniqueConstraint("component_type", "component_id", name="uq_lifecycle_component"),)
+
+
+class EventConsumerState(Base):
+    """Idempotent event consumption registry.
+
+    Records which event_ids have been consumed by which consumer scope.
+    This makes event consumption durable and idempotent: a retried
+    delivery of the same event_id is skipped, preventing duplicate
+    processing of financial events.
+    """
+
+    __tablename__ = "event_consumer_state"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    scope = Column(String(50), nullable=False, index=True)
+    event_id = Column(String(36), nullable=False, index=True)
+    consumed_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    __table_args__ = (UniqueConstraint("scope", "event_id", name="uq_event_consumer_scope_event"),)
+
+
+class MemoryCategoryEntry(Base):
+    """Categorized AI memory entries (Working, Operational, Knowledge, Learning).
+
+    Separates AI memory into four categories with distinct lifecycle,
+    access, and verification policies. Ensures no contamination between
+    an agent's current task context and verified knowledge or learnings.
+    """
+
+    __tablename__ = "memory_category_entries"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    entry_id = Column(String(36), unique=True, nullable=False, index=True)
+    category = Column(String(20), nullable=False, index=True)
+    agent_id = Column(String(100), nullable=False, index=True)
+    division = Column(String(50), nullable=True, index=True)
+    content = Column(Text, nullable=False)
+    metadata_json = Column(Text, nullable=True)
+    verified = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+
+
+class RedTeamFinding(Base):
+    """Red Team finding with independent review trail.
+
+    Findings are reported by Red Team and reviewed by a separate
+    council. The reviewer must not be the reporter — enforced at
+    runtime by RedTeamCouncil.review_finding().
+    """
+
+    __tablename__ = "red_team_findings"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    finding_id = Column(String(36), unique=True, nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    severity = Column(String(20), nullable=False, default="medium")
+    division = Column(String(50), nullable=True, index=True)
+    reported_by = Column(String(100), nullable=False)
+    reported_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    reviewed_by = Column(String(100), nullable=True)
+    review_decision = Column(String(20), nullable=True)  # 'confirmed', 'dismissed', 'pending'
+    review_notes = Column(Text, nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(20), nullable=False, default="open", index=True)  # 'open', 'confirmed', 'dismissed'
+
+
 class DepartmentMemoryEntry(Base):
     """Spec §2's `memory/` — what an AI department has observed.
 
@@ -2628,6 +3036,80 @@ class SharedRLServingPointer(Base):
         CheckConstraint("revision >= 0", name="ck_shared_rl_pointer_revision_nonnegative"),
         Index("ix_shared_rl_pointer_updated", "tenant_id", "updated_at"),
     )
+
+
+# ── Knowledge registry (AI domains 28/43) ─────────────────────────────────────
+#
+# Durable form of ai/knowledge/. Sources carry purpose flags that default to
+# "permits nothing"; assets are deduplicated by content hash IN THE DATABASE
+# (a Python check races); transitions and flag changes are append-only audit.
+
+
+class KnowledgeSourceRow(Base):
+    __tablename__ = "knowledge_sources"
+
+    id = Column(String(128), primary_key=True)
+    provider = Column(String(256), nullable=False)
+    canonical_url = Column(Text, nullable=False)
+    source_type = Column(String(32), nullable=False)
+    owner = Column(String(128), nullable=False)
+    terms_url = Column(Text, nullable=False, default="")
+    licence = Column(String(256), nullable=False, default="")
+    trust_status = Column(String(16), nullable=False, default="untrusted")
+    retrieval_allowed = Column(Boolean, nullable=False, default=False)
+    training_allowed = Column(Boolean, nullable=False, default=False)
+    commercial_use_allowed = Column(Boolean, nullable=False, default=False)
+    redistribution_allowed = Column(Boolean, nullable=False, default=False)
+    personal_data_present = Column(Boolean, nullable=False, default=False)
+    attribution_required = Column(Boolean, nullable=False, default=False)
+    licence_review_status = Column(String(16), nullable=False, default="pending")
+    retention_days = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class KnowledgeAssetRow(Base):
+    __tablename__ = "knowledge_assets"
+
+    id = Column(String(128), primary_key=True)
+    source_id = Column(String(128), ForeignKey("knowledge_sources.id", ondelete="RESTRICT"), nullable=False, index=True)
+    sha256 = Column(String(64), nullable=False)
+    state = Column(String(16), nullable=False)
+    event_time = Column(DateTime(timezone=True), nullable=True)
+    published_time = Column(DateTime(timezone=True), nullable=True)
+    ingested_time = Column(DateTime(timezone=True), nullable=False)
+    available_time = Column(DateTime(timezone=True), nullable=False)
+    revision_time = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (UniqueConstraint("sha256", name="uq_knowledge_assets_sha256"),)
+
+
+class KnowledgeAssetTransitionRow(Base):
+    """Append-only: rows are inserted, never updated or deleted."""
+
+    __tablename__ = "knowledge_asset_transitions"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    asset_id = Column(String(128), ForeignKey("knowledge_assets.id", ondelete="RESTRICT"), nullable=False, index=True)
+    from_state = Column(String(16), nullable=False)
+    to_state = Column(String(16), nullable=False)
+    reason = Column(Text, nullable=False)
+    actor = Column(String(128), nullable=False)
+    at = Column(DateTime(timezone=True), nullable=False)
+
+
+class KnowledgeSourceFlagChangeRow(Base):
+    """Append-only audit of source permission changes: who, when, field, old, new, why."""
+
+    __tablename__ = "knowledge_source_flag_changes"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    source_id = Column(String(128), ForeignKey("knowledge_sources.id", ondelete="RESTRICT"), nullable=False, index=True)
+    field = Column(String(64), nullable=False)
+    old_value = Column(String(64), nullable=False)
+    new_value = Column(String(64), nullable=False)
+    actor = Column(String(128), nullable=False)
+    reason = Column(Text, nullable=False)
+    at = Column(DateTime(timezone=True), nullable=False)
 
 
 # ── Follow — the trader→trader relation ───────────────────────────────────────

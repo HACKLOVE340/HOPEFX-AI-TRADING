@@ -83,7 +83,7 @@ MAX_VALUE_CHARS = 20_000
 _TERMINAL = frozenset({"completed", "cancelled", "failed"})
 
 
-def _build_bus():
+def _build_bus() -> Any:
     # Imported here so tests can monkeypatch the bus a task will use without
     # importing the departments package at module-load time.
     from ai.departments import build_tool_bus
@@ -184,7 +184,7 @@ class _TaskRegistry:
                 return row
         return None
 
-    def durable_list(self) -> list[dict[str, Any]]:
+    def durable_list(self) -> list[dict[str, Any]]:  # type: ignore[valid-type]
         return list(reversed(_durable_rows()))
 
     def track(self, task_id: str, runner: asyncio.Task[None]) -> None:
@@ -322,7 +322,7 @@ async def list_tasks(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     # live registry newest-first, deduped by id with the live record winning —
     # it is always the fresher face of the same task.
     merged: dict[str, dict[str, Any]] = {}
-    for row in _REGISTRY.durable_list():
+    for row in _REGISTRY.durable_list():  # type: ignore[attr-defined]
         merged[row["id"]] = row
     for record in _REGISTRY.list():
         merged[record.id] = record.snapshot()
@@ -358,7 +358,7 @@ async def stream_task(task_id: str, _: TokenPayload = Depends(_admin)) -> Stream
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such task.")
 
-    async def events():
+    async def events() -> Any:
         # The snapshot carries the state at connect time; progress events then
         # replay from index 0 — they are idempotent step facts, so a client
         # that connects late still converges, and one that connects at

@@ -1,0 +1,177 @@
+{
+ "date": "2026-11-09",
+ "interpreter": "CPython 3.12, CPU only",
+ "packages": {
+  "rapidocr-onnxruntime": "1.4.4",
+  "mediapipe": "0.10.21",
+  "onnxruntime": "see venv",
+  "scikit-learn": "see venv"
+ },
+ "measurements": {
+  "ocr": {
+   "n": 30,
+   "exact_match_rate": 0.7333333333333333,
+   "char_recall": 1.0,
+   "median_latency_s": 1.1364375640000617,
+   "first_call_s": 1.58513176200006,
+   "data": "synthetic: DejaVuSans 38px black on white, 520x110, seed 7"
+  },
+  "detection": {
+   "bus.jpg": {
+    "latency_s": 0.07514520000006542,
+    "shape": [
+     1080,
+     810,
+     3
+    ],
+    "labels": [
+     [
+      "bus",
+      0.89
+     ],
+     [
+      "person",
+      0.46
+     ],
+     [
+      "person",
+      0.79
+     ],
+     [
+      "person",
+      0.86
+     ]
+    ]
+   },
+   "zidane.jpg": {
+    "latency_s": 0.02996837900002447,
+    "shape": [
+     720,
+     1280,
+     3
+    ],
+    "labels": [
+     [
+      "person",
+      0.85
+     ],
+     [
+      "person",
+      0.85
+     ],
+     [
+      "tie",
+      0.51
+     ]
+    ]
+   },
+   "noise_416_x10": {
+    "false_positives": 0,
+    "median_latency_s": 0.023851412999988497
+   }
+  },
+  "toxicity": {
+   "n_train": 19826.0,
+   "n_test": 4957.0,
+   "toxic_auc": 0.9808540292935797,
+   "toxic_f1": 0.963340375295141,
+   "toxic_base_rate": 0.8319548113778495,
+   "hate_auc": 0.851326365777233,
+   "hate_f1": 0.4119318181818182,
+   "train_s": 3.887085531000025
+  },
+  "hands": {
+   "blank_frames_labels": 0,
+   "note": "no real hand/face image evaluated; accuracy unmeasured"
+  },
+  "face": {
+   "blank_frames_labels": 0,
+   "note": "no real hand/face image evaluated; accuracy unmeasured"
+  }
+ },
+ "caveats": [
+  "Hand-gesture and facial-expression accuracy is UNMEASURED: only blank frames were run (0 false labels); no labelled hand/face images were evaluated.",
+  "Hate-speech F1 0.41 is weak; do not use the hate label for decisions.",
+  "Toxic F1 0.96 is inflated by class balance: 83% of the Davidson corpus is toxic. AUC 0.98 is the better figure.",
+  "OCR measured on synthetic rendered text only (exact match 73%, char recall 100%; misses are dropped spaces).",
+  "Detection checked on two public sample photos plus noise; no mAP was computed."
+ ],
+ "artifacts": [
+  {
+   "name": "yolox_nano.onnx",
+   "url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx",
+   "size": 3659407,
+   "licence": "Apache-2.0 (Megvii-BaseDetection/YOLOX)",
+   "licence_source": "https://github.com/Megvii-BaseDetection/YOLOX/blob/main/LICENSE",
+   "needs_review": ""
+  },
+  {
+   "name": "davidson_labeled_data.csv",
+   "url": "https://raw.githubusercontent.com/t-davidson/hate-speech-and-offensive-language/master/data/labeled_data.csv",
+   "size": 2546446,
+   "licence": "MIT (t-davidson/hate-speech-and-offensive-language); tweets are third-party text",
+   "licence_source": "https://github.com/t-davidson/hate-speech-and-offensive-language",
+   "needs_review": "MIT covers the repository; the tweet text is third-party content under X/Twitter terms, and the authors ask for citation. Confirm use for training a platform classifier."
+  }
+ ],
+ "bundled_models": [
+  {
+   "package": "rapidocr-onnxruntime==1.4.4",
+   "path": "rapidocr_onnxruntime/models/ch_PP-OCRv4_det_infer.onnx",
+   "source": "https://github.com/RapidAI/RapidOCR",
+   "licence": "Apache-2.0 (RapidOCR code; converted PaddleOCR PP-OCR weights, Apache-2.0, Baidu)",
+   "licence_source": "https://github.com/PaddlePaddle/PaddleOCR",
+   "needs_review": ""
+  },
+  {
+   "package": "rapidocr-onnxruntime==1.4.4",
+   "path": "rapidocr_onnxruntime/models/ch_PP-OCRv4_rec_infer.onnx",
+   "source": "https://github.com/RapidAI/RapidOCR",
+   "licence": "Apache-2.0 (RapidOCR code; converted PaddleOCR PP-OCR weights, Apache-2.0, Baidu)",
+   "licence_source": "https://github.com/PaddlePaddle/PaddleOCR",
+   "needs_review": ""
+  },
+  {
+   "package": "rapidocr-onnxruntime==1.4.4",
+   "path": "rapidocr_onnxruntime/models/ch_ppocr_mobile_v2.0_cls_infer.onnx",
+   "source": "https://github.com/RapidAI/RapidOCR",
+   "licence": "Apache-2.0 (RapidOCR code; converted PaddleOCR PP-OCR weights, Apache-2.0, Baidu)",
+   "licence_source": "https://github.com/PaddlePaddle/PaddleOCR",
+   "needs_review": ""
+  },
+  {
+   "package": "mediapipe==0.10.21",
+   "path": "mediapipe/modules/palm_detection/palm_detection_full.tflite",
+   "source": "https://github.com/google-ai-edge/mediapipe",
+   "licence": "Apache-2.0 (google-ai-edge/mediapipe)",
+   "licence_source": "https://github.com/google-ai-edge/mediapipe",
+   "needs_review": ""
+  },
+  {
+   "package": "mediapipe==0.10.21",
+   "path": "mediapipe/modules/hand_landmark/hand_landmark_full.tflite",
+   "source": "https://github.com/google-ai-edge/mediapipe",
+   "licence": "Apache-2.0 (google-ai-edge/mediapipe)",
+   "licence_source": "https://github.com/google-ai-edge/mediapipe",
+   "needs_review": ""
+  },
+  {
+   "package": "mediapipe==0.10.21",
+   "path": "mediapipe/modules/face_landmark/face_landmark.tflite",
+   "source": "https://github.com/google-ai-edge/mediapipe",
+   "licence": "Apache-2.0 (google-ai-edge/mediapipe)",
+   "licence_source": "https://github.com/google-ai-edge/mediapipe",
+   "needs_review": ""
+  },
+  {
+   "package": "mediapipe==0.10.21",
+   "path": "mediapipe/modules/face_detection/face_detection_short_range.tflite",
+   "source": "https://github.com/google-ai-edge/mediapipe",
+   "licence": "Apache-2.0 (google-ai-edge/mediapipe)",
+   "licence_source": "https://github.com/google-ai-edge/mediapipe",
+   "needs_review": ""
+  }
+ ],
+ "licence_checks": "Checked by WebFetch on the official GitHub pages 2026-11-09: YOLOX Apache-2.0; RapidOCR Apache-2.0 (PaddleOCR weights Apache-2.0); PaddleOCR Apache-2.0; MediaPipe Apache-2.0; Davidson repository MIT, but tweets are third-party content -> toxicity provider marked needs_review.",
+ "sha256_pins": "ai/perception/weights.py (PINS and BUNDLED) holds each sha256 beside its source URL and licence; omitted here to keep one source of truth."
+}

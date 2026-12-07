@@ -478,7 +478,10 @@ class TestEveryCallRefusesBeforeConnect:
         assert asyncio.run(_broker(ibkr).get_account_info()) is None
 
     def test_get_positions_refuses(self, ibkr: Any) -> None:
-        assert asyncio.run(_broker(ibkr).get_positions()) == []
+        from brokers.base import BrokerUnavailableError
+
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            asyncio.run(_broker(ibkr).get_positions())
 
     def test_get_orders_refuses(self, ibkr: Any) -> None:
         assert asyncio.run(_broker(ibkr).get_orders()) == []

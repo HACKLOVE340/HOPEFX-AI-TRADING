@@ -77,12 +77,28 @@ class MainLoop:
         self._news = NewsCalendarFeed()
         self._strategy = StrategyEngine()
         self._gatekeeper = Gatekeeper()
-        self._router = FIXRouter()
+        self._router = self._build_router()
         self._fault = FaultGuard()
 
         self._tasks: list[asyncio.Task[Any]] = []
         self._shutdown_event = asyncio.Event()
         self._start_time: datetime | None = None
+
+    @staticmethod
+    def _build_router() -> FIXRouter:
+        """Construct the order router with its pre-trade risk gate.
+
+        Mirrors ``execution/paper_runner.py::_build_router``. This service is
+        ``python -m core.main_loop`` -- the deployed ``trading`` service -- and
+        it used to build ``FIXRouter()`` with no gate, which routed every
+        ``order_request`` at the publisher's own size (F142 on the deployed
+        entrypoint). No try/except on purpose: if the risk manager cannot be
+        built, MainLoop fails to start rather than trading without one.
+        """
+        from execution.order_gate import RiskManagerGate
+        from risk.manager import RiskManager
+
+        return FIXRouter(gate=RiskManagerGate(RiskManager()))
 
     # ── entry point ───────────────────────────────────────────────────────────
 

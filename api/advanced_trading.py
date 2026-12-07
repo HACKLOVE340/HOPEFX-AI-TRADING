@@ -68,7 +68,7 @@ public_router = APIRouter(tags=["Advanced Trading (public)"])
 app_state = None
 
 
-def set_state(state) -> None:
+def set_state(state: Any) -> None:
     global app_state
     app_state = state
 
@@ -102,7 +102,7 @@ _cot_cache_key = "advanced:cot_cache"
 _COT_CACHE_TTL = 60 * 60 * 24 * 7  # 7 days (CFTC publishes weekly)
 
 
-def _get_sync_redis():
+def _get_sync_redis() -> Any:
     try:
         from cache.redis_pool import get_sync_client
 
@@ -262,7 +262,7 @@ async def _run_real_backtest(strategy_name: str, symbol: str, duration_days: int
 async def start_ab_test(
     req: ABTestRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Start an A/B test between two strategies using the real backtesting engine.
 
@@ -304,14 +304,14 @@ async def start_ab_test(
 
 
 @router.get("/api/advanced/ab-tests")
-async def list_ab_tests(user: TokenPayload = Depends(require_plan("professional"))):
+async def list_ab_tests(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     tests = _kv_scan("advanced:ab_test:*") or list(_ab_tests.values())
     tests = [t for t in tests if t.get("user_id") == user.sub]
     return {"tests": tests, "total": len(tests)}
 
 
 @router.get("/api/advanced/ab-tests/{test_id}")
-async def get_ab_test(test_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def get_ab_test(test_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     t = _kv_get(f"advanced:ab_test:{test_id}") or _ab_tests.get(test_id)
     if not t or t["user_id"] != user.sub:
         raise HTTPException(status_code=404, detail="Test not found")
@@ -324,7 +324,7 @@ async def get_ab_test(test_id: str, user: TokenPayload = Depends(require_plan("p
 
 
 @router.post("/api/backtesting/{run_id}/share")
-async def share_backtest(run_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def share_backtest(run_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """
     Generate a public share URL for a completed backtest result.
     Returns 404 when the run_id does not correspond to a real backtest.
@@ -355,7 +355,7 @@ async def share_backtest(run_id: str, user: TokenPayload = Depends(require_plan(
 
 
 @public_router.get("/api/backtesting/shared/{slug}")
-async def get_shared_backtest(slug: str):
+async def get_shared_backtest(slug: str) -> Any:
     """Public endpoint — no auth required (intentionally unauthenticated)."""
     result = _kv_get(f"advanced:shared_result:{slug}") or _shared_results.get(slug)
     if not result:
@@ -657,16 +657,16 @@ def _broadcast_binop(
     if isinstance(left, list) and isinstance(right, list):
         return [_apply_binop(op, a, b) for a, b in zip(left, right, strict=False)]
     if isinstance(left, list):
-        return [_apply_binop(op, a, right) for a in left]
+        return [_apply_binop(op, a, right) for a in left]  # type: ignore[arg-type]
     if isinstance(right, list):
         return [_apply_binop(op, left, b) for b in right]
-    return _apply_binop(op, left, right)
+    return _apply_binop(op, left, right)  # type: ignore[return-value]
 
 
 def _interp_node(node: _ast.expr, name_map: dict) -> list | float:
     """Recursively evaluate a validated AST node against *name_map*."""
     if isinstance(node, _ast.Constant):
-        return node.value
+        return node.value  # type: ignore[return-value]
     if isinstance(node, _ast.Name):
         return name_map[node.id]
     if isinstance(node, _ast.UnaryOp):
@@ -683,7 +683,7 @@ def _interp_node(node: _ast.expr, name_map: dict) -> list | float:
     if isinstance(node, _ast.Call):
         fn = _INDICATOR_FN_MAP[node.func.id]  # type: ignore[attr-defined]
         args = [_interp_node(a, name_map) for a in node.args]
-        return fn(*args)
+        return fn(*args)  # type: ignore[operator]
     raise ValueError(f"Unexpected node {type(node).__name__}")
 
 
@@ -731,7 +731,7 @@ async def _eval_indicator(formula: str, symbol: str, periods: int) -> list[dict]
 async def preview_indicator(
     req: IndicatorPreviewRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Evaluate a custom indicator formula against real OHLCV data.
     Returns HTTP 400 when the formula is invalid or data is unavailable.
@@ -750,7 +750,7 @@ async def preview_indicator(
 
 
 @router.get("/api/indicators")
-async def list_indicators(user: TokenPayload = Depends(require_plan("professional"))):
+async def list_indicators(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     all_inds = _kv_scan("advanced:indicator:*") or list(_indicators.values())
     user_indicators = [i for i in all_inds if i.get("user_id") == user.sub]
     return {"indicators": user_indicators}
@@ -760,7 +760,7 @@ async def list_indicators(user: TokenPayload = Depends(require_plan("professiona
 async def save_indicator(
     req: SaveIndicatorRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     ind_id = str(uuid.uuid4())[:12]
     ind_data = {
         "id": ind_id,
@@ -777,7 +777,7 @@ async def save_indicator(
 
 
 @router.delete("/api/indicators/{ind_id}")
-async def delete_indicator(ind_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def delete_indicator(ind_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     ind = _kv_get(f"advanced:indicator:{ind_id}") or _indicators.get(ind_id)
     if not ind or ind["user_id"] != user.sub:
         raise HTTPException(status_code=404, detail="Indicator not found")
@@ -791,7 +791,7 @@ async def update_indicator(
     ind_id: str,
     payload: dict,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """Update an existing custom indicator (name, formula, parameters)."""
     ind = _kv_get(f"advanced:indicator:{ind_id}") or _indicators.get(ind_id)
     if not ind or ind["user_id"] != user.sub:
@@ -810,7 +810,7 @@ async def apply_indicator(
     ind_id: str,
     payload: dict,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Apply a saved custom indicator to a chart session.
 
@@ -963,7 +963,7 @@ async def _collect_series_from_engine(pe: Any, sym_list: list[str], window: int)
             try:
                 import csv as _csv
 
-                closes: list[float] = []
+                closes: list[float] = []  # type: ignore[no-redef]
                 with open(csv_path, newline="", encoding="utf-8") as fh:
                     reader = _csv.DictReader(fh)
                     # Accept "close" or "Close" column
@@ -987,7 +987,7 @@ async def _collect_series_from_engine(pe: Any, sym_list: list[str], window: int)
     missing = [s for s in sym_list if s not in series]
     if missing:
         try:
-            import yfinance as _yf
+            import yfinance as _yf  # type: ignore[import-untyped]
 
             for sym in missing:
                 ticker = _yfinance_correlation_ticker(sym)
@@ -1028,12 +1028,12 @@ async def _collect_series_from_engine(pe: Any, sym_list: list[str], window: int)
         # crashing.  The UI should show a "no data" state rather than an error.
         return {
             "symbols": [],
-            "symbols_missing_data": sym_list,
-            "window": window,
-            "matrix": {},
+            "symbols_missing_data": sym_list,  # type: ignore[dict-item]
+            "window": window,  # type: ignore[dict-item]
+            "matrix": {},  # type: ignore[dict-item]
             "insights": [],
-            "updated_at": datetime.now(UTC).isoformat(),
-            "note": (
+            "updated_at": datetime.now(UTC).isoformat(),  # type: ignore[dict-item]
+            "note": (  # type: ignore[dict-item]
                 "Correlation matrix requires OHLCV history for at least 2 symbols. "
                 f"Found data for: {list(series.keys()) or 'none'}. "
                 "Connect a broker, add CSV files to data/, or install yfinance "
@@ -1063,12 +1063,12 @@ async def _collect_series_from_engine(pe: Any, sym_list: list[str], window: int)
                 insights.append(f"{s1} and {s2} are {direction} correlated ({c:+.2f})")
 
     return {
-        "symbols": available,
-        "symbols_missing_data": [s for s in sym_list if s not in series],
-        "window": min_len,
-        "matrix": matrix,
-        "insights": insights[:5],
-        "updated_at": datetime.now(UTC).isoformat(),
+        "symbols": available,  # type: ignore[dict-item]
+        "symbols_missing_data": [s for s in sym_list if s not in series],  # type: ignore[misc]
+        "window": min_len,  # type: ignore[dict-item]
+        "matrix": matrix,  # type: ignore[dict-item]
+        "insights": insights[:5],  # type: ignore[dict-item]
+        "updated_at": datetime.now(UTC).isoformat(),  # type: ignore[dict-item]
     }
 
 
@@ -1076,7 +1076,7 @@ async def _collect_series_from_engine(pe: Any, sym_list: list[str], window: int)
 async def get_correlation_matrix(
     window: int = 60,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Return a rolling Pearson correlation matrix for the default symbol set.
 
@@ -1093,7 +1093,7 @@ async def get_correlation_matrix(
 
 
 @router.get("/api/advanced/cot-sentiment")
-async def get_cot_gold(user: TokenPayload = Depends(require_plan("professional"))):
+async def get_cot_gold(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """
     Return CFTC Commitment of Traders data for gold (COMEX).
 
@@ -1271,7 +1271,7 @@ async def run_monte_carlo(
     run_id: str,
     req: MonteCarloRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Run Monte Carlo simulation on a completed backtest result.
     Returns 404 when the run_id does not correspond to a real backtest.
@@ -1318,7 +1318,7 @@ async def run_monte_carlo(
 
 
 @router.get("/api/backtesting/{run_id}/monte-carlo")
-async def get_monte_carlo(run_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def get_monte_carlo(run_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Return cached Monte Carlo results. Returns 404 when not yet computed."""
     mc = _kv_get(f"advanced:mc_cache:{run_id}") or _mc_cache.get(run_id)
     if mc:
@@ -1362,13 +1362,13 @@ async def _adv_cot_sentiment(user: TokenPayload = Depends(require_plan("professi
 
 
 @_adv_router.get("/ab-tests", include_in_schema=False)
-async def _adv_list_ab(user: TokenPayload = Depends(require_plan("professional"))):
+async def _adv_list_ab(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Alias: GET /api/advanced/ab-tests → list_ab_tests."""
     return await list_ab_tests(user=user)
 
 
 @_adv_router.get("/ab-tests/{test_id}", include_in_schema=False)
-async def _adv_get_ab(test_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def _adv_get_ab(test_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Alias: GET /api/advanced/ab-tests/{id} → get_ab_test."""
     return await get_ab_test(test_id=test_id, user=user)
 

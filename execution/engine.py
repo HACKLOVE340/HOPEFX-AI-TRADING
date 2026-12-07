@@ -136,6 +136,9 @@ class ExecutionStatus(Enum):
     REJECTED = "rejected"
     BLOCKED = "blocked"  # blocked by pre-trade gate or kill switch
     ERROR = "error"
+    # The order may have reached the venue: an exception after the send, or a
+    # fill report without fill details. Never a refusal; reconcile before retry.
+    UNKNOWN = "unknown"
 
 
 @dataclass
@@ -153,6 +156,18 @@ class ExecutionRequest:
     strategy_id: str = "unknown"
     request_id: str = field(default_factory=lambda: str(uuid.uuid4())[:16])
     metadata: dict[str, Any] = field(default_factory=dict)
+    #: The durable risk decision that authorised this order, and its token.
+    #:
+    #: These existed nowhere on the request, so the `finance.risk_enforcement`
+    #: decision could not reach the engine even in principle: there was no field
+    #: to carry it. Empty means "this order names no decision", which is what an
+    #: unwired engine produces and what `_require_durable_authorisation` refuses
+    #: when enforcement is configured. A default is deliberately NOT generated:
+    #: inventing an id here would fabricate the very evidence being checked.
+    decision_id: str = ""
+    approval_token: str = ""
+    #: The account the decision was issued against, when known.
+    account_id: str = ""
 
     def __post_init__(self) -> None:
         if self.side not in ("BUY", "SELL"):
@@ -327,6 +342,9 @@ class ExecutionEngine:
     ) -> None:
         self._broker = broker_manager
         self._risk = risk_manager
+        # Durable SQL journal of intents and fills (EXEC-004/004e/007). None means
+        # "use the process default", resolved on first use.
+        self._execution_journal: Any = None
         # Default to the process-wide kill-switch singleton when a caller does
         # not inject one. Without this, callers that omit kill_switch (e.g. the
         # standalone engine) leave self._kill_switch = None and the pre-submit
@@ -792,6 +810,18 @@ class ExecutionEngine:
             await self._inc_blocks()
             return self._blocked_report(request, f"[KILL_SWITCH] {reason}", t0)
 
+        # A previous order's outcome is unknown (F0-04J): a position may exist that
+        # nothing has recorded. No new order until an operator has reconciled it.
+        unknown = getattr(self, "_submission_unknown", None)
+        if unknown is not None:
+            await self._inc_blocks()
+            return self._blocked_report(
+                request,
+                f"[SUBMISSION_UNKNOWN] order {unknown['request_id']} ({unknown['symbol']}) has an unknown "
+                f"outcome: {unknown['reason']}. Reconcile with the broker, then clear_submission_unknown().",
+                t0,
+            )
+
         if not self._running:
             await self._inc_blocks()
             return self._blocked_report(request, "[ENGINE_STOPPED]", t0)
@@ -854,6 +884,101 @@ class ExecutionEngine:
             logger.debug("Spread spike check failed (non-fatal): %s", exc)
         return None
 
+    def _require_durable_authorisation(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
+        """Refuse an order that does not carry a valid, matching risk decision.
+
+        Two sources of authorisation exist in this codebase. `risk.pre_trade_gate`
+        answers "may this process trade?" — kill switch, pause, risk-manager
+        availability. `finance.risk_enforcement` answers "was *this order*
+        approved, by whom, and is that approval still good?" and persists a
+        decision with an id, a token and a TTL.
+
+        The engine only ever called the first. That left the durable contract
+        unused: nothing downstream could name the decision behind an order, so
+        nothing could re-verify it before the broker call, and the audit trail
+        stopped at "the gate passed".
+
+        Enforcement is opt-in via ``EXECUTION_REQUIRE_RISK_DECISION`` because
+        turning it on in every environment at once would block existing paper
+        flows that do not yet mint decisions. It is FAIL-CLOSED when set: a
+        missing, expired or mismatched decision blocks the order rather than
+        degrading to the gate-only behaviour. Unset keeps today's behaviour, so
+        this cannot silently change a deployment.
+        """
+        if os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() not in {"1", "true", "yes"}:
+            return None
+
+        decision_id = str(getattr(request, "decision_id", "") or "").strip()
+        if not decision_id:
+            return self._blocked_report(
+                request,
+                "[RISK_DECISION] no durable risk decision accompanies this order",
+                t0,
+            )
+
+        try:
+            from finance.risk_decision import risk_decision_service
+
+            record = risk_decision_service.get_decision(decision_id)
+        except Exception as exc:
+            # An unreadable store is not an approval.
+            return self._blocked_report(request, f"[RISK_DECISION] decision store unreadable: {exc}", t0)
+
+        if not record:
+            return self._blocked_report(request, f"[RISK_DECISION] unknown decision {decision_id}", t0)
+
+        if str(record.get("decision") or "").lower() != "approved":
+            return self._blocked_report(
+                request,
+                f"[RISK_DECISION] decision {decision_id} is {record.get('decision')!r}, not approved",
+                t0,
+            )
+
+        try:
+            still_valid = risk_decision_service.is_decision_valid(decision_id)
+        except Exception as exc:
+            return self._blocked_report(request, f"[RISK_DECISION] validity unreadable: {exc}", t0)
+        if not still_valid:
+            return self._blocked_report(
+                request, f"[RISK_DECISION] decision {decision_id} has expired or been revoked", t0
+            )
+
+        # Bind the decision to THIS order. A NULL binding is not a match: a
+        # decision recorded before the binding existed cannot confirm this order,
+        # and treating NULL as "approved for anything" is the defect the columns
+        # were added to close.
+        for field_name in ("symbol", "side", "quantity"):
+            decided = record.get(field_name)
+            requested = getattr(request, field_name, None)
+            if decided is None:
+                return self._blocked_report(
+                    request,
+                    f"[RISK_DECISION] decision {decision_id} records no {field_name}; it cannot be bound to this order",
+                    t0,
+                )
+            if field_name == "quantity":
+                if abs(float(decided) - float(requested)) > 1e-9:
+                    return self._blocked_report(
+                        request,
+                        f"[RISK_DECISION] decision {decision_id} approved quantity {decided}, order is {requested}",
+                        t0,
+                    )
+            elif str(decided).strip().upper() != str(requested).strip().upper():
+                return self._blocked_report(
+                    request,
+                    f"[RISK_DECISION] decision {decision_id} approved {field_name} {decided!r}, order is {requested!r}",
+                    t0,
+                )
+
+        account = str(getattr(request, "account_id", "") or "").strip()
+        if account and str(record.get("account_id") or "").strip() != account:
+            return self._blocked_report(
+                request,
+                f"[RISK_DECISION] decision {decision_id} was issued for another account",
+                t0,
+            )
+        return None
+
     async def _check_pre_trade_gate(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """
         Run circuit-breaker check then pre-trade risk gate, self-trade prevention,
@@ -861,6 +986,11 @@ class ExecutionEngine:
 
         Returns a blocked report on failure, None when all checks pass.
         """
+        auth_block = self._require_durable_authorisation(request, t0)
+        if auth_block is not None:
+            await self._inc_blocks()
+            return auth_block
+
         try:
             await self._circuit_breaker.check()
         except RuntimeError as exc:
@@ -969,7 +1099,12 @@ class ExecutionEngine:
         silently permit an order that could blow the account.
         """
         if self._broker is None:
-            return None
+            # HFX-MARGIN-013: no broker means the account cannot be measured.
+            # An unmeasured gate refuses; it never answers "pass".
+            msg = "[MARGIN_CHECK_FAILED] No broker attached — account not measurable, blocking order (fail-closed)"
+            logger.error(msg)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
         try:
             account = await call_broker(self._broker.get_account_info)
             if account is None:
@@ -1040,7 +1175,12 @@ class ExecutionEngine:
         trade rather than allowing it through.
         """
         if self._broker is None:
-            return None
+            # HFX-MARGIN-013: no broker means the account cannot be measured.
+            # An unmeasured gate refuses; it never answers "pass".
+            msg = "[LEVERAGE_CHECK_FAILED] No broker attached — account not measurable, blocking order (fail-closed)"
+            logger.error(msg)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
         price = float(request.price or 0)
         if price <= 0:
             # A14 (owner decision): leverage of an unpriced order is unknown — refuse.
@@ -1191,6 +1331,43 @@ class ExecutionEngine:
         except (ImportError, RuntimeError, AttributeError) as exc:
             logger.debug("TCA record_signal failed: %s", exc)
 
+    @property
+    def submission_unknown(self) -> dict[str, Any] | None:
+        """The order whose outcome is unknown, or None. While set, execute() refuses."""
+        latched = getattr(self, "_submission_unknown", None)
+        return dict(latched) if latched is not None else None
+
+    def _latch_submission_unknown(self, request: ExecutionRequest, reason: str) -> None:
+        self._submission_unknown = {
+            "request_id": request.request_id,
+            "symbol": request.symbol,
+            "reason": reason,
+            "at": time.time(),
+        }
+        logger.critical(
+            "ExecutionEngine: outcome of %s (%s) is UNKNOWN (%s); new orders refused until reconciled",
+            request.request_id,
+            request.symbol,
+            reason,
+        )
+
+    def clear_submission_unknown(self, request_id: str, *, operator: str, reason: str) -> bool:
+        """Release the latch after the order was reconciled with the broker.
+
+        Requires the latched request id (so a stale clear cannot release a newer
+        unknown) and a named operator and reason. Returns True when released.
+        """
+        latched = getattr(self, "_submission_unknown", None)
+        if latched is None or request_id != latched["request_id"]:
+            return False
+        if not str(operator or "").strip() or not str(reason or "").strip():
+            return False
+        logger.warning(
+            "ExecutionEngine: submission-unknown latch for %s cleared by %s: %s", request_id, operator, reason
+        )
+        self._submission_unknown = None
+        return True
+
     async def _submit_and_process(self, request: ExecutionRequest, t0: float) -> ExecutionReport:
         """
         Submit to broker and run all post-fill processing.
@@ -1200,6 +1377,9 @@ class ExecutionEngine:
         On fill success: persists to Redis, records TCA fill, fires callbacks,
         updates Sharpe CB, and warns on latency breach.
         """
+        blocked = await self._write_ahead_intent(request, t0)
+        if blocked is not None:
+            return blocked
         try:
             report = await self._submit_to_broker(request, t0)
         except Exception as exc:
@@ -1212,11 +1392,15 @@ class ExecutionEngine:
             self._capture_sentry(exc)
             await self._circuit_breaker.record_failure()
             await self._inc_errors()
+            # The exception may have come after the venue accepted the order, so
+            # this is not a refusal (F0-04J). Latch until reconciled.
+            self._latch_submission_unknown(request, f"broker call raised {type(exc).__name__}")
             return ExecutionReport(
                 request_id=request.request_id,
-                status=ExecutionStatus.ERROR,
+                status=ExecutionStatus.UNKNOWN,
                 latency_ms=(time.monotonic() - t0) * 1000.0,
-                message="[BROKER_ERROR] Order submission failed — check server logs",
+                message="[SUBMISSION_UNKNOWN] The broker call failed after it may have been sent; "
+                "reconcile before retry",
             )
 
         if report.status == ExecutionStatus.SUBMITTED:
@@ -1239,8 +1423,9 @@ class ExecutionEngine:
                     report.status.value,
                     report.request_id,
                 )
-                report.status = ExecutionStatus.ERROR
+                report.status = ExecutionStatus.UNKNOWN
                 report.message = "[FILL_UNCONFIRMED] Reconcile broker order before retry"
+                self._latch_submission_unknown(request, f"{report.status.value} without fill details")
                 await self._circuit_breaker.record_failure()
                 await self._inc_errors()
         else:
@@ -1260,6 +1445,9 @@ class ExecutionEngine:
         await self._circuit_breaker.record_success()
         await self._inc_fills()
         await self._record_latency(report.latency_ms)
+
+        # The durable record comes first and outside the best-effort loop below.
+        await self._record_fill_durably(request, report)
 
         for coro, label in [
             (self._persist_to_redis(request, report), "redis"),
@@ -1291,10 +1479,16 @@ class ExecutionEngine:
                 "latency_ms": report.latency_ms,
             }
             try:
-                import asyncio as _asyncio
+                from core.task_handles import spawn
 
-                _loop = _asyncio.get_running_loop()
-                _loop.create_task(_event_bus.publish_order(_order_payload))
+                # require_loop keeps the old semantics exactly — a sync caller skips the
+                # publish rather than blocking on it — and the running-loop case now
+                # holds the task until the event is actually out.
+                spawn(
+                    _event_bus.publish_order(_order_payload),
+                    name="engine_order_event",
+                    require_loop=True,
+                )
             except RuntimeError:  # nosec B110 — no running loop in sync context; publish is non-fatal
                 pass  # no running loop — skip non-critical publish
         except Exception as _bus_exc:
@@ -1522,6 +1716,76 @@ class ExecutionEngine:
     # ------------------------------------------------------------------
     # Post-fill processing
     # ------------------------------------------------------------------
+
+    def _journal(self) -> Any:
+        if self._execution_journal is None:
+            from finance.order_journal import get_execution_journal
+
+            return get_execution_journal()
+        return self._execution_journal
+
+    async def _write_ahead_intent(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
+        """Durably record the order intent BEFORE the broker is asked (EXEC-004).
+
+        A failure refuses the order: nothing has been sent, and an order with no
+        durable trace is exactly what a crash would leave unreconcilable.
+        """
+        try:
+            journal = self._journal()
+            await asyncio.get_running_loop().run_in_executor(
+                None,
+                lambda: journal.record_intent(
+                    request.request_id,
+                    source="execution_engine",
+                    symbol=request.symbol,
+                    side=request.side,
+                    quantity=request.quantity,
+                    order_type=request.order_type,
+                    price=request.price,
+                    strategy_id=request.strategy_id,
+                ),
+            )
+        except Exception as exc:
+            msg = (
+                f"[INTENT_JOURNAL_UNAVAILABLE] Order intent could not be recorded durably "
+                f"({type(exc).__name__}) — blocking order, nothing was sent (fail-closed)"
+            )
+            logger.error("%s: %s", msg, exc)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
+        return None
+
+    async def _record_fill_durably(self, request: ExecutionRequest, report: ExecutionReport) -> None:
+        """Write a confirmed fill to the SQL journal (EXEC-004e/007).
+
+        The fill has happened; a failure here cannot undo it. It is logged
+        CRITICAL and latched so the book is reconciled before more risk.
+        """
+        try:
+            journal = self._journal()
+
+            def _write() -> None:
+                journal.record_fill(
+                    report.order_id or request.request_id,
+                    intent_id=request.request_id,
+                    symbol=request.symbol,
+                    side=request.side,
+                    quantity=report.filled_quantity,
+                    price=report.average_price,
+                    status=report.status.value,
+                    commission=report.commission,
+                )
+                journal.mark_intent(request.request_id, report.status.value)
+
+            await asyncio.get_running_loop().run_in_executor(None, _write)
+        except Exception as exc:
+            logger.critical(
+                "ExecutionEngine: confirmed fill %s for %s NOT recorded in the durable journal: %s",
+                report.order_id,
+                request.request_id,
+                exc,
+            )
+            self._latch_submission_unknown(request, f"fill not durably recorded: {type(exc).__name__}")
 
     async def _persist_to_redis(
         self,

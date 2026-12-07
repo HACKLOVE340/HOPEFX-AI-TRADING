@@ -19,8 +19,10 @@ assert the distinctions the page is built on:
     that skips the UI still cannot execute without it;
   * **execution is a separate privilege** — without the superadmin second factor
     the route refuses, which is what the page states before the click;
-  * **ownership is enforced** — one operator cannot approve or execute another's
-    task, and the list is scoped to its creator;
+  * **ownership is enforced** — one operator cannot execute another's task, and
+    the list is scoped to its creator;
+  * **approval is a second person** — the creator cannot approve their own task,
+    so `_approve` approves as a different admin;
   * **an eval that cannot run does not report a score** — the 503 is the honest
     answer, and a filed report is what the gate actually reads.
 
@@ -47,31 +49,30 @@ OTHER = "operator-2"
 
 
 @pytest.fixture(autouse=True)
-def _clean_state() -> Any:
-    """The module keeps its queue, proposals and model routes in module-level
-    lists. `_ROUTES` was missing here, so a route recorded by one test was still
-    there in the next one — two roles in a list whose assertion was about one."""
-    sp._TASKS.clear()
-    sp._PROPOSALS.clear()
-    sp._APPROVALS.clear()
-    sp._ROUTES.clear()
+def _clean_state(safe_platform_store) -> Any:
+    """Give every test an empty safe-platform store.
+
+    The queue, proposals, approvals and routes all live in
+    `api.state_store.SafePlatformState` now, so isolation means a fresh store
+    rather than clearing module-level lists that no longer exist.
+    """
     yield
-    sp._TASKS.clear()
-    sp._PROPOSALS.clear()
-    sp._APPROVALS.clear()
-    sp._ROUTES.clear()
 
 
-@pytest.fixture(autouse=True)
-def _working_config_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """`_save_state` raises 503 when the store refuses a write, and this
-    environment has no database. The DB-failure path has its own suite
-    (`test_safe_platform_evidence_and_persistence.py`)."""
-    written: dict[str, Any] = {}
-    monkeypatch.setattr(
-        sp.config_store, "set", lambda key, value, changed_by="system": written.setdefault(key, value) or True
-    )
-    return written
+def _mutate_proposal(proposal_id: str, **changes: Any) -> None:
+    """Change a queued proposal through the store the endpoint reads.
+
+    Production keeps proposals in `SafePlatformState`, so a test that edits a
+    local list edits something the endpoint never sees. This goes through the
+    real accessor.
+    """
+    from api.state_store import safe_platform_state
+
+    proposals = safe_platform_state.get_proposals()
+    for proposal in proposals:
+        if proposal["id"] == proposal_id:
+            proposal.update(changes)
+    safe_platform_state.mutate({safe_platform_state.KEY_PROPOSALS: proposals}, "pytest")
 
 
 def _user(sub: str, role: str = "admin") -> Any:
@@ -131,7 +132,22 @@ async def _plan(client: httpx.AsyncClient, task_id: str, tools: list[str] | None
 
 
 async def _approve(client: httpx.AsyncClient, task_id: str) -> int:
-    response = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json={})
+    """Approve as a SECOND admin, then hand the session back to the creator.
+
+    The creator may not approve their own task
+    (`test_supervisor_task_approval_needs_a_second_person.py`), so the review
+    step is a different person, as it is in production.
+    """
+    overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
+    previous = overrides[sp._admin]
+    overrides[sp._admin] = lambda: _user(OTHER)
+    try:
+        # The reviewer approves the digest the review route showed them.
+        review = await client.get(f"/api/safe-platform/supervisor/reviews/{task_id}")
+        body = {"approval_digest": review.json()["approval_digest"]} if review.status_code == 200 else {}
+        response = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json=body)
+    finally:
+        overrides[sp._admin] = previous
     return response.status_code
 
 
@@ -186,7 +202,7 @@ async def test_execution_refuses_without_a_current_approval(client: httpx.AsyncC
 async def test_the_confirmation_phrase_is_required_by_the_server(client: httpx.AsyncClient) -> None:
     task_id = await _create_task(client)
     await _plan(client, task_id)
-    await _approve(client, task_id)
+    assert await _approve(client, task_id) == 200
     client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OPERATOR, "superadmin")  # type: ignore[attr-defined]
     for phrase in ("", "yes", "execute approved plan"):
         response = await client.post(
@@ -203,7 +219,7 @@ async def test_execution_is_a_separate_privilege_from_administration(client: htt
     factor, which is the gate the page names before the click."""
     task_id = await _create_task(client)
     await _plan(client, task_id)
-    await _approve(client, task_id)
+    assert await _approve(client, task_id) == 200
     response = await client.post(
         "/api/safe-platform/supervisor/tasks/execute",
         json={"task_id": task_id, "confirmation": "EXECUTE APPROVED PLAN", "mode": "dry_run"},
@@ -229,22 +245,40 @@ async def test_a_plan_cannot_opt_out_of_human_approval(client: httpx.AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_one_operator_cannot_see_or_approve_another_operators_task(client: httpx.AsyncClient) -> None:
+async def test_one_operator_cannot_see_or_run_another_operators_task_but_can_review_it(
+    client: httpx.AsyncClient,
+) -> None:
+    """The list and execution stay scoped to the creator; approval is the one
+    step that must be someone else (it used to be creator-only, which made a
+    second-person review impossible)."""
     task_id = await _create_task(client)
     await _plan(client, task_id)
     client.app.dependency_overrides[sp._admin] = lambda: _user(OTHER)  # type: ignore[attr-defined]
 
     listed = await client.get("/api/safe-platform/supervisor/tasks")
     assert listed.json()["items"] == []
-    approve = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json={})
-    assert approve.status_code == 404
+    review = await client.get(f"/api/safe-platform/supervisor/reviews/{task_id}")
+    assert review.status_code == 200, review.text
+    approve = await client.post(
+        f"/api/safe-platform/supervisor/tasks/{task_id}/approve",
+        json={"approval_digest": review.json()["approval_digest"]},
+    )
+    assert approve.status_code == 200, approve.text
+    assert approve.json()["task"]["approved_by"] == OTHER
+
+    client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OTHER, "superadmin")  # type: ignore[attr-defined]
+    executed = await client.post(
+        "/api/safe-platform/supervisor/tasks/execute",
+        json={"task_id": task_id, "confirmation": "EXECUTE APPROVED PLAN", "mode": "dry_run"},
+    )
+    assert executed.status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_cancelling_a_task_closes_the_path_to_execution(client: httpx.AsyncClient) -> None:
     task_id = await _create_task(client)
     await _plan(client, task_id)
-    await _approve(client, task_id)
+    assert await _approve(client, task_id) == 200
     assert (await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/cancel", json={})).status_code == 200
     client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OPERATOR, "superadmin")  # type: ignore[attr-defined]
     response = await client.post(
@@ -385,9 +419,7 @@ async def test_canary_validation_requires_a_checkpoint(client: httpx.AsyncClient
 @pytest.mark.asyncio
 async def test_an_expired_window_is_refused_rather_than_approved(client: httpx.AsyncClient) -> None:
     proposal_id = await _proposal(client)
-    for proposal in sp._PROPOSALS:
-        if proposal["id"] == proposal_id:
-            proposal["expires_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    _mutate_proposal(proposal_id, expires_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat())
     response = await client.post(
         "/api/safe-platform/approvals",
         json={"proposal_id": proposal_id, "decision": "approve", "reason": "Too late."},
@@ -499,8 +531,10 @@ def _observation(proposal_id: str = "observation-system_ops-resource_pressure-1"
 
 
 @pytest.fixture
-def queued_observation() -> str:
-    sp._PROPOSALS.append(_observation())
+def queued_observation(safe_platform_store) -> str:
+    from api.state_store import safe_platform_state
+
+    safe_platform_state.add_proposal(_observation(), "pytest")
     return "observation-system_ops-resource_pressure-1"
 
 
@@ -599,9 +633,13 @@ async def test_a_change_with_no_window_cannot_be_validated_or_executed(client: h
     proposal_id = await _proposal(
         client, rollback_plan="Restore the previous watchdog configuration and replay the last hour of feeds."
     )
-    for proposal in sp._PROPOSALS:
+    from api.state_store import safe_platform_state
+
+    proposals = safe_platform_state.get_proposals()
+    for proposal in proposals:
         if proposal["id"] == proposal_id:
             proposal.pop("expires_at", None)
+    safe_platform_state.mutate({safe_platform_state.KEY_PROPOSALS: proposals}, "pytest")
 
     validated = await client.post(
         "/api/safe-platform/proposals/validate", json={"proposal_id": proposal_id, "environment": "sandbox"}
@@ -611,10 +649,11 @@ async def test_a_change_with_no_window_cannot_be_validated_or_executed(client: h
         "Proposal has no approval window recorded, so it cannot be validated or executed."
     )
 
-    for proposal in sp._PROPOSALS:
-        if proposal["id"] == proposal_id:
-            proposal["status"] = "approved_pending_execution"
-            proposal["checkpoints"] = [{"id": "checkpoint-1"}]
+    _mutate_proposal(
+        proposal_id,
+        status="approved_pending_execution",
+        checkpoints=[{"id": "checkpoint-1"}],
+    )
     client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OPERATOR, "superadmin")  # type: ignore[attr-defined]
     executed = await client.post(
         "/api/safe-platform/proposals/execute",

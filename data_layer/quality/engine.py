@@ -34,6 +34,7 @@ All decisions are logged with structured fields and written to the lineage store
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import importlib
 import logging
 import os
@@ -502,19 +503,8 @@ class DataQualityEngine:
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)
 
-        validated = GoldTick(
-            symbol=tick.symbol,
-            timestamp=tick.timestamp,
-            bid=tick.bid,
-            ask=tick.ask,
-            mid=tick.mid,
-            source=tick.source,
-            quality=quality,
-            confidence=state.confidence,
-            spread=tick.spread,
-            lineage_id=tick.lineage_id,
-            raw=tick.raw,
-        )
+        # dataclasses.replace keeps the provenance fields a rebuild dropped.
+        validated = dataclasses.replace(tick, quality=quality, confidence=state.confidence)
         self._report_window.append(("accept", tick.source, tick.mid))
         return validated
 
@@ -896,19 +886,8 @@ class DataQualityEngine:
                 self._prom_rejected.labels(source=tick.source.value, reason=reason).inc()
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)
-        return GoldTick(
-            symbol=tick.symbol,
-            timestamp=tick.timestamp,
-            bid=tick.bid,
-            ask=tick.ask,
-            mid=tick.mid,
-            source=tick.source,
-            quality=TickQuality.REJECTED,
-            confidence=0.0,
-            spread=tick.spread,
-            lineage_id=tick.lineage_id,
-            raw=tick.raw,
-        )
+        # dataclasses.replace keeps the provenance fields a rebuild dropped.
+        return dataclasses.replace(tick, quality=TickQuality.REJECTED, confidence=0.0)
 
 
 # Module-level singleton

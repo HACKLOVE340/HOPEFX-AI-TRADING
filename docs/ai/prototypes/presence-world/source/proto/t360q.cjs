@@ -1,0 +1,6 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Screenshots of the world at chosen yaw angles for visual review; t360.cjs asserts the 360 behaviour. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
+const { chromium } = require('playwright'); const fs=require('fs');
+(async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await (await b.newContext({viewport:{width:1700,height:1000},reducedMotion:'reduce'})).newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('pageerror',e=>logs.push(e.message.slice(0,200)));
+await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForFunction('window.__proto && window.__proto.S.glb!==undefined',null,{timeout:150000}); await new Promise(r=>setTimeout(r,2000));
+for (const deg of (process.argv[2]||'0,90,180,270').split(',').map(Number)) { await p.evaluate((d)=>window.__proto.turnTo(d*Math.PI/180),deg); await new Promise(r=>setTimeout(r,2500)); await p.locator('#frame').screenshot({path:`milestones/M23b_world_yaw${deg}.png`,timeout:180000}); }
+console.log('errors',JSON.stringify(logs.concat(await p.evaluate(()=>window.__proto.errors.filter(e=>!/watchdog/.test(e)))))); await b.close(); })();

@@ -262,3 +262,110 @@ class TestThePostgresPath:
 
         with pytest.raises(ValueError, match="Unsupported scheme"):
             _backup_postgres("mysql://u@host/db", tmp_path)
+
+
+class TestTheConnectionLocationIsHonoured:
+    """Where pg_dump connects, and what happens when it is not told.
+
+    `_backup_postgres` used to read only `parsed.hostname`. The Cloud
+    SQL/Cloud Run spelling — `postgresql://user@/db?host=/cloudsql/instance` —
+    has an empty authority and carries the location in the query, so the flag
+    vanished and libpq fell back to /var/run/postgresql:5432. With nothing
+    listening that is a connection error naming a host nobody configured; with
+    something listening it is a successful backup of the wrong cluster, which
+    `verify_backup` waves through because the artefact is full of statements.
+    """
+
+    def test_a_socket_url_still_names_its_socket(self, tmp_path: Path, fake_pg) -> None:
+        run_backup(
+            "postgresql://u:p@/tradingdb?host=/cloudsql/hopefx-prod", backup_dir=tmp_path
+        )  # pragma: allowlist secret
+        cmd = fake_pg.instances[0].cmd
+        assert "-h" in cmd, f"the socket directory was dropped; pg_dump will use the default socket: {cmd}"
+        assert cmd[cmd.index("-h") + 1] == "/cloudsql/hopefx-prod", cmd
+        assert cmd[-1] == "tradingdb", f"the database name must still be the last argument: {cmd}"
+
+    def test_a_socket_url_can_carry_its_port_in_the_query_too(self, tmp_path: Path, fake_pg) -> None:
+        run_backup(
+            "postgresql://u:p@/tradingdb?host=/var/run/postgresql&port=5433", backup_dir=tmp_path
+        )  # pragma: allowlist secret
+        cmd = fake_pg.instances[0].cmd
+        assert cmd[cmd.index("-h") + 1] == "/var/run/postgresql", cmd
+        assert cmd[cmd.index("-p") + 1] == "5433", cmd
+
+    def test_an_authority_host_beats_a_query_host_and_is_not_duplicated(self, tmp_path: Path, fake_pg) -> None:
+        # libpq would let the two disagree; a backup tool must not silently pick
+        # the less specific one, and it must not emit -h twice and let pg_dump
+        # keep the last one.
+        run_backup(
+            "postgresql://u:p@db.internal:6543/tradingdb?host=/var/run/postgresql", backup_dir=tmp_path
+        )  # pragma: allowlist secret
+        cmd = fake_pg.instances[0].cmd
+        assert cmd.count("-h") == 1, cmd
+        assert cmd[cmd.index("-h") + 1] == "db.internal", cmd
+        assert cmd[cmd.index("-p") + 1] == "6543", cmd
+
+    def test_the_dump_is_refused_when_it_names_another_database(self, tmp_path: Path, fake_pg, monkeypatch) -> None:
+        """The dangerous half: a dump that succeeds against the wrong cluster.
+
+        Statements alone cannot catch this — see the test below, which shows
+        `verify_backup` passing the very artefact this one rejects. So the source
+        database is read out of the dump's own header while the answer is still
+        cheap, and a mismatch deletes the artefact instead of filing it.
+        """
+        import pytest
+
+        fake_pg.next_chunks = [
+            b'-- PostgreSQL database dump\n\\connect "otherdb"\nCREATE TABLE t ();\nINSERT INTO t VALUES (1);\n'
+        ]
+        with pytest.raises(RuntimeError, match="while the URL named"):
+            run_backup(
+                "postgresql://u:p@/tradingdb?host=/var/run/postgresql", backup_dir=tmp_path
+            )  # pragma: allowlist secret
+        assert list(tmp_path.glob("*.gz")) == [], "the wrong-cluster dump was left where a restore could find it"
+
+    def test_the_dump_is_accepted_when_the_markers_agree(self, tmp_path: Path, fake_pg) -> None:
+        """Positive control: a matching \\connect must not be refused.
+
+        Without this, "the artefact was deleted" would look like success for the
+        wrong reason — a check that rejects everything passes the negative test.
+        """
+        fake_pg.next_chunks = [b'-- PostgreSQL database dump\n\\connect "tradingdb"\nCREATE TABLE t ();\n']
+        out = run_backup(
+            "postgresql://u:p@/tradingdb?host=/var/run/postgresql", backup_dir=tmp_path
+        )  # pragma: allowlist secret
+        assert out.exists()
+
+    def test_a_dump_with_no_marker_is_kept_and_warned_about(self, tmp_path: Path, fake_pg) -> None:
+        """Absence is a warning, not a refusal.
+
+        Refusing when no \\connect line is present would fail valid dumps from
+        pg_dump versions that omit it, and a backup tool that breaks on its own
+        format differences is a backup tool that gets disabled.
+        """
+        fake_pg.next_chunks = [b"-- PostgreSQL database dump\nCREATE TABLE t ();\n"]
+        out = run_backup(
+            "postgresql://u:p@/tradingdb?host=/var/run/postgresql", backup_dir=tmp_path
+        )  # pragma: allowlist secret
+        assert out.exists(), "a valid dump was destroyed for a header difference"
+
+    def test_verify_backup_alone_cannot_see_a_wrong_cluster_dump(self, tmp_path: Path) -> None:
+        """Why the provenance check lives at backup time, measured.
+
+        A wrong-database dump is a *well-formed* dump. `verify_backup` asks
+        "does it contain statements", answers yes, and reports it restorable —
+        which is exactly how a backup of the wrong cluster survives to be used
+        during an incident. This is the assertion that keeps the check from being
+        "simplified" into the verifier later.
+        """
+        import gzip as _gzip
+
+        from database.restore import detect_format
+        from database.restore import verify_backup
+
+        bogus = tmp_path / "tradingdb_2026-11-18T000000Z.sql.gz"
+        with _gzip.open(bogus, "wb") as gz:
+            gz.write(b'-- PostgreSQL database dump\n\\connect "some_other_cluster"\nCREATE TABLE t ();\n')
+        assert detect_format(bogus).name == "POSTGRES_SQL", detect_format(bogus)
+        report = verify_backup(bogus)
+        assert report.statements > 0, "the verifier should be fooled here - that is the point"

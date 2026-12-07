@@ -264,7 +264,6 @@ api/community_chat.py
 api/copy_trading.py
 api/custom_indicators.py
 api/data_layer.py
-api/db_store.py
 api/dynamic_strategies.py
 api/explain.py
 api/gateway.py
@@ -296,7 +295,6 @@ api/professional_control_plane.py
 api/profiles.py
 api/prop_firm.py
 api/risk_calculator.py
-api/safe_agent_platform.py
 api/schemas.py
 api/security/fixes.py
 api/security_dashboard.py
@@ -317,7 +315,6 @@ api/superadmin/health_engine_api.py
 api/superadmin/infrastructure.py
 api/superadmin/logs.py
 api/superadmin/ml_ai.py
-api/superadmin/nuclear_controls.py
 api/superadmin/overview.py
 api/superadmin/rate_limiting.py
 api/superadmin/reliability.py
@@ -357,7 +354,6 @@ brokers/binance.py
 brokers/cme_comex.py
 brokers/interactive_brokers.py
 brokers/mt5_broker.py
-brokers/oanda.py
 brokers/oanda_stream.py
 cache/redis_client.py
 cache/redis_manager.py
@@ -374,7 +370,6 @@ core/background_tasks.py
 core/decision/HOPEFXDecisionEngine.py
 core/idempotency.py
 core/middleware.py
-core/page_routes.py
 core/regime_router.py
 core/startup_factories.py
 core/startup_helpers.py
@@ -422,7 +417,6 @@ payments/compliance.py
 payments/payment_gateway.py
 payments/security.py
 payments/transaction_manager.py
-payments/wallet.py
 portfolio/__init__.py
 portfolio/pms.py
 portfolio/rebalancer.py
@@ -500,3 +494,21 @@ hopefx_engine.py
 # reports "not measured" distinctly from "below floor", fixes the whole class -
 # run.py is unlikely to be the only module in it.
 run.py
+
+# ── Added 2026-12-04 — enhanced_ml_predictor.py, under ADR 0017 ──────────────
+#
+# Recorded so a three-line correctness fix could land in a 920-statement module
+# whose coverage was already below the floor. The four ADR 0017 conditions:
+#
+#   1. already below the floor before the change — 22.64%, measured on a clean
+#      worktree at 08ff94ef8 with tests/unit/test_enhanced_ml_predictor.py
+#      (9 of 41 tests failing), not asserted;
+#   2. the change does not lower it — 44.44% after (the same file, 41 passing);
+#   3. the measured numbers are written above; and
+#   4. ADR 0017 is cited as the standing agreement.
+#
+# What the change was: np.nan_to_num returned a bare ndarray on the locked
+# numpy, so create_features raised AttributeError on `.rolling()` for every
+# call (hosted run 47319785208). Values are unchanged. The uncovered span is
+# the training/ensemble/serialisation surface (lines 638-1006, 1398-1924).
+enhanced_ml_predictor.py

@@ -30,8 +30,9 @@ import contextlib
 import json
 import logging
 import os
+from collections.abc import AsyncIterator
 from datetime import timezone
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 UTC = timezone.utc
@@ -109,7 +110,7 @@ class ChatFeedbackRequest(BaseModel):
 # Agents are lightweight (just conversation history + OpenAI client).
 # One agent per session_id keeps histories isolated between users/tabs.
 
-_agents: dict[str, object] = {}
+_agents: dict[str, Any] = {}
 #: One lock per conversation: `LLMAgent.chat` appends the user turn, awaits the
 #: model, then appends the reply, and two concurrent turns on one agent
 #: interleave those into a history whose turns do not alternate. Per key, so
@@ -120,7 +121,7 @@ _agent_locks: dict[str, asyncio.Lock] = {}
 _MAX_AGENTS = int(os.getenv("CHAT_MAX_CONVERSATIONS", "500"))
 
 
-def _get_agent(session_id: str | None = None):
+def _get_agent(session_id: str | None = None) -> tuple[object, str]:
     """Return (or create) the chat agent for the given session key.
 
     Built by `brain.llm_agent.make_chat_agent`: routed by the gateway's chain
@@ -165,7 +166,7 @@ async def ai_chat(
     # injects it by annotation either way. Without it, no tools this turn.
     request: Request = None,  # type: ignore[assignment]
     user: TokenPayload = Depends(ai_quota(feature="chat")),
-):
+) -> ChatResponse:
     """
     Send a free-form message (and optionally images) to the HOPEFX AI assistant.
 
@@ -189,7 +190,6 @@ async def ai_chat(
     from ai.assistant import caller as caller_mod
     from ai.assistant import routing, service
     from ai.assistant.hub_context import format_hub_context
-    from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
     hub_context = format_hub_context(body.hub_context)
@@ -218,9 +218,13 @@ async def ai_chat(
 
         if not routing.can_answer("reasoning"):
             status_now = routing.routing_status()
-            offline_reply = _keyless_chat_reply(body.message)
+            offline_reply = await _fallback_reply(body.message, request, user.sub)
             experience_event_id = service.record_component_experience_output(
-                tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                tenant_id=user.sub,
+                text=offline_reply,
+                mode="offline",
+                images_attached=bool(images),
+                retrieval_message=body.message,
             )
             try_remember_assistant_reply(
                 operator=user.sub,
@@ -266,9 +270,13 @@ async def ai_chat(
                 "LLM chat unavailable (%s) — using offline assistant",
                 type(exc).__name__,
             )
-            offline_reply = _keyless_chat_reply(body.message)
+            offline_reply = await _fallback_reply(body.message, request, user.sub)
             experience_event_id = service.record_component_experience_output(
-                tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                tenant_id=user.sub,
+                text=offline_reply,
+                mode="offline",
+                images_attached=bool(images),
+                retrieval_message=body.message,
             )
             try_remember_assistant_reply(
                 operator=user.sub,
@@ -330,11 +338,32 @@ async def ai_chat(
         tiers.end_turn(user.sub, session_id=session_key)
 
 
+async def _fallback_reply(message: str, request: Request | None, subject: str) -> str:
+    """No model answered: retrieval over the platform reference (WP-7), plus
+    the one matching read-only lookup run as the signed-in user under the
+    approved chat AgentSpec. The reference text comes from
+    ``api.brain._keyless_chat_reply`` so there is one offline wording."""
+    from api import brain
+
+    text = brain._keyless_chat_reply(message)
+    try:
+        from ai.assistant import caller as caller_mod
+        from ai.assistant.retrieval import lookup, lookup_intent
+
+        if request is not None and lookup_intent(message):
+            looked = await lookup(message, caller_mod.from_request(request, subject))
+            if looked:
+                text = f"{looked}\n\n{text}"
+    except Exception as exc:  # the offline path must always answer
+        logger.warning("offline lookup skipped (%s)", type(exc).__name__)
+    return text
+
+
 @router.post("/feedback", summary="Attach explicit feedback to one assistant answer")
 async def ai_chat_feedback(
     body: ChatFeedbackRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """Store a bounded label against this user's exact assistant output event."""
     from ai.assistant.service import record_component_experience_feedback
     from ai.learning.experience_store import ExperienceValidationError
@@ -356,6 +385,9 @@ async def ai_chat_feedback(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Assistant feedback is temporarily unavailable.",
         ) from None
+    from ai.assistant.rerank import record_label
+
+    record_label(str(body.output_event_id), body.label)
     return {"recorded": True, "feedback_event_id": event_id}
 
 
@@ -364,7 +396,7 @@ async def ai_chat_stream(
     body: ChatRequest,
     request: Request,
     user: TokenPayload = Depends(ai_quota(feature="chat")),
-):
+) -> StreamingResponse:
     """Stream guardrail-safe answer chunks as newline-delimited JSON.
 
     The buffered POST /api/chat remains for older clients. This endpoint uses
@@ -381,7 +413,6 @@ async def ai_chat_stream(
     from ai.assistant import routing, service
     from ai.assistant.hub_context import format_hub_context
     from ai.assistant.workbench import WorkbenchContextError, conversation_message
-    from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
     hub_context = format_hub_context(body.hub_context)
@@ -398,7 +429,7 @@ async def ai_chat_stream(
     def encode(payload: dict) -> bytes:
         return (json.dumps(payload, default=str, separators=(",", ":")) + "\n").encode("utf-8")
 
-    async def events():
+    async def events() -> AsyncIterator[bytes]:
         try_remember_user_message(
             operator=user.sub,
             session_id=session_key,
@@ -409,9 +440,13 @@ async def ai_chat_stream(
         try:
             if not routing.can_answer("reasoning"):
                 status_now = routing.routing_status()
-                offline_reply = _keyless_chat_reply(body.message)
+                offline_reply = await _fallback_reply(body.message, request, user.sub)
                 experience_event_id = service.record_component_experience_output(
-                    tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                    tenant_id=user.sub,
+                    text=offline_reply,
+                    mode="offline",
+                    images_attached=bool(images),
+                    retrieval_message=body.message,
                 )
                 try_remember_assistant_reply(
                     operator=user.sub,
@@ -445,7 +480,7 @@ async def ai_chat_stream(
                 if piece:
                     await queue.put(piece)
 
-            async def invoke():
+            async def invoke() -> Any:
                 async with lock:
                     return await asyncio.wait_for(
                         service.converse_stream(
@@ -483,6 +518,15 @@ async def ai_chat_stream(
                             await next_piece
 
                 reply = await task
+                if reply is None:
+                    yield encode(
+                        {
+                            "type": "error",
+                            "message": "The model stream returned no response.",
+                            "partial": True,
+                        }
+                    )
+                    return
             except asyncio.CancelledError:
                 task.cancel()
                 raise
@@ -503,9 +547,13 @@ async def ai_chat_stream(
                     )
                     return
 
-                offline_reply = _keyless_chat_reply(body.message)
+                offline_reply = await _fallback_reply(body.message, request, user.sub)
                 experience_event_id = service.record_component_experience_output(
-                    tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                    tenant_id=user.sub,
+                    text=offline_reply,
+                    mode="offline",
+                    images_attached=bool(images),
+                    retrieval_message=body.message,
                 )
                 try_remember_assistant_reply(
                     operator=user.sub,
@@ -587,7 +635,7 @@ async def ai_chat_stream(
 async def clear_chat_history(
     session_id: str | None = None,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     Clear the conversation history for the given session_id (or the
     default session if none is provided). The next message will start
@@ -612,8 +660,33 @@ async def clear_chat_history(
     return {"cleared": True, "session_id": key}
 
 
+def _fallback_status() -> dict:
+    """What answers when no model can: local retrieval, labelled as not a model."""
+    from ai.assistant import corpus_sources, rerank, retrieval
+
+    try:
+        corpus = corpus_sources.governance_status()
+    except Exception as exc:  # the status page must never fail because governance reporting did
+        corpus = {
+            "registry": "unknown",
+            "degraded": True,
+            "degraded_reason": type(exc).__name__,
+            "licence_approver": {"mode": "unknown"},
+            "pins": {},
+        }
+    return {
+        "mode": "retrieval",
+        "is_language_model": False,
+        "label": retrieval.LABEL,
+        "min_confidence": retrieval.MIN_CONFIDENCE,
+        "lookups": "read-only, as the signed-in user, under the approved chat agent",
+        "reranker": rerank.status(),
+        "corpus": corpus,
+    }
+
+
 @router.get("/status", summary="AI chat readiness check")
-async def chat_status(user: TokenPayload = Depends(get_current_user)):
+async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """
     Return the readiness state of the AI chat endpoint.
 
@@ -662,6 +735,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)):
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "streaming": True,
+        "fallback": _fallback_status(),
         "error": llm_error,
         "checked_at": datetime.now(UTC).isoformat(),
     }
@@ -675,7 +749,7 @@ class NoticesSeenRequest(BaseModel):
 
 
 @router.get("/notices", summary="What the assistant raised on its own since you last looked")
-async def chat_notices(user: TokenPayload = Depends(get_current_user)):
+async def chat_notices(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """Notices the AI posted unprompted — today, the risk manager's own amber
     early warning (60% of the drawdown limit) and trading halts
     (``ai/assistant/proactive.py``). Each user's "seen" is their own; the
@@ -688,7 +762,7 @@ async def chat_notices(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/notices/seen", summary="Mark proactive notices seen")
-async def chat_notices_seen(body: NoticesSeenRequest, user: TokenPayload = Depends(get_current_user)):
+async def chat_notices_seen(body: NoticesSeenRequest, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     from ai.assistant import proactive
 
     return {"marked": proactive.mark_seen(user.sub, list(body.ids))}

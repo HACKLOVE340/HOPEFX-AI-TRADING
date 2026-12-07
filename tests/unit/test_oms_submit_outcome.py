@@ -31,22 +31,25 @@ class TestOMSSubmitOutcome(unittest.TestCase):
         self.assertTrue(oms._transition(order, OrderStatus.PENDING_NEW))
         return order
 
-    def test_unexpected_broker_exception_is_rejected_not_left_pending(self):
+    def test_unexpected_broker_exception_is_unknown_not_left_pending(self):
         for exc in (ValueError("bad payload"), KeyError("order_id"), OSError("socket reset")):
             with self.subTest(exc=type(exc).__name__):
                 oms = OMS()
                 oms._broker = _RaisingBroker(exc)
                 order = self._pending_order(oms)
                 asyncio.run(oms._async_submit(order))
-                self.assertEqual(order.status, OrderStatus.REJECTED)
-                self.assertNotIn(order.id, oms.active_orders)
+                # Reached a recorded state, but not REJECTED: the raise may follow
+                # an accepted send (OMS-AUD-04), so it stays reconcilable.
+                self.assertEqual(order.status, OrderStatus.SUBMISSION_UNKNOWN)
+                self.assertIn(order.id, oms.active_orders)
 
-    def test_known_broker_error_still_rejected(self):
+    def test_known_broker_error_is_submission_unknown(self):
         oms = OMS()
         oms._broker = _RaisingBroker(ConnectionError("down"))
         order = self._pending_order(oms)
         asyncio.run(oms._async_submit(order))
-        self.assertEqual(order.status, OrderStatus.REJECTED)
+        self.assertEqual(order.status, OrderStatus.SUBMISSION_UNKNOWN)
+        self.assertIn(order.id, oms.active_orders)
 
 
 if __name__ == "__main__":

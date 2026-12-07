@@ -182,6 +182,23 @@ class DurableOperativeActionStore:
             connection.close()
         return int(row[0]) if row else 0
 
+    def check_writable(self) -> None:
+        """Prove the journal can take a write, without writing an event.
+
+        Opening the store creates the schema (a write on a new file), and
+        ``BEGIN IMMEDIATE`` takes SQLite's write lock, which a read-only file
+        or directory refuses. Nothing is committed. Raises
+        :class:`OperativeActionStorageUnavailable` naming the path.
+        """
+        connection = self._connection()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("ROLLBACK")
+        except sqlite3.Error as exc:
+            raise OperativeActionStorageUnavailable(f"journal at {self.path} is not writable: {exc}") from exc
+        finally:
+            connection.close()
+
     # ── internals ─────────────────────────────────────────────────────────────
 
     @staticmethod

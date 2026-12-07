@@ -170,7 +170,12 @@ class TestRouteIsWired:
         # lists its sub-functions by name ("_route_to_broker() — broker
         # submission"), so a raw source search finds the prose, not the call, and
         # reports the ordering backwards.
-        src = _body_source(trading.place_order)
+        # The claim/release/route sequence now lives in `_run_order_lifecycle`,
+        # which `place_order` delegates to so the hedge route could share the
+        # exact same controls. Assert on the body that actually performs it, and
+        # separately assert that `place_order` calls it — otherwise this test
+        # would pass while the route ran a different lifecycle entirely.
+        src = _body_source(trading._run_order_lifecycle)
         claim = src.index("_idem.begin")
         route = src.index("_route_to_broker")
         assert claim < route, (

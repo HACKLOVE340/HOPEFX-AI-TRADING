@@ -26,23 +26,31 @@
  * authority over approvals and execution.
  */
 
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { Suspense, lazy, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  compositionFor, initialPresenceLayout, storePresenceLayout, type PresenceLayout,
+} from '../lib/presenceLayout';
+import { marketLabelFor } from '../lib/marketLabel';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash, Clock,
-  Coins, Database, KeyRound, Layers3, Radio, RefreshCw, ScrollText, ShieldCheck, XCircle,
+  Coins, Database, KeyRound, Layers3, Network, Radio, RefreshCw, ScrollText, ShieldCheck, XCircle,
 } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '../components';
 import { PageShell } from '../components/system/PageShell';
 import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
+// The Stage layout is the owner's own presence world page, framed as built
+// (owner instruction 2026-12-01; docs/ai/presence/STAGING_THE_OWNER_PAGE.md).
+const OwnerPageStage = lazy(() => import('../hub/stage/OwnerPageStage'));
 import { CouncilPanel } from '../components/ai/CouncilPanel';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
+import { AiOperatingSystemPanel, type AiOsStatusData, type AiOsMission } from '../components/ai/AiOperatingSystemPanel';
 import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
@@ -261,6 +269,21 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'Governance', label: 'Governance' },
 ];
 
+/**
+ * The AI Core tab an in-page path names (`/ai-core?tab=Model%20chain`), or null.
+ *
+ * The presence artwork's Model Route and Agents hotspots used to open plain
+ * `/ai-core` — the page they are drawn on — so clicking them did nothing
+ * (measured in Chromium 2026-11-09). They now name a tab, and this page
+ * switches to it instead of navigating to itself.
+ */
+export function tabFromPath(path: string): Tab | null {
+  const [route, query = ''] = path.split('?');
+  if (route !== '/ai-core') return null;
+  const wanted = new URLSearchParams(query).get('tab');
+  return TABS.find(({ key }) => key === wanted)?.key ?? null;
+}
+
 export const AICore: React.FC = () => {
   const transparentOperatorPrototype = import.meta.env.DEV
     && typeof window !== 'undefined'
@@ -283,6 +306,19 @@ export const AICore: React.FC = () => {
   const tabs = TABS.filter(({ key }) => key !== 'Presence' || hubOperator);
   const [tab, setTab] = useState<Tab>(hubOperator ? 'Presence' : 'Overview');
   const navigate = useNavigate();
+  const location = useLocation();
+  // Presence layout: `?layout=command` deep link, then the viewer's remembered
+  // choice, then the approved stage (owner decision 2026-11-09).
+  const [presenceLayout, setPresenceLayout] = useState<PresenceLayout>(() => initialPresenceLayout(location.search));
+  const chooseLayout = (next: PresenceLayout) => {
+    setPresenceLayout(next);
+    storePresenceLayout(next);
+    const params = new URLSearchParams(location.search);
+    if (params.has('layout')) {
+      params.set('layout', next);
+      navigate({ pathname: location.pathname, search: `?${params.toString()}` }, { replace: true });
+    }
+  };
 
   const summary = useQuery<Summary>({
     queryKey: ['ai-core', 'summary'],
@@ -329,10 +365,27 @@ export const AICore: React.FC = () => {
     refetchInterval: REFETCH_MS,
   });
 
+  // The operating system is its own engine, so it is its own query. It does
+  // not refetch on the AI Core interval: a mission is an operator-triggered
+  // event, not a live counter, and polling it would make the page look busy
+  // while nothing was happening.
+  const aiOsStatus = useQuery<AiOsStatusData>({
+    queryKey: ['ai-os', 'status'],
+    queryFn: async () => (await aiCoreApi.aiOsStatus()).data,
+  });
+  const aiOsMissions = useQuery<AiOsMission[]>({
+    queryKey: ['ai-os', 'missions'],
+    queryFn: async () => {
+      const body = (await aiCoreApi.aiOsMissions(20)).data as { missions?: AiOsMission[] };
+      return body.missions ?? [];
+    },
+  });
+
   const refreshAll = () => {
     void summary.refetch(); void presenceSnapshot.refetch(); void chain.refetch(); void budget.refetch();
     void calls.refetch(); void cache.refetch(); void evals.refetch(); void capabilities.refetch();
     void defensiveIntelligence.refetch();
+    void aiOsStatus.refetch(); void aiOsMissions.refetch();
   };
 
   const s = summary.data;
@@ -341,15 +394,12 @@ export const AICore: React.FC = () => {
   // The measured symbol plus how much of the surveyed universe answered behind
   // it: "XAUUSD (1/8 live)". A single live ticker labelled as the market is the
   // reading this panel used to give, and it was true of one symbol.
-  const marketLabel = (() => {
-    const symbol = p?.market?.value.symbol ?? null;
-    if (!symbol) return null;
-    const live = p?.market?.value.live_count;
-    const size = p?.market?.value.universe_size;
-    return typeof live === 'number' && typeof size === 'number' && size > 1
-      ? `${symbol} (${live}/${size} live)`
-      : symbol;
-  })();
+  const marketLabel = marketLabelFor({
+    symbol: p?.market?.value.symbol,
+    freshness: p?.market?.value.freshness,
+    live_count: p?.market?.value.live_count,
+    universe_size: p?.market?.value.universe_size,
+  });
 
   /*
    * On the standard shell, inside the instrument surface.
@@ -405,17 +455,27 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : <PresencePanel
+        : (
+          // Owner instruction + correction 2026-12-01 (ADR 0066): the owner's own
+          // page IS the presence page, shown as built with nothing around it. The
+          // old presence (Stage / Command center) is only its fallback.
+          <Suspense fallback={<p role="status" className="text-dim">Loading the owner presence world…</p>}>
+            <OwnerPageStage fallback={<PresencePanel
             providersReachable={p?.presence.value.providers_reachable}
             ready={presenceSnapshot.isSuccess}
             riskHeadroom={p?.risk.value.headroom ?? null}
             activeAgents={typeof p?.agents?.value.running === 'number' ? p.agents.value.running : null}
             marketSymbol={marketLabel}
             feedFreshness={p?.market?.value.freshness ?? null}
+            composition={compositionFor(presenceLayout)}
+            presenceLayout={presenceLayout}
+            onLayoutChange={chooseLayout}
             onExit={() => setTab('Overview')}
-            onOpenPath={(path) => navigate(path)}
+            onOpenPath={(path) => { const own = tabFromPath(path); if (own) setTab(own); else navigate(path); }}
             aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
-          />)}
+          />} onExit={() => setTab('Overview')} original={new URLSearchParams(location.search).get('page') === 'original'} />
+          </Suspense>
+        ))}
 
       {tab === 'Council' && <CouncilPanel />}
 
@@ -526,6 +586,22 @@ export const AICore: React.FC = () => {
             isLoading={defensiveIntelligence.isLoading}
             isError={defensiveIntelligence.isError}
             onRetry={() => void defensiveIntelligence.refetch()}
+          />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="AI operating system"
+          icon={Network}
+          note="Eight specialist agents, institutional memory, the world model, blue-team coverage and governed capability growth — read-only, and grouped so a section that fails says so without blanking the rest."
+        >
+          <AiOperatingSystemPanel
+            status={aiOsStatus.data}
+            missions={aiOsMissions.data}
+            isLoading={aiOsStatus.isLoading}
+            isError={aiOsStatus.isError}
+            onRetry={() => void aiOsStatus.refetch()}
           />
         </Section>
       )}

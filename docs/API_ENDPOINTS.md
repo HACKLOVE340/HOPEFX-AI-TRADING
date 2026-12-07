@@ -77,6 +77,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/admin/monitoring` | JWT | Monitoring page. Requires: role >= 'admin'. | Admin |
 | `GET` | `/api/admin/overview` | JWT | Admin overview KPIs | Admin |
 | `POST` | `/api/admin/pause` | JWT | Pause all automated trading | Admin |
+| `GET` | `/api/admin/redteam/observability` | JWT | Red Team operational observability | Admin |
 | `POST` | `/api/admin/resume` | JWT | Resume automated trading | Admin |
 | `POST` | `/api/admin/risk-settings` | JWT | Update live risk management parameters | Admin |
 | `GET` | `/api/admin/settings` | JWT | Read current risk settings from the shared config store. | Admin |
@@ -106,6 +107,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/advanced/correlation` | JWT | Return a rolling Pearson correlation matrix for the default symbol set. | Advanced Trading |
 | `GET` | `/api/advanced/cot-sentiment` | JWT | Return CFTC Commitment of Traders data for gold (COMEX). | Advanced Trading |
 | `GET` | `/api/ai-core/agent-thread` | JWT | The last `limit` agent-bus messages in this operator's scope. | AI Core agent thread |
+| `GET` | `/api/ai-core/agents` | JWT | The agent inventory: what exists, what is approved, what it may call. | AI Core |
 | `GET` | `/api/ai-core/budget` | JWT | Spend against the ceilings. Scope depends on the caller's role. | AI Core |
 | `GET` | `/api/ai-core/cache` | JWT | The response cache, or an honest zero when no deployment installed one. | AI Core |
 | `GET` | `/api/ai-core/calls` | JWT | Recent model calls, newest first. Prompts are digests, never text. | AI Core |
@@ -119,6 +121,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/departments` | JWT | The Cluster A department directory, and what is actually wired. | AI Core |
 | `GET` | `/api/ai-core/evals` | JWT | The latest eval report and what the promotion gate would do with it. | AI Core |
 | `POST` | `/api/ai-core/explanation` | JWT | Generate a bounded explanation through the normal gateway chain. | AI Core governed actions |
+| `GET` | `/api/ai-core/governed-tasks` | JWT | One governed task's evidence: agent, bounds, tools, provenance, outcome. | AI Core |
+| `GET` | `/api/ai-core/governed-tasks/{task_id}` | JWT | One task by id, with its provenance summary. | AI Core |
 | `POST` | `/api/ai-core/jobs` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/catalog` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/{job_id}` | JWT |  | AI Core jobs |
@@ -160,6 +164,17 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-notifications/watches` | JWT | This operator's watches. There is no listing that spans operators. | AI Notifications |
 | `POST` | `/api/ai-notifications/watches` | JWT | Add a threshold watch, owned by the caller. | AI Notifications |
 | `POST` | `/api/ai-notifications/{key}/acknowledge` | JWT | Stop a notification escalating. Acknowledging is a statement that it was seen. | AI Notifications |
+| `GET` | `/api/ai-os/agents` | JWT | The eight specialist agents and the department backing each. | AI Operating System |
+| `GET` | `/api/ai-os/blue-team` | JWT | Defensive posture: coverage, gaps, and remediation state. | AI Operating System |
+| `GET` | `/api/ai-os/capabilities` | JWT | Capability inventory, gaps, and proposals awaiting approval. | AI Operating System |
+| `GET` | `/api/ai-os/fine-tuning` | JWT | Model specialisation jobs and their gate results. | AI Operating System |
+| `GET` | `/api/ai-os/knowledge` | JWT | Institutional memory: what the system has recorded and how much it trusts it. | AI Operating System |
+| `GET` | `/api/ai-os/learning` | JWT | Experience learning: outcomes, lessons and playbooks. | AI Operating System |
+| `GET` | `/api/ai-os/missions` | JWT | Recent missions, what they found, and what they required approval for. | AI Operating System |
+| `GET` | `/api/ai-os/missions/{mission:path}/collaboration` | JWT | The collaboration log for one mission: who asked whom for what. | AI Operating System |
+| `GET` | `/api/ai-os/status` | JWT | Overall state of the operating system, panel by panel. | AI Operating System |
+| `GET` | `/api/ai-os/world-model` | JWT | What the system currently believes, with confidence and freshness. | AI Operating System |
+| `GET` | `/api/ai/presence/signals` | JWT |  | ai, presence |
 | `GET` | `/api/alerts/` | JWT | List all alerts, optionally filtered by symbol or status. Requires: authenticated user. | Alerts |
 | `POST` | `/api/alerts/` | JWT | Create a price alert. Requires: authenticated user. | Alerts |
 | `GET` | `/api/alerts/active` | JWT | Return only active (non-paused, non-expired) alerts. Requires: authenticated user. | Alerts |
@@ -241,6 +256,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/billing/subscription/change` | JWT | Change subscription plan | Billing |
 | `POST` | `/api/billing/subscription/resume` | JWT | Resume cancelled subscription | Billing |
 | `GET` | `/api/billing/transactions` | JWT | Return the authenticated user's transaction history. | Billing |
+| `POST` | `/api/billing/wallet/seed` | JWT | Seed one account's opening balance in the wallet ledger. Admin/superadmin only. | Billing |
 | `POST` | `/api/billing/webhook/stripe` | None | Stripe webhook receiver — production client with signature verification. | Billing |
 | `POST` | `/api/brain/analyze` | JWT | Run AI analysis on a symbol/timeframe | AI Brain |
 | `POST` | `/api/brain/chat` | JWT | Free-form chat with the HOPEFX AI trading assistant. | AI Brain |
@@ -332,9 +348,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/custom-indicators/{indicator_id}/apply` | JWT | Apply indicator to a symbol/timeframe | Custom Indicators |
 | `POST` | `/api/custom-indicators/{indicator_id}/deploy` | JWT | Deploy a custom indicator to the live chart engine | Custom Indicators |
 | `POST` | `/api/custom-indicators/{indicator_id}/test` | JWT | Test a custom indicator against live/recent data | Custom Indicators |
-| `GET` | `/api/dashboard/{symbol}/bias` | None | Get market bias summary. | Order Flow Dashboard |
-| `GET` | `/api/dashboard/{symbol}/complete` | None | Get complete order flow analysis for a symbol. | Order Flow Dashboard |
-| `GET` | `/api/dashboard/{symbol}/levels` | None | Get key S/R levels. | Order Flow Dashboard |
+| `GET` | `/api/dashboard/{symbol}/bias` | JWT | Get market bias summary. | Order Flow Dashboard |
+| `GET` | `/api/dashboard/{symbol}/complete` | JWT | Get complete order flow analysis for a symbol. | Order Flow Dashboard |
+| `GET` | `/api/dashboard/{symbol}/levels` | JWT | Get key S/R levels. | Order Flow Dashboard |
 | `GET` | `/api/data-layer/feed-status` | JWT | Whether the price feed can be believed right now, and what is held. | Data Layer |
 | `GET` | `/api/data-layer/feeds` | JWT | Per-feed health and configuration status — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/health` | JWT | Full orchestrator health snapshot. | Data Layer |
@@ -347,6 +363,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/quality` | JWT | Data quality report — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/sentiment` | JWT | Current news sentiment signal for gold — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/tick` | JWT | Latest validated consensus tick. | Data Layer |
+| `GET` | `/api/data-layer/tick-bars` | JWT | Whether intraday bars are being aggregated, and for how long. | Data Layer |
 | `GET` | `/api/devices/actions` | JWT | What has been proposed and sent from this deployment, newest first. | Devices |
 | `GET` | `/api/devices/actions/{action_id}` | JWT |  | Devices |
 | `GET` | `/api/devices/inventory` | JWT | Every adapter this deployment knows, with how much is *proven* about it. | Devices |
@@ -355,13 +372,13 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/devices/operative/jobs` | JWT | Submit one bounded job through the actuator, and report how it ended. | Devices |
 | `POST` | `/api/devices/operative/jobs/{job_id}/cancel` | JWT | Ask the runner to cancel a job. | Devices |
 | `GET` | `/api/devices/{device_id}/capability` | JWT | One device's honest capability state, with the reason for each state. | Devices |
-| `GET` | `/api/dom/` | None | Get all tracked symbols. | Depth of Market |
-| `GET` | `/api/dom/stats` | None | Get service statistics. | Depth of Market |
-| `GET` | `/api/dom/{symbol}` | None | Get order book for a symbol. | Depth of Market |
-| `GET` | `/api/dom/{symbol}/analysis` | None | Get order book analysis. | Depth of Market |
-| `GET` | `/api/dom/{symbol}/history` | None | Get order book history. | Depth of Market |
-| `GET` | `/api/dom/{symbol}/imbalance` | None | Get current imbalance. | Depth of Market |
-| `GET` | `/api/dom/{symbol}/visualization` | None | Get DOM visualization data. | Depth of Market |
+| `GET` | `/api/dom/` | JWT | Get all tracked symbols. | Depth of Market |
+| `GET` | `/api/dom/stats` | JWT | Get service statistics. | Depth of Market |
+| `GET` | `/api/dom/{symbol}` | JWT | Get order book for a symbol. | Depth of Market |
+| `GET` | `/api/dom/{symbol}/analysis` | JWT | Get order book analysis. | Depth of Market |
+| `GET` | `/api/dom/{symbol}/history` | JWT | Get order book history. | Depth of Market |
+| `GET` | `/api/dom/{symbol}/imbalance` | JWT | Get current imbalance. | Depth of Market |
+| `GET` | `/api/dom/{symbol}/visualization` | JWT | Get DOM visualization data. | Depth of Market |
 | `GET` | `/api/evidence/panels` | JWT | List the panels that can account for themselves | Panel evidence |
 | `GET` | `/api/evidence/panels/{panel_id}` | JWT | The evidence contract for one panel | Panel evidence |
 | `GET` | `/api/explain/latest` | JWT | Explain the latest signal | Explainability |
@@ -434,11 +451,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/leaderboard/{trader_id}/stats` | None | Trader leaderboard stats | Social Feed |
 | `GET` | `/api/macro/features` | JWT | Macro features for ML inference | Macro Data |
 | `GET` | `/api/macro/refresh` | JWT | Force-refresh macro data from FRED and update MacroStore | Macro Data |
-| `GET` | `/api/macro/snapshot` | None | Current macro snapshot for gold | Macro Data |
+| `GET` | `/api/macro/snapshot` | JWT | Current macro snapshot for gold | Macro Data |
 | `GET` | `/api/macro/store` | JWT | MacroStore snapshot — all loaded series with latest values | Macro Data |
 | `POST` | `/api/macro/store/update` | JWT | Upsert a macro observation into MacroStore | Macro Data |
-| `GET` | `/api/macro/wgc` | None | WGC gold demand snapshot — latest values from MacroStore | Macro Data |
-| `GET` | `/api/macro/wgc/health` | None | WGC feed health — cache status and loaded series | Macro Data |
+| `GET` | `/api/macro/wgc` | JWT | WGC gold demand snapshot — latest values from MacroStore | Macro Data |
+| `GET` | `/api/macro/wgc/health` | JWT | WGC feed health — cache status and loaded series | Macro Data |
 | `POST` | `/api/macro/wgc/refresh` | JWT | Force-refresh WGC gold demand data and inject into MacroStore | Macro Data |
 | `GET` | `/api/ml/ab-tests` | JWT | List all active A/B tests | ML Models, ML Models |
 | `POST` | `/api/ml/ab-tests` | JWT | Create a new A/B test | ML Models, ML Models |
@@ -546,17 +563,17 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/monetization/validate-code/{code}` | JWT | Validate an access code without activating it. | Monetization |
 | `POST` | `/api/monetization/webhook/stripe` | None | Handle Stripe webhooks with signature verification. | Monetization |
 | `POST` | `/api/monetization/white-label/create` | JWT | Create a white-label instance for a partner. Admin only. | Monetization |
-| `GET` | `/api/news/calendar` | None | Get upcoming economic events that may impact trading. | News Feed |
-| `GET` | `/api/news/economic/upcoming` | None | Return upcoming high-impact economic events within the next N hours (1-168). | News & Geopolitical Intelligence |
-| `GET` | `/api/news/feed` | None | Retrieve the latest news articles with sentiment scoring. | News Feed |
-| `GET` | `/api/news/geopolitical/assessment` | None | Return a full GeopoliticalRiskAssessment including global risk score, | News & Geopolitical Intelligence |
-| `GET` | `/api/news/geopolitical/events` | None | Return current geopolitical events tracked by the risk provider. | News & Geopolitical Intelligence |
-| `GET` | `/api/news/geopolitical/signal` | None | Return a gold trading signal derived from live geopolitical intelligence. | News & Geopolitical Intelligence |
-| `GET` | `/api/news/geopolitical/world-monitor` | None | Return full WorldMonitor dashboard URL suite — gold-relevant regions, crisis hotspots, | News & Geopolitical Intelligence |
-| `GET` | `/api/news/latest` | None | Return the most recent news articles for a symbol. | News & Geopolitical Intelligence |
-| `GET` | `/api/news/nuclear-score` | None | Get the current nuclear wordmap score for a symbol. | News Feed |
-| `GET` | `/api/news/sentiment` | None | Return aggregate market sentiment for a symbol (query-param variant). | News & Geopolitical Intelligence |
-| `GET` | `/api/news/sentiment/{symbol}` | None | Return aggregated news sentiment for a trading symbol (e.g. XAUUSD, BTCUSD). | News & Geopolitical Intelligence |
+| `GET` | `/api/news/calendar` | JWT | Get upcoming economic events that may impact trading. | News Feed |
+| `GET` | `/api/news/economic/upcoming` | JWT | Return upcoming high-impact economic events within the next N hours (1-168). | News & Geopolitical Intelligence |
+| `GET` | `/api/news/feed` | JWT | Retrieve the latest news articles with sentiment scoring. | News Feed |
+| `GET` | `/api/news/geopolitical/assessment` | JWT | Return a full GeopoliticalRiskAssessment including global risk score, | News & Geopolitical Intelligence |
+| `GET` | `/api/news/geopolitical/events` | JWT | Return current geopolitical events tracked by the risk provider. | News & Geopolitical Intelligence |
+| `GET` | `/api/news/geopolitical/signal` | JWT | Return a gold trading signal derived from live geopolitical intelligence. | News & Geopolitical Intelligence |
+| `GET` | `/api/news/geopolitical/world-monitor` | JWT | Return full WorldMonitor dashboard URL suite — gold-relevant regions, crisis hotspots, | News & Geopolitical Intelligence |
+| `GET` | `/api/news/latest` | JWT | Return the most recent news articles for a symbol. | News & Geopolitical Intelligence |
+| `GET` | `/api/news/nuclear-score` | JWT | Get the current nuclear wordmap score for a symbol. | News Feed |
+| `GET` | `/api/news/sentiment` | JWT | Return aggregate market sentiment for a symbol (query-param variant). | News & Geopolitical Intelligence |
+| `GET` | `/api/news/sentiment/{symbol}` | JWT | Return aggregated news sentiment for a trading symbol (e.g. XAUUSD, BTCUSD). | News & Geopolitical Intelligence |
 | `GET` | `/api/nocode/blocks` | JWT | Return available building blocks (indicators, conditions, actions). | No-Code Builder |
 | `POST` | `/api/nocode/deploy` | JWT | Deploy a no-code strategy template as a live strategy. | No-Code Builder, No-Code Builder |
 | `GET` | `/api/nocode/indicators` | JWT | Get list of available indicators for building conditions. | No-Code Builder |
@@ -606,6 +623,26 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/nuclear/set_risk` | JWT | Override the global max-risk fraction |  |
 | `GET` | `/api/nuclear/snapshot` | None | Real-time NuclearChartState snapshot (HTTP polling fallback) |  |
 | `GET` | `/api/nuclear/status` | JWT | Nuclear supervisor + risk orchestrator status |  |
+| `GET` | `/api/nucleus/agents` | JWT | Select agents for a request by matching division keywords. | AI Nucleus |
+| `GET` | `/api/nucleus/authority` | JWT | Return the full authority ladder with the authenticated user's | AI Nucleus |
+| `POST` | `/api/nucleus/authority/approval` | JWT | Issue a human approval token for a restricted action. | AI Nucleus |
+| `POST` | `/api/nucleus/authority/execute` | JWT | Execute an action through the AuthorityGate, consuming an approval token. | AI Nucleus |
+| `GET` | `/api/nucleus/classify` | JWT | Classify a request's complexity level (simple/complex/deep). | AI Nucleus |
+| `POST` | `/api/nucleus/execute` | JWT | Plan and execute a request end-to-end through the nucleus. | AI Nucleus |
+| `GET` | `/api/nucleus/instances` | JWT | List agent instances, optionally filtered by role. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/scale-down` | JWT | Terminate instances of a role. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/spawn` | JWT | Spawn a new agent instance from a role. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/{instance_id}/complete` | JWT | Complete an agent instance. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/{instance_id}/start` | JWT | Start an agent instance. | AI Nucleus |
+| `GET` | `/api/nucleus/orchestration` | JWT | Return orchestration event history. | AI Nucleus |
+| `POST` | `/api/nucleus/orchestration/pipeline` | JWT | Emit a full task pipeline through the event dispatcher. | AI Nucleus |
+| `GET` | `/api/nucleus/orchestration/stats` | JWT | Return orchestration dispatcher statistics. | AI Nucleus |
+| `POST` | `/api/nucleus/plan` | JWT | Create an execution plan for a request (without executing). | AI Nucleus |
+| `GET` | `/api/nucleus/verification` | JWT | Run a verification pass over workspace entries for the | AI Nucleus |
+| `GET` | `/api/nucleus/workspace` | JWT | Read entries from the shared intelligence workspace. | AI Nucleus |
+| `POST` | `/api/nucleus/workspace/deposit` | JWT | Deposit a finding into the workspace. | AI Nucleus |
+| `GET` | `/api/nucleus/workspace/stats` | JWT | Return workspace statistics scoped to the authenticated operator. | AI Nucleus |
+| `POST` | `/api/nucleus/workspace/verify/{entry_id}` | JWT | Mark a workspace entry as independently verified. | AI Nucleus |
 | `GET` | `/api/observability/alerts` | JWT | Retrieve active observability alerts (latency spikes, error bursts, etc.). | Observability |
 | `GET` | `/api/observability/latency-histogram` | JWT | Get latency distribution histogram for request processing. | Observability |
 | `GET` | `/api/observability/metrics` | JWT | Retrieve system metrics for the specified period. | Observability |
@@ -615,12 +652,12 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/online-learner/partial-fit` | JWT | Trigger incremental SGD update for a symbol | Online Learner |
 | `POST` | `/api/online-learner/reset` | JWT | Reset the Phase-3 OnlineLearnerStore for a symbol | Online Learner |
 | `GET` | `/api/online-learner/status` | JWT | Online learner status for all registered symbols | Online Learner |
-| `GET` | `/api/orderflow/stats` | None | Get analyzer statistics. | Order Flow |
-| `GET` | `/api/orderflow/{symbol}/analysis` | None | Get order flow analysis. | Order Flow |
-| `GET` | `/api/orderflow/{symbol}/delta` | None | Get cumulative delta. | Order Flow |
-| `GET` | `/api/orderflow/{symbol}/footprint` | None | Get footprint chart data. | Order Flow |
-| `GET` | `/api/orderflow/{symbol}/levels` | None | Get key support/resistance levels. | Order Flow |
-| `GET` | `/api/orderflow/{symbol}/profile` | None | Get volume profile for a symbol. | Order Flow |
+| `GET` | `/api/orderflow/stats` | JWT | Get analyzer statistics. | Order Flow |
+| `GET` | `/api/orderflow/{symbol}/analysis` | JWT | Get order flow analysis. | Order Flow |
+| `GET` | `/api/orderflow/{symbol}/delta` | JWT | Get cumulative delta. | Order Flow |
+| `GET` | `/api/orderflow/{symbol}/footprint` | JWT | Get footprint chart data. | Order Flow |
+| `GET` | `/api/orderflow/{symbol}/levels` | JWT | Get key support/resistance levels. | Order Flow |
+| `GET` | `/api/orderflow/{symbol}/profile` | JWT | Get volume profile for a symbol. | Order Flow |
 | `GET` | `/api/orders/advanced/active` | JWT | List the caller's active advanced orders, optionally filtered by position. | Advanced Orders |
 | `GET` | `/api/orders/advanced/health` | JWT | Return Advanced Order Manager health metrics. | Advanced Orders |
 | `POST` | `/api/orders/advanced/oco` | JWT | Submit an OCO (One-Cancels-the-Other) order. | Advanced Orders |
@@ -680,11 +717,22 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/portfolio/tick-feed/execution` | JWT | Execution engine tick cache status | Portfolio |
 | `GET` | `/api/portfolio/tick-feed/last-tick` | JWT | Latest validated tick | Portfolio |
 | `GET` | `/api/portfolio/tick-feed/status` | JWT | TickFeedManager status | Portfolio |
+| `GET` | `/api/presence/character/private` | JWT |  | presence |
+| `POST` | `/api/presence/smart-turn` | JWT |  | presence |
+| `GET` | `/api/presence/voice/speak` | JWT |  | presence |
+| `GET` | `/api/presence/voice/status` | JWT |  | presence |
+| `GET` | `/api/presence/world/page` | JWT |  | presence |
+| `GET` | `/api/presence/world/sw.js` | JWT |  | presence |
+| `GET` | `/api/presence/world/three/{path:path}` | JWT |  | presence |
 | `GET` | `/api/pricing/compare` | None | Side-by-side feature comparison for two tiers | Pricing |
 | `POST` | `/api/pricing/estimate` | None | Estimate monthly cost given usage parameters | Pricing |
 | `GET` | `/api/pricing/faq` | None | Pricing FAQ | Pricing |
 | `GET` | `/api/pricing/plans` | None | List all subscription plans with full feature matrix | Pricing |
 | `GET` | `/api/pricing/upgrade-path` | None | Available upgrade options from current tier | Pricing |
+| `GET` | `/api/privacy/consent` | JWT |  | privacy |
+| `PUT` | `/api/privacy/consent/audio-retention` | JWT |  | privacy |
+| `POST` | `/api/privacy/consent/{sensor}` | JWT |  | privacy |
+| `DELETE` | `/api/privacy/consent/{sensor}` | JWT |  | privacy |
 | `GET` | `/api/profiles` | None | Return a paginated directory of trader profiles. | Profiles |
 | `GET` | `/api/profiles/avatar/{name}` | None | Serve a previously-uploaded avatar image by its stored filename. | Profiles |
 | `GET` | `/api/profiles/me` | JWT | Return the authenticated user's profile. | Profiles |
@@ -700,10 +748,20 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/profiles/{trader_id}/strategies` | None | Return public strategies for a trader. | Profiles |
 | `GET` | `/api/public/prices` | None | Public (no-auth) snapshot of the landing-page ticker prices. | WebSocket Public |
 | `GET` | `/api/public/signals` | None | Public (no-auth) teaser of the latest signals for the landing page. | WebSocket Public |
-| `GET` | `/api/replay/sessions` | JWT | List all active replay sessions. | Replay |
+| `GET` | `/api/red-team/acceptance-gates` | JWT | Acceptance gate verification report (§19). | Red Team |
+| `GET` | `/api/red-team/adapters` | JWT | List all registered Red Team capability adapters with health status. | Red Team |
+| `GET` | `/api/red-team/challenge` | JWT | Challenge verdicts from the IndependentChallengeEngine (§6.6). | Red Team |
+| `GET` | `/api/red-team/data-model` | JWT | Export all durable data model records (§15). | Red Team |
+| `GET` | `/api/red-team/findings` | JWT | Open findings from security memory. | Red Team |
+| `GET` | `/api/red-team/frameworks` | JWT | Framework mapping report (§16). | Red Team |
+| `GET` | `/api/red-team/metrics` | JWT | Security observability metrics report (§14). | Red Team |
+| `GET` | `/api/red-team/posture` | JWT | Security posture summary — derived from metrics and self-assessment. | Red Team |
+| `GET` | `/api/red-team/scenarios` | JWT | Scenario library listing (§12). | Red Team |
+| `GET` | `/api/red-team/self-assessment` | JWT | Self-assessment report (§6.7). | Red Team |
+| `GET` | `/api/replay/sessions` | JWT | List the caller's replay sessions. | Replay |
 | `POST` | `/api/replay/sessions` | JWT | Create a new replay session. | Replay |
 | `GET` | `/api/replay/sessions/{session_id}` | JWT | Return full session state including bars and trades. | Replay |
-| `DELETE` | `/api/replay/sessions/{session_id}` | JWT | Delete a replay session. | Replay |
+| `DELETE` | `/api/replay/sessions/{session_id}` | JWT | Delete one of the caller's replay sessions. | Replay |
 | `POST` | `/api/replay/sessions/{session_id}/orders` | JWT | Place a practice order in the replay session. | Replay |
 | `POST` | `/api/replay/sessions/{session_id}/pause` | JWT | Pause a replay session. | Replay |
 | `POST` | `/api/replay/sessions/{session_id}/play` | JWT | Start or resume a replay session. | Replay |
@@ -760,6 +818,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/research/request` | JWT |  | Safe Agent Platform |
 | `GET` | `/api/safe-platform/schedules` | JWT | Every recurring task, whether it is on, and whether it spends. | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/conflicts/resolve` | JWT | Weigh a real multi-agent disagreement; never average it into consensus. | Safe Agent Platform |
+| `GET` | `/api/safe-platform/supervisor/reviews` | JWT | Tasks awaiting a human review that the caller is eligible to approve. | Safe Agent Platform |
+| `GET` | `/api/safe-platform/supervisor/reviews/{task_id}` | JWT | One task's approval subject, for an admin eligible to approve it. | Safe Agent Platform |
 | `GET` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks/delegate` | JWT |  | Safe Agent Platform |
@@ -822,7 +882,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/security/lockdown/clear` | JWT | Clear active lockdown (admin) | security-dashboard, security-dashboard |
 | `GET` | `/api/security/status` | JWT | Security system status summary | security-dashboard, security-dashboard |
 | `POST` | `/api/security/unblock-ip` | JWT | Unblock an IP address | security-dashboard, security-dashboard |
-| `GET` | `/api/sentiment/latest` | None | Get the latest aggregated sentiment overview for a symbol. | Sentiment |
+| `GET` | `/api/sentiment/latest` | JWT | Get the latest aggregated sentiment overview for a symbol. | Sentiment |
 | `GET` | `/api/settings/accessibility` | JWT |  | Settings Extended, Settings Extended |
 | `POST` | `/api/settings/accessibility` | JWT |  | Settings Extended, Settings Extended |
 | `GET` | `/api/settings/api-keys` | JWT |  | Settings Extended, Settings Extended |
@@ -878,9 +938,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/strategies/dynamic/register` | JWT | Register a new dynamic strategy. | Dynamic Strategies |
 | `GET` | `/api/strategies/dynamic/versions` | JWT | List all registered strategy versions, optionally filtered by name. | Dynamic Strategies |
 | `POST` | `/api/strategies/dynamic/{name}/{action_type}` | JWT | Perform an action on a strategy by name. | Dynamic Strategies |
-| `GET` | `/api/stream/stats` | None | Get streaming service statistics. | Streaming |
-| `GET` | `/api/stream/{symbol}/bars/{timeframe}` | None | Get aggregated bars for a symbol. | Streaming |
-| `GET` | `/api/stream/{symbol}/ticks` | None | Get recent ticks for a symbol. | Streaming |
+| `GET` | `/api/stream/stats` | JWT | Get streaming service statistics. | Streaming |
+| `GET` | `/api/stream/{symbol}/bars/{timeframe}` | JWT | Get aggregated bars for a symbol. | Streaming |
+| `GET` | `/api/stream/{symbol}/ticks` | JWT | Get recent ticks for a symbol. | Streaming |
 | `GET` | `/api/superadmin/alerting/channels` | JWT |  |  |
 | `GET` | `/api/superadmin/alerting/fired` | JWT | Fired alerts, newest first, with the scope that produced this page. |  |
 | `GET` | `/api/superadmin/alerting/fired/{event_id}` | JWT | One fired alert and the context it can be explained with (WP-12). |  |
@@ -914,8 +974,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/brokers/routing` | JWT |  |  |
 | `PATCH` | `/api/superadmin/brokers/routing` | JWT |  |  |
 | `GET` | `/api/superadmin/brokers/tca` | JWT |  |  |
-| `POST` | `/api/superadmin/brokers/{broker_id}/disconnect` | JWT |  |  |
-| `POST` | `/api/superadmin/brokers/{broker_id}/reconnect` | JWT |  |  |
+| `POST` | `/api/superadmin/brokers/{broker_id}/disconnect` | JWT | No `connect` fallback here: a failed disconnect leaves the account trading. |  |
+| `POST` | `/api/superadmin/brokers/{broker_id}/reconnect` | JWT | Reconnect the live broker session, or say why nothing was reconnected. |  |
 | `GET` | `/api/superadmin/compliance/aml/alerts` | JWT |  |  |
 | `PATCH` | `/api/superadmin/compliance/aml/alerts/{alert_id}` | JWT |  |  |
 | `GET` | `/api/superadmin/compliance/audit-trail` | JWT |  |  |
@@ -993,18 +1053,19 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/ml/explainability` | JWT | SHAP / feature importance for a deployed model. |  |
 | `GET` | `/api/superadmin/ml/metrics` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/models` | JWT | Return all registered model versions mapped to the MLModel interface. |  |
-| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT | Refuse retrain truthfully until a per-model job runner exists (D-1, 2026-10-20). |  |
+| `GET` | `/api/superadmin/ml/retrain/jobs` | JWT | Every recorded training job, so a caller can see what actually ran. |  |
+| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT | Queue a real per-model training job and report the job's recorded state. |  |
 | `POST` | `/api/superadmin/ml/rl/control` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/rl/status` | JWT |  |  |
 | `POST` | `/api/superadmin/ml/rollback/{model_name}` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/status` | JWT | Return ML engine status in the shape the frontend MLStatus interface expects. |  |
 | `GET` | `/api/superadmin/ml/training-jobs` | JWT | Active and recent ML training jobs. |  |
 | `POST` | `/api/superadmin/nuclear/halt` | JWT |  |  |
-| `POST` | `/api/superadmin/nuclear/hedge/activate` | JWT |  |  |
-| `POST` | `/api/superadmin/nuclear/hedge/deactivate` | JWT |  |  |
+| `POST` | `/api/superadmin/nuclear/hedge/activate` | JWT | Place the emergency hedge, and report whether the venue took it. |  |
+| `POST` | `/api/superadmin/nuclear/hedge/deactivate` | JWT | Close the hedge, and only clear the flag once the venue let the positions go. |  |
 | `GET` | `/api/superadmin/nuclear/log` | JWT |  |  |
 | `POST` | `/api/superadmin/nuclear/resume` | JWT |  |  |
-| `POST` | `/api/superadmin/nuclear/risk-override` | JWT |  |  |
+| `POST` | `/api/superadmin/nuclear/risk-override` | JWT | Set the global max-risk budget, and say who received it. |  |
 | `GET` | `/api/superadmin/nuclear/status` | JWT |  |  |
 | `GET` | `/api/superadmin/overview` | JWT | Platform-wide health snapshot — all KPI fields populated from real data. |  |
 | `POST` | `/api/superadmin/platform/broadcast` | JWT |  |  |
@@ -1128,6 +1189,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/superadmin/trading/interventions/{intervention_id}/approve` | JWT | Authorize that exact request (second operator) |  |
 | `POST` | `/api/superadmin/trading/interventions/{intervention_id}/execute` | JWT | Execute with the approved reference |  |
 | `GET` | `/api/superadmin/trading/positions` | JWT | Every open position across all accounts (operator view) |  |
+| `GET` | `/api/superadmin/trading/unknown-fills` | JWT | Unknown-price positions and the symbols they block. A failed read is an error, not an empty list. |  |
+| `POST` | `/api/superadmin/trading/unknown-fills/reconcile` | JWT | Attach the broker-confirmed price to an unknown-price fill, audited, at most once. |  |
 | `GET` | `/api/superadmin/users` | JWT |  |  |
 | `POST` | `/api/superadmin/users/bulk/ban` | JWT | Ban multiple users in a single request. Skips superadmins. |  |
 | `POST` | `/api/superadmin/users/bulk/export` | JWT | Export selected users as CSV. Pass empty user_ids to export all. |  |
@@ -1184,13 +1247,13 @@ They are excluded from the OpenAPI schema for the same reason.
 | `PUT` | `/api/teams/{team_id}/members/{user_id}/role` | JWT | Change a member's role. | Teams |
 | `GET` | `/api/teams/{team_id}/performance` | JWT | Return aggregated P&L and performance metrics for a team. | Teams |
 | `POST` | `/api/telephony/agentphone/webhook` | None |  | Telephony (AgentPhone, flagged) |
-| `GET` | `/api/timesales/stats` | None | Get service statistics. | Time & Sales |
-| `GET` | `/api/timesales/{symbol}/aggressor` | None | Get aggressor statistics. | Time & Sales |
-| `GET` | `/api/timesales/{symbol}/histogram` | None | Get price/volume histogram. | Time & Sales |
-| `GET` | `/api/timesales/{symbol}/large` | None | Get large trades for a symbol. | Time & Sales |
-| `GET` | `/api/timesales/{symbol}/recent` | None | Get recent trades for a symbol. | Time & Sales |
-| `GET` | `/api/timesales/{symbol}/statistics` | None | Get trade statistics. | Time & Sales |
-| `GET` | `/api/timesales/{symbol}/velocity` | None | Get trade velocity metrics. | Time & Sales |
+| `GET` | `/api/timesales/stats` | JWT | Get service statistics. | Time & Sales |
+| `GET` | `/api/timesales/{symbol}/aggressor` | JWT | Get aggressor statistics. | Time & Sales |
+| `GET` | `/api/timesales/{symbol}/histogram` | JWT | Get price/volume histogram. | Time & Sales |
+| `GET` | `/api/timesales/{symbol}/large` | JWT | Get large trades for a symbol. | Time & Sales |
+| `GET` | `/api/timesales/{symbol}/recent` | JWT | Get recent trades for a symbol. | Time & Sales |
+| `GET` | `/api/timesales/{symbol}/statistics` | JWT | Get trade statistics. | Time & Sales |
+| `GET` | `/api/timesales/{symbol}/velocity` | JWT | Get trade velocity metrics. | Time & Sales |
 | `GET` | `/api/tracing/config` | JWT | Get current OpenTelemetry configuration | Observability |
 | `GET` | `/api/tracing/spans` | JWT | Return last 100 spans from in-memory ring buffer | Observability |
 | `POST` | `/api/tracing/test` | JWT | Emit a test span and return its trace ID | Observability |
@@ -1270,6 +1333,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/watchlist/prices` | JWT | Return live prices for all symbols in the authenticated user's watchlist. | Watchlist |
 | `POST` | `/api/watchlist/{symbol}` | JWT | Add a symbol to the authenticated user's watchlist. | Watchlist |
 | `DELETE` | `/api/watchlist/{symbol}` | JWT | Remove a symbol from the authenticated user's watchlist. | Watchlist |
+| `GET` | `/api/web-vitals/health` | None | Report whether the Web Vitals collection pipeline is operational. | Web Vitals |
+| `GET` | `/api/web-vitals/latest` | JWT | Return the most recent Web Vital measurements (for health checks). | Web Vitals |
+| `GET` | `/api/web-vitals/metrics` | JWT | Aggregate recent Web Vital measurements for the dashboard. | Web Vitals |
+| `POST` | `/api/web-vitals/report` | JWT | Receive a single Web Vital measurement from a signed-in browser. | Web Vitals |
+| `POST` | `/api/web-vitals/report-batch` | JWT | Receive multiple Web Vital measurements from a signed-in browser. | Web Vitals |
 | `POST` | `/api/webhooks/tradingview` | None | Receive TradingView alert and ingest as trading signal | Webhooks |
 | `GET` | `/api/whitelabel/features` | JWT | Return all available feature flags. | Whitelabel |
 | `GET` | `/api/whitelabel/tenants` | JWT |  | Whitelabel |
@@ -1306,4 +1374,4 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/superadmin/ai-operations/permissions/review` | JWT |  | ai-operations |
 | `POST` | `/superadmin/ai-operations/recovery/assess` | JWT |  | ai-operations |
 | `GET` | `/superadmin/ai-operations/recovery/latest` | JWT |  | ai-operations |
-| `GET` | `/ws/live/stats` | None | Current WebSocket connection stats. | WebSocket Live |
+| `GET` | `/ws/live/stats` | JWT | Current WebSocket connection stats. | WebSocket Live |

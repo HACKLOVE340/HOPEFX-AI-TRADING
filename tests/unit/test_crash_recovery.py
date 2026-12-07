@@ -28,6 +28,17 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _isolated_unconfirmed_fill_trace(tmp_path, monkeypatch):
+    """These executors post to a ledger that is not there, so every fill is traced.
+
+    The trace is the durable record of a fill the books refused, written to
+    ``var/state`` by default. Without this, each run appended lines to the
+    repository's own trace file, which reconciliation reads as real fills.
+    """
+    monkeypatch.setenv("HOPEFX_UNCONFIRMED_FILLS_PATH", str(tmp_path / "unconfirmed_fills.jsonl"))
+
+
 def _filled_order(fill_price, order_id="ord-1", qty=1.0, status="filled"):
     order = MagicMock()
     order.id = order_id
@@ -128,7 +139,13 @@ class TestFilledOrderIsNeverAbandoned:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("fill_price", [float("nan"), float("inf"), float("-inf")])
     async def test_nonfinite_fill_price_is_provisional_and_explicit(self, fill_price):
-        """Non-finite venue prices must never become trusted position prices."""
+        """Non-finite venue prices must never become position prices at all.
+
+        Owner policy 2026-11-20 replaced the S7-01 provisional price (the
+        signal's 3300 reference) with an explicit UNKNOWN price: the position is
+        tracked with entry_price None and price_unknown set, never a number
+        nobody executed. Previously this asserted entry_price == 3300.0.
+        """
         import kill_switch as ks_module
 
         ex, tracker = _executor(_filled_order(fill_price=fill_price))
@@ -140,7 +157,8 @@ class TestFilledOrderIsNeverAbandoned:
         assert result.success is True
         assert result.average_price is None
         position = tracker.add_position.await_args.args[0]
-        assert position.entry_price == 3300.0
+        assert position.entry_price is None, "a reference price was used as a fill price"
+        assert position.price_unknown is True
         assert position.price_unconfirmed is True
 
     @pytest.mark.asyncio
@@ -279,6 +297,85 @@ class TestFilledOrderIsNeverAbandoned:
         assert result.commission is None
         tracker.add_position.assert_awaited_once()
         assert tracker.add_position.await_args.args[0].commission_unconfirmed is True
+
+
+@pytest.mark.unit
+class TestAConfirmedFillSurvivesAFailingAccountingWrite:
+    """Owner policy 2026-11-20: a broker-confirmed fill is NEVER abandoned.
+
+    On baccd4c0 a fill with no price reached the single-transaction recorder,
+    raised there, and its fallback trace then raised too, so the exception
+    escaped `execute_signal` and the filled position was never tracked.
+    """
+
+    @pytest.mark.asyncio
+    async def test_the_position_is_tracked_when_both_the_record_and_its_trace_fail(self, monkeypatch):
+        import kill_switch as ks_module
+        from execution.trade_executor import AccountingState
+        from finance import fill_posting
+
+        def _boom(**_kwargs):
+            raise RuntimeError("database unavailable")
+
+        def _trace_boom(**_kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(fill_posting, "record_fill_in_one_transaction", _boom)
+        monkeypatch.setattr(fill_posting, "_record_unconfirmed_fill", _trace_boom)
+
+        ex, tracker = _executor(_filled_order(fill_price=3300.0))
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        tracker.add_position.assert_awaited_once()
+        assert result.success is True, "the broker filled it; reporting failure would size the next order as flat"
+        assert result.accounting_state == AccountingState.UNCONFIRMED
+        assert result.accounting_error
+
+    def test_a_priceless_fill_is_reported_unconfirmed_not_raised(self, tmp_path, monkeypatch):
+        """No price means no notional can be posted: the recorder must say so, not raise."""
+        from finance import fill_posting
+
+        monkeypatch.setattr(fill_posting, "unconfirmed_fill_path", lambda: tmp_path / "unconfirmed.jsonl")
+        for price in (None, float("nan"), float("inf")):
+            state, error = fill_posting.record_fill_in_one_transaction(
+                order_ref="ord-no-price",
+                account_id="acc-1",
+                symbol="XAU_USD",
+                side="buy",
+                quantity=1.0,
+                price=price,
+                session_factory=lambda: (_ for _ in ()).throw(AssertionError("no DB write without a price")),
+            )
+            assert state == "unconfirmed"
+            assert error and "price" in error
+        assert (tmp_path / "unconfirmed.jsonl").read_text().count("ord-no-price") == 3
+
+    def test_the_unconfirmed_trace_is_written_even_for_an_odd_field(self, tmp_path, monkeypatch):
+        """A non-JSON value (a connector object as the order id) must not lose the trace."""
+        from finance import fill_posting
+
+        monkeypatch.setattr(fill_posting, "unconfirmed_fill_path", lambda: tmp_path / "u.jsonl")
+
+        class _ConnectorId:
+            def __str__(self):
+                return "venue-id-77"
+
+        assert (
+            fill_posting._record_unconfirmed_fill(
+                order_ref=_ConnectorId(),
+                account_id="acc-1",
+                symbol="XAU_USD",
+                side="buy",
+                quantity=1.0,
+                price=None,
+                reason="test",
+            )
+            is True
+        )
+        assert "venue-id-77" in (tmp_path / "u.jsonl").read_text()
 
 
 @pytest.mark.unit

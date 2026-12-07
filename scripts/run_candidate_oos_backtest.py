@@ -111,8 +111,7 @@ def main() -> int:
     _numeric = trade_df[_numeric_cols].apply(pd.to_numeric, errors="coerce")
     if _numeric.isna().any().any():
         raise SystemExit(
-            "OOS trade rows carry missing or non-numeric P&L figures; "
-            "refusing to summarise them into report metrics"
+            "OOS trade rows carry missing or non-numeric P&L figures; refusing to summarise them into report metrics"
         )
     trade_df[_numeric_cols] = _numeric
     trade_df = trade_df.sort_values("exit_timestamp_utc").reset_index(drop=True)

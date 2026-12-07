@@ -151,7 +151,15 @@ else that can fail, or the rejection is filed under `<unknown>` and the
 dispatcher drops it as unsolicited.
 
 None of this is visible in CI: `requirements-ci.txt` cannot build the C
-extension, so CI runs the simulation backend where nothing raises. Test the
+extension, so CI runs the simulation backend where nothing raises.
+
+That simulation backend (`simplefix` or no library) never reaches a venue. Since
+2026-11-12 it refuses — `start()` raises, `send_order` raises `FIXOrderNotSent` —
+in production (APP_ENV unset counts) or with any live switch set, and in
+development/test every report it returns carries `simulated=True`. Do not add a
+path that returns `_simulate_fill` without that label, and check
+`fix_backend_status()` (also `/health` `components.fix_backend`) before trusting
+a FIX "fill". Test the
 quickfix path with the stand-in in `tests/unit/test_execution_fix_adapter.py`.
 
 ## Common mistakes

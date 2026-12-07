@@ -55,6 +55,8 @@ REPO = Path(__file__).resolve().parent.parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from ai.supply_chain import scan_directory
+
 #: Directories that hold committed model artifacts.
 MODEL_DIRS: tuple[Path, ...] = (
     REPO / "ml" / "saved_models",
@@ -67,6 +69,12 @@ MODEL_DIRS: tuple[Path, ...] = (
 ARTIFACT_SUFFIXES = frozenset({".pkl", ".zip", ".pt", ".h5", ".joblib", ".onnx", ".safetensors"})
 
 BASELINE_NAME = "model_checksums.json"
+
+#: The two top-level trees that hold every committed artifact MODEL_DIRS lists
+#: (saved_models' own subdirectories -- per-symbol dirs, candidates/, rl/ -- are
+#: inside this tree already; scanning the tree, not MODEL_DIRS, is what matches
+#: the "scan of ml/" evidence CLAUDE.md records).
+SUPPLY_CHAIN_ROOTS: tuple[Path, ...] = (REPO / "ml" / "saved_models", REPO / "ml" / "rl_models")
 
 #: Loader calls that read a model artifact off disk. Each is checked for whether
 #: the integrity gate is invoked anywhere near it.
@@ -189,6 +197,38 @@ def survey_wiring() -> list[dict[str, Any]]:
     return rows
 
 
+def survey_supply_chain() -> list[dict[str, Any]]:
+    """Static pickle scan (ai.supply_chain, pickletools -- never unpickles) over
+    the two trees committed model artifacts live in.
+
+    Reporting only. A clean result means "no denylisted callable seen", not
+    "safe" -- a joblib file with embedded raw arrays between pickle segments is
+    only partially scannable and is reported as ``unparseable``, which is a
+    finding of its own, never silently treated as clean (ai/supply_chain's own
+    docstring). Three such files were documented 2026-11-08; per-symbol
+    artifacts added 2026-11-16 brought that to 21 as of 2026-11-22.
+    """
+    rows: list[dict[str, Any]] = []
+    for root in SUPPLY_CHAIN_ROOTS:
+        if not root.is_dir():
+            continue
+        for result in scan_directory(root, suffixes=(".pkl", ".pickle", ".joblib")):
+            rows.append(
+                {
+                    "path": str(Path(result.path).relative_to(REPO))
+                    if Path(result.path).is_absolute()
+                    else result.path,
+                    "bytes_scanned": result.bytes_scanned,
+                    "inflated": result.inflated,
+                    "dangerous_count": len(result.dangerous),
+                    "dangerous": sorted(f"{f.module}.{f.name}" for f in result.dangerous),
+                    "unparseable": any(f.severity == "unparseable" for f in result.findings),
+                    "unresolved_count": sum(1 for f in result.findings if f.severity == "unresolved"),
+                }
+            )
+    return rows
+
+
 BASELINE = REPO / "docs" / "MODEL_PROVENANCE_DEBT.json"
 
 
@@ -224,6 +264,8 @@ def check() -> int:
 
     now_ungated = {r["module"] for r in survey_wiring() if not r["gates"]}
     now_unlisted = {r["path"] for r in survey_identity() if r["verdict"] == "NOT LISTED"}
+    supply_chain = survey_supply_chain()
+    dangerous_rows = [r for r in supply_chain if r["dangerous_count"] > 0]
 
     if not survey_wiring():
         # A scan that matched nothing agrees with every rule below (F255).
@@ -262,6 +304,16 @@ def check() -> int:
         f"artifact(s) (baseline {len(recorded.get('ungated_loaders', ()))} / "
         f"{len(recorded.get('unlisted_artifacts', ()))})"
     )
+    print(
+        f"model provenance: supply-chain scan: {len(supply_chain)} artifact(s), "
+        f"{sum(r['dangerous_count'] for r in supply_chain)} denylisted callable(s), "
+        f"{sum(1 for r in supply_chain if r['unparseable'])} partly-scannable"
+    )
+    # Additive: this never blocks on "partly scannable" (documented, expected for
+    # joblib files with embedded raw arrays) -- only on an actual denylisted
+    # callable, which this report has never found and must not start allowing.
+    for row in dangerous_rows:
+        failures.append(f"supply-chain scan: denylisted callable found in {row['path']}: {', '.join(row['dangerous'])}")
     if failures:
         print(f"\nmodel provenance: {len(failures)} regression(s):", file=sys.stderr)
         for f in failures:
@@ -298,9 +350,12 @@ def main() -> int:
     identity = survey_identity()
     reach = survey_reach()
     wiring = survey_wiring()
+    supply_chain = survey_supply_chain()
 
     if args.json:
-        print(json.dumps({"identity": identity, "reach": reach, "wiring": wiring}, indent=2))
+        print(
+            json.dumps({"identity": identity, "reach": reach, "wiring": wiring, "supply_chain": supply_chain}, indent=2)
+        )
         return 0
 
     print("── Identity: does each artifact match its recorded hash? ──")
@@ -325,6 +380,18 @@ def main() -> int:
         print(f"  {row['module']:<34} {', '.join(row['loader_calls']):<28} {mark}")
     unguarded = [r["module"] for r in wiring if not r["gates"]]
     print(f"  {len(wiring) - len(unguarded)} of {len(wiring)} modules reach an integrity check")
+
+    print("\n── Supply-chain scan: pickletools over committed model artifacts, never unpickling ──")
+    dangerous_total = sum(r["dangerous_count"] for r in supply_chain)
+    partial = [r for r in supply_chain if r["unparseable"]]
+    print(f"  {len(supply_chain)} artifact(s) scanned, {dangerous_total} denylisted callable(s) found")
+    if partial:
+        print(f"  {len(partial)} partly-scannable (joblib raw-array segments pickletools cannot cross):")
+        for row in partial:
+            print(f"    {row['path']}")
+    for row in supply_chain:
+        if row["dangerous_count"]:
+            print(f"  DANGEROUS  {row['path']}: {', '.join(row['dangerous'])}")
 
     print("\nNothing here is repaired, and a mismatched checksum is never recomputed:")
     print("the recorded hash is the claim and the file is the evidence.")

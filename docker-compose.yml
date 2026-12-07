@@ -59,6 +59,13 @@ services:
       REDIS_FORCE_TLS: ${REDIS_FORCE_TLS:-false}
       APP_ENV: ${APP_ENV:-production}
       API_HOST: "0.0.0.0"
+      # The operative action journal defaults to data/ under /app, which this
+      # read-only root cannot create; journal to the writable state volume, or
+      # the journal never installs and every device action is refused.
+      HOPEFX_OPERATIVE_ACTION_JOURNAL: /app/state/operative_actions.sqlite3
+      HOPEFX_CONSENT_STORE: /app/state/privacy_consent.sqlite3
+      # Admin job run records (api/admin_jobs.py) beside the journal: the repo root is read-only.
+      HOPEFX_ADMIN_JOBS_STORE: /app/state/admin_jobs.sqlite3
       API_PORT: "8000"
       # ── Constitutional invariant enforcement (docs/INVARIANT_ROLLOUT.md) ──
       # Default monitor = observe + log, never block. Flip to enforce only
@@ -137,6 +144,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "1.0"
           memory: 2G
         reservations:
@@ -245,6 +255,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "1.5"
           memory: 2G
         reservations:
@@ -332,6 +345,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "1.0"
           memory: 1G
         reservations:
@@ -404,6 +420,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "0.25"
           memory: 256M
         reservations:
@@ -686,6 +705,58 @@ services:
         reservations:
           cpus: "0.02"
           memory: 16M
+
+  # ── Langfuse LLM observability (§15) ──────────────────────────────────────
+  # Opt-in. Start with: docker compose --profile langfuse up -d
+  # Self-hosted Langfuse server + worker. Uses the existing postgres and redis.
+  # Get keys from the Langfuse dashboard after first start (default: admin/admin).
+  langfuse-web:
+    profiles: ["langfuse"]
+    image: langfuse/langfuse:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-hopefx}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-langfuse}
+      - SALT_KEY=${LANGFUSE_SALT_KEY:-change-me-in-production}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      - NEXT_PUBLIC_LANGFUSE_HOST=http://localhost:3000
+      - NEXT_PUBLIC_LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - default
+      - data
+
+  langfuse-worker:
+    profiles: ["langfuse"]
+    image: langfuse/langfuse:latest
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-hopefx}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-langfuse}
+      - SALT_KEY=${LANGFUSE_SALT_KEY:-change-me-in-production}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      - LANGFUSE_S3_FILE_UPLOAD_ENDPOINT=http://langfuse-web/storage/upload
+      - LANGFUSE_S3_FILE_UPLOAD_BUCKET=langfuse-uploads
+      - LANGFUSE_S3_ACCESS_KEY_ID=local
+      - LANGFUSE_S3_SECRET_ACCESS_KEY=local
+      - LANGFUSE_S3_ENDPOINT=http://langfuse-web/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      langfuse-web:
+        condition: service_started
+    networks:
+      - default
+      - data
 
 networks:
   # Everything that existed before attaches here implicitly; naming it makes the

@@ -123,11 +123,15 @@ class AdvancedFeatureEngineer:
 
         # Historical volatility — min_periods avoids all-NaN leading rows
         for period in [10, 20, 60]:
-            df[f"volatility_{period}d"] = df["returns"].rolling(period, min_periods=2).std()
+            # rolling warm-up NaN; the feature builder drops it with features_df.dropna()
+            df[f"volatility_{period}d"] = df["returns"].rolling(period, min_periods=2).std()  # healer: ignore
 
         # Parkinson volatility — guard against zero/negative high-low
         high_safe = df["high"].clip(lower=1e-10)
         low_safe = df["low"].clip(lower=1e-10)
+        # pandas `.fillna`, not `np.nan_to_num`: the latter returns an ndarray,
+        # which has no `.rolling` (97108ffcf made exactly that swap and every call
+        # raised AttributeError).
         hl_ratio = np.log(high_safe / low_safe).fillna(0.0)
         parkinson_raw = np.sqrt((hl_ratio**2).rolling(20, min_periods=2).mean() / (4 * np.log(2)))
         df["parkinson_vol"] = parkinson_raw.fillna(0.0)
@@ -641,7 +645,7 @@ class AdvancedFeatureEngineer:
             pd.Series of importance scores indexed by feature name,
             sorted descending.
         """
-        from sklearn.feature_selection import mutual_info_regression
+        from sklearn.feature_selection import mutual_info_regression  # type: ignore[import-untyped]
 
         features = self.fit_transform(df)
 
@@ -661,7 +665,7 @@ class AdvancedFeatureEngineer:
         X[nan_mask] = np.take(col_medians, np.where(nan_mask)[1])
 
         if method == "random_forest":
-            from sklearn.ensemble import RandomForestRegressor
+            from sklearn.ensemble import RandomForestRegressor  # type: ignore[import-untyped]
 
             rf = RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1)
             rf.fit(X, y)

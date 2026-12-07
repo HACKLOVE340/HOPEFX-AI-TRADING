@@ -86,6 +86,85 @@ def _align_to_daily(htf: pd.DataFrame, daily_dates: pd.DatetimeIndex) -> pd.Data
     return htf_reindexed
 
 
+#: Higher timeframes that can be derived from H1 bars. Anything shorter than an
+#: hour needs a real minute/tick source, which is an owner decision (none is
+#: licensed): deriving M5/M15 from H1 would invent prices.
+_HTF_FROM_H1 = frozenset({"1h", "4h", "1D", "1W", "1M"})
+
+
+def _period_start(stamps: pd.DatetimeIndex, tf: str) -> pd.DatetimeIndex:
+    if tf in ("1h", "4h", "1D"):
+        return stamps.floor({"1h": "h", "4h": "4h", "1D": "D"}[tf])
+    day = stamps.normalize()
+    if tf == "1W":  # Monday 00:00 UTC
+        return day - pd.to_timedelta(day.dayofweek, unit="D")
+    return day - pd.to_timedelta(day.day - 1, unit="D")  # 1M: first of the month
+
+
+def _period_end(starts: pd.DatetimeIndex, tf: str) -> pd.DatetimeIndex:
+    if tf == "1M":
+        return starts + pd.offsets.MonthBegin(1)
+    return starts + pd.Timedelta({"1h": "1h", "4h": "4h", "1D": "1D", "1W": "7D"}[tf])
+
+
+def resample_closed_bars(h1: pd.DataFrame, tf: str) -> pd.DataFrame:
+    """H1 OHLC (UTC index stamped at bar OPEN) -> ``tf`` bars with their wall-clock close.
+
+    ``tf`` is one of ``1h``, ``4h``, ``1D``, ``1W`` (Monday 00:00 UTC) or ``1M``.
+    Each output row is indexed by the period's open (``opens_at``) and carries
+    ``closes_at`` (open + period length) and ``n_bars`` (H1 bars present, so a
+    short period -- a gap, or the last bar of a truncated file -- is visible
+    rather than looking complete). ``closes_at`` is a property of the calendar,
+    not of which bars happen to exist, so a bar whose data stops early still
+    closes at its period end and is never attached before then.
+
+    Build from ``ml.benchmark.data.load_h1`` output so the frozen-test cutoff
+    is applied before any aggregation. Timeframes below one hour are refused.
+    """
+    if tf not in _HTF_FROM_H1:
+        if tf.endswith("min") or (tf[:1] == "M" and tf[1:].isdigit()):
+            raise ValueError(
+                f"{tf!r}: minute bars cannot be derived from H1; they need a licensed minute/tick source "
+                "(an owner decision, not made)"
+            )
+        raise ValueError(f"unsupported timeframe {tf!r}; use one of {sorted(_HTF_FROM_H1)}")
+    idx = pd.DatetimeIndex(h1.index)
+    if idx.tz is None:
+        raise ValueError("H1 index must be timezone-aware UTC")
+    frame = h1.sort_index()
+    start = _period_start(pd.DatetimeIndex(frame.index), tf)
+    g = frame.groupby(start)
+    out = pd.DataFrame(
+        {
+            "open": g["open"].first(),
+            "high": g["high"].max(),
+            "low": g["low"].min(),
+            "close": g["close"].last(),
+            "n_bars": g["close"].size(),
+        }
+    )
+    out.index = pd.DatetimeIndex(out.index, name="opens_at")
+    out["closes_at"] = _period_end(out.index, tf)
+    return out
+
+
+def align_closed_bars(htf: pd.DataFrame, decision_times: pd.DatetimeIndex) -> pd.DataFrame:
+    """Attach to each decision time the latest ``htf`` bar whose ``closes_at`` <= that time.
+
+    A bar that is still forming at the decision -- including a trailing bar of
+    a file that ends mid-period -- is never attached. Rows before the first
+    closed bar get NaN. For an H1 row stamped at its open ``s`` the decision
+    time is ``s + 1h``; for a daily row built from all of day ``d`` it is
+    ``d + 1 day``.
+    """
+    dec = pd.DataFrame({"decision_time": pd.DatetimeIndex(decision_times)})
+    dec_sorted = dec.sort_values("decision_time", kind="stable")
+    bars = htf.reset_index().sort_values("closes_at", kind="stable")
+    merged = pd.merge_asof(dec_sorted, bars, left_on="decision_time", right_on="closes_at", direction="backward")
+    merged.index = dec_sorted.index
+    return merged.sort_index().set_index("decision_time")
+
+
 def _ema(s: pd.Series, n: int) -> pd.Series:
     return s.ewm(span=n, adjust=False).mean().fillna(s)
 
@@ -236,7 +315,11 @@ def build_mtf_features(df: pd.DataFrame) -> pd.DataFrame:
     # ── MTF-5: HTF volatility regime ─────────────────────────────────────────
     for prefix, htf in [("w", w), ("m", m)]:
         atr = _atr(htf["high"], htf["low"], htf["close"], 14)
-        atr_pct = atr.rank(pct=True)  # percentile rank
+        # Expanding (past-only) percentile rank: the value at bar i ranks atr[i]
+        # against bars <= i.  A full-sample ``rank(pct=True)`` ranks against
+        # future bars too, so a past day's feature changed when later bars were
+        # appended (look-ahead).  Pinned by tests/unit/test_mtf_features_are_causal.py.
+        atr_pct = atr.expanding(min_periods=1).rank(pct=True)
         atr_aligned = atr_pct.reindex(daily_idx, method="ffill").fillna(0.5)
         d[f"mtf_{prefix}_atr_pct"] = atr_aligned
         d[f"mtf_{prefix}_high_vol"] = (atr_aligned > 0.75).astype(int)

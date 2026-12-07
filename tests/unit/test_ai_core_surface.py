@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient
 from ai.policy import roles as policy
 from api.ai_core import router
 from api.auth import TokenPayload, get_current_user
+from tests.unit._local_market_data import requires_local_dukascopy
 
 _MODULE = pathlib.Path("api/ai_core.py")
 
@@ -322,6 +323,7 @@ def test_presence_reports_an_unobserved_job_pool_as_null_not_zero(monkeypatch) -
     assert "job_pool_unmeasured" in agents["reason_codes"]
 
 
+@requires_local_dukascopy
 def test_presence_market_reports_only_the_symbol_the_feed_quoted(monkeypatch) -> None:
     """`symbol` is what arrived; `requested_symbol` is what the plane asked for.
 
@@ -353,6 +355,7 @@ def test_presence_market_reports_only_the_symbol_the_feed_quoted(monkeypatch) ->
     assert quoted["value"]["market_live"] is True
 
 
+@requires_local_dukascopy
 def test_the_market_plane_asks_about_the_universe_not_one_ticker(monkeypatch) -> None:
     """The regime reading covers eight symbols; the market plane covered one.
 

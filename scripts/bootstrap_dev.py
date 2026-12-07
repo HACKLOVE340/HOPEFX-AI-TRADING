@@ -514,18 +514,18 @@ def _seed_user(
         if existing:
             changed = False
             if existing.role != role_value:
-                existing.role = role_value
+                existing.role = role_value  # type: ignore[assignment]
                 changed = True
             if kyc_status is not None and existing.kyc_status != kyc_status:
-                existing.kyc_status = kyc_status
+                existing.kyc_status = kyc_status  # type: ignore[assignment]
                 changed = True
             # Resync password in case .env was regenerated with a new value
             from auth.service import verify_password as _vp
 
-            if not _vp(password, existing.hashed_password):
-                existing.hashed_password = hash_password(password)
-                existing.status = "active"
-                existing.is_email_verified = True
+            if not _vp(password, existing.hashed_password):  # type: ignore[arg-type]
+                existing.hashed_password = hash_password(password)  # type: ignore[assignment]
+                existing.status = "active"  # type: ignore[assignment]
+                existing.is_email_verified = True  # type: ignore[assignment]
                 changed = True
             if kyc_status is not None:
                 kyc_record = session.query(KYCRecord).filter_by(user_id=existing.id).first()
@@ -533,7 +533,7 @@ def _seed_user(
                     session.add(KYCRecord(user_id=existing.id, status=kyc_status))
                     changed = True
                 elif kyc_record.status != kyc_status:
-                    kyc_record.status = kyc_status
+                    kyc_record.status = kyc_status  # type: ignore[assignment]
                     changed = True
             if changed:
                 session.commit()
@@ -707,6 +707,90 @@ def seed_ai_egress_policy(verbose: bool = True) -> str:
     return "seeded"
 
 
+#: APP_ENV values under which this script may enrol a TOTP secret for the seeded
+#: superadmin and print it. Narrower than the egress list: ``test``/``testing`` are
+#: left out because nothing a test environment does should print a live secret.
+_TOTP_ENROL_ENVS = frozenset({"development", "dev", "local"})
+
+
+def enrol_dev_superadmin_totp(verbose: bool = True) -> str:
+    """Enrol TOTP for the seeded DEVELOPMENT superadmin and print the secret once.
+
+    Owner decision 2026-11-23: no environment or flag lets an account without an
+    enrolled, verified second factor through ``require_superadmin_2fa``. The
+    development exception (``AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA``) is gone, so the
+    seeded superadmin needs a real factor before any Super Admin route answers.
+    This gives it one through the same service calls ``POST /api/auth/2fa/setup``
+    and ``/2fa/confirm`` make (``AuthService.setup_2fa`` / ``confirm_2fa``), so
+    the secret is stored encrypted exactly as an enrolment over HTTP stores it.
+
+    The secret is PRINTED to this process's stdout, once, and written nowhere
+    else: not to ``.env``, not to the logger (``app.py`` routes this script's
+    logging into the server log on a first run, so the call there does not enrol).
+
+    Returns one of:
+
+    * ``"enrolled"`` — a secret was created, confirmed and printed;
+    * ``"already_enrolled"`` — the account has TOTP on; nothing changed, nothing printed;
+    * ``"refused"`` — ``APP_ENV`` is not a development value; nothing changed;
+    * ``"missing"`` — no seeded superadmin to enrol;
+    * ``"failed"`` — the service refused (e.g. no ``CONFIG_ENCRYPTION_KEY``).
+    """
+    _load_env()
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    if app_env not in _TOTP_ENROL_ENVS:
+        if verbose:
+            logger.warning("  Superadmin TOTP NOT enrolled: APP_ENV=%s is not a development environment.", app_env)
+        return "refused"
+
+    from sqlalchemy.orm import sessionmaker
+
+    from auth.service import AuthService
+    from database.user_models import User
+
+    session_factory = sessionmaker(bind=_make_engine())
+    with session_factory() as session:
+        user = session.query(User).filter_by(email=DEFAULT_SUPERADMIN_EMAIL).first()
+        if user is None:
+            return "missing"
+        user_id, enrolled = str(user.id), bool(user.totp_enabled)
+
+    if enrolled:
+        if verbose:
+            logger.info(
+                "  Superadmin TOTP already enrolled  ->  sign in with the code from your "
+                "authenticator. Lost it? Delete the development database and re-run this script."
+            )
+        return "already_enrolled"
+
+    service = AuthService(session_factory)
+    ok, uri, secret = service.setup_2fa(user_id)
+    if not ok or not secret:
+        if verbose:
+            logger.warning("  Superadmin TOTP NOT enrolled: %s", uri)
+        return "failed"
+
+    import pyotp
+
+    confirmed, message = service.confirm_2fa(user_id, pyotp.TOTP(secret).now())
+    if not confirmed:
+        if verbose:
+            logger.warning("  Superadmin TOTP NOT enrolled: %s", message)
+        return "failed"
+
+    # stdout, not the logger, and only here.
+    print(
+        "\n  Superadmin TOTP enrolled for the DEVELOPMENT account "
+        f"{DEFAULT_SUPERADMIN_EMAIL}.\n"
+        "  Add it to an authenticator app now; it is shown once and stored nowhere else in plain text.\n"
+        f"    secret:      {secret}\n"
+        f"    otpauth URI: {uri}\n"
+        "  Sign in with the password from .env plus the current 6-digit code.\n",
+        flush=True,
+    )
+    return "enrolled"
+
+
 def build_frontend(verbose: bool = True) -> bool:
     """Build the React frontend into static/ if not already built.
 
@@ -832,7 +916,13 @@ def install_git_hooks(verbose: bool = True) -> bool:
     return True
 
 
-def bootstrap(verbose: bool = True) -> None:
+def bootstrap(verbose: bool = True, *, enrol_totp: bool = False) -> None:
+    """Generate ``.env``, seed the development accounts, and set up the checkout.
+
+    ``enrol_totp`` is True only when this file is run as a script (the launchers do),
+    so the one-time TOTP secret goes to the developer's terminal. ``app.py``'s
+    first-run call leaves it False: its output is the server log.
+    """
     created = _generate_env()
 
     if verbose:
@@ -857,6 +947,18 @@ def bootstrap(verbose: bool = True) -> None:
             if verbose:
                 logger.warning("  %s seed skipped: %s", label, exc)
 
+    if enrol_totp:
+        try:
+            enrol_dev_superadmin_totp(verbose=verbose)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            if verbose:
+                logger.warning("  Superadmin TOTP NOT enrolled: %s", exc)
+    elif verbose:
+        logger.info(
+            "  Super Admin routes need TOTP. If the superadmin has none yet, run "
+            "`python scripts/bootstrap_dev.py` in a terminal to enrol it."
+        )
+
     seed_ai_egress_policy(verbose=verbose)
 
     install_git_hooks(verbose=verbose)
@@ -871,4 +973,4 @@ def bootstrap(verbose: bool = True) -> None:
 
 
 if __name__ == "__main__":
-    bootstrap(verbose=True)
+    bootstrap(verbose=True, enrol_totp=True)

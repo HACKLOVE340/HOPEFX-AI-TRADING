@@ -11,9 +11,9 @@ repos:
       # which is exactly the pressure that gets people reaching for
       # `--no-verify` — the thing CLAUDE.md forbids.
       - id: trailing-whitespace
-        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/)
+        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$)
       - id: end-of-file-fixer
-        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/)
+        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$)
       - id: check-yaml
         # Helm templates use Go {{ }} syntax — not valid YAML.
         # config/ultimate_config.yaml and deployment/k8s_config.yaml have
@@ -37,6 +37,7 @@ repos:
       - id: check-merge-conflict
       - id: check-symlinks
       - id: mixed-line-ending
+        exclude: ^docs/audit/handover-2026-12/.*\.patch$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.16.0
@@ -95,8 +96,12 @@ repos:
           # ml/component_skill_ledger.json holds sha256 digests of measured
           # source files and data (the identity each skill weight is bound to),
           # the same content that has ml/saved_models/ excluded.
+          # ml/model_manifest/manifest.json holds public sha256 digests, git
+          # blob ids and commit shas of pinned third-party model files (owner
+          # approved this one-file exclusion, 2026-12-03); the builder script
+          # writes it and tests pin its fields.
           - "--exclude-files"
-          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|\\.claude/skills/_vendor/.*|.*\\.ipynb|test-results\\.xml)"
+          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/model_manifest/manifest\\.json|ml/component_skill_ledger\\.json|ml/component_skill_ledger\\..*\\.json|docs/audit/evidence/gate_m_trials\\.jsonl|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|\\.claude/skills/_vendor/.*|.*\\.ipynb|test-results\\.xml)"
         # Jupyter notebooks, lock files, markdown docs, and build artifacts are excluded.
         exclude: (\.ipynb$|package-lock\.json$|\.md$|dashboard/dist/|test-results\.xml$)
 
@@ -174,6 +179,19 @@ repos:
         pass_filenames: true
         # Coverage gate is slower than other hooks — run last
         stages: [pre-commit]
+
+      - id: known-failures-shrink-only
+        name: tests/KNOWN_FAILURES.txt may only shrink
+        # commit-msg, not pre-commit: the owner-only approval trailer
+        # (Known-Failures-Growth-Approved-By-Owner:) lives in the message. The
+        # coverage gate excuses a failing test only if it is on that list, so a
+        # list that could grow freely would be a way to switch the gate off.
+        # Owner decision 2026-11-23; agents must never write the trailer.
+        language: system
+        entry: python scripts/known_failures_guard.py
+        stages: [commit-msg]
+        pass_filenames: true
+        always_run: true
 
       - id: change-record
         name: Change record states its expected effect (Group 2 Ch 6)
@@ -303,6 +321,23 @@ repos:
         language: system
         entry: python scripts/model_artifact_manifest_gate.py
         files: '^ml/saved_models/'
+        pass_filenames: false
+        stages: [pre-commit]
+
+      # `ruff check .` was not clean on 2026-12-04: 364 findings across 102 files
+      # under ruff 0.16.0, invisible to the staged-files `ruff --fix` hook above
+      # until someone touched one of those files. The owner chose to hold that
+      # debt rather than land a bulk cleanup: per-file counts may only fall, a
+      # new file must be clean, a file at zero leaves docs/RUFF_DEBT.json.
+      # language: python pins the exact ruff the record was measured with — a
+      # different ruff counts differently, and the script refuses (UNMEASURED)
+      # rather than compare across versions.
+      - id: ruff-ratchet
+        name: ruff findings may only decrease (per file)
+        language: python
+        additional_dependencies: ["ruff==0.16.0"]
+        entry: python scripts/ruff_ratchet.py --check
+        files: '(\.py$|^docs/RUFF_DEBT\.json$|^pyproject\.toml$)'
         pass_filenames: false
         stages: [pre-commit]
 

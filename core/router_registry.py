@@ -22,7 +22,7 @@ import logging
 from collections.abc import Iterable, Iterator
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.routing import APIRoute
 
 logger = logging.getLogger(__name__)
@@ -92,6 +92,73 @@ def iter_api_routes(routes: Iterable[Any], _prefix: str = "") -> Iterator[APIRou
                 else:
                     combined = _prefix or sub_prefix
                 yield from iter_api_routes(original.routes, combined)
+
+
+def _require_on_every_route(router: Any, dependency: Any) -> None:
+    """Attach ``Depends(dependency)`` to every API route already on *router*.
+
+    Done the way ``APIRoute.__init__`` attaches a router's own dependencies: the
+    dependency is added to ``route.dependencies`` (which ``include_router`` and the
+    /api/v1 alias copy) and to the route's dependant (which runs it), so the
+    requirement is on the leaf route where the authorization matrix measures it.
+    """
+    from fastapi import Depends
+    from fastapi.dependencies.utils import get_parameterless_sub_dependant
+
+    for route in router.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        if any(getattr(d, "dependency", None) is dependency for d in route.dependencies):
+            continue  # already attached (the registry can run more than once per process)
+        dep = Depends(dependency)
+        route.dependencies.append(dep)
+        route.dependant.dependencies.insert(0, get_parameterless_sub_dependant(depends=dep, path=route.path_format))
+
+
+def _ws_access_token(websocket: Any) -> str:
+    """The access token a WebSocket handshake carries: Authorization header or ``?token=``."""
+    header = str(websocket.headers.get("authorization", ""))
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return str(websocket.query_params.get("token", "") or "")
+
+
+async def _require_ws_handshake_token(websocket: WebSocket) -> None:
+    """Refuse the handshake (before ``accept()``) unless it carries a valid access token."""
+    from fastapi import WebSocketException
+
+    token = _ws_access_token(websocket)
+    if not token:
+        raise WebSocketException(code=1008, reason="authentication required")
+    try:
+        from auth.jwt import decode_access_token
+
+        decode_access_token(token)
+    except Exception as exc:  # any decode failure is a refusal, never an open socket
+        logger.debug("market-data websocket token refused: %s", type(exc).__name__)
+        raise WebSocketException(code=1008, reason="invalid or expired token") from None
+
+
+def _require_ws_token(router: Any) -> None:
+    """Gate every WebSocket route on *router* behind a valid access token.
+
+    ``_require_on_every_route`` only reaches ``APIRoute``; a WebSocket route is an
+    ``APIWebSocketRoute`` and would keep accepting anonymous callers. The check runs as a
+    route dependency, so it fires before the handler's ``accept()`` and no data is sent to a
+    refused caller.
+    """
+    from fastapi import Depends
+    from fastapi.dependencies.utils import get_parameterless_sub_dependant
+    from fastapi.routing import APIWebSocketRoute
+
+    for route in router.routes:
+        if not isinstance(route, APIWebSocketRoute):
+            continue
+        if any(getattr(d, "dependency", None) is _require_ws_handshake_token for d in route.dependencies):
+            continue  # already attached
+        dep = Depends(_require_ws_handshake_token)
+        route.dependencies.append(dep)
+        route.dependant.dependencies.insert(0, get_parameterless_sub_dependant(depends=dep, path=route.path_format))
 
 
 def _include_router_deduped(app: FastAPI, router: Any, **kwargs: Any) -> None:
@@ -225,10 +292,18 @@ def register_routers(
     from api.backtesting import _compat_router as backtesting_compat_router
     from api.backtesting import router as backtesting_router
     from api.ai_core import router as ai_core_router
+    from api.ai_os import router as ai_os_router
+    from api.ai_presence_signals import router as ai_presence_signals_router
+    from api.privacy_consent import router as privacy_consent_router
+    from api.presence_turn import router as presence_turn_router
+    from api.presence_character import router as presence_character_router
+    from api.presence_world_page import router as presence_world_page_router
+    from api.presence_voice import router as presence_voice_router
     from api.ai_core_actions import router as ai_core_actions_router
     from api.ai_core_jobs import router as ai_core_jobs_router
     from api.ai_core_tasks import router as ai_core_tasks_router
     from api.ai_core_thread import router as ai_core_thread_router
+    from api.redteam import router as redteam_router
     from api.telephony_webhook import router as telephony_webhook_router
     from api.devices import router as devices_router
     from api.geospatial import router as geospatial_router
@@ -241,6 +316,7 @@ def register_routers(
     from api.chat import router as chat_router
     from api.professional_control_plane import router as control_plane_router
     from api.safe_agent_platform import router as safe_agent_platform_router
+    from api.nucleus import router as nucleus_router
 
     # Registered here, not only in api/server.py::create_api_app: production runs
     # `python app.py`, which registers routers through this module. create_api_app
@@ -273,6 +349,7 @@ def register_routers(
     from api.settings import router as settings_router
     from api.settings_extended import router as settings_extended_router
     from api.settings_new_endpoints import router as settings_new_router
+    from api.web_vitals import router as web_vitals_router
     from api.social_feed import _copy_router as social_copy_router
     from api.social_feed import _copy_alias_router as social_copy_alias_router
     from api.social_feed import _social_feed_ws_router as social_feed_ws_router
@@ -335,6 +412,12 @@ def register_routers(
         admin_router,
         admin_jobs_router,
         admin_improve_router,
+        ai_presence_signals_router,
+        privacy_consent_router,
+        presence_turn_router,
+        presence_character_router,
+        presence_world_page_router,
+        presence_voice_router,
         analysis_router,
         monetization_router,
         backtesting_router,
@@ -350,14 +433,18 @@ def register_routers(
         settings_router,
         settings_extended_router,
         settings_new_router,
+        web_vitals_router,
         status_router,
         brain_router,
         calendar_router,
         control_plane_router,
         safe_agent_platform_router,
+        nucleus_router,
         superadmin_ai_operations_router,
         ai_core_router,
+        ai_os_router,
         ai_core_actions_router,
+        redteam_router,
         ai_core_tasks_router,
         ai_core_jobs_router,
         ai_core_thread_router,
@@ -706,8 +793,14 @@ def register_routers(
     # ── Market data streaming (/api/stream) ───────────────────────────────────
     if feature_flags.MARKET_DATA_STREAMING:
         try:
+            from api.auth import get_current_user as _md_caller
             from data.streaming import router as streaming_router
 
+            # T0-02 (owner decision 2026-11-27): market data requires a token. Attached
+            # here because the data package may not import api (package boundaries);
+            # per route, so websocket routes keep their own handshake.
+            _require_on_every_route(streaming_router, _md_caller)
+            _require_ws_token(streaming_router)  # the WebSocket route is not an APIRoute
             _include_router_deduped(app, streaming_router)
             logger.info("Market data streaming router registered (/api/stream)")
         except Exception as _stream_err:
@@ -718,8 +811,13 @@ def register_routers(
     # ── Depth of Market (/api/dom) ────────────────────────────────────────────
     if feature_flags.DEPTH_OF_MARKET:
         try:
+            from api.auth import get_current_user as _md_caller
             from data.depth_of_market import router as dom_router
 
+            # T0-02 (owner decision 2026-11-27): market data requires a token. Attached
+            # here because the data package may not import api (package boundaries);
+            # per route, so websocket routes keep their own handshake.
+            _require_on_every_route(dom_router, _md_caller)
             _include_router_deduped(app, dom_router)
             logger.info("Depth of Market router registered (/api/dom)")
         except Exception as _dom_err:
@@ -730,8 +828,13 @@ def register_routers(
     # ── Time & Sales (/api/timesales) ─────────────────────────────────────────
     if feature_flags.TIME_AND_SALES:
         try:
+            from api.auth import get_current_user as _md_caller
             from data.time_and_sales import router as timesales_router
 
+            # T0-02 (owner decision 2026-11-27): market data requires a token. Attached
+            # here because the data package may not import api (package boundaries);
+            # per route, so websocket routes keep their own handshake.
+            _require_on_every_route(timesales_router, _md_caller)
             _include_router_deduped(app, timesales_router)
             logger.info("Time & Sales router registered (/api/timesales)")
         except Exception as _ts_err:
@@ -943,6 +1046,13 @@ def register_routers(
 
         _news_router = _create_news_router()
         if _news_router is not None:
+            # T0-02 (owner decision 2026-11-27): news and analysis require a token.
+            # Attached to each route (not as an include-time dependency, which
+            # scripts/route_auth_matrix.py cannot measure and refuses), so every
+            # route of this router and its /api/v1 mirror carries it.
+            from api.auth import get_current_user as _news_caller
+
+            _require_on_every_route(_news_router, _news_caller)
             _include_router_deduped(app, _news_router)
             logger.info("News & Geopolitical router registered (/api/news)")
     except Exception as _news_err:

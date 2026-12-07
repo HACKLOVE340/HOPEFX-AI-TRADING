@@ -48,6 +48,8 @@ LEADERBOARD_PAGE = REPO / "frontend" / "src" / "pages" / "Leaderboard.tsx"
 
 # The names the endpoint's docstring lists, in the order it lists them.
 DOCUMENTED_ENTRY_FIELDS = {
+    # "source" (T0-05, 2026-11-27): the provenance of the figures, paper or None.
+    "source",
     "id",
     "rank",
     "name",
@@ -380,11 +382,10 @@ def test_the_page_is_internally_typed_against_the_interface() -> None:
 def test_single_trader_row_also_uses_id_and_404s(monkeypatch) -> None:
     from api import social_feed, profiles as profiles_router
 
-    class _Manager:
-        def get_profile(self, trader_id: str):
-            return None
-
-    monkeypatch.setattr(profiles_router, "_manager", _Manager(), raising=False)
+    # The route derives identity from `list_traders_for_ranking` (F-137), not the old
+    # in-process `_manager`. Stub THAT: unpatched it reads the database, which a unit
+    # test without a schema answers with 503 (hosted run 47319785208).
+    monkeypatch.setattr(profiles_router, "list_traders_for_ranking", lambda limit=2000: [])
 
     app = FastAPI()
     app.include_router(social_feed.leaderboard_router)

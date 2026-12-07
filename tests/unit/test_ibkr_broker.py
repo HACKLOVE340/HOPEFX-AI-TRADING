@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import brokers.ibkr_connector as _ibkr_mod
-from brokers.base import AccountInfo, Order, OrderSide, OrderType
+from brokers.base import AccountInfo, BrokerUnavailableError, Order, OrderSide, OrderType
 from brokers.ibkr_connector import IBKRConfig, IBKRConnector
 
 # ---------------------------------------------------------------------------
@@ -244,12 +244,15 @@ class TestIBKRConnectorPositions:
             positions = connector.get_positions()
         assert positions == []
 
-    def test_get_positions_not_connected_returns_empty(self):
+    def test_get_positions_not_connected_raises(self):
+        # A disconnected broker cannot say the account is flat: [] here used to
+        # read as "no positions" while the real exposure was unknown (97108ffcf).
         with patch.object(_ibkr_mod, "IB_AVAILABLE", True):
             cfg = IBKRConfig(host="127.0.0.1", port=7497, client_id=1)
             connector = IBKRConnector(config=cfg)
             connector.connected = False
-            assert connector.get_positions() == []
+            with pytest.raises(BrokerUnavailableError, match="not connected"):
+                connector.get_positions()
 
 
 # ---------------------------------------------------------------------------

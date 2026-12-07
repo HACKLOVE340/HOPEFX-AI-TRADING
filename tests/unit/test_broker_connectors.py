@@ -308,8 +308,11 @@ class TestAlpacaConnector:
 
     @patch("brokers.alpaca.requests.Session")
     def test_get_positions_not_connected(self, _):
+        from brokers.base import BrokerUnavailableError
+
         broker = AlpacaConnector(ALPACA_CONFIG)
-        assert broker.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            broker.get_positions()
 
     @patch("brokers.alpaca.requests.Session")
     def test_get_account_info(self, mock_session_cls):
@@ -1027,8 +1030,11 @@ class TestMT5Connector:
         assert positions[0].side_str == "LONG"
 
     def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         broker = MT5Connector(MT5_CONFIG)
-        assert broker.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            broker.get_positions()
 
     def test_get_account_info(self):
         broker = MT5Connector(MT5_CONFIG)
@@ -1214,8 +1220,11 @@ class TestInteractiveBrokersConnector:
         assert positions[0].side_str == "LONG"
 
     def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         broker = self._make_broker()
-        assert broker.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            broker.get_positions()
 
     def test_get_account_info(self):
         broker = self._make_broker()
@@ -1614,9 +1623,16 @@ class TestBrokerFactory:
             def get_market_data(self, *a, **kw):
                 return None
 
-        BrokerFactory.register_broker("custom_test", CustomBroker)
-        broker = BrokerFactory.create_broker("custom_test", {})
-        assert isinstance(broker, CustomBroker)
+        # The registry is process-wide: left in place, CustomBroker (whose
+        # place_order takes anything) made the hedge-orchestrator pin in a later
+        # file report a shipped adapter that accepts the hedge call (hosted run
+        # 47319785208; tests/unit/test_order_contamination_pairs.py).
+        try:
+            BrokerFactory.register_broker("custom_test", CustomBroker)
+            broker = BrokerFactory.create_broker("custom_test", {})
+            assert isinstance(broker, CustomBroker)
+        finally:
+            BrokerFactory._brokers.pop("custom_test", None)
 
     def test_register_non_broker_class_raises(self):
         with pytest.raises(ValueError):
@@ -1813,10 +1829,11 @@ class TestOandaUnits:
     def test_short_alias(self):
         assert self._units("short", 5.0) == -5
 
-    def test_rounds_to_nearest(self):
-        # round(2.4) = 2, round(2.6) = 3
+    def test_rounds_toward_zero_never_up(self):
+        # Truncation toward zero: rounding 2.6 to 3 would send more than the gate
+        # approved (owner rule: the size sent never exceeds the size sized).
         assert self._units("buy", 2.4) == 2
-        assert self._units("buy", 2.6) == 3
+        assert self._units("buy", 2.6) == 2
 
     def test_zero_quantity_raises(self):
         """quantity=0.3 rounds to 0 — must raise ValueError, not silently send 0."""
@@ -1851,7 +1868,7 @@ class TestOandaUnits:
         import logging
 
         with caplog.at_level(logging.WARNING, logger="brokers.oanda"):
-            self._units("buy", 1.6)  # rounds to 2, diff=0.4 > 0.01
+            self._units("buy", 1.6)  # rounds down to 1, 0.6 not sent
         assert any("rounded" in r.message.lower() for r in caplog.records)
 
     def test_no_warning_on_exact_integer(self, caplog):

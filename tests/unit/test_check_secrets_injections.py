@@ -41,6 +41,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.git_env import scrubbed_env
+
 pytestmark = [pytest.mark.unit]
 
 REPO = Path(__file__).resolve().parents[2]
@@ -64,7 +66,7 @@ def sandbox(tmp_path: Path) -> Path:
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603 — fixed argument list, no shell
-        ["git", *args], cwd=root, capture_output=True, text=True, check=False
+        ["git", *args], cwd=root, capture_output=True, text=True, check=False, env=scrubbed_env()
     )
 
 
@@ -160,6 +162,69 @@ class TestTheDocumentedSkipsStillSkip:
         assert not _blocks(sandbox, "config.yaml", line), f"false positive: {line}"
 
 
+class TestAnIdentifierReferenceIsNotACredential:
+    """The false positive that kept a format-only patch out of the repository.
+
+    A diff saved as ``.patch`` is not a config file, so the scanner reads it,
+    and a reformatted call such as ``secret_key=self._secret_key,`` names the
+    credential by ATTRIBUTE: there is no value on that line to leak. Found
+    2026-12-04, line 2572 of the stashed "C1" format-only patch
+    (``ai/observability/langfuse_integration.py``).
+
+    The narrowing is deliberately one-sided. In yaml / env / ini / cfg / conf an
+    unquoted value IS the literal (``DB_PASSWORD=hunter2hunter2`` is a password,
+    ``PASSWORD = Hunter.Pass`` is a password), so those formats keep the old
+    rule exactly; only other staged text (patches, diffs) may treat an unquoted
+    attribute path, or a keyword passed through under its own name, as a
+    reference. A quoted value is a literal everywhere.
+    """
+
+    @pytest.mark.parametrize(
+        ("filename", "line"),
+        [
+            ("docs/c1.patch", "+                         secret_key=self._secret_key,"),
+            ("docs/c1.patch", "+        api_key=self.settings.api_key)"),
+            ("docs/c1.patch", "+    client_secret=config.oauth.client_secret,"),
+            ("docs/c1.patch", "+            secret_key=secret_key,"),
+            ("docs/c1.patch", " secret_key=self._secret_key,  # trailing comment"),
+            ("change.diff", "+    password=self._password,"),
+        ],
+    )
+    def test_an_attribute_reference_in_a_patch_is_not_blocked(self, sandbox: Path, filename: str, line: str) -> None:
+        assert not _blocks(sandbox, filename, line), f"false positive on an identifier reference: {line}"
+
+    @pytest.mark.parametrize(
+        ("filename", "line"),
+        [
+            # Config formats: an unquoted value is the literal. None of these may
+            # be skipped, dotted or not, identifier-shaped or not.
+            ("prod.env", "DB_PASSWORD=hunter2hunter2"),
+            ("config.yaml", "API_KEY: hunterTwoHunterTwo"),
+            ("app.ini", "PASSWORD = Hunter.Pass"),
+            ("config.yaml", "SECRET_KEY: self._secret_key"),
+            ("svc.conf", "client_secret=config.oauth.client_secret"),
+            # Patches: a quoted value is a literal, however it is spelled.
+            ("docs/c1.patch", '+    secret_key="sk_live_4eC39HqLyjWDarjtT1zdp7dc",'),  # pragma: allowlist secret
+            ("docs/c1.patch", '+    password = "hunter2hunter2"'),  # pragma: allowlist secret
+            ("docs/c1.patch", "+    secret_key='self._secret_key',"),  # pragma: allowlist secret
+            # Patches: an unquoted bare token that is not the key's own name.
+            ("docs/c1.patch", "+API_KEY=hunter2hunter2"),
+            ("docs/c1.patch", f"+    secret_key={SECRET},"),
+            # Patches: a reference with a literal fallback still carries a literal.
+            (
+                "docs/c1.patch",
+                '+    secret_key=self._secret_key or "sk_live_4eC39HqLyjWDarjtT1zdp7dc",',  # pragma: allowlist secret
+            ),
+            # Patches: not an attribute path (space, leading dot, no dot).
+            ("docs/c1.patch", "+    secret_key=self._secret_key hunter2hunter2"),
+            ("docs/c1.patch", "+    secret_key=.hunter2hunter2"),
+            ("docs/c1.patch", "+    secret_key=self_secret_value_9f2b7c1a"),
+        ],
+    )
+    def test_a_near_miss_is_still_blocked(self, sandbox: Path, filename: str, line: str) -> None:
+        assert _blocks(sandbox, filename, line), f"narrowing let a literal through: {filename}: {line}"
+
+
 class TestScopeIsRecordedRatherThanAssumed:
     def test_source_files_are_deliberately_out_of_scope(self, sandbox: Path) -> None:
         """`.py`, `.ts` and `.sh` are excluded here and covered by detect-secrets.
@@ -196,7 +261,9 @@ def test_the_staged_blob_is_scanned_even_when_the_worktree_file_is_removed(sandb
     path.write_text(f'API_KEY: "{SECRET}"\n')
     _git(sandbox, "add", path.name)
     path.unlink()
-    result = subprocess.run(["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        ["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True, check=False
+    )
     assert result.returncode == 1, "a missing worktree file concealed the committed index blob"
     assert SECRET not in result.stdout, "a secret guard must not print the blocked value into logs"
 

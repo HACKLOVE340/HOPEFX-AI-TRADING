@@ -45,6 +45,8 @@ from pathlib import Path
 import time
 import pytest
 
+from execution.order_gate import AlwaysAllowGate
+
 UTC = timezone.utc
 
 # Ensure project root is on sys.path
@@ -291,7 +293,7 @@ class TestFIXRouterPaperMode:
         import execution.fix_router as fr_mod
 
         importlib.reload(fr_mod)
-        router = fr_mod.FIXRouter()
+        router = fr_mod.FIXRouter(gate=AlwaysAllowGate())
         assert router._paper_broker is not None, "PaperTradingBroker should be initialised"
 
     def test_metrics_exposes_paper_mode(self):
@@ -302,7 +304,7 @@ class TestFIXRouterPaperMode:
         import execution.fix_router as fr_mod
 
         importlib.reload(fr_mod)
-        router = fr_mod.FIXRouter()
+        router = fr_mod.FIXRouter(gate=AlwaysAllowGate())
         m = router.metrics()
         assert m["paper_mode"] is True
         assert m["paper_broker_ready"] is True
@@ -321,7 +323,7 @@ class TestFIXRouterPaperMode:
         import execution.fix_router as fr_mod
 
         importlib.reload(fr_mod)
-        router = fr_mod.FIXRouter()
+        router = fr_mod.FIXRouter(gate=AlwaysAllowGate())
         assert router._paper_broker is not None
 
         observed: list[tuple[float, float, float]] = []
@@ -369,7 +371,7 @@ class TestFIXRouterPaperMode:
         import execution.fix_router as fr_mod
 
         importlib.reload(fr_mod)
-        router = fr_mod.FIXRouter()
+        router = fr_mod.FIXRouter(gate=AlwaysAllowGate())
         assert router._paper_broker is not None
 
         with pytest.raises(fr_mod.PaperQuoteRefused) as exc_info:
@@ -394,7 +396,10 @@ class TestFIXRouterPaperMode:
             # execute close to an hour later — a "future" stamp captured then is
             # no longer future (and the stale stamp has drifted). Resolved at
             # test time below, so the refusal windows mean what they say.
-            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() + 999}, "quote_timestamp_future_or_invalid"),
+            (
+                {"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() + 999},
+                "quote_timestamp_future_or_invalid",
+            ),
             ({"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() - 10_000}, "quote_stale"),
         ],
     )
@@ -405,7 +410,7 @@ class TestFIXRouterPaperMode:
         import execution.fix_router as fr_mod
 
         importlib.reload(fr_mod)
-        router = fr_mod.FIXRouter()
+        router = fr_mod.FIXRouter(gate=AlwaysAllowGate())
         request = {"mid": 3300.0, "quote_source": "oanda_rest_poll"}
         evidence = {k: (v() if callable(v) else v) for k, v in evidence.items()}
         request.update({k: v for k, v in evidence.items() if v is not None or k != "quote_ts"})
@@ -421,7 +426,7 @@ class TestFIXRouterPaperMode:
         import execution.fix_router as fr_mod
 
         importlib.reload(fr_mod)
-        router = fr_mod.FIXRouter()
+        router = fr_mod.FIXRouter(gate=AlwaysAllowGate())
         router._running = True
         assert router._paper_broker is not None
 
@@ -512,7 +517,7 @@ class TestPaperRunnerHelpers:
         from execution.paper_runner import PaperRunner
 
         runner = PaperRunner()
-        runner._router = fr_mod.FIXRouter()
+        runner._router = fr_mod.FIXRouter(gate=AlwaysAllowGate())
         runner._router._paper_broker.market_prices["XAUUSD"] = 3350.0
 
         assert not hasattr(runner, "_offline_tick"), (

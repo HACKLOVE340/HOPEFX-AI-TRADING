@@ -54,6 +54,7 @@ import {
   chooseHeadMode,
   expressionFor,
   signalsFromPresence,
+  pauseAfterSpeech,
   type HeadMode,
 } from './headModes';
 import type { Representation } from './projection';
@@ -145,6 +146,12 @@ export interface PresenceCoreProps {
   speechProgress?: number | null;
   speaking?: boolean;
   /**
+   * A further sentence for the operator, read out through this component's
+   * polite region rather than a second one (a11yLiveRegion.ts). The command
+   * center passes which panels need attention here.
+   */
+  announce?: string;
+  /**
    * Measured rect of the panel being discussed (§7 "move toward the panel being
    * discussed", "pointing overlays"). Null when nothing is, or when it has no
    * measured rect — the head then faces forward and makes no gesture, rather
@@ -173,6 +180,10 @@ export interface PresenceCoreProps {
   visionLive?: boolean;
   /** The platform declined to act, and recorded why. */
   refused?: boolean;
+  /** ms since the newest ledger event (hub/presenceSignals.ts), or null. */
+  reactedWithinMs?: number | null;
+  /** performance.now() when the recogniser last heard words this turn, or null. */
+  lastHeardAt?: number | null;
   /**
    * How much of the core the head takes up, as a multiple of its default.
    *
@@ -554,11 +565,16 @@ function drawMesh(
   ctx.globalAlpha = 1;
 }
 
+/** Visually hidden, still read. */
+const SR_ONLY: React.CSSProperties = {
+  position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
+};
+
 export const PresenceCore: React.FC<PresenceCoreProps> = ({
   presence, reducedMotion, size = 300, artwork = 'procedural',
-  utterance = '', speechProgress = null, speaking = false, targetRect = null,
+  utterance = '', speechProgress = null, speaking = false, targetRect = null, announce = '',
   representation = 'core',
-  forceMode, micOpen = false, visionLive = false, refused = false, headScale = 1,
+  forceMode, micOpen = false, visionLive = false, refused = false, reactedWithinMs = null, lastHeardAt = null, headScale = 1,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artworkFrameRef = useRef<HTMLDivElement>(null);
@@ -580,11 +596,11 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
   // Read every frame without re-running the animation effect.
   const voice = useRef({
     utterance, speechProgress, speaking, targetRect, representation,
-    forceMode, micOpen, visionLive, refused, headScale,
+    forceMode, micOpen, visionLive, refused, reactedWithinMs, lastHeardAt, headScale,
   });
   voice.current = {
     utterance, speechProgress, speaking, targetRect, representation,
-    forceMode, micOpen, visionLive, refused, headScale,
+    forceMode, micOpen, visionLive, refused, reactedWithinMs, lastHeardAt, headScale,
   };
   // A ref, not state: the animation reads the newest presence every frame
   // without the frame loop being a dependency of a re-render.
@@ -793,6 +809,8 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
           micOpen: v.micOpen,
           visionLive: v.visionLive,
           refused: v.refused,
+          reactedWithinMs: v.reactedWithinMs,
+          userPausedMs: pauseAfterSpeech(v.lastHeardAt ?? null, performance.now()),
         }),
         v.forceMode,
       );
@@ -861,6 +879,50 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
 
   const riskHeadroom = presence.riskHeadroom;
   const headroom = riskHeadroom !== null ? `${Math.round(riskHeadroom * 100)}%` : '—';
+  // At a large size the readout sits BELOW the drawn ring, not across it
+  // (iPad 1390x2000, 2026-12-01: "100%" ran over the face's ring). The small
+  // dock has no room below, so it keeps the lower band inside.
+  const readoutBelow = size >= 160 && artwork !== 'library-gold';
+  const readout = (
+        <div
+          style={{
+            position: artwork === 'library-gold' || readoutBelow ? 'relative' : 'absolute',
+            inset: artwork === 'library-gold' || readoutBelow ? undefined : 0,
+            display: 'grid',
+            // The lower band, not the middle.
+            //
+            // Centred, this printed "RISK HEADROOM / 0% / AT THE LIMIT" across
+            // the head's face. Nothing here is removed — the figure, its label
+            // and its qualifier all still read, and they still read at a
+            // glance; they have moved off the face and scale with the core so
+            // they are legible in the 56-pixel dock as well as on the plane.
+            alignContent: 'end',
+            justifyItems: 'center',
+            paddingBottom: readoutBelow ? 0 : Math.round(size * 0.1),
+            textAlign: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <div style={LABEL}>Risk headroom</div>
+          <div
+            style={{
+              fontSize: Math.max(13, Math.round(size * 0.115)),
+              fontWeight: 700,
+              lineHeight: 1,
+              color: 'var(--text)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {headroom}
+          </div>
+          {/* The ring's own qualifier, not the state word — the caption below
+              already carries that, and saying it twice wastes the one line
+              that could tell an operator what the number means. */}
+          <div style={{ ...LABEL, marginTop: 'var(--space-6)', color: TONE[presence.tone] }}>
+            {riskHeadroom !== null ? headroomWord(riskHeadroom) : 'Not measured'}
+          </div>
+        </div>
+  );
 
   return (
     <section
@@ -887,45 +949,9 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
           aria-hidden="true"
           style={{ width: size, height: size, display: 'block' }}
         />}
-        <div
-          style={{
-            position: artwork === 'library-gold' ? 'relative' : 'absolute',
-            inset: artwork === 'library-gold' ? undefined : 0,
-            display: 'grid',
-            // The lower band, not the middle.
-            //
-            // Centred, this printed "RISK HEADROOM / 0% / AT THE LIMIT" across
-            // the head's face. Nothing here is removed — the figure, its label
-            // and its qualifier all still read, and they still read at a
-            // glance; they have moved off the face and scale with the core so
-            // they are legible in the 56-pixel dock as well as on the plane.
-            alignContent: 'end',
-            justifyItems: 'center',
-            paddingBottom: Math.round(size * 0.1),
-            textAlign: 'center',
-            pointerEvents: 'none',
-          }}
-        >
-          <div style={LABEL}>Risk headroom</div>
-          <div
-            style={{
-              fontSize: Math.max(13, Math.round(size * 0.115)),
-              fontWeight: 700,
-              lineHeight: 1,
-              color: 'var(--text)',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {headroom}
-          </div>
-          {/* The ring's own qualifier, not the state word — the caption below
-              already carries that, and saying it twice wastes the one line
-              that could tell an operator what the number means. */}
-          <div style={{ ...LABEL, marginTop: 'var(--space-6)', color: TONE[presence.tone] }}>
-            {riskHeadroom !== null ? headroomWord(riskHeadroom) : 'Not measured'}
-          </div>
-        </div>
+        {!readoutBelow && readout}
       </div>
+      {readoutBelow && readout}
 
       {/*
         The caption. Same sentence the AI speaks, so the two cannot drift.
@@ -945,6 +971,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
           {presence.reason}
         </p>
         <span style={{ ...LABEL, color: TONE[presence.tone] }}>{WORD[presence.state]}</span>
+        {announce ? <span style={SR_ONLY}>{announce}</span> : null}
       </div>
     </section>
   );

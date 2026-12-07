@@ -1,0 +1,62 @@
+{
+ "downloaded_at": "2026-12-06",
+ "downloaded_by": "coordinator session (FRED graph CSV endpoint, no API key)",
+ "licence_note": "FRED data for U.S.-government series (Federal Reserve Board H.15/H.10, U.S. Treasury, BLS) is public domain; FRED's own terms ask for attribution to the source agency.",
+ "parse_rule": "read as CSV data only; empty field or '.' = missing; nothing in the files is executed",
+ "files": {
+  "CPIAUCNS.csv": {
+   "series_id": "CPIAUCNS",
+   "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS",
+   "sha256": "0e1fc35d62c4b76698418b4e6a8f259ca23407a52bf3f5971597afe0388cadfc",
+   "rows": 1366,
+   "missing_values": 1,
+   "first_date": "1913-01-01",
+   "last_date": "2026-10-01"
+  },
+  "DFII10.csv": {
+   "series_id": "DFII10",
+   "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10",
+   "sha256": "815d4e05c53b6a7136d0a66ecb984f0bd460b366c56f63cd8a858ccdb6e13ee1",
+   "rows": 6241,
+   "missing_values": 257,
+   "first_date": "2003-01-02",
+   "last_date": "2026-12-03"
+  },
+  "DGS10.csv": {
+   "series_id": "DGS10",
+   "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10",
+   "sha256": "fc579c07790b8fd35d773ef004fc1de6234b2c4a781d1dd86f36f320ae271f0b",
+   "rows": 16938,
+   "missing_values": 723,
+   "first_date": "1962-01-02",
+   "last_date": "2026-12-03"
+  },
+  "DGS2.csv": {
+   "series_id": "DGS2",
+   "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2",
+   "sha256": "5775fd104fae8ffdfc3914bd5777007066ea53a0e67b419f20eff19898a04614",
+   "rows": 13178,
+   "missing_values": 555,
+   "first_date": "1976-06-01",
+   "last_date": "2026-12-03"
+  },
+  "DTWEXBGS.csv": {
+   "series_id": "DTWEXBGS",
+   "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS",
+   "sha256": "429e12b4f6b27214324945245225d2bcb877ee31fddc03a33ad6026b9c72c5bf",
+   "rows": 5455,
+   "missing_values": 215,
+   "first_date": "2006-01-02",
+   "last_date": "2026-11-27"
+  },
+  "T10YIE.csv": {
+   "series_id": "T10YIE",
+   "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE",
+   "sha256": "dae4a77b1687216211a069267012725ccce45cb93ee91da4af635c024c3785e2",
+   "rows": 6242,
+   "missing_values": 257,
+   "first_date": "2003-01-02",
+   "last_date": "2026-12-04"
+  }
+ }
+}

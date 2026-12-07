@@ -126,11 +126,11 @@ def test_a_stale_sentence_is_caught(tmp_path):
 def test_a_promoted_state_is_caught():
     text = SPEC.read_text(encoding="utf-8")
     doctored = text.replace(
-        "| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **partial** | 4/6 |",
         "| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **running** | 6/6 |",
+        "| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **partial** | 4/6 |",
     )
     assert doctored != text
-    assert _table(doctored)["markets_execution"]["state"] == "running"
+    assert _table(doctored)["markets_execution"]["state"] == "partial"
     assert _table(doctored)["markets_execution"] != _expected()["markets_execution"]
 
 

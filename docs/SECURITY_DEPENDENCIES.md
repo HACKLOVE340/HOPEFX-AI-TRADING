@@ -4,7 +4,7 @@ Record of the Dependabot remediation pass and the one **deliberately accepted**
 advisory, so the decision is documented and auditable rather than silently
 ignored. Update this file whenever the dependency posture changes.
 
-_Last updated: 2026-10-28._
+_Last updated: 2026-12-06._
 
 ---
 
@@ -42,6 +42,35 @@ removed and replaced with an in-repo, version-agnostic shim
 | @tootallnate/once | override `>=2.0.1 <3` | incorrect control-flow scoping (consumer `http-proxy-agent@4` imports via `__importDefault().default`, compatible) |
 
 `mobile-app` npm audit (measured 2026-10-28, after the SDK 57 migration below): **0 critical, 0 high, 0 moderate, 14 low**. The js-yaml advisory is no longer reported.
+
+---
+
+## Pass of 2026-12-06 (`requirements.lock`, hosted `safety` job)
+
+The hosted `safety` job (pip-audit fallback: `pip-audit -r requirements.lock --desc
+--no-deps --disable-pip --vulnerability-service pypi`, then
+`scripts/ci/gate_dependency_audit_report.py`) failed with "30 blocking; 5 remaining".
+All 30 blocking entries were `filelock==4.2.9`.
+
+| Ecosystem | Package | Was | Now | Advisory |
+|-----------|---------|-----|-----|----------|
+| Python (runtime) | filelock | 4.2.9 | **4.3.0** (floor `>=4.3.0`) | CVE-2026-144333 … CVE-2026-144405 (30 advisories; 29 fixed only in 4.3.0, 1 also in 4.2.12) |
+
+- Resolved for Python 3.12 (`uv pip compile`, every other pin constrained to the
+  previous lock): the graph resolves with only filelock changed. Applied with
+  `scripts/refresh_security_lock.py --package filelock`.
+- Same pip-audit command and gate, re-run locally: before 30 blocking / 5
+  remaining (exit 1); after 0 blocking / 5 remaining (exit 0). The 5 remaining
+  are chromadb 1.5.9 (4) and ecdsa 0.19.2 (1), which have no published fix;
+  see `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md`. pip-audit itself reported
+  7 findings in 2 packages; the gate counts 5 entries (the hosted log likewise
+  shows 37 found against 35 entries).
+- `requirements-ci.lock.txt` and `requirements-ci.txt` pin no filelock.
+- Pinned by `tests/unit/test_ci_lock_carries_published_security_fixes.py`
+  (`test_production_lock_pins_filelock_at_or_above_the_fix`,
+  `test_manifest_filelock_floor_refuses_the_vulnerable_releases`).
+- Not chosen: filelock 4.3.3 (2026-12-04) adds a symlink-existence hardening
+  that PyPI lists under no advisory. Moving to it is an owner decision.
 
 ---
 

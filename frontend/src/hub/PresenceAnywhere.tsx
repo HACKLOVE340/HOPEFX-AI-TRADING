@@ -42,6 +42,7 @@
  * the presence; it is a bug that looks like a design decision.
  */
 
+import type { FaceSignals } from './presenceSignals';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 
@@ -104,6 +105,8 @@ export interface PresenceAnywhereProps {
   surfaceReason?: string;
   /** The server response lifecycle; omitted only for direct, already-loaded callers. */
   surfaceState?: SurfaceState;
+  /** Measured by hub/presenceSignals.ts; absent means nothing was measured. */
+  faceSignals?: FaceSignals;
 }
 
 /* The panel's own geometry, kept here because this is the component that
@@ -326,6 +329,8 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
           // and risk headroom, and dropping them would be a decoration removing
           // data. The head is scaled up inside them instead.
           headScale={2.2}
+          refused={props.faceSignals?.refused ?? false}
+          reactedWithinMs={props.faceSignals?.reactedWithinMs ?? null}
         />
         <div className="min-w-0 flex-1">
           {/* Assertive only for an alert. Everything else is polite, because a

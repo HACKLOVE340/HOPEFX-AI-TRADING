@@ -25,7 +25,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import NamedTuple
+from typing import NamedTuple, Any
 
 UTC = timezone.utc
 
@@ -44,14 +44,21 @@ try:
     from rate_limiting_configuration import WITHDRAWAL_RATE as _WITHDRAWAL_RATE
 
     _withdraw_rate_limit = _rl_dep(_WITHDRAWAL_RATE)
+    _RATELIMIT_AVAILABLE = True
 except Exception:  # pragma: no cover — rate limiting optional in dev
+    _RATELIMIT_AVAILABLE = False
 
     async def _withdraw_rate_limit(request: Request) -> None:
-        # Rate limiting unavailable (optional dependency not installed) — allow request
-        return None
+        # Fail-closed: if the rate-limiting dependency is unavailable, reject
+        # the withdrawal. An unauthenticated, unlimited withdrawal path is a
+        # security defect, not a graceful degradation.
+        raise HTTPException(
+            status_code=503,
+            detail="Withdrawal rate limiting unavailable — request rejected (fail-closed)",
+        )
 
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 logger = logging.getLogger(__name__)
@@ -119,7 +126,7 @@ class PaymentStatusResponse(BaseModel):
 # ── DB helpers ────────────────────────────────────────────────────────────────
 
 
-def _get_db_session():
+def _get_db_session() -> Any:
     """Return a SQLAlchemy session from app_state or SessionLocal fallback."""
     try:
         from core.app_state import app_state
@@ -240,7 +247,7 @@ def _load_payment(payment_id: str) -> dict | None:
         session.close()
 
 
-def _update_payment(payment_id: str, **kwargs) -> None:
+def _update_payment(payment_id: str, **kwargs: Any) -> None:
     """Update fields on an existing payment record."""
     session = _get_db_session()
     if session is None:
@@ -265,7 +272,7 @@ def _update_payment(payment_id: str, **kwargs) -> None:
 
 
 @router.post("/crypto/address", response_model=AddressResponse)
-async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Depends(get_current_user)):
+async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Generate a unique deposit address for the requested currency.
 
@@ -392,7 +399,7 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
 
 
 @router.get("/crypto/status/{payment_id}", response_model=PaymentStatusResponse)
-async def get_payment_status(payment_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_payment_status(payment_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Poll confirmation status for a pending crypto payment."""
     p = _load_payment(payment_id)
     if p is None:
@@ -424,7 +431,7 @@ async def get_payment_status(payment_id: str, user: TokenPayload = Depends(get_c
 
 
 @router.get("/crypto/rates")
-async def get_rates_endpoint(user: TokenPayload = Depends(get_current_user)):
+async def get_rates_endpoint(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return live USD rates for supported cryptocurrencies."""
     from payments.crypto.rate_feed import get_rates
 
@@ -456,28 +463,30 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
     The payment processor signs the raw request body with the shared secret
     (CRYPTO_WEBHOOK_SECRET) and sends the hex digest in X-Webhook-Signature.
 
-    In explicit development, set CRYPTO_WEBHOOK_VERIFY=false to bypass
-    verification. With APP_ENV unset or unrecognised, a missing secret refuses
-    the webhook. In production, startup_validator also requires the secret.
+    Verification is mandatory in production. A missing secret always rejects
+    the webhook in any non-development environment. The CRYPTO_WEBHOOK_VERIFY
+    environment variable may only disable verification when APP_ENV is
+    explicitly set to "development" — it is never honored in production.
     """
-    _is_prod = os.getenv("APP_ENV", "production").lower() != "development"
+    _app_env = os.getenv("APP_ENV", "production").lower()
+    _is_prod = _app_env != "development"
 
     if not _WEBHOOK_SECRET:
         if _is_prod:
-            # startup_validator should have caught this — belt-and-suspenders
+            # Production: secret is mandatory, no bypass possible
             logger.critical(
                 "CRYPTO_WEBHOOK_SECRET not set in production — rejecting webhook. "
                 "Set CRYPTO_WEBHOOK_SECRET to a 32+ char random hex string."
             )
             return False
-        # Dev/staging: allow bypass only when explicitly opted in
+        # Development only: allow bypass only when explicitly opted in
         if os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() != "false":
             logger.error(
                 "CRYPTO_WEBHOOK_SECRET not set and CRYPTO_WEBHOOK_VERIFY!=false — "
                 "rejecting webhook. Set CRYPTO_WEBHOOK_VERIFY=false to bypass in dev."
             )
             return False
-        logger.warning("CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (CRYPTO_WEBHOOK_VERIFY=false)")
+        logger.warning("CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (dev only, CRYPTO_WEBHOOK_VERIFY=false)")
         return True
 
     expected = hmac.new(_WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
@@ -488,7 +497,7 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
 async def payment_webhook(
     request: Request,
     x_webhook_signature: str | None = Header(None, alias="X-Webhook-Signature"),
-):
+) -> Any:
     """
     Receive on-chain confirmation callbacks from a crypto payment processor
     (BitPay, Coinbase Commerce, or custom).
@@ -510,7 +519,11 @@ async def payment_webhook(
     """
     raw_body = await request.body()
 
-    verify = os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() != "false"
+    # Verification is mandatory in production. CRYPTO_WEBHOOK_VERIFY=false
+    # is honored ONLY when APP_ENV is explicitly "development". This prevents
+    # a configuration mistake from silently disabling payment authentication.
+    _app_env = os.getenv("APP_ENV", "production").lower()
+    verify = not (_app_env == "development" and os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() == "false")
     if verify:
         if not x_webhook_signature:
             raise HTTPException(status_code=403, detail="Missing X-Webhook-Signature header")
@@ -651,6 +664,24 @@ class FiatWithdrawRequest(BaseModel):
     amount: float = Field(..., gt=0, le=MAX_FIAT_AMOUNT_USD, description="Amount in USD to withdraw")
     destination: str = Field("bank_account", description="Destination: bank_account | card")
     bank_reference: str = Field("", description="Optional bank reference / account last-4")
+    # Owner decision 2026-11-24: an admin-initiated withdrawal names the user it is
+    # for. Only admins reach the route; AML, the balance check and the debit then
+    # apply to THIS user, and an audit record names the admin who initiated it.
+    for_user_id: str | None = Field(
+        None,
+        min_length=1,
+        max_length=100,
+        description="The user whose wallet is debited. Omitted: the initiating admin's own wallet.",
+    )
+
+    @field_validator("for_user_id")
+    @classmethod
+    def _for_user_id_is_an_identity(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.strip() or value != value.strip():
+            raise ValueError("for_user_id must be a user id, without surrounding whitespace")
+        return value
 
 
 @router.post(
@@ -662,7 +693,7 @@ class FiatWithdrawRequest(BaseModel):
 async def fiat_deposit(
     req: FiatDepositRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Initiate a fiat (USD) deposit.
 
@@ -706,7 +737,7 @@ async def _fiat_deposit_impl(req: FiatDepositRequest, user: TokenPayload) -> dic
             import stripe
 
             stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
-            intent = stripe.PaymentIntent.create(
+            intent = stripe.PaymentIntent.create(  # type: ignore[call-arg]
                 # `to_cents`, not `int(x * 100)`: truncation undercharges — a
                 # 10.999 deposit was collected as 10.99, and 1.005 lost its cent
                 # twice over, once to the float's binary error and once to the
@@ -896,7 +927,7 @@ def _refuse_withdrawal_above_ledger_balance(user: TokenPayload, amount: float) -
         )
 
 
-def _wallet_manager():
+def _wallet_manager() -> Any:
     """The wired wallet ledger, or None. Never raises."""
     from core.app_state import app_state
 
@@ -969,6 +1000,38 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
         raise HTTPException(status_code=status, detail=f"Withdrawal refused: {message}")
 
 
+#: Roles that may initiate a withdrawal. Owner rule (D-04/D-06): withdrawals are
+#: admin/superadmin initiated only. Matched exactly: no case folding, no prefix.
+_WITHDRAWAL_OPERATOR_ROLES = frozenset({"admin", "superadmin"})
+
+
+def _refuse_non_operator(user: Any) -> None:
+    role = getattr(user, "role", None)
+    if role not in _WITHDRAWAL_OPERATOR_ROLES:
+        logger.warning(
+            "Withdrawal refused: caller %s has role %r, not admin/superadmin", getattr(user, "sub", "?"), role
+        )
+        raise HTTPException(status_code=403, detail="Withdrawals are initiated by an administrator only")
+
+
+def _audit_withdrawal_on_behalf(operator: Any, action: str, detail: Any = "") -> None:
+    """Persist the audit record of an admin withdrawing for a user, or raise.
+
+    The hash-chained superadmin audit table (`require_superadmin_audit`): a
+    withdrawal whose justification is "the audit chain says who did it" must not
+    run when the chain did not accept the row.
+    """
+    from api.superadmin._shared import require_superadmin_audit
+
+    require_superadmin_audit(operator, action, detail)
+
+
+def _require_withdrawal_operator(user: TokenPayload = Depends(require_kyc)) -> TokenPayload:
+    """Route dependency: KYC as before, and the caller must be admin or superadmin."""
+    _refuse_non_operator(user)
+    return user
+
+
 @router.post(
     "/withdraw",
     response_model=None,
@@ -977,11 +1040,15 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
 )
 async def fiat_withdraw(
     req: FiatWithdrawRequest,
-    user: TokenPayload = Depends(require_kyc),
+    user: TokenPayload = Depends(_require_withdrawal_operator),
     _rl: None = Depends(_withdraw_rate_limit),
-):
+) -> Any:
     """
     Initiate a fiat (USD) withdrawal to bank account or card.
+
+    ADMIN/SUPERADMIN ONLY (owner rule D-04/D-06). An ordinary KYC-verified user
+    is refused 403 before screening, the balance check or any debit; the check
+    is repeated in the body so a direct call cannot skip the route dependency.
 
     Minimum withdrawal, KYC verification and AML screening are enforced
     server-side. Screening covers the single-transaction cap, the daily
@@ -997,6 +1064,7 @@ async def fiat_withdraw(
     Neither mode queues a payout. FIAT_PROVIDER is not configured, and the
     displayed balance still differs from the ledger (BALANCE-SOURCE-SPLIT).
     """
+    _refuse_non_operator(user)
     min_withdrawal = float(os.getenv("FIAT_MIN_WITHDRAWAL_USD", "10.0"))
     if req.amount < min_withdrawal:
         raise HTTPException(
@@ -1004,13 +1072,44 @@ async def fiat_withdraw(
             detail=f"Minimum withdrawal is ${min_withdrawal:.2f}",
         )
 
-    _screen_withdrawal_for_aml(user, req.amount)
-    _refuse_withdrawal_above_ledger_balance(user, req.amount)
+    # WHOSE money: the named user when an admin withdraws on their behalf, else the
+    # initiating admin. Every check below runs against that account.
+    operator = user
+    subject: Any = user
+    if req.for_user_id is not None:
+        subject = TokenPayload(sub=req.for_user_id, role="user")
+
+    _screen_withdrawal_for_aml(subject, req.amount)
+    _refuse_withdrawal_above_ledger_balance(subject, req.amount)
 
     reference = f"WDR-{uuid.uuid4().hex[:16].upper()}"
+    if req.for_user_id is not None:
+        # The audit record BEFORE the debit, and no debit without it.
+        try:
+            _audit_withdrawal_on_behalf(
+                operator,
+                "withdrawal_on_behalf",
+                {
+                    "for_user_id": req.for_user_id,
+                    "amount_usd": req.amount,
+                    "destination": req.destination,
+                    "reference": reference,
+                },
+            )
+        except Exception as exc:
+            logger.error(
+                "Withdrawal for user=%s by admin=%s REFUSED: its audit record was not persisted (%s)",
+                req.for_user_id,
+                getattr(operator, "sub", "?"),
+                type(exc).__name__,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Withdrawal refused: the audit record of who initiated it could not be written",
+            ) from exc
     # Record it BEFORE reporting success. A reference returned to a caller for a
     # movement the ledger refused is a receipt for something that did not happen.
-    _debit_wallet_for_withdrawal(user, req.amount, reference)
+    _debit_wallet_for_withdrawal(subject, req.amount, reference)
     logger.info(
         "Fiat withdrawal request accepted (payout NOT QUEUED): amount=%.2f dest=%s ref=%s",
         req.amount,
@@ -1019,15 +1118,17 @@ async def fiat_withdraw(
     )
     # Resolved once, after the debit attempt, so the receipt describes this
     # request rather than the process's opinion of the flag.
-    deducted, deducted_why = resolve_withdrawal_mode(_wallet_manager(), user.sub)
+    deducted, deducted_why = resolve_withdrawal_mode(_wallet_manager(), subject.sub)
     return {
         "status": "pending",
         "reference": reference,
+        "for_user_id": req.for_user_id,
+        "initiated_by": getattr(operator, "sub", None),
         "destination": req.destination,
         "amount_usd": req.amount,
         # No payout is sent by this endpoint, so no arrival time is promised. Whether the
         # balance was reduced is stated explicitly, so a client need not infer it.
         "balance_deducted": deducted,
         "balance_deducted_reason": deducted_why,
-        "message": _withdrawal_received_message(req.amount, reference, user),
+        "message": _withdrawal_received_message(req.amount, reference, subject),
     }

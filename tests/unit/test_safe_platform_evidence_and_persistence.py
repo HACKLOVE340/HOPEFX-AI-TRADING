@@ -22,35 +22,13 @@ from typing import Any
 import pytest
 
 import api.safe_agent_platform as sp
+from core.config_store import config_store
 
 
 @pytest.fixture(autouse=True)
-def _clean_state() -> Any:
-    for store in (sp._PROPOSALS, sp._APPROVALS, sp._TASKS, sp._ROUTES):
-        store.clear()
+def _clean_state(safe_platform_store) -> Any:
+    """Fresh persisted state per test, in the store the code actually uses."""
     yield
-    for store in (sp._PROPOSALS, sp._APPROVALS, sp._TASKS, sp._ROUTES):
-        store.clear()
-
-
-@pytest.fixture(autouse=True)
-def _working_config_store(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """Give these tests a config store whose writes succeed.
-
-    `_save_state` now raises 503 when a write fails (D5), and this environment
-    has no database, so every endpoint that persists would 503 for a reason
-    that has nothing to do with what is under test. The DB-failure path itself
-    is covered deliberately in
-    tests/unit/test_safe_platform_evidence_and_persistence.py.
-    """
-    written: dict[str, Any] = {}
-
-    def _set(key: str, value: Any, changed_by: str = "system") -> bool:
-        written[key] = value
-        return True
-
-    monkeypatch.setattr(sp.config_store, "set", _set)
-    return written
 
 
 def _user(sub: str = "operator-1", role: str = "admin") -> Any:
@@ -94,7 +72,7 @@ def test_a_failed_persist_raises_rather_than_returning_success(
 ) -> None:
     from fastapi import HTTPException
 
-    monkeypatch.setattr(sp.config_store, "set", lambda *a, **k: False)  # override the fixture
+    monkeypatch.setattr(config_store, "set", lambda *a, **k: False)  # override the fixture
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(
             sp.create_proposal(
@@ -112,8 +90,7 @@ def test_a_failed_persist_raises_rather_than_returning_success(
     assert "persist" in str(excinfo.value.detail).lower()
 
 
-def test_a_successful_persist_still_returns_normally(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sp.config_store, "set", lambda *a, **k: True)
+def test_a_successful_persist_still_returns_normally() -> None:
     created = asyncio.run(
         sp.create_proposal(
             sp.ProposalRequest(
@@ -135,7 +112,7 @@ def test_an_approval_that_cannot_persist_is_not_reported_as_recorded(
     """The case that matters: an approval lost on restart, reported as recorded."""
     from fastapi import HTTPException
 
-    monkeypatch.setattr(sp.config_store, "set", lambda *a, **k: True)
+    # The fixture store works, so the proposal really is created and readable.
     created = asyncio.run(
         sp.create_proposal(
             sp.ProposalRequest(
@@ -148,7 +125,8 @@ def test_an_approval_that_cannot_persist_is_not_reported_as_recorded(
             _user(),
         )
     )
-    monkeypatch.setattr(sp.config_store, "set", lambda *a, **k: False)  # override the fixture
+    # Now break only the write, so the failure is the one under test.
+    monkeypatch.setattr(config_store, "set", lambda *a, **k: False)
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(
             sp.decide_approval(

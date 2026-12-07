@@ -91,7 +91,6 @@ import logging as _logging
 from dataclasses import dataclass as _dataclass
 from pathlib import Path as _Path
 from typing import Any as _Any
-from api.error_details import safe_error
 
 _ml_logger = _logging.getLogger(__name__)
 from ml.model_paths import model_dir as _model_dir
@@ -335,8 +334,9 @@ class ArtifactLoad:
     ``loaded``      the artifact is here, verified, and unpickled
     ``absent``      no such file
     ``refused``     `_verify_checksum` rejected it — a mismatch, or, in
-                    production, a file that arrived unlisted. An integrity
-                    event, not a missing file.
+                    production, a file that arrived unlisted — or its pickle
+                    stream names a denylisted callable (`core.pickle_scan`,
+                    any environment). An integrity event, not a missing file.
     ``unreadable``  it passed integrity and then failed to unpickle. A
                     different problem with a different remedy.
     """
@@ -348,6 +348,110 @@ class ArtifactLoad:
     @property
     def ok(self) -> bool:
         return self.status == "loaded"
+
+
+def _install_integrity_verifier_into_research() -> None:
+    """Hand `research.pipeline.models_deep` the check its loader must run.
+
+    That loader calls ``torch.load(..., weights_only=False)``, which executes a
+    pickle, and the package-ownership rules forbid ``research`` from importing
+    ``ml`` to reach this baseline. So the direction is inverted here: importing
+    `ml` installs the verifier, and the loader refuses to deserialise anything
+    when none is installed.
+
+    Import is optional and silent: `research` is a standalone pipeline that must
+    keep working without the serving package. What it cannot do without this
+    verifier is load a checkpoint — which is the point.
+    """
+    try:
+        from research.pipeline.models_deep import install_integrity_verifier
+    except Exception:  # research not present, or torch-less environment
+        return
+    try:
+        install_integrity_verifier(_verify_checksum)
+    except Exception as exc:  # pragma: no cover - a bare module attribute mismatch
+        _ml_logger.warning("Could not install the artifact integrity verifier: %s", exc)
+
+
+_install_integrity_verifier_into_research()
+
+
+def verify_artifact_bytes(path: _Path) -> ArtifactLoad:
+    """Verify an artifact's digest WITHOUT deserialising it.
+
+    Why this exists separately from :func:`load_artifact`: not every shipped
+    artifact is a pickle. The RL agent is a Stable-Baselines3 ZIP
+    (``nuclear_decision_ppo.zip``), and handing it to joblib/pickle does not
+    merely fail — it fails *after* the integrity check and *before* the correct
+    loader runs, so ``_try_load`` returned ``None`` for a perfectly valid model.
+    `ml/build_rl_reference.py` checked it that way and would have refused to
+    build a reference from a file whose only problem was being a ZIP.
+
+    That is the general defect, not an RL quirk: the integrity gate answers
+    "are these the bytes the baseline records?", which is a question about a
+    file, while deserialisation answers "can this become an object?", which is
+    a question about a format. Conflating them means every non-pickle artefact
+    is refused by whichever generic loader is tried first.
+
+    Returns an ArtifactLoad with:
+      ``loaded``        bytes present and matching their recorded digest.
+                        ``value`` stays None: nothing was deserialised.
+      ``absent``        no such file
+      ``refused``       digest mismatch, or (in production) unlisted
+      ``unreadable``    present and listed, but the digest could not be computed
+    """
+    if not path.exists():
+        return ArtifactLoad("absent", None, f"{path.name} is not present")
+    if not _verify_checksum(path):
+        return ArtifactLoad(
+            "refused",
+            None,
+            f"{path.name} failed the integrity check — it exists but was refused, which is not the same as missing",
+        )
+    try:
+        digest = _sha256(path)
+    except OSError as exc:
+        return ArtifactLoad("unreadable", None, f"{path.name} could not be read: {exc}")
+    return ArtifactLoad(
+        "loaded",
+        None,
+        f"{path.name} verified by digest ({digest[:12]}…); not deserialised",
+    )
+
+
+class _PickleScanFailed(Exception):
+    """The supply-chain pickle scan could not run on an artifact (fail closed)."""
+
+
+def _denylisted_callables(path: _Path) -> list[str]:
+    """Denylisted callables a static opcode scan finds in *path*'s pickle stream.
+
+    Runs ``core.pickle_scan`` (``pickletools``; it never unpickles) and returns
+    the ``module.name`` of every ``dangerous`` finding -- an ``os`` /
+    ``subprocess`` / ``sys`` / ``socket`` / ``builtins.eval``-class reference,
+    the same denylist ``ai.supply_chain`` reports on. Owner decision
+    2026-11-24: refuse a load ONLY on such a finding. Two outcomes the scanner
+    also reports are deliberately NOT refusals here:
+
+    * ``unparseable`` -- a joblib file whose raw array segments stop
+      ``pickletools`` part-way (21 of the 44 committed artifacts). Coverage is
+      partial, but nothing denylisted was SEEN, and these files load today.
+    * ``unresolved`` -- a STACK_GLOBAL whose operands the heuristic could not
+      resolve. Reported by the scanner; not a found callable.
+
+    If the scan itself cannot run (the scanner raises), this raises
+    :class:`_PickleScanFailed`: owner decision 2026-11-24, an unmeasured scan
+    refuses the load (fail closed) -- ``load_artifact`` turns it into a
+    ``refused`` result in every environment and directory. Malformed bytes do
+    NOT raise: the scanner reports them as ``unparseable``.
+    """
+    try:
+        from core import pickle_scan as _pickle_scan
+
+        result = _pickle_scan.scan_pickle_file(path)
+    except Exception as exc:
+        raise _PickleScanFailed(f"{type(exc).__name__}: {exc}") from exc
+    return sorted({f"{f.module}.{f.name}" for f in result.dangerous})
 
 
 def load_artifact(path: _Path) -> ArtifactLoad:
@@ -371,6 +475,42 @@ def load_artifact(path: _Path) -> ArtifactLoad:
             "refused",
             None,
             f"{path.name} failed the integrity check — it exists but was refused, which is not the same as missing",
+        )
+
+    # The sha256 check answers "are these the recorded bytes?"; it cannot say
+    # what those bytes DO when unpickled. A recorded-but-hostile artifact (or a
+    # retrain in ML_MODEL_DIR, whose baseline is bootstrapped from disk) passes
+    # it. So the opcode stream is scanned before joblib/pickle ever sees it.
+    # Gating mirrors the checksum-MISMATCH branch above: refused in every
+    # environment and every directory -- `_bootstrap_allowed` governs only a
+    # MISSING baseline, never a finding about the file's content.
+    try:
+        denylisted = _denylisted_callables(path)
+    except _PickleScanFailed as scan_exc:
+        _ml_logger.critical(
+            "MODEL SUPPLY-CHAIN REFUSAL: the pickle scan could not run on %s (%s). "
+            "An unmeasured artifact is not loaded (fail closed). Refusing to load.",
+            path.name,
+            scan_exc,
+        )
+        return ArtifactLoad(
+            "refused",
+            None,
+            f"{path.name} passed its sha256 check but could not be scanned for denylisted "
+            f"callables ({scan_exc}) — refused before unpickling",
+        )
+    if denylisted:
+        _ml_logger.critical(
+            "MODEL SUPPLY-CHAIN REFUSAL: %s names denylisted callable(s) %s in its pickle "
+            "stream. Unpickling it would execute them. Refusing to load.",
+            path.name,
+            ", ".join(denylisted),
+        )
+        return ArtifactLoad(
+            "refused",
+            None,
+            f"{path.name} passed its sha256 check but its pickle names denylisted "
+            f"callable(s) {', '.join(denylisted)} — refused before unpickling",
         )
 
     try:
@@ -732,13 +872,21 @@ def _load_models() -> None:
                     _n_features,
                     _trained_at,
                 )
+                # Fail closed: a model whose out-of-sample accuracy is below
+                # the 0.60 threshold is not authorized for live serving. The
+                # previous code logged a warning and activated it anyway,
+                # which meant a 0.573-OOS model would serve live signals with
+                # no gate between the model and the order path.
                 if isinstance(_oos_acc, float) and _oos_acc < 0.60:
-                    _ml_logger.warning(
-                        "advanced_oos.pkl OOS accuracy %.3f is below 60%% — "
-                        "model may need retraining. Run: "
+                    _ml_logger.error(
+                        "advanced_oos.pkl OOS accuracy %.3f is below the 60%% "
+                        "threshold — REFUSING to activate the model for live "
+                        "serving. Retrain with: "
                         "python ml/train_advanced.py --years 50 --oos-years 8",
                         _oos_acc,
                     )
+                    _macro_xgb = None
+                    _model_version = "none"
             except Exception as _exc:
                 _ml_logger.info(
                     "Active ML model: advanced_oos.pkl — OOS accuracy (metadata sidecar unreadable: %s)",
@@ -1137,6 +1285,11 @@ def create_ml_router(feature_engineer: "TechnicalFeatureEngineer"):
                 "model_count": len(models),
             }
         except Exception as exc:
+            # Imported here, not at module level: ``api/__init__`` pulls in the whole
+            # FastAPI app, and ``import ml`` must work without the web framework
+            # (stdlib-only tooling such as scripts/experiment_lineage.py).
+            from api.error_details import safe_error
+
             return {"status": "unavailable", "error": safe_error(exc)}
 
     @router.post("/rl/train")

@@ -60,6 +60,65 @@ by the current workflows. Do not add them or wire an activation job until the
 server-side protocol and evidence sources above exist. Candidate readiness is
 not promotion, and neither state enables live trading.
 
+## Where the realized-trade evidence would come from
+
+`ml/verify_model.py::validate_trade_evidence` is a strict reader that has never had a writer. It
+recomputes Sharpe from per-trade returns, requires at least 600 trades, an annualization factor of
+exactly 10, `net_return == raw_return - cost_return` to 1e-9, unique trade ids, non-zero dispersion,
+and a `model_sha256` matching the artifact being promoted. `ml/model_registry.py` adds that the file
+must be a regular file sitting *beside* the artifact (a symlink is refused), and re-hashes the artifact
+before comparing, so a digest quoted in prose is worth nothing. `gate_d_model_accuracy` has therefore
+been red since it was introduced, and the reason is not that nobody could write a JSON file: it is
+that nothing in this repository records a paper trade in the shape the verifier reads.
+
+`scripts/paper_evidence_ledger.py` is that recorder.
+
+```sh
+# one row per fill the venue actually answered for (append-only, fsynced)
+.venv/bin/python scripts/paper_evidence_ledger.py append --json \
+  '{"trade_id":"paper-0001","symbol":"XAUUSD","side":"buy","quantity":0.02,
+    "requested_price":2000.10,"fill_price":2000.35,"spread_at_fill":0.30,
+    "raw_return":0.0012,"cost_return":0.0004,
+    "git_sha":"<commit under test>","model_sha256":"<64-hex digest>"}'
+
+# the document the gate reads; lands beside --model-artifact unless --out says otherwise
+.venv/bin/python scripts/paper_evidence_ledger.py build --model-artifact ml/saved_models/<bundle>.json
+
+# the study's own numbers (expectancy, profit factor, Sortino, drawdown, bootstrap CI)
+.venv/bin/python scripts/paper_evidence_ledger.py rollup
+
+# the 30-day / 200-trade qualification wording, as four named checks; exit 1 when unmet
+.venv/bin/python scripts/paper_evidence_ledger.py report --require
+```
+
+Every refusal is the point of the tool, and each one is what a reviewer should expect to see:
+
+* a row without `git_sha`, `model_sha256`, `symbol` and `trade_id`, or with a digest that is not 64
+  hex characters — an unattributable trade cannot bind a run, so it cannot be evidence;
+* `cost_return < 0`, any non-finite number, or a `net_return` that does not reconcile to
+  `raw - cost` (refused at write time, when the row can still be named, rather than at promotion);
+* a row the venue never answered for: `reconciled` requires both `requested_price` and `fill_price`,
+  and unreconciled rows are excluded from scoring and reported as `excluded_unreconciled` instead of
+  being quietly priced at what was asked;
+* a re-append of the same `trade_id` with different numbers (refused), and with identical numbers
+  (counted as `duplicate`, not double-counted);
+* rows bound to a different artifact digest or commit than the one being built for;
+* fewer than `REQUIRED_TRADES = 600` scored rows. With `--allow-insufficient` the output is redirected
+  to `trade_evidence.insufficient.json` and the redirect is announced on stderr, so pointing the
+  promotion gate at a 3-trade sample is not achievable by accident.
+
+Two properties to keep in mind when reading its numbers. A sample with zero dispersion returns `nan`
+rather than an infinite Sharpe — equal returns in every trade means a broken recorder, not a flawless
+strategy. And the verifier's standard-error ceiling means that at `n = 600` a recomputed Sharpe above
+roughly 3.16 is *also* refused: an implausibly good result is treated as a measurement failure, which
+is the correct handling of a small sample.
+
+**Not yet true, and do not present it as true:** nothing in `api/`, `execution/` or `brokers/` writes
+to the ledger. The default `data/paper_evidence/ledger.jsonl` is a target, not a pipeline — there is
+no fill handler appending to it, and the directory does not exist in a fresh checkout. Until one is
+wired, the gate stays red on promotion attempts, and it should. The P&L reconciliation snapshot named
+as a separate prerequisite above is not produced by this script either.
+
 ## Verification
 
 The review-only packaging regression tests are in

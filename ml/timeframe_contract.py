@@ -169,7 +169,19 @@ def make_cost_aware_scalping_labels(
         highs = out.high.iloc[entry_i + 1 : end_i + 1].to_numpy(float)
         lows = out.low.iloc[entry_i + 1 : end_i + 1].to_numpy(float)
 
-        def outcome(tp: float, sl: float, side: int) -> tuple[float, float]:
+        # Loop variables are bound as defaults; outcome() is only called below,
+        # inside this same iteration, so each call sees this iteration's values.
+        def outcome(
+            tp: float,
+            sl: float,
+            side: int,
+            highs: np.ndarray = highs,
+            lows: np.ndarray = lows,
+            cost: float = cost,
+            risk: float = risk,
+            end_i: int = end_i,
+            entry: float = entry,
+        ) -> tuple[float, float]:
             for hi, lo in zip(highs, lows, strict=True):
                 hit_tp = hi >= tp if side == 1 else lo <= tp
                 hit_sl = lo <= sl if side == 1 else hi >= sl

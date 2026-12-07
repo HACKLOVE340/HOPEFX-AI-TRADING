@@ -65,7 +65,7 @@ class RandomForestTradingClassifier(BaseMLModel):
     def build(self) -> None:
         """Build Random Forest model."""
         try:
-            from sklearn.ensemble import RandomForestClassifier
+            from sklearn.ensemble import RandomForestClassifier  # type: ignore[import-untyped]
 
             self.model = RandomForestClassifier(
                 n_estimators=self.n_estimators,
@@ -121,19 +121,19 @@ class RandomForestTradingClassifier(BaseMLModel):
 
             # Encode labels if they're strings
             if y_train.dtype == object:
-                from sklearn.preprocessing import LabelEncoder
+                from sklearn.preprocessing import LabelEncoder  # type: ignore[import-untyped]
 
                 self.label_encoder = LabelEncoder()
-                y_train = self.label_encoder.fit_transform(y_train)
+                y_train = self.label_encoder.fit_transform(y_train)  # type: ignore[attr-defined]
                 if y_val is not None:
-                    y_val = self.label_encoder.transform(y_val)
+                    y_val = self.label_encoder.transform(y_val)  # type: ignore[attr-defined]
 
             # Train model
-            self.model.fit(X_train, y_train)
+            self.model.fit(X_train, y_train)  # type: ignore[union-attr]
             self.is_trained = True
 
             # Calculate training metrics
-            train_pred = self.model.predict(X_train)
+            train_pred = self.model.predict(X_train)  # type: ignore[union-attr]
             train_accuracy = np.mean(train_pred == y_train)
 
             metrics = {
@@ -145,7 +145,7 @@ class RandomForestTradingClassifier(BaseMLModel):
 
             # Validation metrics
             if X_val is not None and y_val is not None:
-                val_pred = self.model.predict(X_val)
+                val_pred = self.model.predict(X_val)  # type: ignore[union-attr]
                 val_accuracy = np.mean(val_pred == y_val)
                 metrics["val_accuracy"] = float(val_accuracy)
                 metrics["val_samples"] = len(X_val)
@@ -187,7 +187,7 @@ class RandomForestTradingClassifier(BaseMLModel):
             raise ValueError("Model not trained. Call train() first.")
 
         try:
-            predictions = self.model.predict(X)
+            predictions = self.model.predict(X)  # type: ignore[union-attr]
 
             # Decode labels if label encoder was used
             if self.label_encoder is not None:
@@ -214,7 +214,7 @@ class RandomForestTradingClassifier(BaseMLModel):
             raise ValueError("Model not trained. Call train() first.")
 
         try:
-            probabilities = self.model.predict_proba(X)
+            probabilities = self.model.predict_proba(X)  # type: ignore[union-attr]
             return probabilities
 
         except Exception as e:
@@ -250,11 +250,11 @@ class RandomForestTradingClassifier(BaseMLModel):
         if not self.is_trained:
             return {}
 
-        importances = self.model.feature_importances_
+        importances = self.model.feature_importances_  # type: ignore[union-attr]
 
         if self.feature_names:
             return dict(zip(self.feature_names, importances, strict=False))
-        return dict(enumerate(importances))
+        return dict(enumerate(importances))  # type: ignore[arg-type]
 
     def get_top_features(self, n: int = 10) -> list[tuple]:
         """
@@ -289,7 +289,7 @@ class RandomForestTradingClassifier(BaseMLModel):
         Returns:
             Detailed metrics including confusion matrix
         """
-        from sklearn.metrics import (
+        from sklearn.metrics import (  # type: ignore[import-untyped]
             accuracy_score,
             classification_report,
             confusion_matrix,
@@ -303,7 +303,7 @@ class RandomForestTradingClassifier(BaseMLModel):
             y_test_encoded = y_test
 
         # Get predictions
-        predictions = self.model.predict(X_test)
+        predictions = self.model.predict(X_test)  # type: ignore[union-attr]
 
         # Calculate metrics
         accuracy = accuracy_score(y_test_encoded, predictions)
@@ -358,7 +358,7 @@ class RandomForestTradingClassifier(BaseMLModel):
         Returns:
             Best parameters and scores
         """
-        from sklearn.model_selection import GridSearchCV
+        from sklearn.model_selection import GridSearchCV  # type: ignore[import-untyped]
 
         if param_grid is None:
             param_grid = {

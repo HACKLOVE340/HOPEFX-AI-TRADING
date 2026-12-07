@@ -217,9 +217,17 @@ class TestTradingEndpoints:
         assert "size" in body
 
     def test_get_risk_metrics(self):
+        # Re-pinned on the merged tree: this asserted 200, which this app (no broker wired) only
+        # ever earned from the `except` that invented five zeros. The route-truthfulness sweep
+        # replaced those with `unavailable_read`, so an unreadable source is a 503 that names its
+        # control and its reason, and a risk page can no longer render an all-clear nobody measured.
         resp = self.client.get("/api/trading/risk-metrics")
-        assert resp.status_code == 200
-        assert isinstance(resp.json(), dict)
+        assert resp.status_code == 503, resp.text[:300]
+        detail = resp.json()["detail"]
+        assert detail["control"] == "get_risk_metrics", detail
+        assert detail["measurement_status"] == "unmeasured", detail
+        assert str(detail.get("unavailable_reason", "")).strip(), detail
+        assert "max_drawdown" not in resp.text, "a refusal must not also carry the fabricated figures"
 
     def test_get_performance_summary(self):
         resp = self.client.get("/api/trading/performance/summary")
@@ -1316,6 +1324,13 @@ class TestLiveConnectionManager:
         app = FastAPI()
         app.include_router(ws_router)
         client = TestClient(app)
+        # T0-02 (owner decision 2026-11-27): the stats route requires a token.
+        assert client.get("/ws/live/stats").status_code == 401
+        from types import SimpleNamespace
+
+        from api.auth import get_current_user
+
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(sub="u", role="trader")
         resp = client.get("/ws/live/stats")
         assert resp.status_code == 200
         body = resp.json()

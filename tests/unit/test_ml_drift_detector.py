@@ -33,8 +33,11 @@ import threading
 import numpy as np
 import pytest
 
+from tests.unit.drift_reference_fixtures import write_reference
+
 import ml.drift_detector as dd_mod
 from ml.drift_detector import (
+    _registry_serving_version,
     _MIN_REFERENCE_SAMPLES,
     _MIN_WINDOW_SAMPLES,
     _MONITORED_MODELS,
@@ -369,9 +372,23 @@ class TestServiceInitialisation:
         assert service._trackers == {}
 
     def test_the_first_call_creates_a_tracker_per_monitored_model(self, service):
+        """Every roster model gets a tracker — and the serving version is a roster model.
+
+        This used to assert `set(_trackers) == set(_MONITORED_MODELS)`, which was
+        true and was the bug: `_MONITORED_MODELS` is a hardcoded list of
+        *filenames*, and the registry's serving version is a *version name*
+        (`xgb_horizon5_v3`), so nothing ever discovered it. A measured reference
+        for it would be written and never read, and the panel would report
+        `warming_up` forever about the one model that actually serves.
+        """
         service._ensure_initialised()
 
-        assert set(service._trackers) == set(_MONITORED_MODELS)
+        assert set(_MONITORED_MODELS) <= set(service._trackers), "a hardcoded roster model has no tracker"
+        serving = _registry_serving_version()
+        if serving:
+            assert serving in service._trackers, (
+                f"the registry serves {serving!r} but it is not monitored; its drift can never be reported"
+            )
 
     def test_initialisation_happens_once(self, service):
         service._ensure_initialised()
@@ -392,17 +409,39 @@ class TestServiceInitialisation:
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
         probs = [0.31] * 150
-        (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": probs}))
+        # A reference the detector would accept: probabilities plus the identity
+        # that binds them to an artifact (see tests/unit/drift_reference_fixtures.py).
+        write_reference(saved, "advanced_oos_meta.json", probs)
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
 
         assert float(svc._trackers["advanced_oos"]._reference.mean()) == pytest.approx(0.31)
 
-    def test_a_validation_distribution_is_the_second_choice(self, tmp_path):
+    def test_a_validation_distribution_is_the_second_choice(self, tmp_path, monkeypatch):
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
-        (saved / "lstm_signal_meta.json").write_text(json.dumps({"val_probabilities": [0.62] * 150}))
+        # `val_probabilities` is the second choice behind `oos_probabilities`, but
+        # it is still a reference and still has to be bindable. The LSTM is not a
+        # registry entry, so the sidecar binds through the artifact its trainer
+        # wrote beside it (`model_file`) and the digest of those bytes.
+        import hashlib
+
+        # Hermetic. The real artifact, ml/saved_models/lstm_signal.pt, is gitignored, so on a
+        # clean checkout this test built an unbindable reference and the detector (correctly)
+        # refused it. The artifact is written beside the sidecar instead, and the detector's
+        # repository root is pointed at tmp_path so a bare `model_file` resolves beside the
+        # sidecar and still counts as "inside the repository".
+        artifact = saved / "lstm_signal.pt"
+        artifact.write_bytes(b"synthetic lstm artifact bytes")
+        monkeypatch.setattr("ml.drift_detector._ROOT", tmp_path)
+        payload = {
+            "val_probabilities": [0.62] * 150,
+            "model_file": "lstm_signal.pt",
+            "model_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            "feature_count": 100,
+        }
+        (saved / "lstm_signal_meta.json").write_text(json.dumps(payload))
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
@@ -412,7 +451,7 @@ class TestServiceInitialisation:
     def test_too_few_saved_probabilities_are_ignored(self, tmp_path):
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
-        (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": [0.9] * 5}))
+        write_reference(saved, "advanced_oos_meta.json", [0.9] * 5)
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
@@ -464,8 +503,13 @@ class TestGetAllDrift:
     def test_it_reports_every_monitored_model(self, service):
         payload = service.get_all_drift()
 
-        assert payload["total"] == len(_MONITORED_MODELS)
-        assert len(payload["drift_reports"]) == len(_MONITORED_MODELS)
+        # The roster is `_MONITORED_MODELS` plus whatever is discovered on disk
+        # plus the registry's serving version. Asserting a fixed length would
+        # re-create the blind spot this roster fix removed.
+        assert payload["total"] >= len(_MONITORED_MODELS)
+        assert len(payload["drift_reports"]) == payload["total"]
+        reported = {r["model"] for r in payload["drift_reports"]}
+        assert set(_MONITORED_MODELS) <= reported
 
     def test_a_quiet_unmeasured_system_is_not_reported_stable(self, service):
         payload = service.get_all_drift()
@@ -473,10 +517,11 @@ class TestGetAllDrift:
         assert payload["overall_status"] == "reference_insufficient"
         assert payload["models_drifted"] == 0
         assert payload["models_measured"] == 0
-        assert payload["models_unmeasured"] == len(_MONITORED_MODELS)
+        assert payload["models_unmeasured"] == payload["total"]
 
     def test_all_measured_matching_models_are_stable(self, service):
-        for model in _MONITORED_MODELS:
+        service._ensure_initialised()
+        for model in service._trackers:
             service.set_reference(model, _reference(seed=1))
             for value in _reference(n=_MIN_WINDOW_SAMPLES + 10, seed=2):
                 service.record_prediction(model, value)
@@ -484,8 +529,8 @@ class TestGetAllDrift:
         payload = service.get_all_drift()
 
         assert payload["overall_status"] == "stable"
-        assert payload["models_measured"] == len(_MONITORED_MODELS)
         assert payload["models_unmeasured"] == 0
+        assert payload["models_measured"] == payload["total"]
 
     def test_one_drifting_model_flips_the_overall_status(self, service):
         """This is the value the superadmin dashboard renders."""
@@ -602,3 +647,148 @@ class TestSingleton:
             t.join()
 
         assert len({id(s) for s in seen}) == 1
+
+
+class TestReferenceIsNotAVerdict:
+    """A measured reference and a drift verdict are two different things.
+
+    `get_all_drift` used to count only models whose KS test had run, and call
+    everything else "unmeasured". Once every monitored model had a real
+    reference that produced a summary reading "0 of 6 measured" directly above
+    six non-zero `n_reference` values — the exact conflation this project
+    forbids: an absent verdict reported as absent data.
+    """
+
+    def test_warming_up_model_is_counted_as_having_a_reference(self, tmp_path, monkeypatch):
+
+        import ml.drift_detector as dd
+
+        # A reference with plenty of samples, but no live window yet.
+        write_reference(tmp_path, "xgb_macro_meta.json", [0.40, 0.55, 0.62] * 50)
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "xgb_macro")
+
+        assert row["status"] == "warming_up"
+        assert row["n_reference"] == 150
+        # The reference exists...
+        assert report["models_with_reference"] == 1
+        assert report["models_without_reference"] == report["total"] - 1
+        # ...but there is no verdict, and that is reported separately rather
+        # than being folded into "unmeasured".
+        assert report["models_measured"] == 0
+        assert report["models_unmeasured"] == report["total"]
+
+    def test_model_without_reference_counts_as_missing(self, tmp_path):
+        import ml.drift_detector as dd
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        report = detector.get_all_drift()
+
+        assert report["models_with_reference"] == 0
+        assert report["models_without_reference"] == report["total"]
+        assert report["overall_status"] == "reference_insufficient"
+
+    def test_a_verdict_is_counted_only_once_the_test_runs(self, tmp_path):
+
+        import ml.drift_detector as dd
+
+        probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
+        write_reference(tmp_path, "rf_macro_meta.json", probs)
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+
+        # Fill the live window from the same distribution: a verdict now exists.
+        for p in probs[:40]:
+            detector.record_prediction("rf_macro", p)
+
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "rf_macro")
+
+        assert row["status"] == "stable"
+        assert report["models_measured"] == 1
+        assert report["models_with_reference"] == 1
+
+
+class TestPerSymbolModelDiscovery:
+    """Per-symbol artifacts must be monitored, not just the gold models.
+
+    The nine symbols committed to the repo were invisible to drift monitoring:
+    `_MONITORED_MODELS` is a hardcoded list of the six gold models, and
+    reference resolution only looked at the top level of the model directory. A
+    committed model with no reference is a model whose staleness nobody can see,
+    which is the exact failure the reference work exists to prevent.
+    """
+
+    def test_discovery_finds_only_directories_with_a_meta_sidecar(self, tmp_path):
+        import ml.drift_detector as dd
+
+        (tmp_path / "USD_JPY").mkdir()
+        (tmp_path / "USD_JPY" / "xgb_meta.json").write_text("{}")
+        (tmp_path / "USD_JPY" / "rf_meta.json").write_text("{}")
+        # A directory with no sidecar announces nothing.
+        (tmp_path / "candidates").mkdir()
+        (tmp_path / "candidates" / "model.pkl").write_text("x")
+
+        found = dd.discover_symbol_models(tmp_path)
+
+        assert found == ["USD_JPY_rf", "USD_JPY_xgb"]
+
+    def test_discovery_of_a_missing_directory_is_empty_not_an_error(self, tmp_path):
+        import ml.drift_detector as dd
+
+        assert dd.discover_symbol_models(tmp_path / "nope") == []
+
+    def test_symbol_name_keeps_its_underscore_when_resolving(self, tmp_path):
+        """`BTC_USD_xgb` must resolve to `BTC_USD/xgb_meta.json`.
+
+        Splitting on the first underscore instead of the last would look for
+        `BTC/xgb_meta.json` and quietly lose the symbol.
+        """
+
+        import ml.drift_detector as dd
+
+        (tmp_path / "BTC_USD").mkdir()
+        probs = [0.4 + (i % 25) / 125.0 for i in range(180)]
+        write_reference(tmp_path, "BTC_USD/xgb_meta.json", probs)
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "BTC_USD_xgb")
+
+        # The symbol resolves its own sidecar ...
+        assert row["n_reference"] == 180
+        # ... while the six gold models, correctly, have no reference in this
+        # isolated directory. Their absence is reported, not hidden.
+        assert row["model"] not in {r["model"] for r in report["drift_reports"] if r["n_reference"] == 0}
+
+    def test_a_per_symbol_model_gets_a_real_verdict_when_its_window_fills(self, tmp_path):
+
+        import ml.drift_detector as dd
+
+        (tmp_path / "XAG_USD").mkdir()
+        probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
+        write_reference(tmp_path, "XAG_USD/rf_meta.json", probs)
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        for p in probs[:40]:
+            detector.record_prediction("XAG_USD_rf", p)
+
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "XAG_USD_rf")
+
+        assert row["status"] == "stable"
+        assert report["models_measured"] == 1
+
+    def test_gold_models_are_still_monitored_alongside_discovered_ones(self, tmp_path):
+        import ml.drift_detector as dd
+
+        (tmp_path / "EUR_USD").mkdir()
+        (tmp_path / "EUR_USD" / "xgb_meta.json").write_text("{}")
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        names = {r["model"] for r in detector.get_all_drift()["drift_reports"]}
+
+        assert "EUR_USD_xgb" in names
+        # Discovery extends the list; it does not replace it.
+        assert {"advanced_oos", "lstm_signal", "xgb_macro", "rf_macro"} <= names

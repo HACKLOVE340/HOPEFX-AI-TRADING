@@ -26,6 +26,16 @@ INCUMBENT_SHA = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed
 
 # What the annotation must NOT have changed (values at 5b22f8a6 / 0392f0d3).
 #
+# The `file` values below name `advanced_oos.dc7454d8b0ca.pkl`, not the bare
+# `advanced_oos.pkl`. When this table was written the bare file CONTAINED the
+# dc7454d8 bytes; a later in-place retrain replaced it with a different model
+# (195 features, acc 0.4927/n=751) while the digest-suffixed copy kept the
+# original. 2026-11-14 (owner decision) the registry was repointed at the
+# digest-suffixed artifact, which is the file these entries describe. The
+# identity fields below are still the ones that must never move, and
+# `test_the_named_file_is_actually_the_incumbent` now proves the path names
+# bytes with the incumbent digest rather than merely asserting a string.
+#
 # `advanced_oos_v1`/`v2` read `staging` when this table was written. On
 # 2026-11-05 the owner retired both as aliases of the quarantined artifact (same
 # sha256, worn under three names), so their state is pinned to `retired` here —
@@ -34,31 +44,44 @@ INCUMBENT_SHA = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed
 _PROTECTED = {
     "advanced_oos_v1": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "retired",
         "n_trades": 1260,
     },
     "advanced_oos_v2": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "retired",
         "n_trades": 2016,
     },
     "xgb_horizon5_v1": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "retired",
         "n_trades": 2016,
         "sharpe": 1.52,
     },
     "xgb_horizon5_v3": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "quarantined",
-        "n_trades": 2016,
-        "sharpe": 1.52,
+        # 2016 / 1.52 were superseded, not restored. LEDGER-HORIZON-MISLABELLED
+        # established that the ledger had been scored at the wrong horizon for a
+        # model that declares 5 bars; corrected to 752 trades / Sharpe 0.6822 and
+        # recorded in `ml/saved_models/trade_evidence.json`. The retired v1 entry
+        # above keeps the ORIGINAL 2016 / 1.52 because it is an archived record of
+        # what was claimed at the time, and archiving a correction is how history
+        # becomes unreadable. What must never move for v3 is the identity: the
+        # sha256, the file, the state and the accuracy. The two measurement fields
+        # are pinned to their corrected values so a silent re-edit still fails.
+        "n_trades": 752,
+        "sharpe": 0.6822,
     },
 }
+
+# The corrected v3 figures must agree with the ledger they came from. Pinning
+# both copies to the same literals would let them drift together and still pass.
+_LEDGER = ROOT / "ml" / "saved_models" / "trade_evidence.json"
 
 
 def _versions() -> dict:
@@ -87,6 +110,21 @@ def test_every_entry_for_the_same_bytes_records_the_same_auc():
     reproduces from the artifact."""
     aucs = {n: e.get("oos_auc") for n, e in _incumbent_entries().items()}
     assert set(aucs.values()) == {0.582}, aucs
+
+
+def test_the_quarantined_entry_agrees_with_the_trade_evidence_ledger():
+    """The registry's measurement fields and the ledger are two copies of one
+    fact; a test that pins both to hardcoded numbers cannot see them diverge."""
+    ledger = json.loads(_LEDGER.read_text())
+    summary = ledger["summary"]
+    entry = _versions()["xgb_horizon5_v3"]
+
+    assert entry["n_trades"] == summary["n_trades"]
+    assert entry["sharpe"] == pytest.approx(summary["sharpe"], abs=5e-5)
+    assert ledger["evidence_kind"] != "realized_trades", (
+        "this is a reconstruction; if real fills ever replace it, the Gate D "
+        "argument changes shape and this assertion is the place to notice"
+    )
 
 
 @pytest.mark.parametrize("name", sorted(_PROTECTED))
@@ -231,3 +269,25 @@ def test_superadmin_status_names_the_record_its_baseline_came_from():
     body = asyncio.run(get_ml_status(user=None))
     assert body["accuracy_baseline_source"] == declared
     assert body["accuracy_baseline_state"] == manifest["versions"][declared]["state"]
+
+
+def test_the_named_file_is_actually_the_incumbent():
+    """The `file` these entries name must hash to the incumbent digest.
+
+    Guards the 2026-11-14 repoint. Updating a protected `file` value is exactly
+    the kind of edit this module exists to catch, so the edit is not allowed to
+    be a bare string change: the path has to resolve to bytes whose sha256 is
+    the digest the entry records. Otherwise "fixing" the registry by pointing it
+    somewhere convenient would pass unnoticed and serve a different model.
+    """
+    import hashlib
+
+    for name in _PROTECTED:
+        entry = _versions()[name]
+        artifact = ROOT / entry["file"]
+        assert artifact.is_file(), f"{name} names {entry['file']}, which does not exist"
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        assert digest == entry["sha256"], (
+            f"{name} names {entry['file']}, whose bytes hash to {digest[:12]}…, "
+            f"not the recorded {entry['sha256'][:12]}…"
+        )

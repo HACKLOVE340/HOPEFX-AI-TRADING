@@ -195,6 +195,79 @@ class CircuitBreakerEvent(BaseModel):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Extended domain events (Stage 2 — close the event coverage gap)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+class OrderCreatedEvent(BaseModel):
+    """An order has been created in the OMS and assigned an ID."""
+
+    order_id: str
+    account_id: str
+    symbol: str
+    side: str  # 'buy' | 'sell'
+    quantity: float
+    order_type: str = "market"  # 'market' | 'limit' | 'stop'
+    limit_price: float | None = None
+    stop_price: float | None = None
+    reference: str | None = None
+
+
+class OrderSubmittedEvent(BaseModel):
+    """An order has been submitted to the broker for execution."""
+
+    order_id: str
+    account_id: str
+    broker: str
+    submitted_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    broker_order_id: str | None = None
+
+
+class OrderCancelledEvent(BaseModel):
+    """An order has been cancelled."""
+
+    order_id: str
+    account_id: str
+    reason: str = "user_cancelled"
+    broker_order_id: str | None = None
+
+
+class PositionUpdatedEvent(BaseModel):
+    """A position has been opened, closed, or adjusted."""
+
+    account_id: str
+    symbol: str
+    quantity_change: float
+    quantity_after: float
+    entry_price: float | None = None
+    event_type: str  # 'open' | 'close' | 'adjust'
+    reference: str | None = None
+
+
+class LedgerTransactionPostedEvent(BaseModel):
+    """A ledger transaction has been posted."""
+
+    transaction_id: str
+    account_id: str
+    currency: str
+    debit_total: str
+    credit_total: str
+    reference: str | None = None
+    idempotency_key: str
+
+
+class AccountReconciledEvent(BaseModel):
+    """An account reconciliation has been completed."""
+
+    account_id: str
+    broker: str
+    equity_difference: str
+    balance_difference: str
+    status: str  # 'matched' | 'discrepancy' | 'resolved'
+    reconciliation_id: str | None = None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Typed event bus
 # ─────────────────────────────────────────────────────────────────────────────
 

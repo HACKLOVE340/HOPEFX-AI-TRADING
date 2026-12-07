@@ -157,6 +157,66 @@ def _compose_security(service: str, config: dict[str, Any], evidence: Evidence) 
     )
 
 
+OPERATIVE_JOURNAL_VAR = "HOPEFX_OPERATIVE_ACTION_JOURNAL"
+_API_COMMAND_MARKERS = ("app.py", "uvicorn", "api.server", "--mode api", "--mode=api")
+
+
+def _runs_api(command: Any) -> bool:
+    """A container with no command override runs the image CMD (``python app.py``)."""
+    if command in (None, "", []):
+        return True
+    text = " ".join(str(part) for part in command) if isinstance(command, list) else str(command)
+    return any(marker in text for marker in _API_COMMAND_MARKERS)
+
+
+def _under(path: str, mount: str) -> bool:
+    mount = mount.rstrip("/")
+    return bool(mount) and path.startswith(mount + "/")
+
+
+def _env_value(environment: Any, name: str) -> str | None:
+    if isinstance(environment, dict):
+        value = environment.get(name)
+        return None if value is None else str(value)
+    if isinstance(environment, list):
+        for item in environment:
+            key, sep, value = str(item).partition("=")
+            if key == name and sep:
+                return value
+    return None
+
+
+def _journal_detail(path: str | None, mounts: list[str]) -> tuple[bool, str]:
+    if not path:
+        return False, (
+            f"{OPERATIVE_JOURNAL_VAR} is unset, so the journal defaults to data/ under a read-only root "
+            "and every device action is refused; point it under a writable state mount"
+        )
+    if not path.startswith("/"):
+        return False, f"{OPERATIVE_JOURNAL_VAR}={path!r} is relative, so it resolves under the read-only root"
+    if not any(_under(path, mount) for mount in mounts):
+        return False, f"{OPERATIVE_JOURNAL_VAR}={path!r} is not under a writable state mount ({mounts or 'none'})"
+    return True, f"{OPERATIVE_JOURNAL_VAR}={path} is on a writable state mount"
+
+
+def _compose_operative_journal(service: str, config: dict[str, Any], evidence: Evidence) -> None:
+    """The API on a read-only root must journal device actions to a writable volume."""
+    if config.get("read_only") is not True or not _runs_api(config.get("command")):
+        return
+    mounts: list[str] = []
+    for volume in config.get("volumes", []) or []:
+        if isinstance(volume, str):
+            source, _, rest = volume.partition(":")
+            target, _, options = rest.partition(":")
+            # Named volumes only: a host bind is refused elsewhere, /tmp is scratch.
+            if target and not source.startswith((".", "/")) and "ro" not in options.split(","):
+                mounts.append(target)
+        elif isinstance(volume, dict) and volume.get("type") == "volume" and not volume.get("read_only", False):
+            mounts.append(str(volume.get("target", "")))
+    passed, detail = _journal_detail(_env_value(config.get("environment"), OPERATIVE_JOURNAL_VAR), mounts)
+    evidence.add(f"compose:{service}:operative-journal-writable", passed, detail)
+
+
 def verify_compose(
     path: Path, evidence: Evidence, services: Iterable[str] | None = None, internal_network: bool = False
 ) -> None:
@@ -175,6 +235,7 @@ def verify_compose(
             evidence.add(f"compose:{service}:present", False, "required service is absent")
             continue
         _compose_security(service, config, evidence)
+        _compose_operative_journal(service, config, evidence)
     if internal_network:
         networks = compose.get("networks", {})
         internal = (
@@ -232,6 +293,20 @@ def _k8s_container_security(
     mounts = container.get("volumeMounts", [])
     host_writes = [mount for mount in mounts if isinstance(mount, dict) and mount.get("readOnly") is False]
     evidence.add(f"{prefix}:mount-intent", not host_writes, "explicit writable mounts must be named runtime state only")
+    if security.get("readOnlyRootFilesystem") is True and _runs_api(container.get("command") or container.get("args")):
+        writable = [
+            str(mount.get("mountPath", ""))
+            for mount in mounts
+            if isinstance(mount, dict) and not mount.get("readOnly", False) and mount.get("mountPath") != SCRATCH_MOUNT
+        ]
+        env = {
+            str(item.get("name")): item.get("value")
+            for item in container.get("env", []) or []
+            if isinstance(item, dict)
+        }
+        value = env.get(OPERATIVE_JOURNAL_VAR)
+        passed, detail = _journal_detail(None if value is None else str(value), writable)
+        evidence.add(f"{prefix}:operative-journal-writable", passed, detail)
 
 
 def verify_kubernetes(path: Path, evidence: Evidence) -> None:

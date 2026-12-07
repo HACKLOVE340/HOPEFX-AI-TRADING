@@ -1,0 +1,501 @@
+# HOPEFX AI Core — 60-domain capability register
+#
+# Source: owner-supplied 60-domain AI framework v1.0 (2026-11-07), Part 1 and Part 6.
+# Checked by `python scripts/ai_domain_capabilities.py --check`.
+#
+# STATUS VOCABULARY (spec §18)
+#   VERIFIED_EXISTING      implemented, integrated, tested and demonstrated at runtime
+#   PARTIALLY_IMPLEMENTED  evidence required AND a gap
+#   PLANNED / NOT_IMPLEMENTED  NO evidence (a pointer to nothing reads as progress); gap required
+#   BLOCKED                gap must name the blocker
+#   NOT_APPLICABLE         gap must give the reviewed reason
+#   EXPERIMENTAL           evidence required; never production
+#
+# Evidence here is a path that must exist. It shows code was LOCATED, not that it
+# works. No row is VERIFIED_EXISTING: on 2026-11-08 CI jobs did not start
+# (GitHub billing), so nothing has runtime evidence from this register.
+
+[meta]
+spec = "HOPEFX 60-domain AI framework v1.0 (owner-supplied, 2026-11-07)"
+entries = 60
+mapped_on = "2026-11-08"
+
+[domain-01]
+layer = "A"
+title = "Artificial Intelligence Foundations"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/agent/orchestrator.py"]
+gap = "No explicit knowledge-representation or action-selection module; planning lives inside the agent loop."
+original_16 = "3.4"
+
+[domain-02]
+layer = "A"
+title = "Mathematical Foundations of AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/online_learner.py"]
+gap = "Mathematics is used inside models; no shared numerics/optimisation library or tests of its own."
+original_16 = "3.2"
+
+[domain-03]
+layer = "A"
+title = "Computer Science and Algorithmic Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["core/component_registry.py", "ai/bus/graph.py"]
+gap = "Graph and registry algorithms exist; no formal-methods or program-analysis capability."
+original_16 = "3.4"
+
+[domain-04]
+layer = "A"
+title = "Symbolic AI and Knowledge Representation"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/facts.py", "ai/reasoning/rules.py"]
+gap = "Rule engine with forward/backward chaining built (ai/reasoning/); no ontology, no rule set authored, no production caller."
+original_16 = "3.5"
+
+[domain-05]
+layer = "A"
+title = "Probabilistic AI and Uncertainty Modelling"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/rl_agent.py", "ai/forecast/conformal.py", "ai/forecast/calibration.py"]
+gap = "Conformal intervals, pinball loss and an outcome ledger built (ai/forecast/); no Bayesian network or probabilistic-programming layer; not wired to any model."
+original_16 = "3.4"
+
+[domain-06]
+layer = "A"
+title = "Search, Optimization and Automated Planning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/schedules.py", "ml/pipeline.py"]
+gap = "Scheduling and hyperparameter search exist; no SAT/SMT or general automated planner."
+original_16 = "3.4"
+
+[domain-07]
+layer = "A"
+title = "Classical Machine Learning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/regime.py"]
+gap = "Present for trading models; production freshness gate currently refuses the shipped model (MASTER_OUTSTANDING A0)."
+original_16 = "3.2"
+
+[domain-08]
+layer = "A"
+title = "Deep Learning and Neural Networks"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/lstm.py", "ml/models/base.py"]
+gap = "LSTM present; no transformer/GNN models in the trading stack."
+original_16 = "3.1"
+
+[domain-09]
+layer = "A"
+title = "Reinforcement Learning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/rl_agent.py", "ml/train_rl_nuclear.py"]
+gap = "PPO agent present; out-of-fold evidence tracked in docs/ai/RL_OOF_EVIDENCE.md, not a promoted model."
+original_16 = "3.2"
+
+[domain-10]
+layer = "A"
+title = "Transfer, Continual and Meta-Learning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/online_learner.py"]
+gap = "Online learning only; no transfer, federated or meta-learning."
+original_16 = "3.2"
+
+[domain-11]
+layer = "B"
+title = "Foundation Models"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/providers.py", "docs/ai/MODEL_CATALOGUE.md"]
+gap = "Catalogue and provider adapters exist; no per-task evaluation scores feeding routing."
+original_16 = "3.1"
+
+[domain-12]
+layer = "B"
+title = "Large Language Models"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/client.py", "ai/gateway/task_routing.py"]
+gap = "Gateway-routed LLM calls present; end-to-end runtime verification pending CI."
+original_16 = "3.1"
+
+[domain-13]
+layer = "B"
+title = "Small Language Models"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/local_model.py"]
+gap = "Local model path exists; no large/small routing policy evidenced."
+original_16 = "3.1"
+
+[domain-14]
+layer = "B"
+title = "Generative AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py"]
+gap = "Text generation present; image generation unverified (BOPS row 12)."
+original_16 = "3.1"
+
+[domain-15]
+layer = "B"
+title = "Natural Language Processing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/news.py", "ai/nlp/extract.py", "tests/unit/test_news_extraction.py"]
+gap = "Deterministic rule-based extraction of entities, quantities, dates and rate-decision/data-release events (evidence spans, rule ids, confidence) exists but is NOT wired to any caller or to trading, is English-only, and its confidences are uncalibrated rule constants; no learned NER, coreference or multilingual support, and no measured precision/recall on real headlines."
+original_16 = "3.14"
+
+[domain-16]
+layer = "B"
+title = "Speech and Conversational Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py", "ai/departments/voice_interface.py"]
+gap = "Voice routes exist; browser end-to-end pass outstanding (BOPS row 5)."
+original_16 = "3.8"
+
+[domain-17]
+layer = "B"
+title = "Cognitive Computing and Cognitive Architectures"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["brain/cognitive_engine.py", "ai/memory/tiers.py"]
+gap = "Cognitive engine and memory tiers exist; no metacognition/executive-control layer."
+original_16 = "3.13"
+
+[domain-18]
+layer = "B"
+title = "Logical and Mathematical Reasoning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/rules.py", "ai/reasoning/constraints.py"]
+gap = "Proof trees and a constraint checker built; no theorem proving, SAT/SMT or formal verification."
+original_16 = "3.4"
+
+[domain-19]
+layer = "B"
+title = "Causal AI and Counterfactual Reasoning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md", "ml/macro_store.py", "ai/causal/graph.py", "ai/causal/estimate.py", "ai/causal/refute.py", "tests/unit/test_causal_toolkit.py"]
+gap = "ai/causal: DAG with cycle refusal, d-separation, backdoor-criterion adjustment check (refuses with reason), ATE by regression adjustment and trimmed logistic IPW with seeded bootstrap CI, placebo/random-common-cause/data-subset refuters and an E-value; results are labelled estimates carrying their graph and adjustment set. Tested on synthetic data only; no causal discovery, no counterfactual/SCM simulation, no time-series causal methods, and no production caller (not wired to trading)."
+original_16 = "3.13"
+
+[domain-20]
+layer = "B"
+title = "Neuro-Symbolic and Hybrid Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/neurosymbolic/core.py", "ai/reasoning/rules.py", "tests/unit/test_neurosymbolic.py"]
+gap = "Hard-rule veto over a model probability with proof trees, soft rules as 0/1 logic features with weights learned by a logistic combiner (recovers seeded generating weights), and proof-tree + contribution explanations. Tested on synthetic data only; no production caller and deliberately not wired into trading. No differentiable logic or neural rule learning."
+original_16 = "3.13"
+
+[domain-21]
+layer = "C"
+title = "Computer Vision"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/vision/contract.py", "ai/vision/stats.py", "ai/vision/providers.py", "ai/perception/contract.py", "ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_vision_contract.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "Two distinct paths exist: ai/vision provides the typed gateway-description path (a configured sighted gateway route is still unverified); ai/perception adds optional CPU OCR, YOLOX object detection, MediaPipe hand/face landmarks and TF-IDF toxicity, registered at app startup only when packages and pinned/bundled weights are available. The 2026-11-09 evidence is limited: OCR 73% exact / 100% character recall on 30 synthetic strings, not real charts; YOLOX was checked on two public sample photos and ten noise frames, no mAP; hand/face accuracy is UNMEASURED (blank frames only); toxicity uses third-party tweet text with licence/use review still required and hate F1 is weak. Missing providers/weights refuse and are logged. No general scene understanding or verified production workflow is established."
+original_16 = "3.8"
+
+[domain-22]
+layer = "C"
+title = "Video Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/video/temporal.py", "ai/video/providers.py", "tests/unit/test_video_temporal.py"]
+gap = "Frame sampling, scene-change detection by frame difference, segmentation and numeric summaries exist (synthetic-array tests only; no real video decoder). Understanding what happens in a video needs a vision model via a sighted gateway route; the model-backed provider refuses without one."
+original_16 = "3.8"
+
+[domain-23]
+layer = "C"
+title = "Audio Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py"]
+gap = "Speech only; no sound-event or acoustic analysis."
+original_16 = "3.8"
+
+[domain-24]
+layer = "C"
+title = "Multimodal Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py"]
+gap = "Adapter level only; no cross-modal retrieval or fusion."
+original_16 = "3.8"
+
+[domain-25]
+layer = "C"
+title = "Spatial Intelligence and 3D Computing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["docs/ai/specs/SPATIAL_CAPABILITIES.toml", "ai/spatial/world.py"]
+gap = "Tracked in its own register (scripts/spatial_capabilities.py)."
+original_16 = "3.8"
+
+[domain-26]
+layer = "C"
+title = "Graph Machine Learning and Network Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/graph/link_prediction.py", "ai/graph/community.py", "ai/graph/evaluation.py", "tests/unit/test_graph_intelligence.py"]
+gap = "Heuristic link prediction (common neighbours, Jaccard, Adamic-Adar, preferential attachment), seeded label propagation and held-out AUC only; no GNN or learned embeddings, not run on production memory data, no caller outside tests."
+original_16 = "3.5"
+
+[domain-27]
+layer = "C"
+title = "Knowledge Engineering and Knowledge Graphs"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/graph.py", "ai/graph/view.py", "ai/graph/resolution.py", "tests/unit/test_graph_intelligence.py"]
+gap = "Typed temporal view over the memory graph and name-similarity merge proposals exist; no ontology, no extraction of entities from text, no applied merges, node types supplied by caller."
+original_16 = "3.5"
+
+[domain-28]
+layer = "C"
+title = "RAG and Information Retrieval"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py", "ai/knowledge/registry.py", "ai/knowledge/sql_registry.py"]
+gap = "Source registry with purpose flags and asset lifecycle built and persistable (ai/knowledge/sql_registry.py, migration e7k1r2g3s4t5); the assistant corpus is registered into it at startup by ai/assistant/corpus_sources.py (content-pinned, licence approved by a named non-registrar approver, falls back to the bundled pinned gate if the database fails; first-party text only), but no runtime evidence of a production run exists, and no connectors, indexing, reranking or RAG evaluation set yet."
+original_16 = "3.5"
+
+[domain-29]
+layer = "C"
+title = "Memory and Persistent Context Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/store.py", "ai/memory/governance.py", "ai/memory/provenance.py", "ai/context/assembler.py"]
+gap = "Context assembler (ai/context/) ranks memories by relevance x confidence x age decay within a token budget and supports serialisable handoff snapshots, but no production caller uses it yet. Workspace scoping and cross-channel recall verified by test on in-memory and SQLite stores (approved facts now keep their workspace); /api/ai-memory routes take no workspace yet; Telegram recorded as channel chat."
+original_16 = "3.5"
+
+[domain-30]
+layer = "C"
+title = "Recommendation and Personalization Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/recommend/model.py", "ai/recommend/ranker.py", "ai/recommend/evaluation.py", "ai/recommend/catalogue.py", "tests/unit/test_recommendation.py"]
+gap = "Recommends platform pages only (items from platform_pages.json; never trades, sizes or instruments). Per-tenant decayed co-occurrence, popularity baseline, pairwise-logistic re-ranker, reasons + scores, consent-gated (no consent = popularity only). Evaluated offline on SYNTHETIC seeded events whose persona clusters favour co-occurrence, so the lift over popularity shows the machinery works, not how real users behave. No production caller, no real interaction-event feed, no online A/B test."
+original_16 = "3.5"
+
+[domain-31]
+layer = "D"
+title = "Agentic AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/agent/specs/chat.py", "ai/agent/credentials.py", "ai/jobs/durable.py", "app.py", "ai/assistant/agentic.py", "ai/agent/sweep.py", "ai/schedules.py", "ai/nucleus/planner.py", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_agent_registry.py", "tests/unit/test_ai_operations_surface_api.py"]
+gap = "One governed chat AgentSpec (hopefx.assistant.chat) is registered/approved at startup and the live chat loop passes its agent_id; the bounded department loop and scheduled health sweep use read-only ToolBus actions. A separate operator-facing supervisor workflow can plan, approve, delegate and execute read-only tasks, but it uses a static _AGENTS roster rather than AgentRegistry. The route constructs CentralNucleus without a registry; select_agents therefore generates synthetic agent-{division} IDs, chooses divisions from prompt keywords rather than binding the selected specialist ID to a registered AgentSpec, and _run_agent_task calls ToolBus without per-agent AgentSpec authorization/budget. ToolBus risk/invariant checks still apply. No specialist/domain AgentSpecs are seeded, no production caller presents the signed short-lived agent credentials, and credential revocation remains process-local. DurableTaskRunner has no production worker/admin caller. The separate multi-step chat handoff remains behind CHAT_ORCHESTRATOR_ENABLED (default off)."
+original_16 = "3.3"
+
+[domain-32]
+layer = "D"
+title = "Multi-Agent Systems"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/bus/agent_bus.py", "ai/council", "ai/debate", "ai/assistant/handoff.py", "ai/nucleus/planner.py", "ai/bus/graph.py", "ai/tools/bus.py", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_ai_operations_surface_api.py", "frontend/src/test/ai_operations_separates_approval_from_execution.test.tsx"]
+gap = "An operator-facing supervisor workflow is wired through AIOperations and the safe-platform API: create, plan, human approval, delegation, execution, cancellation and review; execution requires superadmin 2FA and the exact confirmation phrase, and dispatches read-only ToolBus actions. The delegated path is not yet a governed multi-agent runtime: it uses a static _AGENTS list, constructs CentralNucleus without AgentRegistry, creates synthetic agent IDs, re-selects divisions from prompt keywords (not the selected specialist AgentSpec), and does not apply per-AgentSpec tool allowlists/budgets. ToolBus permission and invariant gates remain in force. The chat multi-step handoff is separately behind CHAT_ORCHESTRATOR_ENABLED (default off). Durable checkpoints/retries are not connected to this supervisor path, and the delegated multi-agent path needs explicit runtime/identity/role binding evidence."
+original_16 = "3.3"
+
+[domain-33]
+layer = "D"
+title = "Swarm and Collective Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/swarm/optimisers.py", "ai/swarm/consensus.py", "tests/unit/test_swarm.py"]
+gap = "Research utility only: PSO and differential evolution (seeded, bounded, early-stopping, full history) and consensus aggregation (weighted vote, Borda, outlier-rejecting median) with dissent levels. No ant-colony or emergent multi-agent behaviour; not wired to ai/council or ai/debate (they weigh evidence rather than vote) and must never tune live trading or risk parameters."
+original_16 = "3.3"
+
+[domain-34]
+layer = "D"
+title = "Autonomous Decision Systems"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["risk/manager.py"]
+gap = "Risk-gated decisions exist; no multi-objective decision layer. Live autonomy forbidden without owner gates."
+original_16 = "3.4"
+
+[domain-35]
+layer = "D"
+title = "Robotics and Embodied AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["devices/manifest.py", "devices/motion.py"]
+gap = "Device manifest only; hardware integration pending owner-supplied devices."
+original_16 = "3.13"
+
+[domain-36]
+layer = "D"
+title = "Autonomous Systems and Intelligent Control"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/quality/engine.py"]
+gap = "No control loop or sensor fusion beyond data-quality checks."
+original_16 = "3.13"
+
+[domain-37]
+layer = "D"
+title = "Human-Robot Interaction"
+status = "EXPERIMENTAL"
+evidence = ["ai/hri/arbitration.py", "ai/hri/envelope.py", "ai/hri/proposals.py", "ai/hri/audit.py", "tests/unit/test_hri_safety.py"]
+gap = "Software safety layer only: human-override arbitration, speed/zone envelope, human-confirmed proposals, hash-chained audit log; executes nothing and has no caller. Needs a real device, its sensors (human-distance sensing) and a motion-safety review before any use; the envelope is untested against hardware."
+original_16 = "3.13"
+
+[domain-38]
+layer = "D"
+title = "Simulation Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["chaos", "replay", "ai/forecast/simulation.py"]
+gap = "Seeded Monte Carlo scenarios labelled simulation by construction (ai/forecast/); no agent-based market simulator or sim-to-real validation."
+original_16 = "4.1"
+
+[domain-39]
+layer = "D"
+title = "Digital Twins and Physical AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/twin/model.py", "ai/twin/device.py", "tests/unit/test_digital_twin.py"]
+gap = "Platform twin only: dependency graph, observed-vs-simulated state, staleness, failure/recovery what-if and precision/recall calibration. No live sync caller (snapshots must be passed in; nothing feeds core.health or the component registry into it), no committed platform dependency map, and no physical device implements the DeviceTwin contract (proposal-only; nothing dispatches proposals)."
+original_16 = "3.13"
+
+[domain-40]
+layer = "D"
+title = "Human-AI Collaboration"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/policy/roles.py", "api/ai_core.py", "ai/skills_learning/skills.py", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_ai_operations_surface_api.py", "frontend/src/test/ai_operations_separates_approval_from_execution.test.tsx", "ai/agent/registry.py"]
+gap = "A real operator review queue and API now exist in AIOperations/safe_agent_platform for supervisor tasks and proposals: plan/approve/execute are separate, task ownership is enforced, execution requires superadmin 2FA and typed confirmation, and change proposals use two-person approval plus checkpoint/validation gates. The earlier claim that no review queue/API existed is stale. Remaining gap: the queue is not unified with AgentRegistry approval/state transitions; static supervisor specialists are not AgentSpecs; experience-to-skill candidates and durable-task budget escalation are not yet routed through the same review workflow. The UI/API lifecycle has unit/ASGI and frontend tests recorded, but this review did not rerun them."
+original_16 = "4.4"
+
+[domain-41]
+layer = "E"
+title = "Data Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer", "market_data"]
+gap = "Ingestion exists; no generic source-connector framework with quarantine."
+original_16 = "3.15"
+
+[domain-42]
+layer = "E"
+title = "Data Science and Statistical Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/pipeline.py", "risk/analytics.py"]
+gap = "Present for trading analytics."
+original_16 = "3.15"
+
+[domain-43]
+layer = "E"
+title = "Data Intelligence and Data Governance"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/jobs/lineage.py", "ai/knowledge/sources.py", "ai/knowledge/lifecycle.py", "ai/knowledge/sql_registry.py", "alembic/versions/e7k1r2g3s4t5_knowledge_registry.py"]
+gap = "Purpose flags, lifecycle and flag-change audit persist (SqlKnowledgeRegistry; DB-unique content hash, append-only transition and flag audit tables). No production caller or API wires it, no retention enforcement, and nothing prevents a direct attribute write on an in-memory Source bypassing update_source_flags."
+original_16 = "3.15"
+
+[domain-44]
+layer = "E"
+title = "Synthetic Data Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/pipeline/synthetic.py"]
+gap = "Present in research only; no quality/utility evaluation."
+original_16 = "3.7"
+
+[domain-45]
+layer = "E"
+title = "Feature Engineering and Feature Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/signal_features.py", "ml/regime.py"]
+gap = "No versioned feature store."
+original_16 = "3.15"
+
+[domain-46]
+layer = "E"
+title = "Foundation Model Training"
+status = "EXPERIMENTAL"
+evidence = ["ml/pretraining/plan.py", "tests/unit/test_pretraining_distributed_plans.py"]
+gap = "Run-plan contract only: training-approved data mixture manifest, token budget, checkpoint schedule, 6ND cost estimate from caller-supplied hardware numbers. No training code exists; execute() refuses. Needs a GPU cluster, a training stack and a justified case (spec section 6.4)."
+original_16 = "3.7"
+
+[domain-47]
+layer = "E"
+title = "Fine-Tuning and Model Adaptation"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/finetune/pipeline.py", "tests/unit/test_finetune_pipeline.py"]
+gap = "Governed LoRA pipeline CONTRACT only: config validation, can_train dataset gate, experiment-tracker recording, promotion via promotion_eligible, never registers/activates. Training CANNOT run here: torch, transformers and peft are not installed, so run_finetune raises TrainerUnavailable; the peft trainer path has never executed and no fine-tuned model exists."
+original_16 = "3.7"
+
+[domain-48]
+layer = "E"
+title = "Model Compression and Optimization"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/__init__.py"]
+gap = "Quantisation references only; no benchmarked compression pipeline."
+original_16 = "3.7"
+
+[domain-49]
+layer = "E"
+title = "Distributed AI Training and HPC"
+status = "EXPERIMENTAL"
+evidence = ["ml/distributed/plan.py", "tests/unit/test_pretraining_distributed_plans.py"]
+gap = "Parallelism-plan contract only: data*tensor*pipeline must equal world size, tensor groups inside a node, layer/head/batch divisibility. launch() validates then refuses. Needs a multi-GPU cluster, a scheduler and a distributed training framework; none attached."
+original_16 = "3.11"
+
+[domain-50]
+layer = "E"
+title = "AutoML and Neural Architecture Search"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_registry.py", "ml/train_advanced.py"]
+gap = "Hyperparameter search present; no NAS."
+original_16 = "3.7"
+
+[domain-51]
+layer = "E"
+title = "AI Systems Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/ai_core.py", "ai/gateway"]
+gap = "Present; CI cannot currently verify it."
+original_16 = "3.6"
+
+[domain-52]
+layer = "E"
+title = "GPU and Accelerated Computing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/host.py"]
+gap = "Host telemetry only."
+original_16 = "3.11"
+
+[domain-53]
+layer = "E"
+title = "Distributed AI Infrastructure"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["k8s", "helm"]
+gap = "Manifests exist; deployment unverified."
+original_16 = "3.11"
+
+[domain-54]
+layer = "E"
+title = "Model Serving and Inference Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/live_inference.py", "ml/inference_engine.py"]
+gap = "Serving identity chain present; stale-model block refuses inference (A0)."
+original_16 = "3.11"
+
+[domain-55]
+layer = "E"
+title = "MLOps, LLMOps, DataOps and AIOps"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_registry.py", "ai/evals/gate.py", "ml/experiment_tracker.py", "ai/improvement/proposal.py", "ai/improvement/detector.py"]
+gap = "Hash-chained experiment tracker with baseline gates built (ml/experiment_tracker.py); scripts/learning_cycle.py, ml/benchmark/harness.py, ml/train_advanced.py and scripts/retrain_model_bundle.py all record runs into it (2026-11-24), so ml/validation/trials.py counts real configurations searched -- but nothing yet reads promotion_eligible to gate an actual activation outside PromotionDesk/RegressionPromotionDesk, which still need a distinct human approver. Skill candidates from verified experience are evaluated on held-out tasks (ai/skills_learning) in memory only, with no durable store or production evaluator. Governed improvement lifecycle (DETECTED to MONITORED, human approver distinct from proposer, evaluation evidence before release, no permission/policy changes) and a read-only register/baseline detector built (ai/improvement/); in-memory ledger, no persistence, no production caller, and no stage actually deploys anything."
+original_16 = "3.11"
+
+[domain-56]
+layer = "F"
+title = "AI Safety and Alignment"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/guardrails/input.py", "ai/guardrails/output.py", "ai/policy/roles.py"]
+gap = "Guardrails and tiered approvals present. Context assembler keeps trusted instructions first and untruncated and surfaces instruction contradictions rather than resolving them; not yet on a production prompt path."
+original_16 = "3.10"
+
+[domain-57]
+layer = "F"
+title = "AI Security and Adversarial ML"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/credential_guard.py", "ai/sandbox/runner.py", "invariants/security.py", "ai/guardrails/untrusted.py", "ai/agent/credentials.py", "ai/supply_chain/manifest.py", "ai/supply_chain/pickle_scan.py", "ai/supply_chain/sbom.py"]
+gap = "Untrusted-content guard wired into ToolResult and ResultEnvelope prompt rendering and into ai/context assembly; agent credentials refuse forgery, expiry, revocation and impersonation (no caller yet); heuristic only; no poisoning detection on ingested data. Supply chain: HMAC-signed artifact manifests, CycloneDX-shaped SBOM and a static pickle scanner exist (ai/supply_chain/) but nothing calls them at load time or in CI; the scan of ml/ found no denylisted callable, with 3 joblib files only partly scannable; the runtime still trusts model_checksums.json alone."
+original_16 = "3.10"
+
+[domain-58]
+layer = "F"
+title = "Explainable AI, Evaluation and Benchmarking"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/suite.py", "ai/evals/runner.py", "ai/evals/store.py", "ai/evals/schedule.py", "ai/evals/rag_agent.py", "ai/evals/fixtures_retrieval.py", "ai/evals/cases/retrieval_cases.json", "ai/evals/cases/agent_cases.json", "ai/evals/cases/baseline.json", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_ai_operations_surface_api.py", "explainability"]
+gap = "Committed retrieval cases and hand-recorded agent trajectories still lack real-model trajectory evidence, generation-quality/faithfulness scoring and CI execution. However, a real operator-triggered POST /api/safe-platform/evals/run route now calls ai/evals/runner.py::run_and_publish through the model gateway, binds the report to the serving candidate/artifact digest, rate-limits paid calls, files failing reports too, and returns the promotion-gate decision; AIOperations calls this route. ASGI tests prove refusal when the suite cannot run and prove a failing report is filed, but those tests mock the provider. No actual successful provider-backed evaluation report or trajectory was found in the inspected evidence, so evaluation remains PARTIALLY_IMPLEMENTED."
+original_16 = "3.9"
+
+[domain-59]
+layer = "F"
+title = "AI Governance, Privacy and Responsible AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/privacy", "ai/memory/governance.py", "ai/discovery/queue.py"]
+gap = "No licence/terms register for data sources. Discovered technologies go through a review queue that records licence and overlap with these 60 domains and installs nothing (ai/discovery/); it is in-memory, fed by hand, and covers technologies, not data-source terms."
+original_16 = "3.10"
+
+[domain-60]
+layer = "F"
+title = "AI Reliability, Observability and Self-Healing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/breakers.py", "core/health.py", "tracing", "ai/jobs/durable.py"]
+gap = "CI execution blocked by GitHub billing (2026-11-08). Crash-resume for long tasks exists (ai/jobs/durable.py, restart skips completed steps) but no worker or admin job uses it; ai/jobs/runner.py still never replays."
+original_16 = "3.12"

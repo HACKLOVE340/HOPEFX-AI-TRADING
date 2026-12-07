@@ -45,6 +45,7 @@ import aiohttp
 
 from brokers.base import (
     AccountInfo,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -259,8 +260,7 @@ class OANDAStream:
     async def get_positions(self) -> list[Position]:
         """Fetch all open positions."""
         if self._session is None:
-            logger.error("get_positions called before connect()")
-            return []
+            raise BrokerUnavailableError("OANDAStream.get_positions: session not established")
         try:
             url = f"{self._rest_base}/v3/accounts/{self.account_id}/openPositions"
             async with self._session.get(url, timeout=aiohttp.ClientTimeout(total=_DEFAULT_TIMEOUT)) as r:
@@ -296,7 +296,7 @@ class OANDAStream:
                 return out
         except Exception as exc:
             logger.error("get_positions: %s", exc)
-            return []
+            raise BrokerUnavailableError(f"OANDAStream.get_positions failed: {exc}") from exc
 
     async def close_position(self, symbol: str) -> bool:
         """Close all units of a position."""
@@ -330,10 +330,15 @@ class OANDAStream:
     ) -> Order | None:
         """Place a market or limit order."""
         signed_units = _signed_units(side, units)
+        # Toward zero, refused at zero (brokers.oanda._units, ca7769831): int()
+        # sent "0" units for a size below one.
+        from brokers.oanda import _units
+
+        whole_units = _units("buy" if signed_units > 0 else "sell", signed_units)
         body: dict[str, Any] = {
             "order": {
                 "instrument": symbol,
-                "units": str(int(signed_units)),
+                "units": str(whole_units),
                 "type": "MARKET" if order_type == OrderType.MARKET else "LIMIT",
                 "timeInForce": "FOK" if order_type == OrderType.MARKET else "GTC",
             }

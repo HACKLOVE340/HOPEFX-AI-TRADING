@@ -1,0 +1,31 @@
+# Audio2Face-3D: licence record and feasibility, 2026-11-30. Nothing downloaded.
+# Owner decision 2026-11-30: adopted, but measured first beside Rose's viseme
+# lip-sync; never modify or bypass its guardrails; if it cannot run here, it stays off.
+
+[model]
+repo = "nvidia/Audio2Face-3D-v3.0"
+revision = "b74132732fd9a9d29b237bec193ded64c9745e91"  # pragma: allowlist secret
+weights = "network.onnx, 724,844,664 bytes (not downloaded)"
+card = "https://huggingface.co/nvidia/Audio2Face-3D-v3.0 (read at the pinned revision)"
+input = "audio, 1-D float array, resampled to 16 kHz (card)"
+output = "facial motion on skin, tongue, jaw and eyeballs, 2-D float array (card)"
+runtime = "Audio2Face-SDK; acceleration engine TensorRT; designed for NVIDIA GPUs (card)"
+
+[licence]
+name = "NVIDIA Open Model License Agreement"
+url = "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/"
+last_modified = "October 24, 2025 (read at source 2026-11-30)"
+category = "custom (NVIDIA Open); owner adopted this model by name on 2026-11-30"
+required_notice = "Licensed by NVIDIA Corporation under the NVIDIA Open Model License"
+notice_rule = "If the Model is distributed: give recipients a copy of the Agreement and include the notice above in a file named Notice."
+guardrail_clause = "Bypassing, disabling, reducing the efficacy of, or circumventing any technical limitation, safety guardrail or associated hyperparameter, encryption, security, DRM or authentication mechanism ('Guardrail') without a substantially similar Guardrail terminates the licence automatically."
+litigation_clause = "Rights terminate if You bring patent or copyright litigation alleging the Model infringes."
+update_clause = "NVIDIA may update the Agreement to comply with legal and regulatory requirements."
+
+[feasibility]
+status = "OFF: cannot run here"
+evidence = "no NVIDIA GPU in this container (no nvidia-smi, no /dev/nvidia*, torch.cuda.is_available() == False); the card's runtime is Audio2Face-SDK + TensorRT"
+not_attempted = "running network.onnx on CPU onnxruntime without the SDK's pre/post-processing; that would be an unsupported re-implementation, not the model as licensed"
+comparison_with_rose_visemes = "NOT MEASURED (the candidate cannot run)"
+needed_to_proceed = "a host with an NVIDIA GPU and the Audio2Face-3D SDK, approved by the owner; then measure beside the incumbent viseme lip-sync on the same audio"
+unverified = "the Audio2Face-3D SDK's own licence (GitHub API not reachable from here)"

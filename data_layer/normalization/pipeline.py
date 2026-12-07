@@ -43,6 +43,7 @@ Single-tick operations are pure Python for minimal latency.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import os
 from datetime import timezone
@@ -135,18 +136,17 @@ class NormalizationPipeline:
         ):
             return tick
 
-        return GoldTick(
-            symbol=tick.symbol,
+        # dataclasses.replace, not a field-by-field rebuild: a rebuild dropped
+        # the provenance fields (is_synthetic, source_type, ...), so a synthetic
+        # tick left the normaliser labelled as real.
+        return dataclasses.replace(
+            tick,
             timestamp=ts,
             bid=bid,
             ask=ask,
             mid=mid,
-            source=tick.source,
-            quality=tick.quality,
             confidence=confidence,
             spread=round(ask - bid, _PRICE_DECIMALS),
-            lineage_id=tick.lineage_id,
-            raw=tick.raw,
         )
 
     # ── OHLCV normalisation ───────────────────────────────────────────────────

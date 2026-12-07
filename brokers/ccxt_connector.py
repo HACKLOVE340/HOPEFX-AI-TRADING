@@ -33,6 +33,7 @@ from typing import Any
 
 from brokers.base import (
     AccountInfo,
+    BrokerUnavailableError,
     BrokerConnector,
     Order,
     OrderSide,
@@ -81,14 +82,14 @@ class CCXTConnector(BrokerConnector):
     def __init__(self, config: dict[str, Any]):
         super().__init__(config)
         self._exchange_id: str = config.get("exchange", "binance").lower()
-        self._exchange = None
+        self._exchange: Any = None
         self.name = f"CCXT:{self._exchange_id}"
 
     # ── Lifecycle ────────────────────────────────────────────────────────────
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         try:
-            import ccxt
+            import ccxt  # type: ignore[import-untyped]
 
             exchange_class = getattr(ccxt, self._exchange_id)
             params: dict[str, Any] = {
@@ -125,7 +126,7 @@ class CCXTConnector(BrokerConnector):
             self.connected = False
             return False
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         if self._exchange and hasattr(self._exchange, "close"):
             try:
                 import asyncio
@@ -139,7 +140,7 @@ class CCXTConnector(BrokerConnector):
 
     # ── Orders ───────────────────────────────────────────────────────────────
 
-    def place_order(
+    def place_order(  # type: ignore[override]
         self,
         symbol: str,
         side: OrderSide,
@@ -183,7 +184,7 @@ class CCXTConnector(BrokerConnector):
             raise
         return self._parse_order(raw)
 
-    def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:
+    def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:  # type: ignore[override]
         self._require_connected()
         try:
             self._exchange.cancel_order(order_id, symbol)
@@ -192,7 +193,7 @@ class CCXTConnector(BrokerConnector):
             logger.error("Cancel order %s failed: %s", order_id, exc)
             return False
 
-    def get_order(self, order_id: str, symbol: str | None = None) -> Order | None:
+    def get_order(self, order_id: str, symbol: str | None = None) -> Order | None:  # type: ignore[override]
         self._require_connected()
         try:
             raw = self._exchange.fetch_order(order_id, symbol)
@@ -203,7 +204,7 @@ class CCXTConnector(BrokerConnector):
 
     # ── Positions ────────────────────────────────────────────────────────────
 
-    def get_positions(self) -> list[Position]:
+    def get_positions(self) -> list[Position]:  # type: ignore[override]
         self._require_connected()
         try:
             if self._exchange.has.get("fetchPositions"):
@@ -228,10 +229,11 @@ class CCXTConnector(BrokerConnector):
                 )
             return positions
         except Exception as exc:
+            # "Could not read" is not "flat" (Lane 1 item 8).
             logger.error("Fetch positions failed: %s", exc)
-            return []
+            raise BrokerUnavailableError(f"CCXT get_positions failed: {type(exc).__name__}") from exc
 
-    def close_position(self, symbol: str) -> bool:
+    def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         self._require_connected()
         try:
             positions = self.get_positions()
@@ -248,7 +250,7 @@ class CCXTConnector(BrokerConnector):
 
     # ── Account ──────────────────────────────────────────────────────────────
 
-    def get_account_info(self) -> AccountInfo:
+    def get_account_info(self) -> AccountInfo:  # type: ignore[override]
         self._require_connected()
         try:
             bal = self._exchange.fetch_balance()
@@ -274,7 +276,7 @@ class CCXTConnector(BrokerConnector):
 
     # ── Market data ──────────────────────────────────────────────────────────
 
-    def get_market_data(
+    def get_market_data(  # type: ignore[override]
         self,
         symbol: str,
         timeframe: str = "1h",

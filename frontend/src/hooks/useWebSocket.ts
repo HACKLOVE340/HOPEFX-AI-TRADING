@@ -7,6 +7,7 @@
  * - Full message routing → Zustand store
  */
 
+import { PRESENCE_SIGNALS_EVENT } from '../hub/presenceSignals';
 import { useEffect, useRef, useCallback } from 'react';
 import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
@@ -96,7 +97,8 @@ interface WsMessage {
     // AI generations, pushed while they run (private `ai_jobs` channel)
     | 'ai_job_update'
     // The assistant speaking first about risk (private `alerts` channel)
-    | 'ai_notice';
+    | 'ai_notice'
+    | 'presence_signals_changed';
   data?:          unknown;
   auth_required?: boolean;
   code?:          string;
@@ -296,6 +298,12 @@ export function useWebSocket(enabled = true) {
         // open chat listens for this and refetches its notices; the socket
         // hook does not hold chat state.
         window.dispatchEvent(new CustomEvent(AI_NOTICE_EVENT, { detail: msg.data }));
+        break;
+
+      case 'presence_signals_changed':
+        // Content-free by design (api/ai_presence_signals.py): the presence
+        // re-reads its authenticated route rather than trusting the socket.
+        window.dispatchEvent(new CustomEvent(PRESENCE_SIGNALS_EVENT));
         break;
 
       case 'ai_job_update': {

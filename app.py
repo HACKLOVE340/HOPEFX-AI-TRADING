@@ -187,7 +187,7 @@ from api.admin import (
     apply_persisted_risk_settings,
     log_activity,
 )
-from api.platform import init_sentry, setup_rate_limiting
+from api.platform import init_sentry, install_state_unavailable_handler, setup_rate_limiting
 from api.signals import create_signals_router as _create_signals_router
 from config.feature_flags import flags as feature_flags
 from kill_switch import create_kill_switch_router
@@ -533,7 +533,7 @@ def get_db() -> Generator[Session, None, None]:
 # Middleware helpers extracted to core/middleware.py
 
 
-# Background task implementations extracted to core/background_tasks.py
+# Background task implementations extracted to core/task_handles.py
 from core.background_tasks import nuclear_price_bridge as _nuclear_price_bridge
 
 # Startup helpers extracted to core/startup_helpers.py
@@ -559,6 +559,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     from ai.gateway.adapters import start_http_clients
 
     start_http_clients()
+    try:  # optional CPU perception models; registration loads no weights
+        from ai.perception.providers import register_available
+
+        _perception = register_available()
+        if _perception:
+            logger.info("Perception providers registered: %s", ", ".join(_perception))
+    except Exception as _pe:  # perception is optional; never blocks startup
+        logger.warning("Perception provider registration failed: %s", _pe)
     _mark_control_plane_component("configuration", "ready")
     _mark_control_plane_component("startup", "starting")
 
@@ -589,9 +597,30 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_sentry()
     # Task 38: Redis-backed rate limiting
     setup_rate_limiting(_app)
+    # A store that cannot accept a write is an outage, not an endpoint bug:
+    # answer 503 so the operator retries instead of filing a server error.
+    install_state_unavailable_handler(_app)
     # Rebuild in-memory subscription records from persisted users.plan so
     # plan gates survive process restarts (see core/startup_helpers.py).
     _seed_subscriptions_from_user_plans()
+    # WP-13: the chat orchestrator runs under an approved, read-only AgentSpec,
+    # so run_loop's registry governance applies to the live chat path.
+    try:
+        from ai.agent.specs.chat import ensure_chat_agent
+
+        ensure_chat_agent()
+    except Exception as exc:  # chat then refuses tools (fail-closed), app still starts
+        logger.error("chat agent registration failed: %s", exc)
+    # The assistant corpus is registered into the durable knowledge registry.
+    # Never fatal and never empties chat: on any failure it serves from the
+    # bundled, hash-pinned manifest and GET /api/chat/status reports the
+    # degraded state (ai/assistant/corpus_sources.py).
+    try:
+        from ai.assistant.corpus_sources import install_durable_registry_async
+
+        await install_durable_registry_async(timeout=20)
+    except Exception as exc:
+        logger.error("assistant corpus: durable knowledge registry not installed (%s)", type(exc).__name__)
     # Increase the default thread pool so yfinance / blocking I/O calls
     # don't starve when many background tasks are running.
     _io_executor = concurrent_futures.ThreadPoolExecutor(
@@ -841,6 +870,23 @@ async def startup_event():
 
     _enable_stack_dump_signal()
 
+    # Register the startup hooks owned by feature packages before the component
+    # registry is built. `core` may not import these packages (package_register
+    # .toml), so they cannot register themselves incidentally: every import of
+    # finance from execution/ and api/ is inside a function, so on a cold start
+    # nothing has loaded finance by the time the registry is built. Without this
+    # the financial integrity loop would report a missing hook and broker/
+    # internal reconciliation would not run — the exact silent absence the
+    # hook mechanism exists to surface.
+    #
+    # This runs in the composition root, which is the layer entitled to name
+    # every package, and it names the *capability* being registered rather than
+    # calling into it.
+    try:
+        import finance  # noqa: F401  — registers core's financial integrity hook
+    except Exception:  # pragma: no cover - finance is present in this tree
+        logger.exception("Finance startup hooks could not be registered")
+
     _registry = _build_component_registry(app, feature_flags)
     _tasks_done: list[str] = []
     _tasks_failed: list[str] = []
@@ -909,6 +955,20 @@ async def startup_event():
 
         await _start_data_layer_orchestrator(app_state)
         _tasks_done.append("data_layer_orchestrator")
+
+        # Aggregate live ticks into minute bars. Without this the chart has no
+        # moving data at all: the bundled exports are frozen, gold is excluded
+        # from yfinance, and the bar builder — which works — had no subscriber.
+        # Attached here rather than inside the chart endpoint so bars accumulate
+        # from boot, and a chart opened later has something to show.
+        try:
+            from data_layer import get_tick_bar_collector
+
+            _attached = get_tick_bar_collector().attach()
+            _tasks_done.append("tick_bars" if _attached else "tick_bars (no feed to aggregate)")
+        except Exception as exc:
+            logger.warning("tick-bar aggregation could not be started: %s", exc)
+            _tasks_done.append("tick_bars (failed)")
 
         _init_kyc_gateway(app_state)
         _tasks_done.append("kyc_gateway")

@@ -1,0 +1,8 @@
+{
+  "status": "UNMEASURED",
+  "reason": "CANDOR files refused with HTTP 403 on 2026-11-30 ('Access to dataset betterup/candor-tabular is restricted and you are not in the authorized list'); the dataset tree API answers 200, but file downloads need the access request approved. No corpus content was downloaded.",
+  "n": 0,
+  "source": "ai.evals.candor_reference.summarise",
+  "licence": "CANDOR Corpus License v2.2; aggregates only (clause 3(b)(iii))",
+  "measured_at": null
+}

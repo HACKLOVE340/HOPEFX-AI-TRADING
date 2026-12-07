@@ -41,14 +41,14 @@ import pandas as pd
 
 # ML/DL Libraries
 try:
-    import tensorflow as tf
-    from tensorflow.keras.callbacks import (
+    import tensorflow as tf  # type: ignore[import-untyped]
+    from tensorflow.keras.callbacks import (  # type: ignore[import-untyped]
         EarlyStopping,
         ModelCheckpoint,
         ReduceLROnPlateau,
         TerminateOnNaN,
     )
-    from tensorflow.keras.layers import (
+    from tensorflow.keras.layers import (  # type: ignore[import-untyped]
         GRU,
         LSTM,
         Add,
@@ -62,9 +62,9 @@ try:
         MaxPooling1D,
         MultiHeadAttention,
     )
-    from tensorflow.keras.models import Model, load_model
-    from tensorflow.keras.optimizers import AdamW
-    from tensorflow.keras.regularizers import l1_l2
+    from tensorflow.keras.models import Model, load_model  # type: ignore[import-untyped]
+    from tensorflow.keras.optimizers import AdamW  # type: ignore[import-untyped]
+    from tensorflow.keras.regularizers import l1_l2  # type: ignore[import-untyped]
 
     TENSORFLOW_AVAILABLE = True
 except ImportError:
@@ -76,13 +76,13 @@ if not TENSORFLOW_AVAILABLE:
 PYTORCH_AVAILABLE = _importlib_util.find_spec("torch") is not None
 
 try:
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.ensemble import (
+    from sklearn.calibration import CalibratedClassifierCV  # type: ignore[import-untyped]
+    from sklearn.ensemble import (  # type: ignore[import-untyped]
         RandomForestClassifier,
     )
-    from sklearn.feature_selection import SelectFromModel, mutual_info_classif
-    from sklearn.model_selection import TimeSeriesSplit
-    from sklearn.preprocessing import RobustScaler
+    from sklearn.feature_selection import SelectFromModel, mutual_info_classif  # type: ignore[import-untyped]
+    from sklearn.model_selection import TimeSeriesSplit  # type: ignore[import-untyped]
+    from sklearn.preprocessing import RobustScaler  # type: ignore[import-untyped]
 
     SKLEARN_AVAILABLE = True
 except ImportError:
@@ -111,7 +111,7 @@ except ImportError:
     OPTUNA_AVAILABLE = False
 
 try:
-    import shap as _shap_module
+    import shap as _shap_module  # type: ignore[import-untyped]
 
     SHAP_AVAILABLE = True
     del _shap_module
@@ -313,7 +313,9 @@ class AdvancedFeatureEngineer:
             if "high" in df.columns and "low" in df.columns:
                 high_safe = df["high"].clip(lower=1e-10)
                 low_safe = df["low"].clip(lower=1e-10)
-                log_hl = np.log(high_safe / low_safe).fillna(0.0)
+                # np.nan_to_num returns a bare ndarray on current numpy/pandas; keep a Series
+                # (same values) so .rolling() below exists (hosted run 47319785208).
+                log_hl = pd.Series(np.nan_to_num(np.log(high_safe / low_safe), nan=0.0), index=df.index)
                 pk_raw = log_hl.rolling(w, min_periods=1).mean() / (4 * np.log(2))
                 features[f"parkinson_vol_{w}"] = np.sqrt(pk_raw.clip(lower=0.0))
 
@@ -322,8 +324,8 @@ class AdvancedFeatureEngineer:
                 open_safe = df["open"].clip(lower=1e-10)
                 high_safe = df["high"].clip(lower=1e-10)
                 low_safe = df["low"].clip(lower=1e-10)
-                log_ho = np.log(high_safe / open_safe).fillna(0.0)
-                log_lo = np.log(low_safe / open_safe).fillna(0.0)
+                log_ho = pd.Series(np.nan_to_num(np.log(high_safe / open_safe), nan=0.0), index=df.index)
+                log_lo = pd.Series(np.nan_to_num(np.log(low_safe / open_safe), nan=0.0), index=df.index)
                 gk_inner = (0.5 * log_ho**2 - (2 * np.log(2) - 1) * log_lo**2).clip(lower=0)
                 features[f"garman_klass_{w}"] = np.sqrt(gk_inner).rolling(w, min_periods=1).mean()
 
@@ -531,7 +533,7 @@ class AdvancedFeatureEngineer:
                 drop_scores: list[float] = []
                 for _ in range(n_repeats):
                     X_permuted = X.copy()
-                    X_permuted.iloc[:, i] = rng.permutation(X_permuted.iloc[:, i].values)
+                    X_permuted.iloc[:, i] = rng.permutation(X_permuted.iloc[:, i].values)  # type: ignore[arg-type]
                     drop_scores.append(self._evaluate_model(model, X_permuted, y))
                 # Positive value = feature helps; negative = feature hurts
                 importance_dict[feature] = baseline_score - float(np.mean(drop_scores))
@@ -570,7 +572,7 @@ class AdvancedFeatureEngineer:
                 preds = model.predict(X)
                 if y is not None:
                     mae = np.mean(np.abs(preds - y.values))
-                    scale = np.std(y.values) + 1e-9
+                    scale = np.std(y.values) + 1e-9  # type: ignore[arg-type]
                     return float(max(0.0, 1.0 - mae / scale))
                 return 0.5  # no ground truth available
 
@@ -970,7 +972,7 @@ class DeepLearningModel:
         # Monte Carlo Dropout for uncertainty
         n_samples = mc_samples or self.config.mc_dropout_samples
 
-        predictions = {"direction": [], "volatility": [], "return": []}
+        predictions = {"direction": [], "volatility": [], "return": []}  # type: ignore[var-annotated]
 
         for _ in range(n_samples):
             # Enable dropout at inference time
@@ -992,7 +994,7 @@ class DeepLearningModel:
         # Extract predictions
         direction_probs = stats["direction"]["mean"][0]
         direction_map = {0: "down", 1: "neutral", 2: "up"}
-        predicted_direction = direction_map[np.argmax(direction_probs)]
+        predicted_direction = direction_map[np.argmax(direction_probs)]  # type: ignore[index]
         confidence = float(max(direction_probs))
 
         # Uncertainty decomposition
@@ -1034,18 +1036,18 @@ class DeepLearningModel:
             raise RuntimeError("Model not trained")
 
         # Reduce learning rate for gentle updates
-        current_lr = float(self.model.optimizer.learning_rate)
+        current_lr = float(self.model.optimizer.learning_rate)  # type: ignore[union-attr]
         new_lr = current_lr * learning_rate_factor
 
-        self.model.optimizer.learning_rate.assign(new_lr)
+        self.model.optimizer.learning_rate.assign(new_lr)  # type: ignore[union-attr]
 
         # Short fine-tuning
         y_dict = self._prepare_targets(y_new)
 
-        self.model.fit(X_new, y_dict, epochs=1, batch_size=min(32, len(X_new)), verbose=0)
+        self.model.fit(X_new, y_dict, epochs=1, batch_size=min(32, len(X_new)), verbose=0)  # type: ignore[union-attr]
 
         # Restore learning rate
-        self.model.optimizer.learning_rate.assign(current_lr)
+        self.model.optimizer.learning_rate.assign(current_lr)  # type: ignore[union-attr]
 
         logger.info("Online update completed with lr=%s", new_lr)
 
@@ -1167,7 +1169,7 @@ class EnsemblePredictor:
             score: float = 0.5  # safe default before any evaluation
 
             if isinstance(model, DeepLearningModel):
-                result = model.fit(X_train.values, y_train.values, X_val.values, y_val.values)
+                result = model.fit(X_train.values, y_train.values, X_val.values, y_val.values)  # type: ignore[arg-type]
                 score = result.get("best_val_accuracy", result.get("final_direction_accuracy", 0.5))
                 logger.info("  %s: %s epochs, val_accuracy=%s", name, result["epochs_trained"], score)
 
@@ -1260,7 +1262,7 @@ class EnsemblePredictor:
                 probs = []
                 for i in range(len(X_val)):
                     pred = model.predict(X_val.iloc[i : i + 1].values)
-                    probs.append(list(pred.probabilities.values()))
+                    probs.append(list(pred.probabilities.values()))  # type: ignore[union-attr]
                 meta_features.append(np.array(probs))
             elif hasattr(model, "predict_proba"):
                 meta_features.append(model.predict_proba(X_val))
@@ -1269,7 +1271,7 @@ class EnsemblePredictor:
                 meta_features.append(np.eye(3)[preds])  # One-hot
 
         X_meta = np.hstack(meta_features)
-        self.meta_learner.fit(X_meta, y_val)
+        self.meta_learner.fit(X_meta, y_val)  # type: ignore[union-attr]
 
     def _aggregate_feature_importance(self, X: pd.DataFrame):
         """Aggregate feature importance across all models"""
@@ -1323,7 +1325,7 @@ class EnsemblePredictor:
                         confidence = np.max(probs[0])
                         direction_map = {0: "down", 1: "neutral", 2: "up"}
 
-                        model_predictions.append(direction_map.get(pred_class, "neutral"))
+                        model_predictions.append(direction_map.get(pred_class, "neutral"))  # type: ignore[call-overload]
                         model_confidences.append(confidence * weight)
                         model_probabilities.append(
                             {
@@ -1354,8 +1356,8 @@ class EnsemblePredictor:
             )
 
         # Weighted voting for direction
-        vote_weights = defaultdict(float)
-        for pred, conf in zip(model_predictions, model_confidences, strict=False):
+        vote_weights = defaultdict(float)  # type: ignore[var-annotated]
+        for pred, conf in zip(model_predictions, model_confidences, strict=False):  # type: ignore[assignment]
             vote_weights[pred] += conf
 
         final_prediction = max(vote_weights.items(), key=lambda x: x[1])[0]
@@ -1363,9 +1365,9 @@ class EnsemblePredictor:
         confidence = vote_weights[final_prediction] / total_weight if total_weight > 0 else 0
 
         # Aggregate probabilities
-        avg_probs = defaultdict(float)
+        avg_probs = defaultdict(float)  # type: ignore[var-annotated]
         for probs, weight in zip(model_probabilities, model_confidences, strict=False):
-            for key, val in probs.items():
+            for key, val in probs.items():  # type: ignore[union-attr]
                 avg_probs[key] += val * weight / total_weight if total_weight > 0 else val / len(model_probabilities)
 
         # Uncertainty = disagreement between models
@@ -1378,7 +1380,7 @@ class EnsemblePredictor:
             symbol="unknown",
             timestamp=datetime.now(UTC),
             target=PredictionTarget.DIRECTION,
-            prediction=final_prediction,
+            prediction=final_prediction,  # type: ignore[arg-type]
             confidence=confidence,
             probabilities=dict(avg_probs),
             epistemic_uncertainty=disagreement,
@@ -1599,7 +1601,7 @@ class EnhancedMLPredictor:
 
         # Add meta-learner if stacking
         if use_stacking and SKLEARN_AVAILABLE:
-            from sklearn.linear_model import LogisticRegression
+            from sklearn.linear_model import LogisticRegression  # type: ignore[import-untyped]
 
             self.ensemble.meta_learner = LogisticRegression(multi_class="multinomial", max_iter=1000)
 
@@ -1706,7 +1708,7 @@ class EnhancedMLPredictor:
             self._walk_forward_fit(X, y, n_splits=n_splits, gap=gap)
         else:
             logger.info("Fitting on %d samples (single 80/20 split)...", len(X))
-            self.ensemble.fit(X, y, validation_split=validation_split)
+            self.ensemble.fit(X, y, validation_split=validation_split)  # type: ignore[union-attr]
 
         self.is_fitted = True
         logger.info("Fitting completed successfully")
@@ -1734,7 +1736,7 @@ class EnhancedMLPredictor:
         """
         if not SKLEARN_AVAILABLE:
             logger.warning("sklearn not available — falling back to single static split")
-            self.ensemble.fit(X, y, validation_split=0.2)
+            self.ensemble.fit(X, y, validation_split=0.2)  # type: ignore[union-attr]
             return
 
         tscv = TimeSeriesSplit(n_splits=n_splits, gap=gap)
@@ -1764,7 +1766,7 @@ class EnhancedMLPredictor:
                 continue
 
             fold_val_scores: dict = {}
-            for name, model in self.ensemble.models.items():
+            for name, model in self.ensemble.models.items():  # type: ignore[union-attr]
                 try:
                     if SKLEARN_AVAILABLE and hasattr(model, "fit"):
                         model.fit(X_train, y_train)
@@ -1800,7 +1802,7 @@ class EnhancedMLPredictor:
 
         # Re-fit on the full dataset for production use
         logger.info("Re-fitting ensemble on full dataset (%d bars) for production...", len(X))
-        self.ensemble.fit(X, y, validation_split=0.1)
+        self.ensemble.fit(X, y, validation_split=0.1)  # type: ignore[union-attr]
 
     def predict(self, df: pd.DataFrame) -> Prediction | None:
         """
@@ -1813,7 +1815,7 @@ class EnhancedMLPredictor:
         start_time = datetime.now(UTC)
 
         try:
-            prediction = self.ensemble.predict(df)
+            prediction = self.ensemble.predict(df)  # type: ignore[union-attr]
             prediction.inference_time_ms = (datetime.now(UTC) - start_time).total_seconds() * 1000
 
             # Record prediction

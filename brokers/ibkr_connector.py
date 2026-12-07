@@ -39,6 +39,7 @@ from typing import Any
 from brokers.base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -59,7 +60,7 @@ except ImportError:
 
 # ib_insync — required for this connector
 try:
-    from ib_insync import (
+    from ib_insync import (  # type: ignore[import-not-found]
         CFD,
         IB,
         Commodity,
@@ -179,7 +180,10 @@ class IBKRConnector(BrokerConnector):
                 "host": self._cfg.host,
                 "port": self._cfg.port,
                 "client_id": self._cfg.client_id,
-                "rate_limit_rps": 10.0,
+                # `rate_limit_rps` was here and did nothing: this connector speaks the TWS
+                # socket through ib_insync, which paces its own requests, and no path here
+                # awaits `throttle()`. `BrokerConnector.__init__` now warns when the key is
+                # set without a limiter in use, which is how the decoration was found.
             }
         )
 
@@ -206,7 +210,7 @@ class IBKRConnector(BrokerConnector):
     # Connection lifecycle
     # ------------------------------------------------------------------
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         """
         Connect to TWS/Gateway with exponential-backoff retry.
 
@@ -296,7 +300,7 @@ class IBKRConnector(BrokerConnector):
         )
         return False
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         """Disconnect from TWS/Gateway and stop heartbeat."""
         self._running = False
         try:
@@ -420,7 +424,7 @@ class IBKRConnector(BrokerConnector):
             # Default: Commodity (spot-equivalent)
             c = Commodity(_XAUUSD_SYMBOL, _XAUUSD_EXCHANGE, _XAUUSD_CURRENCY)
 
-        self._ib.qualifyContracts(c)
+        self._ib.qualifyContracts(c)  # type: ignore[union-attr]
         return c
 
     def _make_contract(self, symbol: str, instrument: str = "commodity") -> Contract:
@@ -453,7 +457,7 @@ class IBKRConnector(BrokerConnector):
 
             base, quote = sym[:3], sym[3:]
             c = Forex(sym, baseCurrency=base, currency=quote)
-            self._ib.qualifyContracts(c)
+            self._ib.qualifyContracts(c)  # type: ignore[union-attr]
             return c
 
         # Silver / other metals
@@ -461,21 +465,21 @@ class IBKRConnector(BrokerConnector):
             from ib_insync import Commodity
 
             c = Commodity("XAGUSD", "SMART", "USD")
-            self._ib.qualifyContracts(c)
+            self._ib.qualifyContracts(c)  # type: ignore[union-attr]
             return c
 
         # Default: treat as US equity on SMART
         from ib_insync import Stock
 
         c = Stock(symbol, "SMART", _XAUUSD_CURRENCY)
-        self._ib.qualifyContracts(c)
+        self._ib.qualifyContracts(c)  # type: ignore[union-attr]
         return c
 
     # ------------------------------------------------------------------
     # Order placement
     # ------------------------------------------------------------------
 
-    def place_order(
+    def place_order(  # type: ignore[override]
         self,
         symbol: str,
         side: OrderSide,
@@ -574,7 +578,7 @@ class IBKRConnector(BrokerConnector):
             self._capture_sentry(exc)
             raise
 
-    def cancel_order(self, order_id: str) -> bool:
+    def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """Cancel an open order by order ID."""
         if not self.connected or not self._ib:
             logger.error("IBKRConnector.cancel_order: not connected.")
@@ -592,7 +596,7 @@ class IBKRConnector(BrokerConnector):
             self._capture_sentry(exc)
             return False
 
-    def get_order(self, order_id: str) -> Order | None:
+    def get_order(self, order_id: str) -> Order | None:  # type: ignore[override]
         """Retrieve order by ID."""
         if not self.connected or not self._ib:
             return None
@@ -616,11 +620,10 @@ class IBKRConnector(BrokerConnector):
     # Positions
     # ------------------------------------------------------------------
 
-    def get_positions(self) -> list[Position]:
+    def get_positions(self) -> list[Position]:  # type: ignore[override]
         """Return all open positions."""
         if not self.connected or not self._ib:
-            logger.error("IBKRConnector.get_positions: not connected.")
-            return []
+            raise BrokerUnavailableError("IBKRConnector.get_positions: not connected.")
         try:
             result: list[Position] = []
             for pos in self._ib.positions(account=self._account_id or ""):
@@ -657,9 +660,9 @@ class IBKRConnector(BrokerConnector):
         except Exception as exc:
             logger.error("IBKRConnector.get_positions error: %s", exc)
             self._capture_sentry(exc)
-            return []
+            raise BrokerUnavailableError(f"IBKRConnector.get_positions failed: {exc}") from exc
 
-    def close_position(self, symbol: str) -> bool:
+    def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close all open positions for *symbol* at market."""
         if not self.connected or not self._ib:
             logger.error("IBKRConnector.close_position: not connected.")
@@ -718,7 +721,7 @@ class IBKRConnector(BrokerConnector):
     # Account info
     # ------------------------------------------------------------------
 
-    def get_account_info(self) -> AccountInfo:
+    def get_account_info(self) -> AccountInfo:  # type: ignore[override]
         """Return current account summary."""
         if not self.connected or not self._ib:
             raise RuntimeError("IBKRConnector.get_account_info: not connected.")
@@ -752,7 +755,7 @@ class IBKRConnector(BrokerConnector):
     # Market data
     # ------------------------------------------------------------------
 
-    def get_market_data(
+    def get_market_data(  # type: ignore[override]
         self,
         symbol: str,
         timeframe: str = "1 hour",

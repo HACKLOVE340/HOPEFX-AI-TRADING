@@ -1,0 +1,235 @@
+{
+  "suite": "rag",
+  "source": "ai/assistant/platform_facts.md + ai/assistant/platform_pages.json",
+  "retriever": "ai.assistant.knowledge.rank over facts+pages (ai/evals/fixtures_retrieval.py)",
+  "split": {
+    "seed": 3,
+    "holdout_fraction": 0.3,
+    "fn": "ai.evals.rag_agent.split_held_out"
+  },
+  "cases": [
+    {
+      "id": "r01",
+      "query": "What is the default maximum risk per trade as a share of equity?",
+      "relevant_ids": [
+        "fact:risk-management-and-the-kill-switch"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "held_out"
+    },
+    {
+      "id": "r02",
+      "query": "What halts trading immediately until an operator resets it?",
+      "relevant_ids": [
+        "fact:risk-management-and-the-kill-switch"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "held_out"
+    },
+    {
+      "id": "r03",
+      "query": "Which two switches must be set before live trading can run?",
+      "relevant_ids": [
+        "fact:paper-trading-and-live-trading"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "held_out"
+    },
+    {
+      "id": "r04",
+      "query": "Why is inference refused when the registered model is too old?",
+      "relevant_ids": [
+        "fact:the-machine-learning-models"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r05",
+      "query": "When a model in the chain fails with a rate limit, is the next one tried, and is a refusal retried?",
+      "relevant_ids": [
+        "fact:how-ai-answers-are-routed-the-model-gateway"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r06",
+      "query": "Where does a superadmin change which language model answers chat?",
+      "relevant_ids": [
+        "fact:changing-which-model-answers",
+        "page:/ai-core"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "held_out"
+    },
+    {
+      "id": "r07",
+      "query": "How big can an image attached to the assistant be?",
+      "relevant_ids": [
+        "fact:the-ai-assistant-and-images"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r08",
+      "query": "Is model-written strategy code executed on the server by default?",
+      "relevant_ids": [
+        "fact:ai-strategy-generator"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r09",
+      "query": "Which plans unlock pages, and who bypasses plan gates?",
+      "relevant_ids": [
+        "fact:plans-and-access"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r10",
+      "query": "How are card deposits credited to the wallet and are withdrawals screened?",
+      "relevant_ids": [
+        "fact:wallet-and-payments"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "held_out"
+    },
+    {
+      "id": "r11",
+      "query": "How do I run a local Ollama model so the AI works without an API key?",
+      "relevant_ids": [
+        "fact:running-a-local-model-with-ollama"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r12",
+      "query": "Do the supervised ML models and PPO share optimizer weights?",
+      "relevant_ids": [
+        "fact:shared-ml-rl-learning-lifecycle-code-backed",
+        "fact:shared-machine-learning-and-reinforcement-learning"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r13",
+      "query": "Which page shows progress against the challenge daily loss and drawdown rules?",
+      "relevant_ids": [
+        "page:/prop-firm",
+        "fact:prop-firm-mode"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r14",
+      "query": "Where can I size a position from my stop and the risk I accept?",
+      "relevant_ids": [
+        "page:/risk-calculator"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r15",
+      "query": "Which page shows scheduled releases that move the market?",
+      "relevant_ids": [
+        "page:/calendar"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r16",
+      "query": "Where do I see the audit log of every privileged action?",
+      "relevant_ids": [
+        "page:/audit"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r17",
+      "query": "Which page runs a strategy over a date range on historical data?",
+      "relevant_ids": [
+        "page:/backtest"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r18",
+      "query": "Where do I verify my identity before a withdrawal?",
+      "relevant_ids": [
+        "page:/kyc"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r19",
+      "query": "Which page tells me whether the strategy survives out of sample?",
+      "relevant_ids": [
+        "page:/walk-forward"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "held_out"
+    },
+    {
+      "id": "r20",
+      "query": "Where can I see training runs, the model registry and promotion gates?",
+      "relevant_ids": [
+        "page:/ml-ops"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    },
+    {
+      "id": "r21",
+      "query": "Does a personal paper fill need a fresh quote?",
+      "relevant_ids": [
+        "fact:broker-free-personal-paper-lifecycle-2026-10-05"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "held_out"
+    },
+    {
+      "id": "r22",
+      "query": "Which chart tabs use the ML inference engine to annotate price charts?",
+      "relevant_ids": [
+        "fact:chart-ai-and-pattern-detection"
+      ],
+      "k": 5,
+      "min_recall": 0.5,
+      "split": "dev"
+    }
+  ]
+}

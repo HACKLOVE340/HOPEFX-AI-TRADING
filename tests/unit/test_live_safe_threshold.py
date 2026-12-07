@@ -414,18 +414,23 @@ class TestMarginCheck:
         report = asyncio.run(run())
         assert report is None
 
-    def test_skips_check_when_no_broker(self):
+    def test_refuses_when_no_broker(self):
+        # Re-pinned (HFX-MARGIN-013): this asserted the skip, i.e. that an
+        # unmeasurable margin gate passes the order.
         from execution.engine import ExecutionEngine
 
-        engine = ExecutionEngine.__new__(ExecutionEngine)
+        class _Risk:
+            def check_pre_trade(self, *_a, **_k):
+                return True, ""
+
+        engine = ExecutionEngine(broker_manager=None, risk_manager=_Risk())
         engine._broker = None
-        engine._total_blocks = 0
 
         async def run():
             return await engine._check_margin(_make_request(), 0.0)
 
         result = asyncio.run(run())
-        assert result is None
+        assert result is not None
 
 
 # ─────────────────────────────────────────────────────────────────────────────

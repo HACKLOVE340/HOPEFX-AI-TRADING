@@ -214,6 +214,10 @@ docker compose up -d
 # Accounts: the app seeds superadmin@, admin@ and trader@hopefx.io at startup
 # from the BOOTSTRAP_* passwords in .env. This re-runs the superadmin seed
 # explicitly and is safe to skip.
+# The seeded superadmin has no TOTP. It can sign in, but every Super Admin
+# route refuses it until it enrols (POST /api/auth/2fa/setup, then
+# /api/auth/2fa/confirm with a code) and signs in again with a code. No
+# setting skips this.
 docker compose exec app python3 scripts/bootstrap_prod.py
 
 # Check logs

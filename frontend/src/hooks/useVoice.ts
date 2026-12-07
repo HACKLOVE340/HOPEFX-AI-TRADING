@@ -17,7 +17,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from './useApi';
 import { publishSpeech, SILENT } from '../hub/speechBus';
 import { attachVoiceLevel, detachVoiceLevel } from '../hub/voiceLevel';
-import { claimVoicePlayback, stopVoicePlayback, type VoicePlaybackLease } from '../hub/voicePlayback';
+import { markReplyAudioEnd, markReplyAudioStart, markUserSpeechEnd } from '../hub/turnRecorder';
+import { claimVoicePlayback, interruptVoicePlayback, stopVoicePlayback, type VoicePlaybackLease } from '../hub/voicePlayback';
 import { pronounce } from '../hub/pronunciation';
 
 // ── Cloud TTS availability (cached once per page load) ────────────────────────
@@ -27,6 +28,8 @@ import { pronounce } from '../hub/pronunciation';
 let _cloudTtsProbe: Promise<boolean> | null = null;
 const MAX_CLOUD_AUDIO_BYTES = 10 * 1024 * 1024;
 const MAX_CLOUD_RECORDING_MS = 30_000;
+/** Web Speech that has not fired `onstart` by then is reported as not started. */
+export const BROWSER_SPEECH_START_TIMEOUT_MS = 5_000;
 function cloudTtsAvailable(): Promise<boolean> {
   if (_cloudTtsProbe) return _cloudTtsProbe;
   _cloudTtsProbe = voiceApi
@@ -172,8 +175,13 @@ export function speechText(markdown: string): string {
 }
 
 
-export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = {}): UseVoice {
+export function useVoice(
+  lang = 'en-US',
+  options: { filteredInput?: boolean; surface?: 'chat' | 'presence' } = {},
+): UseVoice {
   const filteredInput = options.filteredInput === true;
+  // The presence's voice declares itself, so api/voice.py can apply PRESENCE_ROLE.
+  const surface = options.surface === 'presence' ? 'presence' : 'chat';
   const browserSttSupported = getRecognitionCtor() !== null;
   const recorderSupported = typeof MediaRecorder !== 'undefined'
     && typeof navigator !== 'undefined'
@@ -194,6 +202,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
   const [microphoneStatus, setMicrophoneStatus] = useState('');
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const playbackOwnerRef = useRef<symbol>(Symbol('useVoice'));
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -355,7 +364,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
           : actualMimeType.includes('ogg') ? 'ogg' : 'webm';
         setTranscribing(true);
         try {
-          const response = await voiceApi.stt(audio, `voice-message.${extension}`);
+          const response = await voiceApi.stt(audio, `voice-message.${extension}`, surface);
           if (!mountedRef.current) return;
           const text = String(response.data?.text ?? '').trim();
           setTranscript(text);
@@ -377,7 +386,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         if (captureId === cloudCaptureIdRef.current) stopRecorderSafely(recorder);
       }, MAX_CLOUD_RECORDING_MS);
     }).catch(reportCaptureError);
-  }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely]);
+  }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely, surface]);
 
   const stopListening = useCallback((discard = false) => {
     const recognition = recRef.current;
@@ -408,6 +417,8 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
 
   const startListening = useCallback((onFinal?: (text: string) => void) => {
     if (transcribing) return;
+    // Barge-in: the user is starting to speak, so the voice stops now.
+    interruptVoicePlayback();
     const Ctor = getRecognitionCtor();
     if (!Ctor) {
       if (cloudSttAvailable && recorderSupported) void startCloudRecording(onFinal);
@@ -424,6 +435,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
       const clean = text.trim();
       if (!clean || delivered || recRef.current !== rec) return;
       delivered = true;
+      markUserSpeechEnd();
       onFinal?.(clean);
     };
 
@@ -543,6 +555,10 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
   // It never cancels a different owner's speech because the coordinator removes
   // this lease before invoking the callback.
   const cancelOwnedPlayback = useCallback(() => {
+    // Barge-in / preemption: cancel the provider request too, so a reply the
+    // user interrupted is not synthesised (and billed) after the fact.
+    try { ttsAbortRef.current?.abort(); } catch { /* ignore */ }
+    ttsAbortRef.current = null;
     stopCloudAudio();
     if (ttsAvailable()) {
       try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
@@ -552,7 +568,8 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
       setSpokenText('');
       setSpeechProgress(null);
     }
-    publishSpeech(SILENT);
+    // No publish here: the lease is already gone, and the speech bus goes
+    // silent by itself when the lease that published its frame ends (R-91).
   }, [stopCloudAudio]);
 
   const cancelSpeak = useCallback(() => {
@@ -570,7 +587,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         setSpeaking(false);
         setSpokenText('');
         setSpeechProgress(null);
-        publishSpeech(SILENT);
+        publishSpeech(SILENT, lease);
         lease.release();
       }
       return;
@@ -593,35 +610,56 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         if (!lease.isCurrent() || text.length === 0 || typeof event.charIndex !== 'number') return;
         const progress = Math.max(0, Math.min(1, event.charIndex / text.length));
         setSpeechProgress(progress);
-        publishSpeech({ utterance: text, progress, speaking: true });
+        publishSpeech({ utterance: text, progress, speaking: true }, lease);
       };
       const finish = () => {
         if (!lease.isCurrent()) return;
         setSpeaking(false);
         setSpokenText('');
         setSpeechProgress(null);
-        publishSpeech(SILENT);
+        publishSpeech(SILENT, lease);
         lease.release();
       };
-      utterance.onend = finish;
+      // Speaking is a measured event (R-45): it begins when the browser says the
+      // utterance started, not when it was handed over. On iPad, Safari can
+      // accept an utterance and never start it, and the presence then said
+      // "Speaking" while nothing was heard (owner report, 2026-12-01).
+      let started = false;
+      const watchdog = window.setTimeout(() => {
+        if (started || !lease.isCurrent()) return;
+        setVoiceError('Browser speech did not start.');
+        finish();
+      }, BROWSER_SPEECH_START_TIMEOUT_MS);
+      utterance.onstart = () => {
+        if (!lease.isCurrent()) return;
+        started = true;
+        window.clearTimeout(watchdog);
+        markReplyAudioStart();
+        setSpeaking(true);
+        setSpokenText(text);
+        setSpeechProgress(null);
+        publishSpeech({ utterance: text, progress: null, speaking: true }, lease);
+      };
+      utterance.onend = () => {
+        window.clearTimeout(watchdog);
+        markReplyAudioEnd();
+        finish();
+      };
       utterance.onerror = () => {
+        window.clearTimeout(watchdog);
         if (!lease.isCurrent()) return;
         setVoiceError('Browser speech playback failed.');
         finish();
       };
       window.speechSynthesis.speak(utterance);
       setVoiceError(null);
-      setSpeaking(true);
-      setSpokenText(text);
-      setSpeechProgress(null);
-      publishSpeech({ utterance: text, progress: null, speaking: true });
     } catch {
       if (!lease.isCurrent()) return;
       setVoiceError('Browser speech playback could not start.');
       setSpeaking(false);
       setSpokenText('');
       setSpeechProgress(null);
-      publishSpeech(SILENT);
+      publishSpeech(SILENT, lease);
       lease.release();
     }
   }, [lang]);
@@ -656,7 +694,9 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
           fallBackToBrowser();
           return;
         }
-        return voiceApi.tts(spoken).then((response) => {
+        const controller = new AbortController();
+        ttsAbortRef.current = controller;
+        return voiceApi.tts(spoken, undefined, { signal: controller.signal, surface }).then((response) => {
           if (!lease.isCurrent()) return;
           try {
             objectUrl = URL.createObjectURL(response.data as Blob);
@@ -673,24 +713,32 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
               if (Number.isFinite(duration) && duration > 0) {
                 const progress = Math.max(0, Math.min(1, audio.currentTime / duration));
                 setSpeechProgress(progress);
-                publishSpeech({ utterance: spoken, progress, speaking: true });
+                publishSpeech({ utterance: spoken, progress, speaking: true }, lease);
               }
             };
             audio.onended = () => {
               if (!lease.isCurrent()) return;
+              markReplyAudioEnd();
               stopCloudAudio();
               objectUrl = null;
               setSpeaking(false);
               setSpokenText('');
               setSpeechProgress(null);
-              publishSpeech(SILENT);
+              publishSpeech(SILENT, lease);
               lease.release();
             };
             audio.onerror = fallBackToBrowser;
-            setSpeaking(true);
-            setSpokenText(spoken);
-            setSpeechProgress(null);
-            publishSpeech({ utterance: spoken, progress: null, speaking: true });
+            // Speaking starts when sound starts (the element's `playing`
+            // event), not when the reply arrived: an autoplay refusal or a
+            // slow decode must not show a talking face over silence.
+            audio.onplaying = () => {
+              if (!lease.isCurrent()) return;
+              markReplyAudioStart();
+              setSpeaking(true);
+              setSpokenText(spoken);
+              setSpeechProgress(null);
+              publishSpeech({ utterance: spoken, progress: null, speaking: true }, lease);
+            };
             void audio.play().catch(fallBackToBrowser);
           } catch {
             fallBackToBrowser();
@@ -698,7 +746,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         });
       })
       .catch(fallBackToBrowser);
-  }, [cancelOwnedPlayback, speakWebSpeech, stopCloudAudio]);
+  }, [cancelOwnedPlayback, speakWebSpeech, stopCloudAudio, surface]);
 
   // Cancel any in-flight speech/recognition on unmount. Do not upload a partial
   // recording after navigation; always release the microphone tracks.

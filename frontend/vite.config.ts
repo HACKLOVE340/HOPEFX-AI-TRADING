@@ -159,12 +159,31 @@ export default defineConfig({
     outDir: '../static',
     emptyOutDir: true,
 
-    // Vite 8 / Rolldown hoists shared modules (panels, UI primitives, store)
-    // into the first chunk that imports them. The app-account chunk includes
-    // the full shared component library because SubAccounts.tsx imports from
-    // the components barrel. Raw size is ~963 kB but gzipped is ~289 kB —
-    // well within acceptable range for a trading platform. The limit is raised
-    // to suppress the false warning; the superadmin chunk is split separately.
+    // Only vendor and genuinely-shared module groups are named here. Route-name
+    // groups (app-superadmin, app-account, app-settings, app-analytics, app-social,
+    // app-admin, app-nuclear, app-platform-config) were REMOVED 2026-11-17 after
+    // measuring them, and the reason is the hazard this file used to describe as a
+    // virtue: Rolldown hoists shared modules (component barrel, stores, UI
+    // primitives) into the chunk that first imports them, so putting a page's files
+    // in a named chunk also puts the modules the ENTRY needs in it — and one static
+    // import of one shared symbol makes the whole chunk eager for every visitor.
+    // Measured A/B on this tree, counting what index.html asks the browser to fetch
+    // before it can paint (raw / gzip of the entry plus its modulepreload set):
+    //   with the route groups   11 files  3,187 kB / 808 kB  (largest: app-superadmin 1,490 kB)
+    //   without them             8 files  1,060 kB / 314 kB  (largest: app-panels 520 kB)
+    // Total build size is unchanged (4.90 → 4.95 MB) and the file count rises
+    // (102 → 248), which HTTP/2 plus the content-hash `immutable` policy in
+    // core/page_routes.py absorbs; per-route code now downloads when the route is
+    // opened, which is what the 89 `lazy()` boundaries in src/App.tsx were for.
+    //
+    // The comment here used to read "Raw size is ~963 kB but gzipped is ~289 kB —
+    // well within acceptable range for a trading platform", and raised this limit to
+    // 1000 to "suppress the false warning". The size was acceptable; the reach was
+    // not. Every page paid it, including the login screen, which has no superadmin
+    // anything on it. The limit stays at 1000 because the lazy route chunks do
+    // legitimately reach it (themeTokens is 719 kB), and a warning on a chunk nobody
+    // preloads is not the signal worth having — the signal is `npm run build` output
+    // plus `scripts/frontend_initial_payload.py`, which measures the eager set.
     chunkSizeWarningLimit: 1000,
     // Vite 6 defaults to safari14 in its esbuild target, which cannot
     // transform destructuring-with-defaults used by @tanstack/react-query v5.
@@ -222,57 +241,6 @@ export default defineConfig({
               id.includes('components/ThemeContext') ||
               id.includes('components/ThemeToggle')) {
             return 'app-ui';
-          }
-          // ── App: SuperAdmin dashboard + all its sections ───────────────────
-          if (id.includes('pages/SuperAdminDashboard') ||
-              id.includes('pages/superadmin/')) {
-            return 'app-superadmin';
-          }
-          // ── App: AI / Nuclear feature (large) ─────────────────────────────
-          if (id.includes('features/chart-bot') ||
-              id.includes('pages/NuclearDashboardPage')) {
-            return 'app-nuclear';
-          }
-          // ── App: Admin / security pages ────────────────────────────────────
-          if (id.includes('pages/AdminPanel') ||
-              id.includes('pages/SecurityDashboard') ||
-              id.includes('pages/AuditLog') ||
-              id.includes('pages/WhitelabelAdmin')) {
-            return 'app-admin';
-          }
-          // ── App: Analytics pages ───────────────────────────────────────────
-          if (id.includes('pages/Performance') ||
-              id.includes('pages/CorrelationDashboard') ||
-              id.includes('pages/TCADashboard') ||
-              id.includes('pages/WalkForward') ||
-              id.includes('pages/ABTesting')) {
-            return 'app-analytics';
-          }
-          // ── App: Social / community pages ──────────────────────────────────
-          if (id.includes('pages/CopyTrading') ||
-              id.includes('pages/Leaderboard') ||
-              id.includes('pages/SocialFeed') ||
-              id.includes('pages/Marketplace') ||
-              id.includes('pages/Affiliate')) {
-            return 'app-social';
-          }
-          // ── App: Platform configuration (heavy — split from settings chunk) ─
-          // PlatformConfiguration.tsx is ~55 kB and only loaded when the user
-          // opens Settings → Platform Config.
-          if (id.includes('pages/settings/PlatformConfiguration')) {
-            return 'app-platform-config';
-          }
-          // ── App: Settings sub-sections ─────────────────────────────────────
-          if (id.includes('pages/settings/') || id.includes('pages/Settings')) {
-            return 'app-settings';
-          }
-          // ── App: Account pages ─────────────────────────────────────────────
-          if (id.includes('pages/Profile') ||
-              id.includes('pages/Wallet') ||
-              id.includes('pages/SubAccounts') ||
-              id.includes('pages/EliteDashboard') ||
-              id.includes('pages/TwoFactorSetup')) {
-            return 'app-account';
           }
         },
       },

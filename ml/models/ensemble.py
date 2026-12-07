@@ -137,7 +137,7 @@ class EnsemblePredictor(BaseMLModel):
         }
 
         # Individual models
-        self.models = {}
+        self.models = {}  # type: ignore[var-annotated]
 
         # Performance tracking
         self.model_performance = {
@@ -158,11 +158,11 @@ class EnsemblePredictor(BaseMLModel):
         }
 
         # Scalers
-        self.scaler_X = None
-        self.scaler_y = None
+        self.scaler_X: Any = None
+        self.scaler_y: Any = None
 
         # Prediction history for confidence calibration
-        self.prediction_history = []
+        self.prediction_history = []  # type: ignore[var-annotated]
 
     def build(self) -> None:
         """Build all component models."""
@@ -193,9 +193,9 @@ class EnsemblePredictor(BaseMLModel):
     def _build_lstm(self):
         """Build LSTM component."""
         try:
-            from tensorflow.keras.layers import LSTM, BatchNormalization, Dense, Dropout
-            from tensorflow.keras.models import Sequential
-            from tensorflow.keras.optimizers import Adam
+            from tensorflow.keras.layers import LSTM, BatchNormalization, Dense, Dropout  # type: ignore[import-untyped]
+            from tensorflow.keras.models import Sequential  # type: ignore[import-untyped]
+            from tensorflow.keras.optimizers import Adam  # type: ignore[import-untyped]
 
             model = Sequential(
                 [
@@ -229,7 +229,7 @@ class EnsemblePredictor(BaseMLModel):
     def _build_random_forest(self):
         """Build Random Forest component."""
         try:
-            from sklearn.ensemble import RandomForestRegressor
+            from sklearn.ensemble import RandomForestRegressor  # type: ignore[import-untyped]
 
             self.models["random_forest"] = RandomForestRegressor(
                 n_estimators=100,
@@ -356,7 +356,7 @@ class EnsemblePredictor(BaseMLModel):
             self.build()
 
         try:
-            from sklearn.preprocessing import MinMaxScaler
+            from sklearn.preprocessing import MinMaxScaler  # type: ignore[import-untyped]
 
             # Scale data
             self.scaler_X = MinMaxScaler()
@@ -376,7 +376,7 @@ class EnsemblePredictor(BaseMLModel):
                 self.logger.info("Training LSTM...")
                 X_lstm, y_lstm = self._prepare_lstm_sequences(data_scaled)
 
-                from tensorflow.keras.callbacks import EarlyStopping
+                from tensorflow.keras.callbacks import EarlyStopping  # type: ignore[import-untyped]
 
                 early_stop = EarlyStopping(patience=10, restore_best_weights=True)
 
@@ -651,14 +651,14 @@ class EnsemblePredictor(BaseMLModel):
             return None
 
         # Calculate accuracy
-        accuracy = perf["correct"] / perf["total"]
+        accuracy = perf["correct"] / perf["total"]  # type: ignore[operator]
 
         # Calculate recent MSE factor
         if perf["recent_errors"]:
-            recent_mse = np.mean([e**2 for e in perf["recent_errors"][-20:]])
+            recent_mse = np.mean([e**2 for e in perf["recent_errors"][-20:]])  # type: ignore[index]
             mse_factor = 1.0 / (1.0 + recent_mse)
         else:
-            mse_factor = 0.5
+            mse_factor = 0.5  # type: ignore[assignment]
 
         # Combine factors
         confidence = accuracy * 0.6 + mse_factor * 0.4
@@ -672,16 +672,16 @@ class EnsemblePredictor(BaseMLModel):
         perf = self.model_performance[model_name]
         error = prediction - actual
 
-        perf["total"] += 1
-        perf["recent_errors"].append(error)
-        perf["recent_errors"] = perf["recent_errors"][-100:]  # Keep last 100
+        perf["total"] += 1  # type: ignore[operator]
+        perf["recent_errors"].append(error)  # type: ignore[attr-defined]
+        perf["recent_errors"] = perf["recent_errors"][-100:]  # type: ignore[index]  # Keep last 100
 
         # Direction accuracy
         if (prediction > 0 and actual > 0) or (prediction < 0 and actual < 0):
-            perf["correct"] += 1
+            perf["correct"] += 1  # type: ignore[operator]
 
         # Update MSE
-        perf["mse"] = np.mean([e**2 for e in perf["recent_errors"]])
+        perf["mse"] = np.mean([e**2 for e in perf["recent_errors"]])  # type: ignore[attr-defined]
 
         # Update weights if dynamic
         if self.dynamic_weights:
@@ -710,9 +710,9 @@ class EnsemblePredictor(BaseMLModel):
             "weights": self.model_weights.copy(),
             "performance": {
                 name: {
-                    "accuracy": perf["correct"] / perf["total"] if perf["total"] > 0 else 0,
+                    "accuracy": perf["correct"] / perf["total"] if perf["total"] > 0 else 0,  # type: ignore[operator]
                     "total_predictions": perf["total"],
-                    "recent_mse": np.mean([e**2 for e in perf["recent_errors"][-20:]]) if perf["recent_errors"] else 0,
+                    "recent_mse": np.mean([e**2 for e in perf["recent_errors"][-20:]]) if perf["recent_errors"] else 0,  # type: ignore[index]
                 }
                 for name, perf in self.model_performance.items()
                 if name in self.models

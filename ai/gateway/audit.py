@@ -16,6 +16,7 @@ can be recognised as identical without the text being retained anywhere.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import logging
 import math
@@ -298,8 +299,14 @@ def record_call(
     timings: dict[str, Any] | None = None,
     require_durable: bool = False,
     impact: AuditImpact | None = None,
+    sampling: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Append one record and return it.
+
+    `sampling` (`ai/gateway/sampling.py::report`) is what the request asked
+    for, what the serving leg was sent and what it was not. The key is present
+    only when the request set a sampling field, so an ordinary record is exactly
+    what it was.
 
     `attempts` names every leg tried and why each failed, so a chain that
     silently degrades to its third vendor is visible rather than merely slower.
@@ -332,6 +339,8 @@ def record_call(
     safe_timings = _safe_timings(timings)
     if safe_timings:
         entry["timings"] = safe_timings
+    if sampling:
+        entry["sampling"] = copy.deepcopy(dict(sampling))
     _RECORDS.append(entry)
     del _RECORDS[:-_LIMIT]
     persisted = _write_durable(entry)

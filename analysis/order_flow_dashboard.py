@@ -615,9 +615,12 @@ def create_dashboard_router(dashboard: OrderFlowDashboard):
     Returns:
         FastAPI APIRouter
     """
-    from fastapi import APIRouter, HTTPException
+    from fastapi import APIRouter, Depends, HTTPException
 
-    router = APIRouter(prefix="/api/dashboard", tags=["Order Flow Dashboard"])
+    from api.auth import get_current_user
+
+    # T0-02 (owner decision 2026-11-27): market data and analysis require a token.
+    router = APIRouter(prefix="/api/dashboard", tags=["Order Flow Dashboard"], dependencies=[Depends(get_current_user)])
 
     @router.get("/{symbol}/complete")
     async def get_complete_analysis(symbol: str, lookback_minutes: int = 60):

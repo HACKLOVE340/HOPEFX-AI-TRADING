@@ -49,6 +49,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 REPO: Final = Path(__file__).resolve().parent.parent
 
 
@@ -71,6 +76,10 @@ class Hit:
     line: int
     metric: str
     stated: int
+    #: True when the line carries `_HISTORICAL` and a date. A dated figure in a
+    #: pass record is evidence, not a claim about today; the checker may not
+    #: rewrite it, and the author must not be forced to.
+    historical: bool = False
 
 
 @dataclass(frozen=True)
@@ -205,6 +214,20 @@ CLAIMS: Final[tuple[Claim, ...]] = (
     ),
 )
 
+#: An explicitly dated historical marker, the prose counterpart of the struck-
+#: through table row (`| ~~`) that `scan()` has always skipped. Both exist for the
+#: same reason: `MASTER_OUTSTANDING.md` carries pass records — "Verification after
+#: this pass: 44 gates, 44 proven" — whose numbers were measured then, and a checker
+#: that calls them drift teaches the reader to *edit the record to match today*.
+#: That is falsification wearing the costume of a green check.
+#:
+#: The marker is only honoured when it names the date, and — the part that makes
+#: this an exemption rather than a mute button — only for a document that ALSO states
+#: the currently measured value for that metric somewhere unexempted (see `check()`).
+#: A living table cannot hide behind it, and neither can a document that has stopped
+#: recording the present anywhere.
+_HISTORICAL: Final = re.compile(r"<!--\s*doc-metrics:\s*historical,\s*measured\s+(\d{4}-\d{2}-\d{2})\s*-->")
+
 #: §A's entries, the thing `owner_decisions` counts.
 _OWNER_HEADING: Final = re.compile(r"(?m)^###\s+A\d+\.")
 
@@ -281,7 +304,9 @@ def measure(repo: Path | None = None) -> dict[str, int]:
 def _git_in(repo: Path, *args: str) -> str | None:
     """Run git in *repo*; stdout on success, None on any non-zero exit."""
     try:
-        done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=30, check=False)
+        done = subprocess.run(
+            ["git", *args], cwd=repo, capture_output=True, text=True, timeout=30, check=False, env=scrubbed_env()
+        )
     except Exception:
         return None
     return done.stdout if done.returncode == 0 else None
@@ -351,6 +376,26 @@ def _branch_distance_at(repo: Path, rev: str) -> dict[str, int]:
 _COMMIT_BOUNDARY: Final = frozenset({"commits_ahead", "files_ahead", "commits_behind"})
 
 
+def _previous_on_branch(repo: Path) -> str:
+    """The branch's own previous commit: ``HEAD~1``, except in a PR merge checkout.
+
+    Hosted CI on a pull request checks out ``refs/pull/<n>/merge``, a synthetic
+    merge whose FIRST parent is the tip of `main` and whose SECOND is the
+    branch. There ``HEAD~1`` is `main`, at distance 0, and the one-commit
+    tolerance compared the branch's figure with main's (PR 420: ``0`` against
+    ``963 - 1``). In that shape — a merge whose first parent is already in
+    `origin/main` and whose second is not — the branch's previous commit is
+    ``HEAD^2``. Every other shape, including `main` merged INTO the branch
+    (first parent the branch), keeps ``HEAD~1``.
+    """
+    second = _git_in(repo, "rev-parse", "--verify", "--quiet", "HEAD^2")
+    if second is None:
+        return "HEAD~1"
+    first_in_main = _git_in(repo, "merge-base", "--is-ancestor", "HEAD^1", "origin/main") is not None
+    second_in_main = _git_in(repo, "merge-base", "--is-ancestor", "HEAD^2", "origin/main") is not None
+    return "HEAD^2" if first_in_main and not second_in_main else "HEAD~1"
+
+
 def _accepted(metric: str, measured: int, repo: Path) -> set[int]:
     """Every value a document may correctly state for *metric*.
 
@@ -367,11 +412,12 @@ def _accepted(metric: str, measured: int, repo: Path) -> set[int]:
 
     So the distance at HEAD's parent is accepted too: exactly one commit of
     staleness, expressed in git's own terms rather than as a ±1 fudge, and
-    nothing beyond it. Two commits stale is still drift.
+    nothing beyond it. Two commits stale is still drift. "HEAD's parent" is
+    the branch's own previous commit — see :func:`_previous_on_branch`.
     """
     if metric not in _COMMIT_BOUNDARY:
         return {measured}
-    previous = _branch_distance_at(repo, "HEAD~1")
+    previous = _branch_distance_at(repo, _previous_on_branch(repo))
     return {measured} | ({previous[metric]} if metric in previous else set())
 
 
@@ -412,12 +458,21 @@ def scan(repo: Path | None = None, extra_documents: list[Path] | None = None) ->
             # A struck-through row is a historical record of what *was* true.
             if line.lstrip().startswith("| ~~"):
                 continue
+            historical = _HISTORICAL.search(line) is not None
             for claim in CLAIMS:
                 for match in claim.pattern.finditer(line):
                     # `1,246`, as both documents write it. int() rejects the comma, and a
                     # pattern that stopped at it would read 1 — drift for the wrong
                     # reason on every run, until someone deleted the check.
-                    hits.append(Hit(path, number, claim.metric, int(match.group(1).replace(",", ""))))
+                    hits.append(
+                        Hit(
+                            path,
+                            number,
+                            claim.metric,
+                            int(match.group(1).replace(",", "")),
+                            historical,
+                        )
+                    )
     return hits
 
 
@@ -440,15 +495,33 @@ def check(
     repo = repo or REPO
     measured = measure(repo)
     hits = scan(repo, extra_documents)
-    report = Report(checked=len(hits), documents=len(_documents(repo, extra_documents)))
+    report = Report(
+        checked=sum(1 for h in hits if not h.historical),
+        documents=len(_documents(repo, extra_documents)),
+    )
+    # A metric counts as "recorded for today" only when an *unexempted* line states
+    # the measured value. That is what stops the marker from becoming a way to make a
+    # document agree with itself about nothing.
+    current: set[tuple[str, str]] = set()
+    for hit in hits:
+        if hit.metric not in measured or hit.historical:
+            continue
+        accepted = {measured[hit.metric]} if exact else _accepted(hit.metric, measured[hit.metric], repo)
+        if hit.stated in accepted:
+            current.add((str(hit.path), hit.metric))
+
     for hit in hits:
         if hit.metric not in measured:
             report.unmeasured.append(hit)
             continue
         expected = measured[hit.metric]
         accepted = {expected} if exact else _accepted(hit.metric, expected, repo)
-        if hit.stated not in accepted:
-            report.drift.append(Drift(hit.path, hit.line, hit.metric, hit.stated, expected))
+        if hit.stated in accepted:
+            continue
+        if hit.historical and (str(hit.path), hit.metric) in current:
+            # Dated, and the document says what is true now elsewhere: history stands.
+            continue
+        report.drift.append(Drift(hit.path, hit.line, hit.metric, hit.stated, expected))
     return report
 
 
@@ -456,7 +529,10 @@ def refresh(repo: Path | None = None, only: frozenset[str] | None = None) -> lis
     """Rewrite every drifted figure to what the code measures. Returns what changed.
 
     Most claims here move rarely — a gate is added, a document is registered —
-    so hand-editing the number is proportionate. `commits_ahead` and
+    so hand-editing the number is proportionate. `check()` already keeps a dated
+    `<!-- doc-metrics: historical -->` line out of the drift set, so this never
+    rewrites a pass record; a living claim and a historical sentence sitting on the
+    same line is not a shape that exists here. `commits_ahead` and
     `files_ahead` are different in kind: they change with *every commit*, and a
     check that demands a hand-edit on every commit is the check this module's
     own docstring warns about, the one people answer with `--no-verify`.

@@ -421,6 +421,32 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
         raise HTTPException(status_code=503, detail="Data unavailable — check server logs") from None
 
 
+@router.get("/tick-bars")
+async def get_tick_bar_status(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    """Whether intraday bars are being aggregated, and for how long.
+
+    The chart needs this to distinguish three states that all render as an empty
+    pane: (a) no intraday source is configured, so minutes will never appear;
+    (b) a source is configured and the collector is accumulating, so minutes will
+    appear but not yet; (c) bars exist. Only (a) is worth acting on, and only this
+    endpoint can tell them apart.
+
+    `accumulating_for_seconds` is the honest number: intraday history starts at
+    process start because there is nothing to backfill from.
+    """
+    try:
+        from data_layer import get_tick_bar_collector
+
+        return {"available": True, **get_tick_bar_collector().status()}
+    except Exception as exc:
+        logger.error("tick-bar status error: %s", exc)
+        return {
+            "available": False,
+            "reason": "the tick-bar collector could not be read",
+            "note": "Intraday bars are unavailable; the chart will show bundled exports.",
+        }
+
+
 @router.get("/history-coverage")
 async def get_history_coverage(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """Which bundled OHLCV history exists, per symbol and timeframe.
@@ -539,7 +565,19 @@ async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dic
         from core.app_state import app_state
 
         pe = getattr(app_state, "price_engine", None)
-        if pe is not None and hasattr(pe, "get_status"):
+        if pe is None or not hasattr(pe, "get_status"):
+            # The badge is the point of this block: `simulated_feed_active` absent and
+            # `simulated_feed_active: false` render as the same "live" price in the UI, and a
+            # model-generated price presented as live is the market-data gate (G5) failing
+            # quietly. Absence is therefore replaced by an explicit unknown.
+            status["simulated_feed_active"] = None
+            status["price_feed_mode"] = "unknown"
+            status["price_source"] = "unverified"
+            status["market_live"] = None
+            status["provenance_unavailable_reason"] = (
+                "price_engine_unavailable" if pe is None else "price_engine_has_no_get_status"
+            )
+        else:
             eng = pe.get_status()
             simulated = bool(eng.get("simulated_active"))
             status["simulated_feed_active"] = simulated

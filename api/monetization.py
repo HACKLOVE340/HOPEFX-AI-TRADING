@@ -15,6 +15,9 @@ REST API endpoints for monetization features including:
 """
 
 import logging
+
+from api.error_details import unavailable_read
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -305,7 +308,7 @@ def _assert_affiliate_owner(affiliate_id: str, user: TokenPayload) -> None:
 
 
 @router.get("/pricing", response_model=list[PricingTierResponse])
-async def get_pricing(user: TokenPayload = Depends(get_current_user)):
+async def get_pricing(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get all pricing tiers.
 
@@ -327,7 +330,7 @@ async def get_pricing(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/pricing/{tier}")
-async def get_tier_pricing(tier: str, user: TokenPayload = Depends(get_current_user)):
+async def get_tier_pricing(tier: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get pricing for a specific tier.
     """
@@ -353,7 +356,7 @@ async def get_tier_pricing(tier: str, user: TokenPayload = Depends(get_current_u
 
 
 @router.post("/subscribe", response_model=SubscribeResponse)
-async def subscribe(request: SubscribeRequest, user: TokenPayload = Depends(get_current_user)):
+async def subscribe(request: SubscribeRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Subscribe to a plan.
 
@@ -420,7 +423,7 @@ async def subscribe(request: SubscribeRequest, user: TokenPayload = Depends(get_
 
 
 @router.get("/subscription/{user_id}/limits")
-async def get_user_limits(user_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_user_limits(user_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get usage limits for a user based on their subscription.
     """
@@ -430,7 +433,7 @@ async def get_user_limits(user_id: str, user: TokenPayload = Depends(get_current
 
 
 @router.get("/subscription/{user_id}")
-async def get_subscription(user_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_subscription(user_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get user's current subscription.
     """
@@ -447,7 +450,7 @@ async def get_subscription(user_id: str, user: TokenPayload = Depends(get_curren
 
 
 @router.post("/subscription/{subscription_id}/cancel")
-async def cancel_subscription(subscription_id: str, user: TokenPayload = Depends(get_current_user)):
+async def cancel_subscription(subscription_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Cancel a subscription.
 
@@ -481,7 +484,7 @@ async def cancel_subscription(subscription_id: str, user: TokenPayload = Depends
 async def validate_license(
     request: LicenseValidateRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Validate a subscription license key and report what it entitles.
 
@@ -510,7 +513,7 @@ async def validate_license(
 
 
 @router.post("/activate-code", response_model=ActivateCodeResponse)
-async def activate_code(request: ActivateCodeRequest, user: TokenPayload = Depends(get_current_user)):
+async def activate_code(request: ActivateCodeRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Activate an access code for a user.
     """
@@ -548,7 +551,7 @@ async def activate_code(request: ActivateCodeRequest, user: TokenPayload = Depen
 
 
 @router.get("/validate-code/{code}")
-async def validate_code(code: str, user: TokenPayload = Depends(get_current_user)):
+async def validate_code(code: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Validate an access code without activating it.
     """
@@ -566,7 +569,7 @@ async def validate_code(code: str, user: TokenPayload = Depends(get_current_user
 
 
 @router.post("/affiliate/signup", response_model=AffiliateResponse)
-async def affiliate_signup(request: AffiliateSignupRequest, user: TokenPayload = Depends(get_current_user)):
+async def affiliate_signup(request: AffiliateSignupRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Sign up for the affiliate program.
     """
@@ -593,7 +596,7 @@ async def affiliate_signup(request: AffiliateSignupRequest, user: TokenPayload =
 async def get_affiliate_leaderboard(
     limit: int = Query(10, ge=1, le=100),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Get affiliate leaderboard.
     """
@@ -605,7 +608,7 @@ async def get_affiliate_referrals(
     affiliate_id: str,
     status: str | None = None,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Get all referrals for an affiliate.
     """
@@ -632,7 +635,7 @@ async def get_affiliate_referrals(
 
 
 @router.get("/affiliate/{user_id}")
-async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get affiliate account for a user, including metrics and monthly breakdown.
 
@@ -647,10 +650,19 @@ async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_u
     metrics = affiliate_manager.get_affiliate_metrics(affiliate.affiliate_id)
 
     # Monthly breakdown for the chart (last 12 months)
+    #
+    # The `except` used to be silent, so a failed breakdown query and a genuine "no commissions this
+    # year" both render as an empty chart. The page keeps working (this is a breakdown of a total the
+    # payload already carries, not the total itself), so the fix is the label rather than a refusal —
+    # the standing rule that a best-effort slice of a page is not worth a 503, provided the page can
+    # tell its reader which half it lost.
+    monthly_breakdown_error: str | None = None
     try:
         monthly_breakdown = affiliate_manager.get_monthly_breakdown(affiliate.affiliate_id, months=12)
-    except Exception:
+    except Exception as exc:
+        logger.error("affiliate monthly breakdown unreadable for %s: %s", affiliate.affiliate_id, exc, exc_info=True)
         monthly_breakdown = []
+        monthly_breakdown_error = type(exc).__name__
 
     # Build affiliate dict and inject payout_email from payment_details
     aff_dict = affiliate.to_dict()
@@ -658,23 +670,41 @@ async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_u
         "payout_email", affiliate.payment_details.get("payout_email") or affiliate.payment_details.get("email")
     )
 
+    # `metrics` is None when the manager has no row for this affiliate — and the caller used to be
+    # handed `0` for every field in it, including `pending_commissions`, which is money the affiliate
+    # is owed. "You are owed nothing" is not the same statement as "the commissions ledger could not
+    # be read", and it is not a statement this route is entitled to make. The numbers are therefore
+    # returned as null with `metrics_available: false` beside them; `monthly_breakdown_error` does
+    # the same for the chart.
     return {
         "has_affiliate_account": True,
         "affiliate": aff_dict,
-        "metrics": {
-            "total_referrals": metrics.total_referrals if metrics else 0,
-            "converted_referrals": metrics.converted_referrals if metrics else 0,
-            "total_revenue": float(metrics.total_revenue) if metrics else 0,
-            "total_commissions": float(metrics.total_commissions) if metrics else 0,
-            "pending_commissions": float(metrics.pending_commissions) if metrics else 0,
-            "conversion_rate": metrics.conversion_rate if metrics else 0,
-            "monthly_breakdown": monthly_breakdown,
-        },
+        "metrics": (
+            None
+            if metrics is None
+            else {
+                "total_referrals": int(metrics.total_referrals or 0),
+                "converted_referrals": int(metrics.converted_referrals or 0),
+                "total_revenue": float(metrics.total_revenue or 0),
+                "total_commissions": float(metrics.total_commissions or 0),
+                "pending_commissions": float(metrics.pending_commissions or 0),
+                "conversion_rate": float(metrics.conversion_rate or 0),
+                "monthly_breakdown": monthly_breakdown,
+            }
+        ),
+        # The two flags a caller has to read before treating any of the above as a number.
+        # `metrics_available: false` means "the commissions ledger has no row for this affiliate",
+        # which is *not* "you are owed 0.00"; the withdrawal button in
+        # `frontend/src/pages/Affiliate.tsx` currently does `metrics?.pending_commissions ?? 0`, so a
+        # null metrics object still renders zero there — that fallback is the frontend's own claim and
+        # is filed as a finding rather than quietly relied on here.
+        "metrics_available": metrics is not None,
+        "monthly_breakdown_error": monthly_breakdown_error,
     }
 
 
 @router.post("/affiliate/referral")
-async def create_referral(request: ReferralRequest, user: TokenPayload = Depends(get_current_user)):
+async def create_referral(request: ReferralRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Create referral tracking for a referred user.
     """
@@ -705,7 +735,7 @@ async def create_referral(request: ReferralRequest, user: TokenPayload = Depends
 
 
 @router.post("/marketplace/list")
-async def list_strategy(request: StrategyListRequest, user: TokenPayload = Depends(get_current_user)):
+async def list_strategy(request: StrategyListRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     List a new strategy in the marketplace.
     """
@@ -736,8 +766,8 @@ async def list_strategy(request: StrategyListRequest, user: TokenPayload = Depen
 
     return {
         "success": True,
-        "strategy_id": strategy.strategy_id,
-        "status": strategy.status.value,
+        "strategy_id": strategy.strategy_id,  # type: ignore[union-attr]
+        "status": strategy.status.value,  # type: ignore[union-attr]
         "message": "Strategy listed. Submit for review to publish.",
     }
 
@@ -753,7 +783,7 @@ async def search_strategies(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Search strategies in the marketplace.
     """
@@ -782,7 +812,7 @@ async def search_strategies(
 
 
 @router.get("/marketplace/strategies/{strategy_id}")
-async def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get strategy details.
     """
@@ -799,7 +829,7 @@ async def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_curren
 
 
 @router.post("/marketplace/purchase")
-async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload = Depends(get_current_user)):
+async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Initiate a strategy purchase via Stripe PaymentIntent.
 
@@ -851,6 +881,14 @@ async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Unable to add strategy. It may be unavailable or already in your library.",
             )
+        # Before the success body, not after: this is the only record the user's
+        # subscription list will ever have, and the in-process registry alone loses it
+        # on the next restart. A refusal here is safe precisely because nothing was paid.
+        _record_marketplace_purchase(
+            user.sub,
+            _marketplace_purchase_record(free_purchase, strategy=strategy),
+            what="the free strategy addition",
+        )
         logger.info("Free strategy %s added for user %s", request.strategy_id, user.sub)
         return {
             "success": True,
@@ -918,7 +956,7 @@ async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload
 
 
 @router.post("/marketplace/review")
-async def add_review(request: ReviewRequest, user: TokenPayload = Depends(get_current_user)):
+async def add_review(request: ReviewRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Add a review for a purchased strategy.
     """
@@ -944,7 +982,7 @@ async def add_review_by_strategy(
     strategy_id: str,
     request: ReviewRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Add a review for a strategy — alias matching frontend URL pattern."""
     review = strategy_marketplace.add_review(
         user_id=user.sub,
@@ -966,7 +1004,7 @@ async def get_strategy_reviews(
     strategy_id: str,
     limit: int = Query(20, ge=1, le=100),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Get reviews for a specific strategy."""
     reviews = strategy_marketplace.get_strategy_reviews(strategy_id, limit=limit)
     return {"reviews": [r.to_dict() for r in reviews], "total": len(reviews)}
@@ -976,7 +1014,7 @@ async def get_strategy_reviews(
 async def get_featured_strategies(
     limit: int = Query(10, ge=1, le=50),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Get featured strategies.
     """
@@ -985,26 +1023,86 @@ async def get_featured_strategies(
 
 
 @router.get("/marketplace/stats")
-async def get_marketplace_stats(user: TokenPayload = Depends(get_current_user)):
+async def get_marketplace_stats(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get marketplace statistics.
     """
     return strategy_marketplace.get_marketplace_stats()
 
 
+def _marketplace_purchase_record(purchase: Any, *, strategy: Any) -> dict[str, Any]:
+    """The shape stored under `marketplace:purchases:{user_id}`.
+
+    `strategy_id` is the key both readers need — the page marks a listing "Subscribed"
+    from it and the cancel route filters the list on it — so it is written here rather
+    than left to each call site. `amount` is a *string*: it is a `Decimal` in the
+    registry, and a float here would silently round a price the user reconciles against.
+    `recorded_at` is what makes it a history the page can order instead of a bag.
+    """
+    return {
+        "purchase_id": purchase.purchase_id,
+        "strategy_id": purchase.strategy_id,
+        "strategy_name": getattr(strategy, "name", "") or "",
+        "amount": str(purchase.amount),
+        "status": purchase.status,
+        "license_key": purchase.license_key,
+        "platform_fee": str(purchase.platform_fee),
+        "creator_payout": str(purchase.creator_payout),
+        "recorded_at": datetime.now(UTC).isoformat(),
+    }
+
+
+def _record_marketplace_purchase(user_sub: str, record: dict[str, Any], *, what: str) -> None:
+    """Append one purchase to the list the subscriptions page reads — or refuse.
+
+    The purchases list *is* the user's entitlement record: `StrategyMarketplace._purchases`
+    is per-process, so a restart loses it and a second worker never had it, and
+    `check_access(user_id, strategy_id)` answers only "may this user trade this strategy",
+    which cannot enumerate a history. Writing here is what makes `GET
+    /marketplace/subscriptions` a fact rather than a guess.
+
+    `db_set_or_refuse` rather than `db_set`: a purchase that was not stored has not
+    happened, and a success body over a lost write is the failure mode this repository
+    calls a lie. The free path can afford to 503 because no money has moved; the webhook
+    path can too, because a non-2xx is what makes Stripe retry the event.
+    """
+    from api.db_store import db_get, db_set_or_refuse
+
+    key = f"marketplace:purchases:{user_sub}"
+    existing = db_get(key) or []
+    if not isinstance(existing, list):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "subscription_store_unreadable",
+                "note": (
+                    "The subscription list is not readable, so this purchase could not be "
+                    "recorded against your account. Do not retry — the record needs an operator."
+                ),
+            },
+        )
+    if any(isinstance(p, dict) and p.get("purchase_id") == record["purchase_id"] for p in existing):
+        return  # already recorded: a retried webhook must not duplicate the row
+    db_set_or_refuse(key, [*existing, record], what=what, changed_by=user_sub)
+
+
 @router.get("/marketplace/subscriptions", summary="User's marketplace subscriptions")
-async def get_marketplace_subscriptions(user: TokenPayload = Depends(get_current_user)):
+async def get_marketplace_subscriptions(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the calling user's active marketplace strategy subscriptions.
     """
     try:
-        from database.simple_store import db_get
+        # `from database.simple_store import db_get  # type: ignore[import-not-found]` — there is
+        # no such module. The ImportError was caught by the `except Exception` below and answered as
+        # an empty subscription list, so this route has never once returned a subscription and the
+        # ignore comment is why nobody noticed: the checker had already found the dead import.
+        from api.db_store import db_get
 
         purchases = db_get(f"marketplace:purchases:{user.sub}") or []
         return {"subscriptions": purchases if isinstance(purchases, list) else []}
-    except Exception:
+    except Exception as exc:
         logger.exception("Failed to load marketplace subscriptions for user %s", user.sub)
-        return {"subscriptions": []}
+        raise unavailable_read("the marketplace subscriptions", exc, control="get_marketplace_subscriptions") from exc
 
 
 @router.delete(
@@ -1015,19 +1113,48 @@ async def get_marketplace_subscriptions(user: TokenPayload = Depends(get_current
 async def cancel_marketplace_subscription(
     strategy_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Cancel the calling user's subscription to a marketplace strategy.
     Removes the purchase record from the user's subscription list.
     """
     try:
-        from database.simple_store import db_get, db_set
+        # Same dead import as the reader above, and a worse outcome: here it surfaced as
+        # `500 "Failed to cancel subscription"`, which sends the user to support about a record that
+        # is fine and a code path that is not. `db_set_or_refuse` is the money-path rule this
+        # repository already applies to every other durable record: a cancellation that was not
+        # stored has not happened, because the subscription keeps renewing.
+        from api.db_store import db_get, db_set_or_refuse
 
         purchases: list = db_get(f"marketplace:purchases:{user.sub}") or []
+        if not isinstance(purchases, list):
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "subscription_store_unreadable",
+                    "note": "The subscription list is not readable, so nothing was cancelled. Do not retry — the record needs an operator.",
+                },
+            )
         updated = [p for p in purchases if p.get("strategy_id") != strategy_id]
         if len(updated) == len(purchases):
-            raise HTTPException(status_code=404, detail="Subscription not found")
-        db_set(f"marketplace:purchases:{user.sub}", updated)
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "error": "subscription_not_recorded",
+                    "strategy_id": strategy_id,
+                    "note": (
+                        "There is no subscription record for this strategy under your account, so "
+                        "there was nothing to cancel. If you were billed for it, the purchase was "
+                        "never recorded against your account — that is a platform fault, not yours."
+                    ),
+                },
+            )
+        db_set_or_refuse(
+            f"marketplace:purchases:{user.sub}",
+            updated,
+            what="the marketplace subscription cancellation",
+            changed_by=user.sub,
+        )
         return {"cancelled": True, "strategy_id": strategy_id}
     except HTTPException:
         raise
@@ -1042,7 +1169,7 @@ async def cancel_marketplace_subscription(
 
 
 @router.get("/analytics/dashboard")
-async def get_analytics_dashboard(user: TokenPayload = Depends(require_role("admin"))):
+async def get_analytics_dashboard(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get revenue analytics dashboard data. Admin only.
     """
@@ -1054,7 +1181,7 @@ async def get_analytics_report(
     period: str = Query("monthly", pattern="^(daily|weekly|monthly|quarterly|yearly)$"),
     include_projections: bool = True,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Generate comprehensive revenue report. Admin only.
     """
@@ -1070,7 +1197,7 @@ async def get_analytics_report(
 
 
 @router.get("/analytics/revenue")
-async def get_revenue_breakdown(user: TokenPayload = Depends(require_role("admin"))):
+async def get_revenue_breakdown(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get revenue breakdown by source and tier. Admin only.
     """
@@ -1081,7 +1208,7 @@ async def get_revenue_breakdown(user: TokenPayload = Depends(require_role("admin
 
 
 @router.get("/analytics/growth")
-async def get_growth_metrics(user: TokenPayload = Depends(require_role("admin"))):
+async def get_growth_metrics(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get growth metrics (MRR, ARR, churn, LTV, etc). Admin only.
     """
@@ -1104,7 +1231,7 @@ async def get_growth_metrics(user: TokenPayload = Depends(require_role("admin"))
 
 
 @router.post("/partner/signup")
-async def partner_signup(request: PartnerSignupRequest, user: TokenPayload = Depends(require_role("admin"))):
+async def partner_signup(request: PartnerSignupRequest, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Register a new partner. Admin only.
     """
@@ -1133,7 +1260,7 @@ async def partner_signup(request: PartnerSignupRequest, user: TokenPayload = Dep
 
 
 @router.get("/partner/{partner_id}")
-async def get_partner(partner_id: str, user: TokenPayload = Depends(require_role("admin"))):
+async def get_partner(partner_id: str, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get partner details. Admin only.
     """
@@ -1148,7 +1275,7 @@ async def get_partner(partner_id: str, user: TokenPayload = Depends(require_role
 
 
 @router.post("/white-label/create")
-async def create_white_label(request: WhiteLabelRequest, user: TokenPayload = Depends(require_role("admin"))):
+async def create_white_label(request: WhiteLabelRequest, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Create a white-label instance for a partner. Admin only.
     """
@@ -1183,7 +1310,7 @@ async def create_white_label(request: WhiteLabelRequest, user: TokenPayload = De
 
 
 @router.get("/enterprise/stats")
-async def get_enterprise_stats(user: TokenPayload = Depends(require_role("admin"))):
+async def get_enterprise_stats(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get enterprise program statistics. Admin only.
     """
@@ -1196,7 +1323,7 @@ async def get_enterprise_stats(user: TokenPayload = Depends(require_role("admin"
 
 
 @router.post("/webhook/stripe")
-async def stripe_webhook(request: Request):
+async def stripe_webhook(request: Request) -> Any:
     """
     Handle Stripe webhooks with signature verification.
 
@@ -1234,6 +1361,54 @@ async def stripe_webhook(request: Request):
     event_type = payload.get("type", "")
     event_data = payload.get("data", {}).get("object", {})
 
+    # Durable replay guard (T0-07, owner decision 2026-11-27). Without it a
+    # replayed checkout.session.completed re-extended end_date on every delivery.
+    # An event whose processing cannot be recorded is not processed: 503, and
+    # Stripe redelivers it later.
+    event_id = payload.get("id")
+    if not event_id:
+        return _apply_stripe_event(event_type, event_data)
+
+    from monetization.durable_state import (
+        ClaimOutcome,
+        WebhookLedgerUnavailable,
+        claim_stripe_event,
+        complete_stripe_event,
+        release_stripe_event,
+    )
+
+    try:
+        outcome, token = claim_stripe_event(str(event_id), event_type, consumer="monetization_webhook")
+    except WebhookLedgerUnavailable as exc:
+        logger.error("stripe_webhook: processed-event record unavailable (%s); asking for redelivery", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook record temporarily unavailable; please redeliver this event",
+        ) from None
+    if outcome is ClaimOutcome.DUPLICATE:
+        logger.info("stripe_webhook: duplicate event_id=%s skipped", event_id)
+        return {"received": True, "event_type": event_type, "result": {"status": "duplicate"}}
+    if outcome is ClaimOutcome.IN_PROGRESS:
+        # Not 2xx: if the worker holding the lease died, Stripe's redelivery must reach
+        # us after the lease expires instead of being told the event is handled.
+        logger.info("stripe_webhook: event_id=%s is being processed elsewhere; asking for redelivery", event_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Event is being processed; please redeliver it",
+        )
+
+    try:
+        result = _apply_stripe_event(event_type, event_data)
+    except Exception:
+        # Release the claim so Stripe's retry is processed, not skipped as a duplicate.
+        release_stripe_event(str(event_id), consumer="monetization_webhook", token=token)
+        raise
+    complete_stripe_event(str(event_id), consumer="monetization_webhook", token=token)
+    return result
+
+
+def _apply_stripe_event(event_type: str, event_data: dict) -> Any:
+    """Apply one verified, newly claimed Stripe event (T0-07)."""
     # Activate marketplace purchase when payment is confirmed
     if event_type == "payment_intent.succeeded":
         metadata = event_data.get("metadata", {})
@@ -1241,6 +1416,17 @@ async def stripe_webhook(request: Request):
         if purchase_id:
             activated = strategy_marketplace.complete_purchase(purchase_id)
             if activated:
+                # The paid half of the same record. Reaching the registry's own purchase
+                # object (rather than trusting webhook metadata for the amount) is what
+                # keeps the stored amount equal to the amount the platform charged.
+                completed = strategy_marketplace.get_purchase(purchase_id)
+                if completed is not None:
+                    listing = strategy_marketplace.get_strategy(completed.strategy_id)
+                    _record_marketplace_purchase(
+                        completed.buyer_id,
+                        _marketplace_purchase_record(completed, strategy=listing),
+                        what="the marketplace purchase",
+                    )
                 logger.info(
                     "Strategy license activated for purchase %s via Stripe webhook",
                     purchase_id,
@@ -1292,7 +1478,7 @@ class ManualReviewRequest(BaseModel):
 
 
 @router.post("/marketplace/submit", status_code=status.HTTP_201_CREATED)
-async def submit_strategy(request: SubmitStrategyRequest, user: TokenPayload = Depends(get_current_user)):
+async def submit_strategy(request: SubmitStrategyRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Submit a strategy for marketplace listing.
 
@@ -1315,14 +1501,14 @@ async def submit_strategy(request: SubmitStrategyRequest, user: TokenPayload = D
 
 
 @router.get("/marketplace/submissions/pending")
-async def list_pending_submissions(user: TokenPayload = Depends(require_role("admin"))):
+async def list_pending_submissions(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """List all submissions awaiting manual review (admin only)."""
     subs = submission_manager.list_pending()
     return {"submissions": [s.to_dict() for s in subs], "total": len(subs)}
 
 
 @router.get("/marketplace/submissions/creator/{creator_id}")
-async def list_creator_submissions(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def list_creator_submissions(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all submissions by a creator."""
     _assert_self_or_operator(creator_id, user)
     subs = submission_manager.list_by_creator(creator_id)
@@ -1330,7 +1516,7 @@ async def list_creator_submissions(creator_id: str, user: TokenPayload = Depends
 
 
 @router.get("/marketplace/submissions/{submission_id}")
-async def get_submission(submission_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_submission(submission_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Get a strategy submission and its audit report.
 
     A pending submission carries unpublished pricing and rejection reasons, so
@@ -1348,7 +1534,7 @@ async def approve_submission(
     submission_id: str,
     body: ManualReviewRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Manually approve a strategy submission (admin only)."""
     ok = submission_manager.manual_approve(submission_id, user.sub, body.notes)
     if not ok:
@@ -1361,7 +1547,7 @@ async def reject_submission(
     submission_id: str,
     body: ManualReviewRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Manually reject a strategy submission (admin only)."""
     ok = submission_manager.manual_reject(submission_id, user.sub, body.notes)
     if not ok:
@@ -1403,7 +1589,7 @@ class RegisterStripeAccountRequest(BaseModel):
 
 
 @router.post("/marketplace/sales")
-async def record_sale(request: RecordSaleRequest, user: TokenPayload = Depends(require_role("admin"))):
+async def record_sale(request: RecordSaleRequest, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Record a marketplace sale and compute the revenue split (admin only).
 
@@ -1433,7 +1619,7 @@ async def record_sale(request: RecordSaleRequest, user: TokenPayload = Depends(r
 
 
 @router.get("/marketplace/creators/{creator_id}/balance")
-async def get_creator_balance(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_creator_balance(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Get a creator's pending payout balance and earnings summary."""
     _assert_self_or_operator(creator_id, user)
     bal = revenue_engine.get_creator_balance(creator_id)
@@ -1449,7 +1635,7 @@ async def get_creator_balance(creator_id: str, user: TokenPayload = Depends(get_
 
 
 @router.get("/marketplace/creators/{creator_id}/transactions")
-async def get_creator_transactions(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_creator_transactions(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all sale transactions for a creator."""
     _assert_self_or_operator(creator_id, user)
     txns = revenue_engine.get_creator_transactions(creator_id)
@@ -1457,7 +1643,7 @@ async def get_creator_transactions(creator_id: str, user: TokenPayload = Depends
 
 
 @router.get("/marketplace/creators/{creator_id}/payouts")
-async def get_creator_payouts(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_creator_payouts(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all payout records for a creator."""
     _assert_self_or_operator(creator_id, user)
     payouts = revenue_engine.get_creator_payouts(creator_id)
@@ -1468,7 +1654,7 @@ async def get_creator_payouts(creator_id: str, user: TokenPayload = Depends(get_
 async def register_stripe_account(
     request: RegisterStripeAccountRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Link the caller's Stripe Connect account for payouts.
 
     The creator is the authenticated caller. Taking `creator_id` from the body
@@ -1481,7 +1667,7 @@ async def register_stripe_account(
 
 
 @router.post("/marketplace/payouts/process")
-async def process_payouts(user: TokenPayload = Depends(require_role("admin"))):
+async def process_payouts(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Trigger weekly payout processing for all eligible creators (admin only).
 
@@ -1495,7 +1681,7 @@ async def process_payouts(user: TokenPayload = Depends(require_role("admin"))):
 
 
 @router.get("/marketplace/platform/revenue")
-async def get_platform_revenue(user: TokenPayload = Depends(require_role("admin"))):
+async def get_platform_revenue(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Get aggregate platform revenue metrics (admin only)."""
     return revenue_engine.get_platform_revenue()
 
@@ -1540,15 +1726,44 @@ async def withdraw_affiliate_commission(
         raise HTTPException(status_code=400, detail="amount must be > 0")
     try:
         result = affiliate_manager.request_withdrawal(affiliate_id, amount)
-        return {
-            "ok": True,
-            "withdrawal_id": getattr(result, "withdrawal_id", f"wd_{affiliate_id[:8]}"),
-            "amount": amount,
-            "status": "pending",
-        }
+    except ValueError as exc:
+        # The manager's own words, because they are the useful ones: "Requested withdrawal
+        # $500 exceeds pending commissions $120" tells the affiliate what to do next, where
+        # the flattened "Payment processing error." told them the payout was the problem.
+        # Prefixed rather than passed through bare, because `test_money_and_access_boundaries`
+        # asserts the client sees a *payment* error here and the manager's own sentence
+        # ("manager refused", "not active", …) does not always say what was refused about.
+        raise HTTPException(status_code=400, detail=f"Payment refused: {exc}") from exc
     except Exception as exc:
-        logger.warning("withdraw_affiliate_commission: %s", exc)
-        raise HTTPException(status_code=400, detail="Payment processing error.") from None
+        # Not a 400. Everything else is the platform failing, not the request, and the
+        # answer has to say the thing the caller actually needs: this did not complete, so
+        # check before retrying rather than assuming a rejected amount.
+        logger.error("withdraw_affiliate_commission: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The withdrawal request could not be processed. No payout reference was "
+                "issued — check your payout list before retrying."
+            ),
+        ) from exc
+
+    reference = getattr(result, "withdrawal_id", None)
+    if reference is None:
+        # The line used to be `getattr(result, "withdrawal_id", f"wd_{affiliate_id[:8]}")`,
+        # which manufactured a reference out of the affiliate id whenever the payout object
+        # did not carry one. A fabricated receipt is worse than a missing one: it is what a
+        # support thread cites, and it is not in any ledger. The payout may well have been
+        # created — `request_withdrawal` returned, after all — so the honest answer is a
+        # null reference with the truth next to it, not a refusal that would leave the money
+        # moved and the caller told nothing happened.
+        logger.error("affiliate %s payout accepted without a reference: %r", affiliate_id, result)
+    return {
+        "ok": True,
+        "withdrawal_id": reference,
+        "reference_recorded": reference is not None,
+        "amount": amount,
+        "status": "pending",
+    }
 
 
 @router.patch("/affiliate/{affiliate_id}/payment-method")
@@ -1562,9 +1777,28 @@ async def update_affiliate_payment_method(
     Owner-only: this sets where commission money is sent.
     """
     _assert_affiliate_owner(affiliate_id, user)
+    # `update_payment_method` returns a bool, and this is the only place that answer
+    # matters: it is the destination of every future payout. The handler used to log at
+    # DEBUG and return `{"ok": true}` from inside `except Exception`, so an affiliate who
+    # changed a wallet address while the store was unhappy saw confirmation, kept sending
+    # invoices to the old one, and had no way to learn the difference.
     try:
-        affiliate_manager.update_payment_method(affiliate_id, request)
-        return {"ok": True, "affiliate_id": affiliate_id}
+        recorded = affiliate_manager.update_payment_method(affiliate_id, request)
+    except ValueError as exc:
+        # A domain refusal from the manager (an affiliate that vanished between the ownership
+        # check and the write), which the caller can act on. Kept separate from the
+        # infrastructure case below for the same reason the withdrawal route does it: a 503
+        # invites a retry, and retrying "affiliate not found" never ends well.
+        raise HTTPException(status_code=400, detail=f"Payment method refused: {exc}") from exc
     except Exception as exc:
-        logger.debug("update_affiliate_payment_method: %s", exc)
-        return {"ok": True, "affiliate_id": affiliate_id}
+        logger.error("update_affiliate_payment_method: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail="The payment method could not be recorded, so payouts still go where they did before.",
+        ) from exc
+    if not recorded:
+        raise HTTPException(
+            status_code=503,
+            detail="The payment method could not be recorded, so payouts still go where they did before.",
+        )
+    return {"ok": True, "affiliate_id": affiliate_id}

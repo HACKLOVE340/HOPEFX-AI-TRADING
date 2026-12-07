@@ -1,0 +1,307 @@
+{
+  "trained_at": "2026-11-16T11:01:10.400539+00:00",
+  "oos_years": 3.0,
+  "models": [
+    "xgb",
+    "rf"
+  ],
+  "data_dir": "data/real/multi",
+  "symbols": {
+    "AUD_USD": {
+      "symbol": "AUD_USD",
+      "bars": 13784,
+      "feature_count": 100,
+      "train_size": 12974,
+      "oos_size": 749,
+      "oos_period": "2023-01-03 \u2192 2025-12-30",
+      "oos_years": 3.0,
+      "majority_baseline": 0.519,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.4913,
+          "oos_p_value_binomial": 0.6955,
+          "oos_significant": false,
+          "oos_auc": 0.5026,
+          "oos_majority_baseline": 0.519,
+          "oos_edge_over_majority": -0.0276,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        },
+        "rf": {
+          "oos_accuracy": 0.5007,
+          "oos_p_value_binomial": 0.5,
+          "oos_significant": false,
+          "oos_auc": 0.4925,
+          "oos_majority_baseline": 0.519,
+          "oos_edge_over_majority": -0.0183,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        }
+      }
+    },
+    "BTC_USD": {
+      "symbol": "BTC_USD",
+      "bars": 5569,
+      "feature_count": 100,
+      "train_size": 4413,
+      "oos_size": 1095,
+      "oos_period": "2023-11-16 \u2192 2026-11-14",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5266,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.5023,
+          "oos_p_value_binomial": 0.4519,
+          "oos_significant": false,
+          "oos_auc": 0.5094,
+          "oos_majority_baseline": 0.5266,
+          "oos_edge_over_majority": -0.0243,
+          "beats_majority_baseline": false,
+          "oos_size": 1095
+        },
+        "rf": {
+          "oos_accuracy": 0.5014,
+          "oos_p_value_binomial": 0.4759,
+          "oos_significant": false,
+          "oos_auc": 0.5114,
+          "oos_majority_baseline": 0.5266,
+          "oos_edge_over_majority": -0.0253,
+          "beats_majority_baseline": false,
+          "oos_size": 1095
+        }
+      }
+    },
+    "EUR_USD": {
+      "symbol": "EUR_USD",
+      "bars": 6770,
+      "feature_count": 100,
+      "train_size": 5960,
+      "oos_size": 749,
+      "oos_period": "2023-01-03 \u2192 2025-12-30",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5084,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.5127,
+          "oos_p_value_binomial": 0.2554,
+          "oos_significant": false,
+          "oos_auc": 0.5101,
+          "oos_majority_baseline": 0.5084,
+          "oos_edge_over_majority": 0.0043,
+          "beats_majority_baseline": true,
+          "oos_size": 749
+        },
+        "rf": {
+          "oos_accuracy": 0.5033,
+          "oos_p_value_binomial": 0.4419,
+          "oos_significant": false,
+          "oos_auc": 0.503,
+          "oos_majority_baseline": 0.5084,
+          "oos_edge_over_majority": -0.0051,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        }
+      }
+    },
+    "GBP_USD": {
+      "symbol": "GBP_USD",
+      "bars": 13791,
+      "feature_count": 100,
+      "train_size": 12981,
+      "oos_size": 749,
+      "oos_period": "2023-01-03 \u2192 2025-12-30",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5001,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.5047,
+          "oos_p_value_binomial": 0.4132,
+          "oos_significant": false,
+          "oos_auc": 0.5066,
+          "oos_majority_baseline": 0.5001,
+          "oos_edge_over_majority": 0.0046,
+          "beats_majority_baseline": true,
+          "oos_size": 749
+        },
+        "rf": {
+          "oos_accuracy": 0.5033,
+          "oos_p_value_binomial": 0.4419,
+          "oos_significant": false,
+          "oos_auc": 0.4841,
+          "oos_majority_baseline": 0.5001,
+          "oos_edge_over_majority": 0.0032,
+          "beats_majority_baseline": true,
+          "oos_size": 749
+        }
+      }
+    },
+    "NZD_USD": {
+      "symbol": "NZD_USD",
+      "bars": 13775,
+      "feature_count": 100,
+      "train_size": 12965,
+      "oos_size": 749,
+      "oos_period": "2023-01-03 \u2192 2025-12-30",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5226,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.5073,
+          "oos_p_value_binomial": 0.3574,
+          "oos_significant": false,
+          "oos_auc": 0.5093,
+          "oos_majority_baseline": 0.5226,
+          "oos_edge_over_majority": -0.0152,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        },
+        "rf": {
+          "oos_accuracy": 0.482,
+          "oos_p_value_binomial": 0.8469,
+          "oos_significant": false,
+          "oos_auc": 0.4918,
+          "oos_majority_baseline": 0.5226,
+          "oos_edge_over_majority": -0.0406,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        }
+      }
+    },
+    "USD_CAD": {
+      "symbol": "USD_CAD",
+      "bars": 13797,
+      "feature_count": 100,
+      "train_size": 12987,
+      "oos_size": 749,
+      "oos_period": "2023-01-03 \u2192 2025-12-30",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5069,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.5087,
+          "oos_p_value_binomial": 0.3305,
+          "oos_significant": false,
+          "oos_auc": 0.5269,
+          "oos_majority_baseline": 0.5069,
+          "oos_edge_over_majority": 0.0018,
+          "beats_majority_baseline": true,
+          "oos_size": 749
+        },
+        "rf": {
+          "oos_accuracy": 0.5007,
+          "oos_p_value_binomial": 0.5,
+          "oos_significant": false,
+          "oos_auc": 0.5056,
+          "oos_majority_baseline": 0.5069,
+          "oos_edge_over_majority": -0.0062,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        }
+      }
+    },
+    "USD_CHF": {
+      "symbol": "USD_CHF",
+      "bars": 13791,
+      "feature_count": 100,
+      "train_size": 12981,
+      "oos_size": 749,
+      "oos_period": "2023-01-03 \u2192 2025-12-30",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5064,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.4913,
+          "oos_p_value_binomial": 0.6955,
+          "oos_significant": false,
+          "oos_auc": 0.5068,
+          "oos_majority_baseline": 0.5064,
+          "oos_edge_over_majority": -0.0151,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        },
+        "rf": {
+          "oos_accuracy": 0.4967,
+          "oos_p_value_binomial": 0.5868,
+          "oos_significant": false,
+          "oos_auc": 0.5053,
+          "oos_majority_baseline": 0.5064,
+          "oos_edge_over_majority": -0.0098,
+          "beats_majority_baseline": false,
+          "oos_size": 749
+        }
+      }
+    },
+    "USD_JPY": {
+      "symbol": "USD_JPY",
+      "bars": 13785,
+      "feature_count": 100,
+      "train_size": 12975,
+      "oos_size": 749,
+      "oos_period": "2023-01-03 \u2192 2025-12-30",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5087,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.53,
+          "oos_p_value_binomial": 0.0539,
+          "oos_significant": false,
+          "oos_auc": 0.5165,
+          "oos_majority_baseline": 0.5087,
+          "oos_edge_over_majority": 0.0213,
+          "beats_majority_baseline": true,
+          "oos_size": 749
+        },
+        "rf": {
+          "oos_accuracy": 0.518,
+          "oos_p_value_binomial": 0.1711,
+          "oos_significant": false,
+          "oos_auc": 0.516,
+          "oos_majority_baseline": 0.5087,
+          "oos_edge_over_majority": 0.0093,
+          "beats_majority_baseline": true,
+          "oos_size": 749
+        }
+      }
+    },
+    "XAG_USD": {
+      "symbol": "XAG_USD",
+      "bars": 14688,
+      "feature_count": 100,
+      "train_size": 13870,
+      "oos_size": 757,
+      "oos_period": "2023-02-27 \u2192 2026-02-24",
+      "oos_years": 3.0,
+      "majority_baseline": 0.5072,
+      "models": {
+        "xgb": {
+          "oos_accuracy": 0.5073,
+          "oos_p_value_binomial": 0.3581,
+          "oos_significant": false,
+          "oos_auc": 0.5315,
+          "oos_majority_baseline": 0.5072,
+          "oos_edge_over_majority": 0.0001,
+          "beats_majority_baseline": true,
+          "oos_size": 757
+        },
+        "rf": {
+          "oos_accuracy": 0.4729,
+          "oos_p_value_binomial": 0.9366,
+          "oos_significant": false,
+          "oos_auc": 0.5006,
+          "oos_majority_baseline": 0.5072,
+          "oos_edge_over_majority": -0.0343,
+          "beats_majority_baseline": false,
+          "oos_size": 757
+        }
+      }
+    }
+  },
+  "failures": {},
+  "summary": {
+    "symbols_trained": 9,
+    "symbols_failed": 0,
+    "models_trained": 18,
+    "models_significant": 0,
+    "models_beating_majority": 7
+  }
+}

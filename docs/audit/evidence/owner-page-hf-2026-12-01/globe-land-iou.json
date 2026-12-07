@@ -1,0 +1,65 @@
+{
+ "reference": "ne_10m_land (Natural Earth 5.1.2, public domain) via yuiseki/natural-earth",
+ "grid": [
+  2048,
+  1024
+ ],
+ "rows": [
+  {
+   "candidate": "page as built (1:110m, ~0.8 deg, half-degree grid)",
+   "iou_globe": 0.8185,
+   "iou_lat60": 0.9442,
+   "bytes": 31235,
+   "rings": 119,
+   "antimeridian_jumps": 7
+  },
+  {
+   "candidate": "ne_110m_land, simplified 0.0 deg, half-degree grid (the page's format)",
+   "iou_globe": 0.9511,
+   "iou_lat60": 0.9554,
+   "bytes": 38744,
+   "rings": 128,
+   "antimeridian_jumps": 1
+  },
+  {
+   "candidate": "ne_50m_land, simplified 0.25 deg, half-degree grid (the page's format)",
+   "iou_globe": 0.9534,
+   "iou_lat60": 0.9528,
+   "bytes": 59598,
+   "rings": 983,
+   "antimeridian_jumps": 1
+  },
+  {
+   "candidate": "ne_50m_land, simplified 0.5 deg, half-degree grid (the page's format)",
+   "iou_globe": 0.9442,
+   "iou_lat60": 0.9454,
+   "bytes": 43301,
+   "rings": 969,
+   "antimeridian_jumps": 1
+  },
+  {
+   "candidate": "ne_110m_land, simplified 0.0 deg, 1/10-degree grid (needs one decode seam)",
+   "iou_globe": 0.9562,
+   "iou_lat60": 0.9622,
+   "bytes": 46454,
+   "rings": 128,
+   "antimeridian_jumps": 1
+  },
+  {
+   "candidate": "ne_50m_land, simplified 0.1 deg, 1/10-degree grid (needs one decode seam)",
+   "iou_globe": 0.9682,
+   "iou_lat60": 0.968,
+   "bytes": 136001,
+   "rings": 1405,
+   "antimeridian_jumps": 1
+  },
+  {
+   "candidate": "ne_50m_land, simplified 0.2 deg, 1/10-degree grid (needs one decode seam)",
+   "iou_globe": 0.9632,
+   "iou_lat60": 0.9638,
+   "bytes": 97146,
+   "rings": 1404,
+   "antimeridian_jumps": 1
+  }
+ ]
+}

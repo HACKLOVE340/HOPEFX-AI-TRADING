@@ -26,7 +26,8 @@ from that window would mint a "2FA-verified" superadmin token. The column
 carries the evidence; a session that never proved a factor stays false however
 the account is configured.
 
-Non-nullable with a `0` server default, deliberately: every session row written
+Non-nullable with a false server default (`sa.false()`: `0` on SQLite, `false` on
+PostgreSQL, which refuses an integer default on a boolean), deliberately: every session row written
 before this revision reads as **not verified**, which is the fail-closed reading
 for the guard in `api/superadmin/_shared.require_superadmin_2fa`. Null-as-true
 would have handed a rolling upgrade a window in which old sessions looked
@@ -67,9 +68,16 @@ def upgrade() -> None:
     present = _existing_columns()
     if not present or _COLUMN in present:
         return
+    # `false()`, not `sa.text("0")`: PostgreSQL refuses `DEFAULT 0` on a boolean column
+    # ("column is of type boolean but default expression is of type integer"), so this ADD
+    # COLUMN could not run on a deployment that reached it without the column. The sibling
+    # migration e2f3a4b5c6d7 already used sa.false(); the two had drifted apart in the one
+    # place that matters. Existing databases are untouched either way — the `_COLUMN in
+    # present` guard above returns early, so correcting the default cannot change a schema
+    # that already has it.
     op.add_column(
         _TABLE,
-        sa.Column(_COLUMN, sa.Boolean(), nullable=False, server_default=sa.text("0")),
+        sa.Column(_COLUMN, sa.Boolean(), nullable=False, server_default=sa.false()),
     )
 
 

@@ -26,12 +26,20 @@ logger = logging.getLogger(__name__)
 
 class OrderStatus(Enum):
     CREATED = auto()
+    VALIDATING = auto()
+    RISK_APPROVED = auto()
+    READY = auto()
     PENDING_NEW = auto()
     NEW = auto()
+    SUBMITTING = auto()
+    SUBMITTED = auto()
+    SUBMISSION_UNKNOWN = auto()
     PARTIALLY_FILLED = auto()
     FILLED = auto()
     PENDING_CANCEL = auto()
+    CANCEL_PENDING = auto()
     CANCELLED = auto()
+    RECONCILIATION_REQUIRED = auto()
     REJECTED = auto()
     EXPIRED = auto()
 
@@ -113,20 +121,78 @@ class OrderLifecycleManager:
     """
 
     VALID_TRANSITIONS = {
-        OrderStatus.CREATED: {OrderStatus.PENDING_NEW, OrderStatus.CANCELLED},
+        OrderStatus.CREATED: {
+            OrderStatus.VALIDATING,
+            OrderStatus.RISK_APPROVED,
+            OrderStatus.READY,
+            OrderStatus.PENDING_NEW,
+            OrderStatus.CANCELLED,
+            OrderStatus.REJECTED,
+        },
+        OrderStatus.VALIDATING: {
+            OrderStatus.RISK_APPROVED,
+            OrderStatus.REJECTED,
+        },
+        OrderStatus.RISK_APPROVED: {
+            OrderStatus.READY,
+            OrderStatus.REJECTED,
+        },
+        OrderStatus.READY: {
+            OrderStatus.SUBMITTING,
+            OrderStatus.PENDING_NEW,
+            OrderStatus.CANCELLED,
+        },
         OrderStatus.PENDING_NEW: {
             OrderStatus.NEW,
+            OrderStatus.SUBMITTED,
+            OrderStatus.SUBMISSION_UNKNOWN,
             OrderStatus.REJECTED,
             OrderStatus.CANCELLED,
+        },
+        OrderStatus.SUBMITTING: {
+            OrderStatus.SUBMITTED,
+            OrderStatus.SUBMISSION_UNKNOWN,
+            OrderStatus.PENDING_NEW,
+            OrderStatus.CANCELLED,
+        },
+        OrderStatus.SUBMITTED: {
+            OrderStatus.NEW,
+            OrderStatus.PARTIALLY_FILLED,
+            OrderStatus.FILLED,
+            OrderStatus.PENDING_CANCEL,
+            OrderStatus.CANCEL_PENDING,
+            OrderStatus.RECONCILIATION_REQUIRED,
+            OrderStatus.EXPIRED,
+        },
+        OrderStatus.SUBMISSION_UNKNOWN: {
+            OrderStatus.SUBMITTED,
+            OrderStatus.RECONCILIATION_REQUIRED,
+            OrderStatus.CANCELLED,
+        },
+        OrderStatus.RECONCILIATION_REQUIRED: {
+            OrderStatus.SUBMITTED,
+            OrderStatus.NEW,
+            OrderStatus.PARTIALLY_FILLED,
+            OrderStatus.FILLED,
+            OrderStatus.CANCELLED,
+            OrderStatus.REJECTED,
         },
         OrderStatus.NEW: {
             OrderStatus.PARTIALLY_FILLED,
             OrderStatus.FILLED,
             OrderStatus.PENDING_CANCEL,
+            OrderStatus.CANCEL_PENDING,
+            OrderStatus.RECONCILIATION_REQUIRED,
             OrderStatus.EXPIRED,
         },
-        OrderStatus.PARTIALLY_FILLED: {OrderStatus.FILLED, OrderStatus.PENDING_CANCEL},
-        OrderStatus.PENDING_CANCEL: {OrderStatus.CANCELLED, OrderStatus.FILLED},
+        OrderStatus.PARTIALLY_FILLED: {
+            OrderStatus.FILLED,
+            OrderStatus.PENDING_CANCEL,
+            OrderStatus.CANCEL_PENDING,
+            OrderStatus.RECONCILIATION_REQUIRED,
+        },
+        OrderStatus.PENDING_CANCEL: {OrderStatus.CANCELLED, OrderStatus.FILLED, OrderStatus.CANCEL_PENDING},
+        OrderStatus.CANCEL_PENDING: {OrderStatus.CANCELLED, OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED},
         OrderStatus.CANCELLED: set(),
         OrderStatus.FILLED: set(),
         OrderStatus.REJECTED: set(),
@@ -418,12 +484,16 @@ class OrderLifecycleManager:
             # Any broker failure, not only the expected transport errors, must
             # reach a terminal state. An order left in PENDING_NEW has no
             # recorded outcome and cannot be reconciled.
-            logger.error("OMS broker submit failed for %s: %s", order.id, exc, exc_info=True)
-            self._transition(
+            # The exception may have come after the venue accepted the order
+            # (OMS-AUD-04): that is not a rejection. SUBMISSION_UNKNOWN keeps it
+            # active and reconcilable instead of terminal.
+            logger.error("OMS broker submit outcome UNKNOWN for %s: %s", order.id, exc, exc_info=True)
+            if self._transition(
                 order,
-                OrderStatus.REJECTED,
+                OrderStatus.SUBMISSION_UNKNOWN,
                 reason=f"BROKER_EXCEPTION:{type(exc).__name__}:{exc}",
-            )
+            ):
+                self.active_orders.add(order.id)
 
     def fill_order(self, order_id: str, fill_qty: Decimal, fill_price: Decimal) -> bool:
         """Process order fill"""
@@ -510,12 +580,21 @@ class OrderLifecycleManager:
 
         # Emit event
         if self.event_bus:
+            from core.task_handles import spawn
             from core.event_bus import DomainEvent
 
-            asyncio.create_task(
+            # `spawn`, not `asyncio.create_task`: `_transition` is a *sync* method and
+            # several of its callers are too (the expiry sweep above, `cancel_order`).
+            # A bare create_task there raised `RuntimeError: no running event loop` out
+            # of the middle of a state transition — measured before this change, the
+            # call died with an unawaited coroutine and the order's status was never
+            # committed. An event bus is a notification channel; it must not be able to
+            # abort the transition it is reporting.
+            spawn(
                 self.event_bus.publish(
                     DomainEvent.create("ORDER_STATUS_CHANGE", "oms", event),
                 ),
+                name=f"oms_order_status_{order.id}",
             )
 
         # Callbacks

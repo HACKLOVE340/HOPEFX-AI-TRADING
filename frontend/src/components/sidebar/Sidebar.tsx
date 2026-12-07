@@ -18,7 +18,7 @@ import {
 } from '../../store';
 import { ChevronDown, Star, Search, X, History, Power, LogIn, ArrowLeft } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
-import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
+import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_FEATURES, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
 import { NAV_ITEMS, NAV_GROUPS, visibleHubs, topLevelItems } from './navConfig';
 import { hubEnabled } from '../../hub/flag';
 import type { NavItem } from './navConfig';
@@ -107,43 +107,61 @@ const LockBadge: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => {
   );
 };
 
+/** True when `pathname` is `path` or lies under it by whole segments. */
+export function pathMatches(path: string, pathname: string): boolean {
+  return pathname === path || pathname.startsWith(path.endsWith('/') ? path : `${path}/`);
+}
+
 // ── Trading mode badge ────────────────────────────────────────────────────────
-const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
-  const [mode, setMode] = useState<'paper' | 'live' | null>(null);
+// Volume 01, V1-12 (owner, 2026-11-23): an unreadable mode is UNKNOWN, never
+// silence, and LIVE is the alarm (loss colour) while PAPER is calm.
+type TradingMode = 'paper' | 'live' | 'unknown';
+
+const MODE_LOOK: Record<TradingMode, { label: string; color: string; detail: string }> = {
+  live:    { label: 'LIVE',    color: 'var(--loss)',     detail: ' — real orders will be placed' },
+  paper:   { label: 'PAPER',   color: 'var(--text-dim)', detail: ' — no real orders' },
+  unknown: { label: 'UNKNOWN', color: 'var(--warn)',     detail: ' — the mode could not be read' },
+};
+
+export const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
+  const [mode, setMode] = useState<TradingMode>('unknown');
 
   useEffect(() => {
     let cancelled = false;
     const fetch_mode = async () => {
+      let next: TradingMode = 'unknown';
       try {
         const res = await fetch('/api/health/live');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) setMode(data.trading_mode === 'live' ? 'live' : 'paper');
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.trading_mode === 'live') next = 'live';
+          else if (data?.trading_mode === 'paper') next = 'paper';
+        }
       } catch {
-        // health endpoint unavailable — don't show badge
+        next = 'unknown';
       }
+      if (!cancelled) setMode(next);
     };
     fetch_mode();
     const interval = setInterval(fetch_mode, 60_000);
     return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
-  if (mode === null) return null;
-
+  const { label, color, detail } = MODE_LOOK[mode];
   const isLive = mode === 'live';
-  const label = isLive ? 'LIVE' : 'PAPER';
-  const bg    = isLive ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))'  : 'color-mix(in srgb, var(--warn) 12%, var(--surface))';
-  const color = isLive ? 'var(--gain)'                : 'var(--warn)';
-  const border = isLive ? 'rgb(var(--gain-rgb) / 0.35)' : 'rgb(var(--warn-rgb) / 0.35)';
+  const title = `Trading mode: ${label}${detail}`;
 
   if (collapsed) {
     return (
       <span
-        title={`Trading mode: ${label}`}
+        role="status"
+        aria-label={title}
+        title={title}
+        data-mode={mode}
         style={{
           width: 8, height: 8, borderRadius: '50%', display: 'block',
           background: color, margin: '0 auto',
-          boxShadow: `0 0 6px ${color}`,
+          boxShadow: isLive ? `0 0 6px ${color}` : 'none',
         }}
       />
     );
@@ -151,15 +169,19 @@ const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
 
   return (
     <span
-      title={`Trading mode: ${label}${isLive ? ' — real orders will be placed' : ' — no real orders'}`}
+      role="status"
+      aria-label={title}
+      title={title}
+      data-mode={mode}
       style={{
         fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4,
-        background: bg, color, border: `1px solid ${border}`,
+        background: `color-mix(in srgb, ${color} 12%, var(--surface))`, color,
+        border: `1px solid color-mix(in srgb, ${color} 35%, transparent)`,
         textTransform: 'uppercase', letterSpacing: '0.08em',
         display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
       }}
     >
-      <span style={{
+      <span aria-hidden style={{
         width: 5, height: 5, borderRadius: '50%', background: color,
         boxShadow: isLive ? `0 0 4px ${color}` : 'none',
         flexShrink: 0,
@@ -177,12 +199,16 @@ const GroupLabel: React.FC<{
   collapsed: boolean;
   groupCollapsed?: boolean;
   onToggle?: () => void;
-}> = ({ label, collapsed, groupCollapsed, onToggle }) => {
+  /** Id of the list this header shows and hides (aria-controls). */
+  controls?: string;
+}> = ({ label, collapsed, groupCollapsed, onToggle, controls }) => {
   if (collapsed) return <div style={{ height: 1, background: 'var(--raised)', margin: '6px 8px' }} />;
   return (
     <button
+      type="button"
       onClick={onToggle}
       aria-expanded={!groupCollapsed}
+      aria-controls={controls}
       style={{
         display: 'flex', alignItems: 'center', gap: 'var(--space-6)', width: '100%',
         background: 'transparent', border: 'none', cursor: 'pointer',
@@ -223,9 +249,13 @@ interface NavItemRowProps {
 const NavItemRow: React.FC<NavItemRowProps> = ({
   item, active, locked, collapsed, unreadCount, isFavorite, onToggleFavorite, onNavigate,
 }) => (
+  // The pin is a sibling of the link, not inside it (Volume 01, V1-11): a
+  // button inside an <a> is invalid interactive nesting.
+  <div className="hopefx-navrow-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: 'var(--space-8)' }}>
   <NavLink
     to={locked ? '/upgrade' : item.path}
     className="hopefx-navrow"
+    data-active={active || undefined}
     title={collapsed ? (locked ? `${item.label} — upgrade to ${item.plan}` : item.label) : undefined}
     /* Collapsed: the visible label is gone and the icon is aria-hidden, so the
        link would otherwise have no accessible name at all (F170/F172). */
@@ -248,13 +278,14 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
       minHeight: 'var(--nav-row)',
       textDecoration: 'none', fontSize: 'var(--fs-body)', fontWeight: 500,
       transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
-      borderRadius: '0 var(--r-sm) var(--r-sm) 0', marginRight: 'var(--space-8)',
+      borderRadius: '0 var(--r-sm) var(--r-sm) 0', flex: 1, minWidth: 0,
       background:  active ? 'var(--accent-soft)' : 'transparent',
       color:       active ? 'var(--link)' : locked ? 'var(--text-muted)' : 'var(--text-dim)',
       borderLeft:  active ? '3px solid var(--link)' : '3px solid transparent',
       justifyContent: collapsed ? 'center' : 'flex-start',
       position: 'relative',
-      cursor: locked ? 'not-allowed' : 'pointer',
+      // A locked row still navigates (to /upgrade), so it is not a refused action.
+      cursor: 'pointer',
     }}
   >
     {/* Lucide component, not a glyph: inherits `currentColor` so the icon
@@ -271,7 +302,9 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
         >
           {item.label}
         </span>
-        {locked && item.plan && <LockBadge requiredPlan={item.plan} />}
+        {/* The badge names the plan the gate requires, from the same table
+            that decides the lock (Volume 01, V1-05). */}
+        {locked && <LockBadge requiredPlan={(item.featureKey && PLAN_FEATURES[item.featureKey]) || item.plan || 'upgrade'} />}
         {item.path === '/notifications' && unreadCount > 0 && (
           <span style={{
             minWidth: 16, height: 16, borderRadius: 8,
@@ -281,23 +314,6 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
           }}>
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
-        )}
-        {/* Pin / unpin — appears on row hover, stays visible when pinned */}
-        {!locked && (
-          <button
-            className={`hopefx-pin${isFavorite ? ' pinned' : ''}`}
-            title={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
-            aria-label={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(item.path); }}
-            style={{
-              background: 'transparent', border: 'none', cursor: 'pointer',
-              color: isFavorite ? 'var(--warn)' : 'var(--text-faint)',
-              lineHeight: 1, padding: 'var(--space-2)', flexShrink: 0,
-              display: 'flex', alignItems: 'center',
-            }}
-          >
-            <Star size={12} strokeWidth={2} aria-hidden fill={isFavorite ? 'currentColor' : 'none'} />
-          </button>
         )}
       </>
     )}
@@ -309,6 +325,26 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
       }} />
     )}
   </NavLink>
+        {/* Pin / unpin — appears on row hover, stays visible when pinned */}
+        {!locked && !collapsed && (
+          <button
+            className={`hopefx-pin${isFavorite ? ' pinned' : ''}`}
+            title={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
+            aria-label={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(item.path); }}
+            type="button"
+            style={{
+              position: 'absolute', right: 'var(--space-6)', top: '50%', transform: 'translateY(-50%)',
+              background: 'transparent', border: 'none', cursor: 'pointer',
+              color: isFavorite ? 'var(--warn)' : 'var(--text-faint)',
+              lineHeight: 1, padding: 'var(--space-2)', flexShrink: 0,
+              display: 'flex', alignItems: 'center',
+            }}
+          >
+            <Star size={12} strokeWidth={2} aria-hidden fill={isFavorite ? 'currentColor' : 'none'} />
+          </button>
+        )}
+  </div>
 );
 
 // ── Search box ────────────────────────────────────────────────────────────────
@@ -410,7 +446,10 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
 
   // Track recently-visited nav items (only real nav destinations, not aliases).
   useEffect(() => {
-    const match = NAV_ITEMS.find((i) => location.pathname.startsWith(i.path) && i.path !== '/');
+    // The longest item whose path is this page or a parent segment of it.
+    const match = NAV_ITEMS
+      .filter((i) => i.path !== '/' && pathMatches(i.path, location.pathname))
+      .sort((a, b) => b.path.length - a.path.length)[0];
     if (match) pushRecentPath(match.path);
   }, [location.pathname, pushRecentPath]);
 
@@ -489,21 +528,26 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
     !admin && item.featureKey
       ? !hasFeatureAccess(user?.role ?? 'user', plan, item.featureKey)
       : false;
-  const isActive = (item: NavItem) => location.pathname.startsWith(item.path);
+  // Segment match, not string prefix (Volume 01, V1-10): /support-console
+  // lit Support and was recorded as a visit to it.
+  const isActive = (item: NavItem) => pathMatches(item.path, location.pathname);
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
   // Resolve pinned paths back to nav items the user is actually allowed to see.
   const favoriteItems = useMemo(() => {
     if (!favorites.length) return [];
+    // Hubs carry a pin button too, so pins resolve against them as well as
+    // the items (Volume 01, V1-08: a pinned hub was stored and never shown).
+    const pinnable = [...NAV_ITEMS, ...sidebarItems.filter((h) => !NAV_ITEMS.some((i) => i.path === h.path))];
     return favorites
-      .map((p) => NAV_ITEMS.find((i) => i.path === p))
+      .map((p) => pinnable.find((i) => i.path === p))
       .filter((i): i is NavItem => {
         if (!i) return false;
         if (i.superAdminOnly) return superAdmin;
         if (i.adminOnly)      return admin;
         return true;
       });
-  }, [favorites, admin, superAdmin]);
+  }, [favorites, admin, superAdmin, sidebarItems]);
 
   // Recently-visited items: exclude the current page and anything already
   // pinned (to avoid duplication with Favorites), cap at 4.
@@ -558,6 +602,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
           onClick={onToggle}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed}
           style={{
             background: 'transparent', border: 'none', color: 'var(--text-muted)',
             fontSize: 'var(--fs-title)', cursor: 'pointer',
@@ -566,7 +611,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
             borderRadius: 6,
           }}
         >
-          {collapsed ? '›' : '‹'}
+          <span aria-hidden>{collapsed ? '›' : '‹'}</span>
         </button>
       </div>
 
@@ -584,7 +629,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         {/* Hover-reveal behaviour for the pin button (can't be done inline). */}
         <style>{`
           .hopefx-pin { opacity: 0; transition: opacity 0.12s, color 0.12s; }
-          .hopefx-navrow:hover .hopefx-pin { opacity: 0.7; }
+          .hopefx-navrow-wrap:hover .hopefx-pin { opacity: 0.7; }
+          .hopefx-pin:focus-visible { opacity: 1; outline: 2px solid var(--focus); outline-offset: 1px; border-radius: var(--r-sm); }
+          .hopefx-navrow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
           .hopefx-pin:hover { opacity: 1 !important; color: var(--warn) !important; }
           .hopefx-pin.pinned { opacity: 1; }
         `}</style>
@@ -692,7 +739,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                     collapsed={collapsed}
                     groupCollapsed={groupCollapsed}
                     onToggle={() => toggleGroup(group.id)}
+                    controls={`nav-group-${group.id}`}
                   />
+                  {/* Always rendered, so the header's aria-controls names an
+                      element that exists while the group is closed. */}
+                  <div id={`nav-group-${group.id}`} hidden={groupCollapsed}>
                   {!groupCollapsed && items.map((item) => (
                     <NavItemRow
                       key={item.path}
@@ -706,6 +757,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                       onNavigate={onNavigate}
                     />
                   ))}
+                  </div>
                 </div>
               );
             })}

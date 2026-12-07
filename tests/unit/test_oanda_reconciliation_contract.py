@@ -186,7 +186,8 @@ async def test_a_broker_only_mapping_position_is_adopted():
     out = await pm._reconcile_with_broker({}, _Broker(live))
 
     assert "GBP_USD" in out, "a broker-only position was not adopted from a mapping record"
-    assert out["GBP_USD"].side == "short"
+    # Canonical spelling, not the broker's: P&L treats only "BUY" as long (HFX-POS-012).
+    assert out["GBP_USD"].side == "SELL"
     assert out["GBP_USD"].quantity == 500
 
 

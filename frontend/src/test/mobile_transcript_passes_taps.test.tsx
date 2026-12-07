@@ -62,10 +62,16 @@ describe('the artwork overlay column on a touch viewport', () => {
     expect(hull().style.pointerEvents).toBe('');
   });
 
-  it('keeps desktop hover behaviour untouched', () => {
+  /* Since bf600049 the column passes the pointer through at EVERY width: on
+     desktop it is a full-row grid item stacked above the artwork, and its
+     empty area swallowed the Agents and Risk hotspots (measured in Chromium at
+     1440x900, 2026-11-09). What desktop keeps is the hull's own hover title,
+     so the hull takes the pointer back there and nowhere else. */
+  it('keeps desktop hover on the hull while the column stays click-through', () => {
     window.innerWidth = 1440;
     window.dispatchEvent(new Event('resize'));
     renderStage();
-    expect(hull().parentElement!.style.pointerEvents).toBe('');
+    expect(hull().parentElement!.style.pointerEvents).toBe('none');
+    expect(hull().style.pointerEvents).toBe('auto');
   });
 });

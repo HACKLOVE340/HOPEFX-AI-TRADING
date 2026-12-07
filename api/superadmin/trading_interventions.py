@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 import os
 import secrets
 import time
@@ -237,6 +238,82 @@ def _event(intervention_id: str, state: str, actor: str, **detail: Any) -> None:
             f"the intervention could not be recorded, so it was not performed ({exc})",
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         ) from exc
+
+
+def _halts_in_force() -> list[str]:
+    """Which trading halts are in force: the kill switch and the trading pause.
+
+    Each is evaluated by the same function every order route uses
+    (``risk.enforcement``), one condition at a time, and an unreadable state
+    counts as a halt (fail-closed). These two, and only these two, may be stepped
+    past by an intervention that is shown to only reduce exposure — owner
+    decision: closing is allowed while the kill switch is active or trading is
+    paused. The risk-manager availability gate is not one of them.
+    """
+    from risk.enforcement import enforce_kill_switch, enforce_trading_paused
+
+    halts: list[str] = []
+    for gate in (enforce_kill_switch, enforce_trading_paused):
+        try:
+            gate()
+        except HTTPException as exc:
+            halts.append(str(exc.detail))
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            halts.append(f"{gate.__name__} could not be evaluated: {type(exc).__name__}: {exc}")
+    return halts
+
+
+def _signed_size(position: Any) -> float | None:
+    """``+quantity`` for a long, ``-quantity`` for a short, None when either is unknown."""
+    from core.side import UnknownSideError, normalise_side
+
+    try:
+        side = normalise_side(getattr(position, "side", None))
+    except UnknownSideError:
+        return None
+    quantity = getattr(position, "quantity", None)
+    if isinstance(quantity, bool) or not isinstance(quantity, int | float):
+        return None
+    quantity = float(quantity)
+    if not math.isfinite(quantity) or quantity <= 0:
+        return None
+    return quantity if side == "BUY" else -quantity
+
+
+def _close_reduces_exposure(held: list[Any]) -> tuple[bool, str]:
+    """Whether closing *held* can only take exposure toward zero, judged from the book.
+
+    The route closes one named position in full: it sends no quantity, no side and
+    no instrument, so the order it causes is the exact opposite of what the book
+    holds. That is a reduction only when the book says unambiguously what is held
+    — exactly one position with that id, a recognisable side and a finite positive
+    size. Anything else cannot be shown to reduce exposure.
+    """
+    if len(held) != 1:
+        return False, f"{len(held)} positions carry this id, so what a close does is ambiguous"
+    position = held[0]
+    signed = _signed_size(position)
+    if signed is None:
+        return False, (
+            f"the held position's side {getattr(position, 'side', None)!r} or size "
+            f"{getattr(position, 'quantity', None)!r} is not readable, so a close cannot be shown to reduce exposure"
+        )
+    if not str(getattr(position, "symbol", "") or ""):
+        return False, "the held position names no instrument, so its exposure cannot be measured"
+    return True, f"a full close of a held {'long' if signed > 0 else 'short'} of {abs(signed)}"
+
+
+def _net_exposure(positions: list[Any], symbol: str) -> float | None:
+    """The account's signed net size on *symbol*, or None if any position on it is unreadable."""
+    total = 0.0
+    for position in positions:
+        if str(getattr(position, "symbol", "") or "") != symbol:
+            continue
+        signed = _signed_size(position)
+        if signed is None:
+            return None
+        total += signed
+    return total
 
 
 def _current(intervention_id: str) -> dict[str, Any]:
@@ -598,6 +675,37 @@ async def execute_intervention(
             )
         authorization_basis = "approval"
 
+    # ── Fail-closed pre-trade gates ────────────────────────────────────────
+    # An intervention that closes a position is an order placement, and it
+    # passes the same gates as every other order route — with one owner-decided
+    # difference: the kill switch and the trading pause do not stop a close that
+    # is shown, from the book, to only REDUCE exposure (`DELETE /positions/{id}`
+    # and close-all already do not consult the kill switch, because closing
+    # reduces risk). The halts are detected here and applied once the book has
+    # been read, below; everything that cannot be shown to reduce exposure is
+    # still refused under a halt. Authorization above is never exempted. The
+    # risk-manager availability gate is not exempted either.
+    from risk.enforcement import enforce_risk_manager
+
+    halts = _halts_in_force()
+    try:
+        enforce_risk_manager()
+    except Exception as exc:
+        _event(
+            intervention_id,
+            "refused",
+            user.sub,
+            gate="pre_trade_halt",
+            reason=str(exc),
+        )
+        if isinstance(exc, HTTPException):
+            raise
+        raise InterventionRefusal(
+            "pre_trade_halt",
+            f"trading is halted: {exc}",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        ) from exc
+
     # From here the approval is spent. Every exit path records an outcome, which
     # is why the ledger write is not in a `finally` that could mask a refusal.
     _event(
@@ -607,6 +715,8 @@ async def execute_intervention(
         executed_by=user.sub,
         approval_spent=authorization_basis == "approval",
         authorization_basis=authorization_basis,
+        # A close under a halt is a recorded exemption, not a silent one.
+        halts_in_force=halts,
     )
 
     from core.account_registry import get_account_registry
@@ -659,6 +769,28 @@ async def execute_intervention(
             status_code=status.HTTP_404_NOT_FOUND,
         )
 
+    if halts:
+        reduces, effect = _close_reduces_exposure(held)
+        if not reduces:
+            _event(
+                intervention_id,
+                "refused",
+                user.sub,
+                gate="pre_trade_halt",
+                reason="; ".join(halts),
+                effect=effect,
+            )
+            raise InterventionRefusal(
+                "pre_trade_halt",
+                f"trading is halted ({'; '.join(halts)}) and this intervention is not shown to only reduce "
+                f"exposure: {effect}",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+    symbol = str(getattr(held[0], "symbol", "") or "")
+    held_signed = _signed_size(held[0]) if len(held) == 1 else None
+    net_before = _net_exposure(before, symbol) if symbol else None
+
     from api.trading import _call_on
 
     try:
@@ -681,6 +813,26 @@ async def execute_intervention(
             ),
         }
 
+    # The broker's answer is read through the one rule every close route uses: an
+    # explicit refusal means nothing is known to have changed; anything that is
+    # not an explicit confirmation is not one, whatever the book says next.
+    from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED, CancelOutcome, interpret_broker_ack
+
+    ack = interpret_broker_ack(reply, CLOSE_CONFIRMED, CLOSE_REFUSED)
+    if ack is CancelOutcome.REFUSED:
+        _event(intervention_id, "refused", user.sub, gate="broker_refused", stage="close_refused")
+        _log_superadmin_action(
+            user,
+            "trading.intervention.attempted",
+            {"intervention_id": intervention_id, "position_id": position_id, "outcome": "broker_refused"},
+        )
+        raise InterventionRefusal(
+            "broker_refused",
+            "the broker refused the close; nothing is known to have changed. Check the account before retrying",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    acknowledged = ack is CancelOutcome.CONFIRMED
+
     # Read the book back. The broker's acknowledgement is not the outcome.
     try:
         await asyncio.sleep(0)
@@ -692,7 +844,7 @@ async def execute_intervention(
             "unknown",
             user.sub,
             stage="closed_but_unread",
-            broker_acknowledged=True,
+            broker_acknowledged=acknowledged,
             error=f"{type(exc).__name__}: {exc}",
         )
         _log_superadmin_action(
@@ -705,8 +857,9 @@ async def execute_intervention(
             "state": "unknown",
             "delivered": True,
             "observed_closed": None,
+            "broker_acknowledged": acknowledged,
             "detail": (
-                "the broker accepted the close but the book could not be read back, so whether the "
+                "the broker answered the close but the book could not be read back, so whether the "
                 f"position is gone is unmeasured: {type(exc).__name__}: {exc}"
             ),
         }
@@ -717,19 +870,63 @@ async def execute_intervention(
     elif reply is not None:
         realized_pnl = getattr(reply, "realized_pnl", None)
 
+    # The id being gone is not enough: a "close" that reversed the position, or
+    # left more exposure on the instrument than a full close leaves, is not a
+    # close. The account's net size on the symbol must be exactly what removing
+    # the held position leaves.
+    net_after = _net_exposure(after, symbol) if symbol else None
+    expected_after = (net_before - held_signed) if (net_before is not None and held_signed is not None) else None
+    exposure_as_expected = (
+        net_after is not None
+        and expected_after is not None
+        and abs(net_after - expected_after) <= 1e-9 * max(1.0, abs(net_before or 0.0))
+    )
+
     if still_held:
         _event(
             intervention_id,
             "unknown",
             user.sub,
             stage="acknowledged_not_observed",
-            broker_acknowledged=True,
+            broker_acknowledged=acknowledged,
             realized_pnl=realized_pnl,
         )
         outcome = "unknown"
         detail_text = (
-            "the broker acknowledged the close and the position is still in the book; the outcome is "
-            "unmeasured from here"
+            "the broker answered the close and the position is still in the book; the outcome is unmeasured from here"
+        )
+    elif not acknowledged:
+        _event(
+            intervention_id,
+            "unknown",
+            user.sub,
+            stage="unconfirmed_answer",
+            broker_acknowledged=False,
+            realized_pnl=realized_pnl,
+        )
+        outcome = "unknown"
+        detail_text = (
+            "the position is absent from the book, but the broker's answer was not an explicit confirmation, "
+            "so the close is not reported as executed"
+        )
+    elif not exposure_as_expected:
+        _event(
+            intervention_id,
+            "unknown",
+            user.sub,
+            stage="exposure_not_as_expected",
+            broker_acknowledged=True,
+            realized_pnl=realized_pnl,
+            symbol=symbol,
+            net_before=net_before,
+            net_after=net_after,
+            expected_after=expected_after,
+        )
+        outcome = "unknown"
+        detail_text = (
+            f"the position id is gone, but the account's net size on {symbol or 'the instrument'} is "
+            f"{net_after!r} where a full close leaves {expected_after!r}; a close that reversed or grew the "
+            "position is not reported as executed"
         )
     else:
         _event(
@@ -761,7 +958,8 @@ async def execute_intervention(
         "intervention_id": intervention_id,
         "state": outcome,
         "delivered": True,
-        "observed_closed": not still_held,
+        "observed_closed": (not still_held) and exposure_as_expected,
+        "broker_acknowledged": acknowledged,
         "realized_pnl": realized_pnl,
         "positions_before": len(before),
         "positions_after": len(after),

@@ -81,6 +81,12 @@ def _macro(n=200, seed=1):
 
 
 def _no_yfinance(monkeypatch):
+    import sys
+
+    # ``importlib.import_module`` (what fetch_macro_history uses) never calls
+    # ``builtins.__import__``; a None entry in sys.modules makes it raise
+    # ImportError whether or not yfinance is installed.
+    monkeypatch.setitem(sys.modules, "yfinance", None)
     real_import = builtins.__import__
 
     def _fake(name, *args, **kwargs):
@@ -89,6 +95,30 @@ def _no_yfinance(monkeypatch):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", _fake)
+
+
+class TestTheNoYfinanceStub:
+    def test_it_hides_an_installed_yfinance_from_import_module(self, monkeypatch):
+        """``fetch_macro_history`` imports with ``importlib.import_module``.
+
+        That never calls ``builtins.__import__``, so with yfinance installed (it
+        is in the CI lock) the stub hid nothing: on a runner with network the
+        "without yfinance" tests downloaded live Yahoo data (hosted run
+        47319785208, 761 rows to 2026-12-04) and failed; offline they passed only
+        because every download failed. A fake installed yfinance stands in for
+        the network here.
+        """
+        import sys
+        from types import SimpleNamespace
+
+        def _download(*a, **k):
+            return pd.DataFrame({"Close": [1.0, 2.0]}, index=pd.to_datetime(["2024-01-02", "2024-01-03"]))
+
+        monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=_download))
+        monkeypatch.setattr(mf, "_load_macro_from_csv", lambda s, e: pd.DataFrame())
+        _no_yfinance(monkeypatch)
+
+        assert fetch_macro_history(pd.Timestamp("2024-01-01")).empty
 
 
 # ── the CSV fallback ──────────────────────────────────────────────────────────

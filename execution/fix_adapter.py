@@ -44,8 +44,8 @@ logger = logging.getLogger(__name__)
 _FIX_BACKEND: str = "none"
 
 try:
-    import quickfix as fix
-    import quickfix44 as fix44
+    import quickfix as fix  # type: ignore[import-not-found]
+    import quickfix44 as fix44  # type: ignore[import-not-found]
 
     _FIX_BACKEND = "quickfix"
     logger.info("fix_adapter: using quickfix backend")
@@ -55,8 +55,8 @@ except ImportError:
 
 if _FIX_BACKEND == "none":
     try:
-        import pyfixmsg
-        from pyfixmsg.lib.message import FixMessage
+        import pyfixmsg  # type: ignore[import-not-found]
+        from pyfixmsg.lib.message import FixMessage  # type: ignore[import-not-found]
 
         _FIX_BACKEND = "pyfixmsg"
         logger.info("fix_adapter: using pyfixmsg backend")
@@ -66,15 +66,79 @@ if _FIX_BACKEND == "none":
 
 if _FIX_BACKEND == "none":
     try:
-        import simplefix as _simplefix_mod  # availability check only
+        import simplefix as _simplefix_mod  # type: ignore[import-untyped]  # availability check only
 
         _FIX_BACKEND = "simplefix"
         del _simplefix_mod
-        logger.info("fix_adapter: using simplefix backend (message encoding only)")
+        logger.info("fix_adapter: simplefix found (message codec only — no session, no venue)")
     except ImportError:
         logger.warning(
             "fix_adapter: no FIX library found. Install quickfix or pyfixmsg for live execution.",
         )
+
+
+# ---------------------------------------------------------------------------
+# What the selected backend can actually do
+# ---------------------------------------------------------------------------
+#
+# Only quickfix and pyfixmsg open a FIX session to a venue. ``simplefix`` is a
+# message codec (encode/parse a FIX string): it logs on to nothing, so as an
+# execution backend it is no different from having no library at all. Until
+# 2026-11-12 both of those states answered ``send_order`` with a synthetic FILL
+# indistinguishable from a venue's ExecutionReport (owner decision, CLAUDE.md
+# "Hedge, engine and router outcomes", item 4).
+_REAL_BACKENDS = frozenset({"quickfix", "pyfixmsg"})
+
+_MISSING_REAL_BACKEND = (
+    "no real FIX backend: _FIX_BACKEND={backend!r} has no venue connection "
+    "(simplefix is a message codec, not a session). Install quickfix "
+    "(requirements.txt) or pyfixmsg for FIX execution"
+)
+
+_TRUE = frozenset({"1", "true", "yes", "on"})
+
+
+def _simulation_forbidden_by_environment() -> str | None:
+    """Return why this process may not simulate fills, or None if it may.
+
+    There is no single live-mode predicate in this repository; this reads the
+    existing names, fail-closed: the adapter's own production test
+    (``APP_ENV`` unset counts as production, as in ``start()``), and each live
+    switch other modules already read — ``TRADING_MODE=live`` (core/run_mode,
+    the engine), ``LIVE_TRADING_ENABLED`` (startup factories, quotes) and
+    ``FEATURE_LIVE_TRADING`` (core/live_trading_gate). Any one forbids
+    simulation.
+    """
+    if os.environ.get("APP_ENV", "production") == "production":
+        return "APP_ENV is production (unset counts as production)"
+    if os.environ.get("TRADING_MODE", "").strip().lower() == "live":
+        return "TRADING_MODE=live"
+    for name in ("LIVE_TRADING_ENABLED", "FEATURE_LIVE_TRADING"):
+        if os.environ.get(name, "").strip().lower() in _TRUE:
+            return f"{name}=true"
+    return None
+
+
+def fix_backend_status() -> dict[str, Any]:
+    """Which FIX library is loaded and whether it can reach a venue.
+
+    ``kind`` is ``"real"`` for a session-capable library and ``"absent"``
+    otherwise; an adapter that is permitted to simulate reports
+    ``"simulated"`` through :meth:`FIXAdapter.backend_status`.
+    """
+    real = _FIX_BACKEND in _REAL_BACKENDS
+    return {
+        "backend": _FIX_BACKEND,
+        "kind": "real" if real else "absent",
+        "venue_connection": real,
+        "detail": (
+            "FIX session library"
+            if real
+            else "simplefix is a FIX message codec with no session or venue connection"
+            if _FIX_BACKEND == "simplefix"
+            else "no FIX library installed"
+        ),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -129,6 +193,9 @@ class FIXFillReport:
     text: str = ""
     latency_ms: float = 0.0
     raw: Any = field(default=None, repr=False)
+    #: True only for a fill the adapter invented without a venue (development
+    #: and test). Every caller that turns a report into a dict carries it.
+    simulated: bool = False
 
 
 class FIXOrderNotSent(RuntimeError):
@@ -267,7 +334,7 @@ def _get_fix_field(message: Any, field_obj: Any, context: str = "") -> str:
     try:
         message.getField(field_obj)
         return str(field_obj.getString())
-    except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:
+    except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
         if context:
             logger.debug("%s field absent: %s", context, exc)
         return ""
@@ -323,7 +390,7 @@ class _QuickfixApp(_QuickfixBase):
                     message.setField(fix.Username(self._username))
                 if self._password:
                     message.setField(fix.Password(self._password))
-        except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:
+        except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.warning("fix.toAdmin: could not inject credentials: %s", exc)
 
     def _log_logout(self, message: Any, session_id: Any) -> None:
@@ -361,7 +428,7 @@ class _QuickfixApp(_QuickfixBase):
                 self._log_logout(message, session_id)
             elif mt == fix.MsgType_Reject:
                 self._log_session_reject(message)
-        except (AttributeError, ValueError, TypeError, *_fix_absent_errors()) as exc:
+        except (AttributeError, ValueError, TypeError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.warning("fix.fromAdmin: error processing admin message: %s", exc)
 
     def toApp(self, message: Any, session_id: Any) -> None:
@@ -370,7 +437,7 @@ class _QuickfixApp(_QuickfixBase):
         try:
             cl_ord_id = message.getField(fix.ClOrdID()).getString()
             self._send_times[cl_ord_id] = time.monotonic()
-        except (AttributeError, TypeError, *_fix_absent_errors()) as _e:
+        except (AttributeError, TypeError, *_fix_absent_errors()) as _e:  # type: ignore[misc]
             logger.debug("fix.toApp: ClOrdID not present in outbound message: %s", _e)
 
     def fromApp(self, message: Any, session_id: Any) -> None:
@@ -452,7 +519,7 @@ class _QuickfixApp(_QuickfixBase):
             )
             self._on_exec_report(report)
 
-        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:
+        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.exception(
                 "fix_adapter._handle_exec_report error cl_ord_id=%s: %s",
                 cl_ord_id,
@@ -483,7 +550,7 @@ class _QuickfixApp(_QuickfixBase):
                     f"Order cancel/replace rejected by broker: cl_ord_id={cl_ord_id} reason={reason_code} text={text!r}"
                 ),
             )
-        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:
+        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.exception(
                 "fix_adapter._handle_order_cancel_reject error cl_ord_id=%s: %s",
                 cl_ord_id,
@@ -562,7 +629,13 @@ class FIXAdapter:
         latency_threshold_ms: float = 100.0,
         username: str = "",
         password: str = "",  # nosec B107 - optional FIX credential, empty default is intentional
+        simulation_allowed: bool | None = None,
     ) -> None:
+        """``simulation_allowed``: ``None`` lets the environment decide (see
+        :func:`_simulation_forbidden_by_environment`), ``False`` refuses
+        simulation everywhere, ``True`` cannot override a live or production
+        environment."""
+        self._simulation_allowed = simulation_allowed
         self.config_file = config_file
         self.sender_comp_id = sender_comp_id
         self.target_comp_id = target_comp_id
@@ -666,6 +739,23 @@ class FIXAdapter:
         return True
 
     # ------------------------------------------------------------------
+    # Backend honesty
+    # ------------------------------------------------------------------
+
+    def _simulation_refusal(self) -> str | None:
+        """Why this adapter may not simulate a fill now, or None if it may."""
+        if self._simulation_allowed is False:
+            return "simulation_allowed=False"
+        return _simulation_forbidden_by_environment()
+
+    def backend_status(self) -> dict[str, Any]:
+        """``fix_backend_status()`` plus whether THIS adapter would simulate."""
+        status = fix_backend_status()
+        if status["kind"] != "real" and self._simulation_refusal() is None:
+            status["kind"] = "simulated"
+        return status
+
+    # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
@@ -686,8 +776,16 @@ class FIXAdapter:
         elif _FIX_BACKEND == "pyfixmsg":
             self._start_pyfixmsg()
         else:
+            refusal = self._simulation_refusal()
+            if refusal is not None:
+                raise RuntimeError(
+                    _MISSING_REAL_BACKEND.format(backend=_FIX_BACKEND)
+                    + f"; simulated fills are refused because {refusal}",
+                )
             logger.warning(
-                "fix_adapter.start: no FIX backend available — running in simulation mode",
+                "fix_adapter.start: no FIX backend available — running in simulation mode "
+                "(backend=%s; every report is labelled simulated)",
+                _FIX_BACKEND,
             )
 
         self._running = True
@@ -723,7 +821,7 @@ class FIXAdapter:
         is the one the configuration names, so it is read from there instead.
         """
         try:
-            for sid in self._initiator.getSessions():
+            for sid in self._initiator.getSessions():  # type: ignore[union-attr]
                 return sid
         except TypeError:
             return self._configured_session_id()
@@ -1023,6 +1121,14 @@ class FIXAdapter:
             raise FIXOrderNotSent(order.cl_ord_id, "FIX session is not established")
         if _FIX_BACKEND == "pyfixmsg" and self._pyfixmsg_sock is None:
             raise FIXOrderNotSent(order.cl_ord_id, "FIX socket is not connected")
+        if _FIX_BACKEND not in _REAL_BACKENDS:
+            refusal = self._simulation_refusal()
+            if refusal is not None:
+                raise FIXOrderNotSent(
+                    order.cl_ord_id,
+                    _MISSING_REAL_BACKEND.format(backend=_FIX_BACKEND)
+                    + f"; simulated fills are refused because {refusal}",
+                )
 
         loop = asyncio.get_running_loop()
         future: asyncio.Future[FIXFillReport] = loop.create_future()
@@ -1039,7 +1145,8 @@ class FIXAdapter:
                 send_attempted = True
                 await loop.run_in_executor(None, self._send_pyfixmsg, order)
             else:
-                # Simulation: resolve immediately with a synthetic fill
+                # Simulation (development/test only, checked above): resolve
+                # immediately with a fill LABELLED simulated.
                 report = self._simulate_fill(order)
                 future.set_result(report)
 
@@ -1165,10 +1272,10 @@ class FIXAdapter:
         )
 
     def _simulate_fill(self, order: FIXOrder) -> FIXFillReport:
-        """Return a synthetic fill for simulation / testing."""
+        """Return a fill labelled simulated, for development / testing only."""
         return FIXFillReport(
             cl_ord_id=order.cl_ord_id,
-            order_id=str(uuid.uuid4())[:8],
+            order_id="SIM-" + str(uuid.uuid4())[:8],
             exec_type=FIXExecType.FILL,
             symbol=order.symbol,
             side=order.side,
@@ -1176,7 +1283,9 @@ class FIXAdapter:
             avg_px=order.price or 1950.0,
             leaves_qty=0.0,
             cum_qty=order.quantity,
+            text="SIMULATED — no FIX venue received this order",
             latency_ms=0.5,
+            simulated=True,
         )
 
     # ------------------------------------------------------------------
@@ -1216,7 +1325,7 @@ class FIXAdapter:
                             "rejection report has nonzero or invalid fill quantities",
                         )
                     else:
-                        exc = FIXOrderRejected(report.cl_ord_id, report.text, report.cum_qty)
+                        exc = FIXOrderRejected(report.cl_ord_id, report.text, report.cum_qty)  # type: ignore[assignment]
                     loop.call_soon_threadsafe(future.set_exception, exc)
                 else:
                     loop.call_soon_threadsafe(future.set_result, report)
@@ -1254,6 +1363,7 @@ class FIXAdapter:
                 "avg_px": report.avg_px,
                 "latency_ms": report.latency_ms,
                 "exec_type": report.exec_type.name,
+                "simulated": report.simulated,
             }
 
         return _route

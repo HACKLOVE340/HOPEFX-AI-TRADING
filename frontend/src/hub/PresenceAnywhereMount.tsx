@@ -45,6 +45,7 @@ import { isSuperAdmin } from '../lib/subscription';
 import { loadAiCorePresenceEvidence, loadPresenceSources, type PresenceSourceData } from './presenceSources';
 import { AiTaskPanel } from './AiTaskPanel';
 import { usePresenceRiskHeadroom } from './usePresenceRisk';
+import { usePresenceSignals } from './presenceSignals';
 
 const SURFACE_URL = '/api/ai-core/capabilities/app';
 
@@ -166,6 +167,10 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   // fix, still live at this call site because the mount never subscribed.
   const speech = useSpeech();
   const summoned = useSummoned();
+  // Refusals and fresh ledger events, measured by GET /api/ai/presence/signals
+  // (superadmin only, like this mount). Without it `refusing` and `reaction`
+  // were faces no running page could reach.
+  const face = usePresenceSignals(hubOpen);
 
   const presence = useMemo(
     () =>
@@ -192,7 +197,7 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
     // Through the same helper PresenceCore uses, so the severity that decides
     // visibility here and the face drawn there cannot come from two readings.
     severity: chooseHeadMode(
-      signalsFromPresence(presence, { speaking: speech.speaking, micOpen: false }),
+      signalsFromPresence(presence, { speaking: speech.speaking, micOpen: false, refused: face.refused, reactedWithinMs: face.reactedWithinMs }),
     ).severity,
   });
   if (!hubOpen || !visible) return null;
@@ -210,6 +215,7 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
         viewport={viewport}
         avoid={avoid}
         reducedMotion={reducedMotion}
+        faceSignals={face}
       />
       {/* The governed-task panel (ADR 0054): request, progress, cancel,
           restore — read-only end to end, same gate pass as every tool call. */}

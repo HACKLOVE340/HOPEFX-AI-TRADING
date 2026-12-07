@@ -68,6 +68,10 @@ async def test_enforce_mode_blocks_unauthorized_route(monkeypatch):
 @pytest.mark.asyncio
 async def test_enforce_mode_allows_authorized_route(monkeypatch):
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
+    # The token must be one sizing issued for this order (RISK-AUD-04).
+    from risk import approval_tokens
+
+    approval_tokens.issue("rat-1", "XAUUSD", "long", 0.01)
     r = _router_with_broker()
     result = await r.route_and_execute(_order(risk_approval_token="rat-1", decision_id="dec-1"))
     assert result["status"] == "filled"

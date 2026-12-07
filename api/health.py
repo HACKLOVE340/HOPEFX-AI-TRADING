@@ -222,7 +222,7 @@ async def _check_redis() -> ComponentStatus:
 
         client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
         pong = await asyncio.wait_for(client.ping(), timeout=_CHECK_TIMEOUT_SEC)
-        await client.aclose()  # type: ignore[attr-defined]  # redis>=5 rename; types-redis 4.6 stubs lag
+        await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
         status = "healthy" if pong else "degraded"
         # `critical` describes what the deployment requires, not how the check
@@ -435,12 +435,27 @@ def _model_serving_state() -> dict[str, Any]:
 async def _check_ml_model() -> ComponentStatus:
     """Check the selected model is loaded, not merely present on disk."""
     t0 = time.perf_counter()
-    model_path = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)),
-        "ml",
-        "saved_models",
-        "advanced_oos.pkl",
-    )
+    # The artifact the predictor is configured to serve, resolved the way the predictor
+    # resolves it (promoted model, else the registry's recorded paper substitute). This
+    # probe used to hard-code `advanced_oos.pkl`, a second artifact that owner decision
+    # OD-07 (30d097c28) removed; the component then reported "down: Not found" for a
+    # model that was present and loaded.
+    model_path = ""
+    try:
+        from ml.live_inference import _serving_registry_identity
+
+        _path, _name, _horizon, _caveat = _serving_registry_identity(None)
+        if _name:
+            model_path = str(_path)
+    except Exception:
+        model_path = ""
+    if not model_path:
+        model_path = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "ml",
+            "saved_models",
+            "advanced_oos.pkl",
+        )
     try:
         exists = os.path.isfile(model_path)
         size_kb = round(os.path.getsize(model_path) / 1024, 1) if exists else 0
@@ -1223,7 +1238,7 @@ async def _deep_check_redis() -> DeepCheckResult:
         await asyncio.wait_for(client.set(probe_key, probe_val, ex=10), timeout=_CHECK_TIMEOUT_SEC)
         read_val = await asyncio.wait_for(client.get(probe_key), timeout=_CHECK_TIMEOUT_SEC)
         await asyncio.wait_for(client.delete(probe_key), timeout=_CHECK_TIMEOUT_SEC)
-        await client.aclose()  # type: ignore[attr-defined]  # redis>=5 name; types-redis 4.6 stubs lag
+        await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
         match = read_val is not None and (read_val == probe_val or read_val == probe_val.encode())
         return DeepCheckResult(
@@ -1357,7 +1372,7 @@ async def _deep_check_ml() -> DeepCheckResult:
                     status="skipped",
                     detail=f"ML engine not in app_state and model not found at {model_path}",
                 )
-            import joblib
+            import joblib  # type: ignore[import-untyped]
 
             model = joblib.load(model_path)  # nosec B301
             latency_ms = (time.perf_counter() - t0) * 1000

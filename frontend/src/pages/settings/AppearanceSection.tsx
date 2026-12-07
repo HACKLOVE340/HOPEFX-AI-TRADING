@@ -5,6 +5,7 @@ import type { AppearanceSettings } from './types';
 import { ACCENT_COLORS } from './types';
 import { Card, SectionHeader, Field, Select, Toggle, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
+import { ErrorBanner } from '../../components/ErrorBanner';
 import { Laptop, Moon, Palette, Sun } from 'lucide-react';
 import { useDensityPref } from '../../lib/densityPref';
 import type { Density } from '../../components/system/PageSurface';
@@ -56,6 +57,7 @@ const AppearanceSection: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     api.get<AppearanceSettings>('/settings/appearance')
@@ -65,7 +67,9 @@ const AppearanceSection: React.FC = () => {
         applyTheme(merged.theme, merged.accent_color);
       })
       .catch(() => {
-        // Use cached/default — non-fatal
+        // Non-fatal: keep the cached/default look, but say so — a silent
+        // fallback let a save push those defaults over the stored settings.
+        setLoadFailed(true);
         applyTheme(form.theme, form.accent_color);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,6 +101,13 @@ const AppearanceSection: React.FC = () => {
   return (
     <div>
       <SectionHeader icon={<Palette size={18} aria-hidden />} title="Appearance" description="Theme, colors, and display preferences." />
+      {loadFailed && (
+        <ErrorBanner
+          level="warning"
+          message="Couldn't load your appearance settings. Showing this device's saved look or the defaults — saving now would replace your stored settings with what you see."
+          onDismiss={() => setLoadFailed(false)}
+        />
+      )}
 
       {/* Theme */}
       <Card>

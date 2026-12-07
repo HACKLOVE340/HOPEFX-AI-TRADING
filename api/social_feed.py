@@ -20,7 +20,8 @@ Users can react and comment. Copy-count is tracked per signal.
 
 from __future__ import annotations
 
-import asyncio
+
+from core.task_handles import spawn
 import logging
 import math
 import uuid
@@ -33,7 +34,13 @@ from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, get_current_user
 from monetization.subscription import require_plan
-from api.db_store import db_get, db_set
+
+# `db_set` and `db_set_or_refuse` are both imported on purpose, and the split is the
+# design: the four bare `db_set` calls in this module are best-effort writes (a
+# leaderboard snapshot, a feed opt-in flag) whose failure must not take the page down,
+# while the copy-subscription write is an instruction to trade someone else's money and
+# refuses. See `api/db_store.py` for the rule that decides which is which.
+from api.db_store import db_get, db_set, db_set_or_refuse
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/feed", tags=["Social Feed"])
@@ -60,7 +67,7 @@ _comments: dict[str, list[dict]] = {}
 _opted_in: set = set()  # user_ids who opted into public feed
 
 
-def _get_sync_redis():
+def _get_sync_redis() -> Any:
     try:
         from cache.redis_pool import get_sync_client
 
@@ -239,7 +246,7 @@ async def get_feed(
     page: int = 1,
     limit: int = 20,
     symbol: str | None = None,
-):
+) -> Any:
     """Return paginated community signal feed (public — no auth required)."""
     items = _feed_all_public()
     if symbol:
@@ -259,7 +266,7 @@ async def react_to_signal(
     signal_id: str,
     body: ReactionBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Toggle a thumbs-up or thumbs-down reaction on a signal."""
     item = _feed_get(signal_id)
     if not item:
@@ -299,7 +306,7 @@ async def add_comment(
     signal_id: str,
     body: CommentBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Add a comment to a feed signal."""
     item = _feed_get(signal_id)
     if not item:
@@ -320,7 +327,7 @@ async def add_comment(
 
 
 @router.get("/{signal_id}/comments")
-async def get_comments(signal_id: str):
+async def get_comments(signal_id: str) -> Any:
     """Return all comments for a signal (public)."""
     if not _feed_get(signal_id):
         raise HTTPException(status_code=404, detail="Signal not found")
@@ -328,7 +335,7 @@ async def get_comments(signal_id: str):
 
 
 @router.post("/opt-in")
-async def opt_in(user: TokenPayload = Depends(get_current_user)):
+async def opt_in(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Opt the current user into having their signals appear in the public feed."""
     _load_opted_in()
     _opted_in.add(user.sub)
@@ -337,7 +344,7 @@ async def opt_in(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/opt-out")
-async def opt_out(user: TokenPayload = Depends(get_current_user)):
+async def opt_out(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Opt the current user out of the public feed."""
     _load_opted_in()
     _opted_in.discard(user.sub)
@@ -346,14 +353,14 @@ async def opt_out(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/status/me")
-async def my_feed_status(user: TokenPayload = Depends(get_current_user)):
+async def my_feed_status(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return whether the current user is opted into the public feed."""
     _load_opted_in()
     return {"opted_in": user.sub in _opted_in}
 
 
 @router.get("/status")
-async def feed_status(user: TokenPayload = Depends(get_current_user)):
+async def feed_status(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the current user's feed opt-in state plus signal and follower counts.
 
@@ -398,7 +405,7 @@ leaderboard_router = APIRouter(prefix="/api", tags=["Social Feed"])
 async def get_leaderboard(
     period: str = _Query("monthly", pattern="^(monthly|quarterly|all)$"),
     limit: int = _Query(20, ge=1, le=100),
-):
+) -> Any:
     """
     Return ranked trader performance for the leaderboard.
 
@@ -416,7 +423,11 @@ async def get_leaderboard(
     shows its empty state for that.
 
     Fields per entry:
-      id, rank, name, return_3m, sharpe, followers, win_rate, trades
+      id, rank, name, return_3m, sharpe, followers, win_rate, trades, source
+
+    ``source`` is the provenance of the figures (T0-05, owner decision 2026-11-27):
+    ``"paper"`` for a paper account, ``None`` when it is not known; the frontend
+    does not render a figure whose source is not known.
     """
     # ── 1. Persisted leaderboard snapshot ────────────────────────────────────
     try:
@@ -447,7 +458,7 @@ async def get_leaderboard(
 
 
 @leaderboard_router.get("/leaderboard/{trader_id}", summary="Trader leaderboard profile")
-async def get_leaderboard_profile(trader_id: str):
+async def get_leaderboard_profile(trader_id: str) -> Any:
     """One trader's ranked row, from the same measurement the list uses.
 
     This route used to read `api.profiles._manager`, an in-process dict that is
@@ -492,6 +503,7 @@ async def get_leaderboard_profile(trader_id: str):
         "followers": row["followers"],
         "win_rate": row["win_rate"],
         "trades": row["trades"],
+        "source": row.get("source"),
         "avatar_url": identity.get("avatar_url"),
         "measured": True,
     }
@@ -511,7 +523,7 @@ _copy_relationships: dict[str, list[dict]] = {}
 
 
 @leaderboard_router.get("/leaderboard/{trader_id}/stats", summary="Trader leaderboard stats")
-async def get_leaderboard_stats(trader_id: str):
+async def get_leaderboard_stats(trader_id: str) -> Any:
     """Detailed performance for one trader — measured, or an explicit refusal.
 
     This returned `{"total_trades": 0, "win_rate": 0.0, "sharpe_ratio": 0.0}`
@@ -580,6 +592,18 @@ class StartCopyBody(BaseModel):
     signal_id: str | None = Field(None, description="Optional signal that triggered the copy")
 
 
+class CopyAllocationBody(BaseModel):
+    """New capital for an existing copy relationship.
+
+    Same rule as opening the relationship (`gt=0`), because it is the same field:
+    a copy allocation is the amount of money that follows a trader, so zero is a
+    way to stop copying without the stop being recorded, and a negative is a
+    position on the opposite side of every trade the trader makes.
+    """
+
+    allocation_amount: float = Field(..., gt=0, description="Capital to allocate in account currency")
+
+
 @_copy_router.post(
     "/copy/{trader_id}",
     status_code=201,
@@ -589,12 +613,16 @@ async def start_copy_trading(
     trader_id: str,
     body: StartCopyBody,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Begin copying all trades from *trader_id* with the given allocation.
 
-    Returns the new copy relationship record. Idempotent per trader — if the
-    user is already copying this trader the existing record is returned (200).
+    Returns the new copy relationship record. Idempotent per trader: if the user
+    is already copying this trader the existing record is returned unchanged, with
+    this route's declared 201 — not the 200 an earlier version of this docstring
+    promised. The status code is what clients branch on and was left alone; the
+    sentence was the part that was wrong. A caller that needs to know whether it
+    just created a relationship compares `record["id"]` against what it sent.
     """
     copies = _user_copies(user.sub)
 
@@ -643,7 +671,7 @@ async def start_copy_trading(
     "/copy/active",
     summary="List active copy relationships",
 )
-async def list_active_copies(user: TokenPayload = Depends(require_plan("professional"))):
+async def list_active_copies(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Return all active copy-trading relationships for the authenticated user."""
     copies = _user_copies(user.sub)
     return [c for c in copies if c.get("status") == "active"]
@@ -656,7 +684,7 @@ async def list_active_copies(user: TokenPayload = Depends(require_plan("professi
 async def stop_copy_trading(
     copy_id: str,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Stop an active copy-trading relationship by its *copy_id*.
 
@@ -744,7 +772,8 @@ async def _ranked_traders(period: str, limit: int) -> list[dict]:
         logger.debug("leaderboard directory unavailable: %s", exc)
         return []
 
-    from api.trading import _user_broker_call
+    from api.trading import _resolve_account, _user_broker_call
+    from brokers.paper_trading import PaperTradingBroker
 
     ranked: list[dict] = []
     for identity in identities:
@@ -776,6 +805,16 @@ async def _ranked_traders(period: str, limit: int) -> list[dict]:
         except Exception:
             followers = 0
 
+        # T0-05 (owner decision 2026-11-27): every figure states its provenance.
+        # A paper account's figures are paper trading. Any other account is not
+        # "live_verified" merely by not being paper (nothing here verifies it),
+        # so its source is None and the UI shows the figures as not available.
+        try:
+            resolution = await _resolve_account(trader_id)
+            source = "paper" if isinstance(getattr(resolution, "broker", None), PaperTradingBroker) else None
+        except Exception:
+            source = None
+
         ranked.append(
             {
                 "id": trader_id,
@@ -783,9 +822,10 @@ async def _ranked_traders(period: str, limit: int) -> list[dict]:
                 "name": identity.get("stored_display_name") or identity.get("username") or "trader",
                 "return_3m": round(mean_pnl, 2),
                 "sharpe": None if sharpe is None else round(sharpe, 2),
-                "followers": int(followers),
+                "followers": int(followers),  # type: ignore[arg-type]
                 "win_rate": round(len(wins) / len(pnls) * 100, 1),
                 "trades": len(pnls),
+                "source": source,
             }
         )
 
@@ -827,13 +867,11 @@ def refresh_leaderboard_cache() -> None:
     so the scheduled path says so in the log.
     """
     coro = refresh_leaderboard_cache_async()
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        asyncio.run(coro)
-    else:
-        loop.create_task(coro)
-        logger.debug("leaderboard refresh scheduled on the running loop")
+    # Both hand-written branches were right about the *scheduling* and wrong about the
+    # handle: on the loop path nothing kept the task, so the refresh that "was
+    # scheduled" could be collected before it re-read anything. `spawn` is the same two
+    # branches, with the reference and an ERROR log on failure.
+    spawn(coro, name="leaderboard_refresh")
 
 
 # =============================================================================
@@ -850,7 +888,7 @@ _lb_compat_router = APIRouter(prefix="/api", tags=["Social Feed"])
 async def _compat_leaderboard(
     period: str = _Query("monthly", pattern="^(monthly|quarterly|all)$"),
     limit: int = _Query(20, ge=1, le=100),
-):
+) -> Any:
     """Alias: GET /api/leaderboard → get_leaderboard (/api/social/leaderboard)."""
     return await get_leaderboard(period=period, limit=limit)
 
@@ -879,7 +917,7 @@ async def copy_trader(
     trader_id: str,
     req: CopyTradeRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Start copy-trading a specific trader.
 
@@ -934,7 +972,17 @@ async def copy_trader(
             }
         )
         existing[user.sub] = user_subs
-        db_set("copy_subscriptions", existing, changed_by="copy_trader")
+        # A copy subscription is an instruction to trade someone else's money, so a lost
+        # write cannot be a warning: the follower believes they are copying, the trader's
+        # allocation is never opened, and nobody downstream can tell. `db_delete` above
+        # stays best-effort by contrast — a stale row after an unsubscribe is a
+        # conservative failure, since it only ever risks more copying, never less.
+        db_set_or_refuse("copy_subscriptions", existing, what="The copy subscription", changed_by="copy_trader")
+    except HTTPException:
+        # Must stay ahead of the broad handler below: `HTTPException` is an `Exception`,
+        # and a refusal that is logged and then answered with "Now copying trader X" is
+        # the same defect wearing a try/except.
+        raise
     except Exception as exc:
         logger.warning("Copy subscription persist failed: %s", exc)
 
@@ -962,7 +1010,7 @@ _copy_alias_router = APIRouter(prefix="/api/copy", tags=["Copy Trading"])
 
 
 @_copy_alias_router.get("/active", summary="List active copy relationships")
-async def _copy_active_alias(user: TokenPayload = Depends(require_plan("professional"))):
+async def _copy_active_alias(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     copies = _user_copies(user.sub)
     return [c for c in copies if c.get("status") == "active"]
 
@@ -972,7 +1020,7 @@ async def _copy_start_alias(
     trader_id: str,
     req: CopyTradeRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     return await copy_trader(trader_id, req, user)
 
 
@@ -980,7 +1028,7 @@ async def _copy_start_alias(
 async def _copy_stop_alias(
     trader_id: str,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     copies = _user_copies(user.sub)
     record = next(
         (c for c in copies if c.get("trader_id") == trader_id and c.get("status") == "active"),
@@ -997,9 +1045,20 @@ async def _copy_stop_alias(
 @_copy_alias_router.patch("/{trader_id}/allocation", summary="Update copy allocation")
 async def _copy_update_allocation(
     trader_id: str,
-    body: dict,
+    body: CopyAllocationBody,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
+    """Change the capital behind a live copy relationship, or refuse.
+
+    The body used to be a bare `dict`, so this assignment stored whatever the
+    client sent — `-5000.0`, `0`, `"lots"` — into the field that says how much
+    money follows the trader. `StartCopyBody` guards the same number with `gt=0`
+    when the relationship is opened, which is the asymmetry that made this worth
+    fixing rather than filing: the two routes write one field and only one of them
+    validated it, so the safe path could be undone by the unsafe one afterwards.
+    An update that fails validation now changes nothing at all, including the
+    stored record, because the model is checked before the record is touched.
+    """
     copies = _user_copies(user.sub)
     record = next(
         (c for c in copies if c.get("trader_id") == trader_id and c.get("status") == "active"),
@@ -1007,7 +1066,7 @@ async def _copy_update_allocation(
     )
     if not record:
         raise HTTPException(status_code=404, detail="Copy relationship not found")
-    record["allocation_amount"] = body.get("allocation_amount", record.get("allocation_amount", 0))
+    record["allocation_amount"] = body.allocation_amount
     _save_copies(user.sub)
     return {"success": True, "trader_id": trader_id, "allocation_amount": record["allocation_amount"]}
 
@@ -1016,7 +1075,7 @@ async def _copy_update_allocation(
 async def _copy_history(
     limit: int = 50,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     copies = _user_copies(user.sub)
     stopped = sorted(
         [c for c in copies if c.get("status") == "stopped"],
@@ -1030,25 +1089,45 @@ async def _copy_history(
 async def _copy_performance(
     trader_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     try:
         from api.profiles import _manager
 
         profile = _manager.get_profile(trader_id)
         if not profile:
-            return {"trader_id": trader_id, "total_return_pct": 0.0, "win_rate": 0.0, "followers": 0}
+            # Not zeros. A zeroed record is a *statistic* — "this trader returned 0.0% with a
+            # 0.0% win rate" — and the caller is a follower deciding whether to hand money to a
+            # stranger. An unknown trader has no statistics, which is a 404.
+            raise HTTPException(status_code=404, detail=f"Trader {trader_id} has no public record.")
         return {
             "trader_id": trader_id,
-            "total_return_pct": getattr(profile, "total_return_pct", 0.0),
-            "win_rate": getattr(profile, "win_rate", 0.0),
-            "sharpe_ratio": getattr(profile, "sharpe_ratio", 0.0),
-            "max_drawdown_pct": getattr(profile, "max_drawdown_pct", 0.0),
+            # `None`, not `0.0`, for a field the profile does not carry. The trader's own record is
+            # the source here, and a profile written before a metric existed reads as "returned
+            # nothing, no drawdown, no Sharpe" — a flat, safe stranger — to the person deciding
+            # whether to let them trade their money. Absent is a different answer from zero, and
+            # the same rule the leaderboard applies to an unmeasured trader (line 480 in this file).
+            "total_return_pct": getattr(profile, "total_return_pct", None),
+            "win_rate": getattr(profile, "win_rate", None),
+            "sharpe_ratio": getattr(profile, "sharpe_ratio", None),
+            "max_drawdown_pct": getattr(profile, "max_drawdown_pct", None),
             "followers": getattr(profile, "total_followers", 0),
             "total_trades": getattr(profile, "total_trades", 0),
         }
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.debug("copy performance lookup failed: %s", exc)
-        return {"trader_id": trader_id, "total_return_pct": 0.0, "win_rate": 0.0, "followers": 0}
+        # Same reason, second path: the lookup failing is not the same fact as the trader
+        # having no trades, and `logger.debug` plus a plausible payload was the only way the
+        # two had been told apart. The `except HTTPException: raise` above has to stay first,
+        # or the 404 becomes part of this refusal.
+        logger.warning("copy performance lookup failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Performance for trader {trader_id} could not be read — this is not a claim "
+                "that the trader returned nothing. Try again shortly."
+            ),
+        ) from exc
 
 
 # ── /ws/social-feed  WebSocket endpoint ──────────────────────────────────────
@@ -1059,6 +1138,7 @@ async def _copy_performance(
 # the trading engine gets forwarded here in real time.
 
 from fastapi import WebSocket, WebSocketDisconnect
+from typing import Any
 
 _social_feed_ws_router = APIRouter(tags=["Social Feed WebSocket"])
 

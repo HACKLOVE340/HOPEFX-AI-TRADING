@@ -57,7 +57,7 @@ def _admin_url() -> URL | None:
         scheme = raw.split("://", 1)[0].split("+", 1)[0]
         if scheme not in ("postgresql", "postgres"):
             continue
-        return sa.engine.make_url(raw.replace("postgres://", "postgresql://", 1)).set(drivername="postgresql")
+        return sa.engine.make_url(raw.replace("postgres://", "postgresql://", 1)).set(drivername="postgresql+psycopg2")
     return None
 
 
@@ -160,7 +160,9 @@ def test_postgres_round_trip_preserves_the_instant(pg_database, monkeypatch, tmp
 
     from database.repositories.tick_data_repository import TickDataRepository
 
-    async_url = pg_database.replace("postgresql://", "postgresql+asyncpg://", 1)
+    async_url = pg_database.replace("postgresql+psycopg2://", "postgresql+asyncpg://", 1).replace(
+        "postgresql://", "postgresql+asyncpg://", 1
+    )
     engine = create_async_engine(async_url)
     factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
     repo = TickDataRepository()

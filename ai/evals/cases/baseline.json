@@ -1,0 +1,27 @@
+{
+  "agent": {
+    "failed_case_ids": [],
+    "n": 10,
+    "suite_score": 1.0
+  },
+  "retrieval": {
+    "all": {
+      "failed_case_ids": [],
+      "mrr": 1.0,
+      "n": 22,
+      "ndcg": 0.978767,
+      "precision": 0.218182,
+      "recall": 0.977273,
+      "suite_score": 1.0
+    },
+    "held_out": {
+      "failed_case_ids": [],
+      "mrr": 1.0,
+      "n": 7,
+      "ndcg": 0.944735,
+      "precision": 0.2,
+      "recall": 0.928571,
+      "suite_score": 1.0
+    }
+  }
+}

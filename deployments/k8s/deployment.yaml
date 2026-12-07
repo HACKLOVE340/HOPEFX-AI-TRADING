@@ -54,6 +54,17 @@ spec:
         # file layer of the kill switch never works. Point it at a volume.
         - name: KILL_SWITCH_FLAG_FILE
           value: /app/state/kill_switch.flag
+        # The operative action journal defaults to data/ inside the read-only
+        # image layer; without this it never installs and device actions are
+        # refused. emptyDir: survives a container restart, not a pod
+        # replacement (a PVC is an owner decision).
+        - name: HOPEFX_OPERATIVE_ACTION_JOURNAL
+          value: /app/state/operative_actions.sqlite3
+        - name: HOPEFX_CONSENT_STORE
+          value: /app/state/privacy_consent.sqlite3
+        # Admin job run records (api/admin_jobs.py) beside the journal: the repo root is read-only.
+        - name: HOPEFX_ADMIN_JOBS_STORE
+          value: /app/state/admin_jobs.sqlite3
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true

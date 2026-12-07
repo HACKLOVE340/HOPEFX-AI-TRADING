@@ -1,0 +1,44 @@
+{
+ "Michelle.glb": {
+  "joints": 65,
+  "candidateSecondaryBones": [],
+  "sample": [
+   "mixamorig:Hips",
+   "mixamorig:Spine",
+   "mixamorig:Spine1",
+   "mixamorig:Spine2",
+   "mixamorig:Neck",
+   "mixamorig:Head",
+   "mixamorig:HeadTop_End",
+   "mixamorig:LeftShoulder"
+  ]
+ },
+ "Xbot.glb": {
+  "joints": 67,
+  "candidateSecondaryBones": [],
+  "sample": [
+   "mixamorig:Hips",
+   "mixamorig:Spine",
+   "mixamorig:Spine1",
+   "mixamorig:Spine2",
+   "mixamorig:Neck",
+   "mixamorig:Head",
+   "mixamorig:HeadTop_End",
+   "mixamorig:LeftEye"
+  ]
+ },
+ "CesiumMan.glb": {
+  "joints": 19,
+  "candidateSecondaryBones": [],
+  "sample": [
+   "Skeleton_torso_joint_1",
+   "Skeleton_torso_joint_2",
+   "torso_joint_3",
+   "Skeleton_neck_joint_1",
+   "Skeleton_neck_joint_2",
+   "Skeleton_arm_joint_L__4_",
+   "Skeleton_arm_joint_R",
+   "Skeleton_arm_joint_L__3_"
+  ]
+ }
+}

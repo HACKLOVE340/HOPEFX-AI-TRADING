@@ -43,6 +43,15 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+#: Running a script by path puts `scripts/` on sys.path, not the repository root,
+#: so `import brokers...` failed with ModuleNotFoundError and the recorder could
+#: never have imported an adapter. Its tests passed because they import the module
+#: from within the repo, where the root is already on the path — a harness
+#: difference that hid a defect which only appears on the real invocation.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs" / "VENUE_EVIDENCE.toml"
 
@@ -249,6 +258,12 @@ def record(evidence: VenueEvidence, path: Path | None = None, *, dry_run: bool =
 def _connector_for(venue: str) -> Any:
     import importlib
 
+    # `KNOWN_VENUES[venue]` raised a bare KeyError for a typo'd venue, and a
+    # KeyError is not a refusal — it exits through a traceback that says nothing
+    # about what was wrong or what is allowed.
+    if venue not in KNOWN_VENUES:
+        raise Refused(f"unknown venue {venue!r}; known venues are {', '.join(sorted(KNOWN_VENUES))}")
+
     module_name, _, attribute = KNOWN_VENUES[venue]["connector"].partition(":")
     module = importlib.import_module(module_name)
     factory = getattr(module, attribute)
@@ -259,13 +274,37 @@ async def _place_and_confirm(venue: str, symbol: str, units: str, side: str) -> 
     """Place one minimum-size order through the adapter and read back what booked."""
     import asyncio
 
-    connector = _connector_for(venue)
+    try:
+        connector = _connector_for(venue)
+    except Refused:
+        raise
+    except Exception as exc:
+        # This used to surface as a bare `ModuleNotFoundError: No module named
+        # 'brokers'`, because the repository root is not on sys.path when the
+        # script is run by path. A traceback is not a refusal: it does not say
+        # whether the venue is unknown, the adapter is missing, or credentials
+        # are absent — and those need different fixes.
+        raise Refused(
+            f"could not construct the {venue} connector ({type(exc).__name__}: {exc}). "
+            f"Run this from the repository root as "
+            f"`python scripts/record_venue_evidence.py --venue {venue}`."
+        ) from exc
+
     marker = practice_marker(connector)
     place = getattr(connector, "place_market_order", None)
     if place is None:
         raise Refused(f"{venue} connector has no place_market_order; nothing to verify")
 
-    result = place(symbol=symbol, units=units, direction=side)
+    # The adapters take `side=` and `quantity=`, not `direction=` and `units=`.
+    # Calling with the wrong keywords raised `TypeError: missing a required
+    # argument: 'side'` on the first attempt to record real evidence — i.e. the
+    # recorder could never have produced a record, while the tests (which stub
+    # `place_order`) stayed green.
+    try:
+        quantity = float(units)
+    except (TypeError, ValueError) as exc:
+        raise Refused(f"unreadable order size {units!r}") from exc
+    result = place(symbol=symbol, side=side, quantity=quantity)
     if asyncio.iscoroutine(result):
         result = await result
     payload = result if isinstance(result, dict) else getattr(result, "__dict__", {})

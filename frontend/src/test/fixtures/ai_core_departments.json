@@ -1,0 +1,867 @@
+{
+ "_provenance": [
+  "ai_core_departments: REAL output of the body of GET /api/ai-core/departments (api/ai_core.py ai_core_departments), produced 2026-11-30 by",
+  "calling ai.departments.directory()/all_actions()/implemented_actions() exactly as the route does, on branch claude/brave-hamilton-f9ih9s.",
+  "The route itself was not called over HTTP (fastapi is not installed on the porting host). Each department's `actions` list is cut to its",
+  "first 6 entries with name/implemented/requires_approval only, to keep the fixture small; every count field is the unmodified route value."
+ ],
+ "ai_core_departments": {
+  "departments": [
+   {
+    "key": "markets_execution",
+    "title": "Markets & Execution",
+    "status": "watch: OANDA disconnected",
+    "state": "running",
+    "actions_declared": 6,
+    "actions_implemented": 6,
+    "agents": [
+     "Execution Agent",
+     "Broker Liaison"
+    ],
+    "memory": [
+     "execution/fill history",
+     "slippage per symbol",
+     "last broker heartbeat"
+    ],
+    "awareness": [
+     "broker disconnect detection",
+     "orphaned-order flagging"
+    ],
+    "actions": [
+     {
+      "name": "markets_execution.place_order",
+      "implemented": true,
+      "requires_approval": true
+     },
+     {
+      "name": "markets_execution.cancel_order",
+      "implemented": true,
+      "requires_approval": true
+     },
+     {
+      "name": "markets_execution.sync_positions",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "markets_execution.query_broker_status",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "markets_execution.shadow_place_order",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "markets_execution.shadow_cancel_order",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "risk_compliance",
+    "title": "Risk & Compliance",
+    "status": "active",
+    "state": "running",
+    "actions_declared": 4,
+    "actions_implemented": 4,
+    "agents": [
+     "Compliance Guard",
+     "Risk Monitor"
+    ],
+    "memory": [
+     "rule-set per prop firm",
+     "drawdown curve",
+     "past violations"
+    ],
+    "awareness": [
+     "live exposure vs rules",
+     "volatility-regime shift"
+    ],
+    "actions": [
+     {
+      "name": "risk_compliance.check_drawdown",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "risk_compliance.validate_position_size",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "risk_compliance.block_deploy",
+      "implemented": true,
+      "requires_approval": true
+     },
+     {
+      "name": "risk_compliance.propose_derisk",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "research_intelligence",
+    "title": "Research & Intelligence",
+    "status": "active",
+    "state": "running",
+    "actions_declared": 4,
+    "actions_implemented": 4,
+    "agents": [
+     "Model Analyst",
+     "Research Scout"
+    ],
+    "memory": [
+     "model version history",
+     "OOS accuracy log",
+     "regime history"
+    ],
+    "awareness": [
+     "strategy drift vs trained regime",
+     "confidence calibration"
+    ],
+    "actions": [
+     {
+      "name": "research_intelligence.run_backtest",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "research_intelligence.fetch_market_news",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "research_intelligence.score_regime",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "research_intelligence.walk_forward_validate",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "platform_engineering",
+    "title": "Platform Engineering",
+    "status": "reviewing: credential rotation pending",
+    "state": "running",
+    "actions_declared": 5,
+    "actions_implemented": 5,
+    "agents": [
+     "Code Auditor",
+     "Deploy Sentinel"
+    ],
+    "memory": [
+     "audit history",
+     "bug registry",
+     "dead execution paths"
+    ],
+    "awareness": [
+     "commits touching security-sensitive files",
+     "CI failure patterns"
+    ],
+    "actions": [
+     {
+      "name": "platform_engineering.scan_secrets",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "platform_engineering.run_tests",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "platform_engineering.propose_fix",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "platform_engineering.check_broken_imports",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "platform_engineering.walk_code",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "news_intelligence",
+    "title": "News Intelligence",
+    "status": "reading: headlines and geopolitical severity",
+    "state": "running",
+    "actions_declared": 2,
+    "actions_implemented": 2,
+    "agents": [
+     "Headline Reader",
+     "Geopolitical Analyst"
+    ],
+    "memory": [
+     "headline",
+     "severity_score"
+    ],
+    "awareness": [
+     "news_feed_silent"
+    ],
+    "actions": [
+     {
+      "name": "news_intelligence.fetch_headlines",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "news_intelligence.score_geopolitical_risk",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "voice_interface",
+    "title": "Voice",
+    "status": "reporting: provider configuration and turn rules",
+    "state": "running",
+    "actions_declared": 2,
+    "actions_implemented": 2,
+    "agents": [
+     "Turn Manager"
+    ],
+    "memory": [
+     "voice_availability"
+    ],
+    "awareness": [
+     "no_voice_provider"
+    ],
+    "actions": [
+     {
+      "name": "voice_interface.voice_status",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "voice_interface.turn_policy",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "notification_ops",
+    "title": "Notification",
+    "status": "watching: severity, escalation, interruption",
+    "state": "running",
+    "actions_declared": 3,
+    "actions_implemented": 3,
+    "agents": [
+     "Interruption Warden"
+    ],
+    "memory": [
+     "interruption"
+    ],
+    "awareness": [
+     "escalation_unacknowledged"
+    ],
+    "actions": [
+     {
+      "name": "notification_ops.evaluate_notification",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "notification_ops.pending_notifications",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "notification_ops.describe_policy",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "data_ops",
+    "title": "Data",
+    "status": "validating: acquisition, freshness, cross-source agreement",
+    "state": "running",
+    "actions_declared": 2,
+    "actions_implemented": 2,
+    "agents": [
+     "Feed Warden",
+     "Quality Auditor"
+    ],
+    "memory": [
+     "feed_health"
+    ],
+    "awareness": [
+     "feed_stale"
+    ],
+    "actions": [
+     {
+      "name": "data_ops.feed_health",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "data_ops.stale_sources",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "system_ops",
+    "title": "System",
+    "status": "reporting: host resources, vendor reachability, recent failures, what is serving inference",
+    "state": "running",
+    "actions_declared": 4,
+    "actions_implemented": 4,
+    "agents": [
+     "Resource Watch",
+     "Service Warden"
+    ],
+    "memory": [
+     "resource_pressure",
+     "vendor_outage"
+    ],
+    "awareness": [
+     "resource_pressure"
+    ],
+    "actions": [
+     {
+      "name": "system_ops.host_resources",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "system_ops.service_health",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "system_ops.recent_failures",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "system_ops.model_serving",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "vision_ops",
+    "title": "Vision",
+    "status": "reading: images it is given, never images it goes and takes",
+    "state": "running",
+    "actions_declared": 2,
+    "actions_implemented": 2,
+    "agents": [
+     "Frame Reader"
+    ],
+    "memory": [
+     "detection"
+    ],
+    "awareness": [
+     "camera_consent_withdrawn"
+    ],
+    "actions": [
+     {
+      "name": "vision_ops.describe_image",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "vision_ops.vision_status",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "memory_ops",
+    "title": "Memory",
+    "status": "recalling: tiers, workspaces, channels, retention \u2014 read side only",
+    "state": "running",
+    "actions_declared": 4,
+    "actions_implemented": 4,
+    "agents": [
+     "Recall Warden"
+    ],
+    "memory": [
+     "recall_request"
+    ],
+    "awareness": [
+     "memory_not_durable"
+    ],
+    "actions": [
+     {
+      "name": "memory_ops.recall_operator_memory",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "memory_ops.recall_workspace",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "memory_ops.memory_health",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "memory_ops.describe_retention",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "assistant",
+    "title": "Assistant (chat tools)",
+    "status": "active",
+    "state": "running",
+    "actions_declared": 6,
+    "actions_implemented": 6,
+    "agents": [
+     "Chat Assistant"
+    ],
+    "memory": [
+     "tool calls per turn (names only, never message text)"
+    ],
+    "awareness": [
+     "chat_lookups_refused"
+    ],
+    "actions": [
+     {
+      "name": "assistant.market_chart",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "assistant.risk_status",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "assistant.account_balance",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "assistant.platform_status",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "assistant.recent_incidents",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "assistant.internal_research",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "design",
+    "title": "Design",
+    "status": "draft-only: deterministic skills wired, the rest declared",
+    "state": "partial",
+    "actions_declared": 6,
+    "actions_implemented": 1,
+    "agents": [
+     "unknown: the spec names no agent for this department"
+    ],
+    "memory": [
+     "design tokens",
+     "shipped screens",
+     "brand doc"
+    ],
+    "awareness": [
+     "flags templated output before it ships"
+    ],
+    "actions": [
+     {
+      "name": "design.frontend_design",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "design.web_artifacts",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "design.dashboard_builder",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "design.algorithmic_art",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "design.brand_system",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "design.viz_generator",
+      "implemented": false,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "marketing_content",
+    "title": "Marketing & Content",
+    "status": "draft-only: deterministic skills wired, the rest declared",
+    "state": "partial",
+    "actions_declared": 6,
+    "actions_implemented": 1,
+    "agents": [
+     "unknown: the spec names no agent for this department"
+    ],
+    "memory": [
+     "keyword/content calendar",
+     "campaign performance"
+    ],
+    "awareness": [
+     "ranking drift",
+     "competitor moves"
+    ],
+    "actions": [
+     {
+      "name": "marketing_content.seo_audit",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "marketing_content.ai_search_ranking",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "marketing_content.ad_creative",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "marketing_content.content_strategy",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "marketing_content.email_sequences",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "marketing_content.market_psychology",
+      "implemented": false,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "social_comms",
+    "title": "Social & Comms",
+    "status": "draft-only: deterministic skills wired, the rest declared",
+    "state": "planned",
+    "actions_declared": 6,
+    "actions_implemented": 0,
+    "agents": [
+     "unknown: the spec names no agent for this department"
+    ],
+    "memory": [
+     "posting history",
+     "brand voice"
+    ],
+    "awareness": [
+     "engagement shifts",
+     "sentiment spikes"
+    ],
+    "actions": [
+     {
+      "name": "social_comms.social_posts",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "social_comms.video_scripts",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "social_comms.copywriting",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "social_comms.pillar_content",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "social_comms.investor_updates",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "social_comms.press_response",
+      "implemented": false,
+      "requires_approval": true
+     }
+    ]
+   },
+   {
+    "key": "corporate_finance",
+    "title": "Corporate Finance",
+    "status": "mostly wired: five of six actions handled, pitch_deck declared",
+    "state": "partial",
+    "actions_declared": 6,
+    "actions_implemented": 5,
+    "agents": [
+     "unknown: the spec names no agent for this department"
+    ],
+    "memory": [
+     "model versions",
+     "investor materials"
+    ],
+    "awareness": [
+     "runway thresholds",
+     "pricing impact"
+    ],
+    "actions": [
+     {
+      "name": "corporate_finance.dcf_model",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "corporate_finance.pitch_deck",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "corporate_finance.pricing_strategy",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "corporate_finance.comps_analysis",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "corporate_finance.runway_forecast",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "corporate_finance.cap_table",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "legal",
+    "title": "Legal",
+    "status": "draft-only: deterministic skills wired, the rest declared",
+    "state": "partial",
+    "actions_declared": 6,
+    "actions_implemented": 1,
+    "agents": [
+     "unknown: the spec names no agent for this department"
+    ],
+    "memory": [
+     "contract log",
+     "jurisdictional rules"
+    ],
+    "awareness": [
+     "regulatory changes",
+     "renewals"
+    ],
+    "actions": [
+     {
+      "name": "legal.contract_review",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "legal.nda_triage",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "legal.ip_protection",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "legal.regulatory_tracking",
+      "implemented": false,
+      "requires_approval": false
+     },
+     {
+      "name": "legal.docx_redline",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "legal.data_privacy",
+      "implemented": false,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "client_operations",
+    "title": "Client & Operations",
+    "status": "draft-only: deterministic skills wired, the rest declared",
+    "state": "partial",
+    "actions_declared": 6,
+    "actions_implemented": 3,
+    "agents": [
+     "unknown: the spec names no agent for this department"
+    ],
+    "memory": [
+     "tenant config",
+     "ticket history"
+    ],
+    "awareness": [
+     "churn signals",
+     "reconciliation gaps"
+    ],
+    "actions": [
+     {
+      "name": "client_operations.sop_builder",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "client_operations.incident_postmortem",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "client_operations.support_triage",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "client_operations.tenant_provisioning",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "client_operations.internal_comms",
+      "implemented": false,
+      "requires_approval": true
+     },
+     {
+      "name": "client_operations.payment_reconciliation",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   },
+   {
+    "key": "redteam",
+    "title": "Red Team \u2014 Adversary Simulation & Security Testing",
+    "status": "running: 40 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline, self-assessment, independent challenge, scenario library, security metrics, framework mapping, data model records, acceptance gates",
+    "state": "running",
+    "actions_declared": 224,
+    "actions_implemented": 224,
+    "agents": [
+     "Red Team Director",
+     "Threat Intelligence Analyst",
+     "Attack Path Analyst",
+     "AI Security Researcher",
+     "Infrastructure Specialist",
+     "Application Specialist",
+     "Financial Security Analyst",
+     "Blue Team Observer",
+     "Independent Evidence Auditor"
+    ],
+    "memory": [
+     "attack-path graph",
+     "evidence records",
+     "campaign findings",
+     "scope registry",
+     "audit trail"
+    ],
+    "awareness": [
+     "detection gaps",
+     "kill switch state"
+    ],
+    "actions": [
+     {
+      "name": "redteam.lookup_ttp",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "redteam.map_campaign",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "redteam.intelligence_confidence",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "redteam.map_attack_surface",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "redteam.validate_vulnerability",
+      "implemented": true,
+      "requires_approval": false
+     },
+     {
+      "name": "redteam.test_jailbreak",
+      "implemented": true,
+      "requires_approval": false
+     }
+    ]
+   }
+  ],
+  "drawable": [
+   "markets_execution",
+   "risk_compliance",
+   "research_intelligence",
+   "platform_engineering",
+   "news_intelligence",
+   "voice_interface",
+   "notification_ops",
+   "data_ops",
+   "system_ops",
+   "vision_ops",
+   "memory_ops",
+   "assistant",
+   "redteam"
+  ],
+  "permissions_version": "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11+cluster-b-business-ops-2026-10-23",
+  "actions_declared": 323,
+  "actions_implemented": 298
+ }
+}

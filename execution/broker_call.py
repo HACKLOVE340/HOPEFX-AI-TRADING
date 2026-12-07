@@ -85,3 +85,41 @@ async def call_broker(method: Callable[..., Any], *args: Any, **kwargs: Any) -> 
     if inspect.isawaitable(result):
         result = await result
     return result
+
+
+def read_order_answer(result: Any) -> tuple[str | None, str | None]:
+    """Return ``(order_id, failure)`` for a broker's answer to a hedge order.
+
+    Read with ``brokers.cancel_outcome.interpret_broker_ack`` (one vocabulary):
+    ``None``, ``False``, ``{"success": False}`` and a refused status — on a dict
+    or on an order object's ``status`` — are failures. Anything else must name
+    an order id (``id`` / ``order_id``). Used by ``risk/orchestrator.py``
+    (risk may import execution, not brokers — package_register.toml). ``str(result)`` is never an id: it made
+    ``None`` the order ``"None"``.
+    """
+    from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED, CancelOutcome, interpret_broker_ack
+
+    if result is None:
+        return None, "broker returned no answer"
+    if isinstance(result, dict):
+        answer: Any = result
+        raw_id = result.get("id") or result.get("order_id")
+    elif isinstance(result, (bool, str, int, float)):
+        answer, raw_id = result, None
+    else:
+        raw_status = getattr(result, "status", None)
+        status_text = getattr(raw_status, "value", raw_status)
+        answer = {"status": status_text} if isinstance(status_text, str) else {}
+        raw_id = getattr(result, "id", None) or getattr(result, "order_id", None)
+    if interpret_broker_ack(answer, CLOSE_CONFIRMED, CLOSE_REFUSED) is CancelOutcome.REFUSED:
+        return None, f"broker refused the order: {result!r}"
+    if isinstance(answer, str) and answer.strip().lower() in CLOSE_REFUSED | {"rejected", "cancelled", "canceled"}:
+        return None, f"broker refused the order: {result!r}"
+    if isinstance(answer, dict) and str(answer.get("status", "")).strip().lower() in {"cancelled", "canceled"}:
+        return None, f"broker cancelled the order: {result!r}"
+    order_id = str(raw_id).strip() if raw_id is not None else ""
+    if not order_id:
+        # An empty response is not a fill. Recording a position with
+        # order_id=None is how an unplaced hedge became a tracked one.
+        return None, "broker returned no order id"
+    return order_id, None

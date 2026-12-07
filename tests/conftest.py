@@ -13,6 +13,15 @@ import logging
 import os
 import tempfile
 
+# git exports GIT_DIR / GIT_INDEX_FILE (and friends) to a hook, and `scripts/pre_commit_coverage.py`
+# starts pytest from one. GIT_DIR wins over `cwd`, so a test that runs `git init` / `git add -A` /
+# `git commit` in a temp directory would act on the REAL repository (a worktree index was emptied this
+# way). Scrub them now, before any test module or fixture is imported, so subprocesses inherit a clean
+# environment too. The list comes from `git rev-parse --local-env-vars`; see scripts/git_env.py.
+from scripts.git_env import scrub_os_environ as _scrub_git_environ
+
+_scrub_git_environ()
+
 # Set test environment before any app module is imported.
 # APP_ENV=test makes startup_validator skip production-only checks
 # (DB_HOST, REDIS_URL, CONFIG_ENCRYPTION_KEY, etc.) so the app can
@@ -24,6 +33,10 @@ os.environ.setdefault(
 )
 # Disable the startup gate so tests don't receive 503 before app_state.initialized.
 os.environ.setdefault("STARTUP_GATE", "false")
+# The measured hybrid retrieval layer loads ~130 MB of ONNX and embeds the corpus when its
+# weights are cached; suites assert the BM25 path unless a test opts in (ai/assistant/hybrid.py).
+os.environ.setdefault("ASSISTANT_HYBRID_RETRIEVAL", "false")
+os.environ.setdefault("GUARD_INJECTION_MODEL", "false")
 # CI's test environment exports these two (`.github/workflows/ci.yml`,
 # `tests.yml` and `slow-tests.yml` all set the same values), and the TOTP
 # persistence paths refuse to store a secret without them — correctly, because a
@@ -64,6 +77,13 @@ from strategies.manager import StrategyManager
 # automatically when asyncio_mode = "auto" is set in pytest.ini.
 # Defining a custom event_loop fixture here caused DeprecationWarnings and
 # could interfere with loop teardown between async tests.
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _git_environment_is_scrubbed():
+    """Re-scrub for the session: a plugin or an earlier import may have set a locator again."""
+    _scrub_git_environ()
+    yield
 
 
 _CANONICAL_JWT_SECRET = os.environ.get(
@@ -151,6 +171,51 @@ def _restore_known_secret_registry():
         _guardrail_output._KNOWN.update(known)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _restore_app_lifespan_globals_per_module():
+    """Undo what a MODULE-scoped app boot leaves in the process.
+
+    The function-scoped restore above cannot see a lifespan run by a
+    ``scope="module"`` ``TestClient`` fixture: pytest sets that fixture up before
+    it and tears it down after it, so the "before" it snapshots is already
+    polluted and the shutdown happens when it is gone. Hosted run 47319785208
+    measured two such leaks from ``tests/integration/test_authority_ladder_routes.py``
+    (reproduced locally 2026-12-04; ``tests/unit/test_order_contamination_pairs.py``):
+
+    * lifespan shutdown closes the AI gateway's shared HTTP transport pool for
+      the rest of the process, so every later gateway call fails as
+      ``adapter_error`` / HTTP 502;
+    * startup binds ``app_state.db_session_factory`` to the database, which makes
+      the calibration record and the device operation ledger durable across
+      tests, so a fresh test reads another test's rows.
+
+    The guardrail's known-secret registry is restored here too, for the same
+    module-scope reason. An autouse module fixture declared in this conftest is
+    set up before the test module's own module fixtures and torn down after them,
+    so it restores the state the module found. Production runs one lifespan per
+    process; nothing here changes runtime behaviour.
+    """
+    import ai.gateway.adapters as _gateway_adapters
+    import ai.guardrails.output as _guardrail_output
+    from core.app_state import app_state as _app_state
+
+    pool = _gateway_adapters._HTTP_CLIENT_POOL
+    pool_was_open = not (pool._closed or pool._draining)
+    db_session_factory = getattr(_app_state, "db_session_factory", None)
+    known = dict(_guardrail_output._KNOWN)
+    try:
+        yield
+    finally:
+        _guardrail_output._KNOWN.clear()
+        _guardrail_output._KNOWN.update(known)
+        _app_state.db_session_factory = db_session_factory
+        if pool_was_open and (pool._closed or pool._draining):
+            try:
+                pool.start()
+            except RuntimeError:  # an abandoned stream is still draining
+                logging.getLogger(__name__).warning("AI gateway HTTP pool left closed by this module", exc_info=True)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _sweep_this_runs_redis_keys():
     """Delete the Redis keys this test run created, when it finishes.
@@ -192,6 +257,20 @@ def _sweep_this_runs_redis_keys():
             logging.getLogger(__name__).info("Swept %d Redis keys from this test run", removed)
     except Exception:  # nosec B110 - cleanup is best-effort by design
         logging.getLogger(__name__).debug("Redis sweep skipped", exc_info=True)
+
+
+@pytest.fixture(autouse=True)
+def _execution_journal_in_tmp(tmp_path, monkeypatch):
+    """Every test's durable execution journal is a private SQLite `orders` table.
+
+    `finance/order_journal.py` writes the platform database's `orders`
+    table through `SessionLocal`. In a test that would be whatever database the
+    process happens to point at, shared between tests; a private file per test
+    keeps one test's intents out of the next and the shared DB untouched.
+    """
+    if not os.getenv("HOPEFX_EXECUTION_JOURNAL_URL"):
+        monkeypatch.setenv("HOPEFX_EXECUTION_JOURNAL_URL", f"sqlite:///{tmp_path / 'execution_journal.sqlite3'}")
+    yield
 
 
 @pytest.fixture(autouse=True)
@@ -486,6 +565,47 @@ def _reset_ws_limiter_state():
         pass
 
 
+# ── HTTP rate-limiter isolation ───────────────────────────────────────────────
+
+
+@pytest.fixture(autouse=True)
+def _reset_http_rate_limiter_state():
+    """Clear the in-process HTTP rate-limit windows before and after every test.
+
+    Same hazard the WebSocket fixture above already handles, for the other half of
+    the limiter: with Redis unreachable — CI, and any contributor without a local
+    Redis — `advanced.is_allowed` falls back to `_fallback_limiter`, whose counters
+    are process-global and keyed by client IP. `TestClient` is always the same IP,
+    so the whole session shares one 120-per-minute bucket, and whichever test file
+    happens to be the one that fills it does not merely fail itself: every later
+    request in the run is answered 429.
+
+    Measured, not theorised. Adding three route test files (~130 requests) turned
+    `tests/integration` from 598 passed into 21 failed: 18 of my own tests, and 3
+    in `test_record_routes_resolve.py`, which asserts that an anonymous reader is
+    refused and was getting 429 instead of 401. One file's request volume was
+    deciding the verdict of the whole directory — and only in one direction, since
+    a suite that passes while the previous file stays under a budget is a stopwatch,
+    not a check.
+
+    Clearing per test cannot hide a real limit: a test that wants to see the
+    limiter trip still accumulates its own 121 requests inside its own run.
+    """
+    try:
+        from rate_limiting.advanced import _fallback_limiter
+
+        _fallback_limiter._windows.clear()
+    except Exception:  # pragma: no cover - the limiter is optional in a slim install
+        pass
+    yield
+    try:
+        from rate_limiting.advanced import _fallback_limiter
+
+        _fallback_limiter._windows.clear()
+    except Exception:
+        pass
+
+
 # ── Kill switch isolation ─────────────────────────────────────────────────────
 
 
@@ -571,6 +691,26 @@ def _reset_circuit_breakers():
         pass
     yield
     # No teardown needed — next test's setup will reset again
+
+
+@pytest.fixture(autouse=True)
+def _reopen_gateway_http_pool():
+    """Reopen the AI gateway's process-wide HTTP pool before each test.
+
+    ``app.py``'s lifespan shutdown calls ``close_http_clients()``. A test that ran
+    the lifespan left the pool closed, and a later test that reached a provider
+    without a lifespan of its own failed every leg with ``adapter_error``
+    (test_a_closed_gateway_pool_does_not_leak_into_the_next_test.py).
+    ``start_http_clients()`` is what a new lifespan calls: it only reopens a fully
+    drained pool, and it refuses while a request is in flight.
+    """
+    try:
+        from ai.gateway.adapters import start_http_clients
+
+        start_http_clients()
+    except Exception:  # nosec B110 — non-fatal if the module is unavailable or mid-shutdown
+        pass
+    yield
 
 
 @pytest.fixture
@@ -772,3 +912,281 @@ def _refuse_to_rewrite_committed_models():
     finally:
         joblib.dump = _orig_dump
         _pathlib.Path.open = _orig_open
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# A test must never write the repository's unconfirmed-fill trace
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# `finance.fill_posting.unconfirmed_fill_path()` defaults to the cwd-relative
+# `var/state/unconfirmed_fills.jsonl`: the repository's own file when pytest runs
+# from the root. That file is the one durable record of a fill the venue executed
+# and the books could not record, and reconciliation (`read_unconfirmed_fills`,
+# `ReconciliationService.find_unresolved_fills`) reads every line of it as a REAL
+# unrecorded fill. Several suites reach the writer's failure path; each one that
+# did not redirect the path appended a line there, so running the tests planted
+# fills an operator would then chase against a venue statement.
+#
+# So every test gets its own trace file, set through the environment so that a
+# subprocess the test starts inherits it too. The guard below compares the
+# repository's file before and after each test, rather than wrapping the writer:
+# the writer swallows every exception from its own write (it must, because it
+# runs after the venue filled), so an error raised at the write would be logged
+# and lost, and the test would pass.
+
+
+def _hopefx_real_unconfirmed_trace_paths() -> list:
+    """The trace files a test must not change: the repository's, and the cwd default."""
+    import pathlib
+
+    relative = pathlib.Path("var") / "state" / "unconfirmed_fills.jsonl"
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    return sorted({(repo / relative).resolve(), (pathlib.Path.cwd() / relative).resolve()})
+
+
+def _hopefx_trace_fingerprints(paths) -> dict:
+    out = {}
+    for path in paths:
+        try:
+            st = os.stat(path)
+        except FileNotFoundError:
+            out[str(path)] = None
+            continue
+        out[str(path)] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def _hopefx_check_unconfirmed_trace_unchanged(before: dict) -> None:
+    after = _hopefx_trace_fingerprints(before)
+    changed = [path for path, fingerprint in before.items() if after[path] != fingerprint]
+    if changed:
+        pytest.fail(
+            "this test changed the real unconfirmed-fill trace "
+            + ", ".join(changed)
+            + ".\nReconciliation reads every line of that file as a fill the venue executed "
+            "and the books did not record, so a test line there is a planted discrepancy.\n"
+            "Leave HOPEFX_UNCONFIRMED_FILLS_PATH as tests/conftest.py set it, or point it at "
+            "tmp_path; do not delete it or point HOPEFX_STATE_DIR at the repository.",
+            pytrace=False,
+        )
+
+
+@pytest.fixture(scope="session")
+def _hopefx_unconfirmed_trace_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("unconfirmed_fills")
+
+
+@pytest.fixture(autouse=True)
+def _redirect_the_unconfirmed_fill_trace(monkeypatch, _hopefx_unconfirmed_trace_dir):
+    """One trace file per test, outside the repository; fail a test that writes the real one."""
+    import uuid
+
+    before = _hopefx_trace_fingerprints(_hopefx_real_unconfirmed_trace_paths())
+    monkeypatch.setenv(
+        "HOPEFX_UNCONFIRMED_FILLS_PATH",
+        str(_hopefx_unconfirmed_trace_dir / f"{uuid.uuid4().hex}.jsonl"),
+    )
+    yield
+    _hopefx_check_unconfirmed_trace_unchanged(before)
+
+
+# Same env-var redirect, ahead of the durable SUBMISSION_UNKNOWN latch (F0-04J
+# follow-up) another lane is landing.
+#
+# fdebdc0d1 made an exception after order submission a recorded SUBMISSION_UNKNOWN
+# state, but the latch is per-process only ("Not covered" in that commit). The
+# writer that makes it durable across a restart does not exist yet, so there is
+# no real default path to fingerprint and guard the way
+# HOPEFX_UNCONFIRMED_FILLS_PATH is guarded above -- that guard belongs with the
+# writer, once it exists, not here. This just reserves the env var so a test run
+# never has two tests, or a test and the real process, racing on one path once
+# that writer lands.
+
+
+@pytest.fixture(scope="session")
+def _hopefx_submission_unknown_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("submission_unknown")
+
+
+@pytest.fixture(autouse=True)
+def _redirect_the_submission_unknown_latch(monkeypatch, _hopefx_submission_unknown_dir):
+    """One latch file per test, outside the repository."""
+    import uuid
+
+    monkeypatch.setenv(
+        "HOPEFX_SUBMISSION_UNKNOWN_PATH",
+        str(_hopefx_submission_unknown_dir / f"{uuid.uuid4().hex}.jsonl"),
+    )
+
+
+# Opt-in: refuse ANY write into runtime state a test has no business creating
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# The guard above protects the manifest files. It does not stop a test from
+# starting a real training job: until 2026-11-23, `tests/unit/test_superadmin.py`
+# POSTed `/api/superadmin/ml/retrain/xgboost` with the real
+# `ops/training_job_runner` behind it (commit d1b9458ab wired the route), so a
+# run created `instance/training_jobs.sqlite3`, a job directory under
+# `instance/training_jobs/` and a background thread running
+# `scripts/retrain_horizon5.py`. The two tests failed on the status code, but
+# the job had already been started by then.
+#
+# Same mechanism as `_refuse_to_rewrite_committed_models`, widened from the
+# manifest files to two path PREFIXES, and wider in what it wraps, because the
+# job runner writes through calls the manifest guard does not see:
+# `sqlite3.connect`, `Path.mkdir` (via `os.mkdir`) and the `open` builtin. A
+# refused write raises AND is recorded and failed again at teardown: the retrain
+# route catches `Exception` from the runner and answers 503, and the job thread
+# logs and swallows, so an exception alone would be absorbed exactly where it
+# matters.
+#
+# Opt in by requesting the fixture (or `pytest.mark.usefixtures`). It is not
+# autouse: `test_ml_online_learner.py` legitimately writes a new file into
+# `ml/saved_models/` and removes it.
+#
+# SCOPE: it does not wrap `np.save`, `shutil`, `torch.save` or a child process's
+# own writes. A process started by a test is outside it, which is why the
+# retrain tests also fake `start_job_thread` rather than rely on this alone.
+
+_HOPEFX_REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
+
+#: String prefixes, so `instance/training_jobs` also covers the sibling
+#: `instance/training_jobs.sqlite3` (and its `-wal`/`-shm` files) that the
+#: runner keeps beside the artifact directory.
+HOPEFX_RUNTIME_STATE_PREFIXES = (
+    str(_HOPEFX_REPO_ROOT / "instance" / "training_jobs"),
+    str(_HOPEFX_REPO_ROOT / "ml" / "saved_models"),
+)
+
+
+def _hopefx_runtime_state_target(target) -> str | None:
+    """The resolved path if `target` is under a guarded prefix, else None."""
+    import pathlib as _pathlib
+
+    if target is None or isinstance(target, int):
+        return None
+    try:
+        raw = os.fspath(target)
+    except TypeError:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode(errors="replace")
+    if not raw or raw == ":memory:" or raw.startswith("file:"):
+        return None
+    try:
+        resolved = str(_pathlib.Path(raw).resolve())
+    except Exception:
+        return None
+    for prefix in HOPEFX_RUNTIME_STATE_PREFIXES:
+        if resolved.startswith(prefix):
+            return resolved
+    return None
+
+
+@pytest.fixture
+def refuse_runtime_state_writes():
+    """Fail the test if it writes under `instance/training_jobs*` or `ml/saved_models/`."""
+    import builtins
+    import pathlib as _pathlib
+    import sqlite3
+
+    violations: list[str] = []
+
+    def _refuse(target, how: str) -> None:
+        resolved = _hopefx_runtime_state_target(target)
+        if resolved is None:
+            return
+        violations.append(f"{how}: {resolved}")
+        raise AssertionError(
+            f"a test tried to write runtime state ({how} {resolved}). Point the writer at "
+            "tmp_path, or fake it: a test must not create a training job or write into "
+            "ml/saved_models/."
+        )
+
+    def _writes(mode) -> bool:
+        return isinstance(mode, str) and any(flag in mode for flag in ("w", "a", "x", "+"))
+
+    joblib = importlib.import_module("joblib")
+    orig = {
+        "open": builtins.open,
+        "path_open": _pathlib.Path.open,
+        "mkdir": os.mkdir,
+        "connect": sqlite3.connect,
+        "dump": joblib.dump,
+    }
+
+    def _open(file, mode="r", *args, **kwargs):
+        if _writes(mode):
+            _refuse(file, "open")
+        return orig["open"](file, mode, *args, **kwargs)
+
+    def _path_open(self, mode="r", *args, **kwargs):
+        if _writes(mode):
+            _refuse(self, "Path.open")
+        return orig["path_open"](self, mode, *args, **kwargs)
+
+    def _mkdir(path, *args, **kwargs):
+        # `mkdir(exist_ok=True)` on a directory that is already there creates
+        # nothing (os.mkdir raises FileExistsError, which Path.mkdir absorbs), so
+        # only a directory that would be NEW is a write.
+        if not os.path.isdir(path):
+            _refuse(path, "mkdir")
+        return orig["mkdir"](path, *args, **kwargs)
+
+    def _connect(database, *args, **kwargs):
+        _refuse(database, "sqlite3.connect")
+        return orig["connect"](database, *args, **kwargs)
+
+    def _dump(value, filename, *args, **kwargs):
+        _refuse(filename, "joblib.dump")
+        return orig["dump"](value, filename, *args, **kwargs)
+
+    builtins.open = _open
+    _pathlib.Path.open = _path_open
+    os.mkdir = _mkdir
+    sqlite3.connect = _connect
+    joblib.dump = _dump
+    try:
+        yield violations
+    finally:
+        builtins.open = orig["open"]
+        _pathlib.Path.open = orig["path_open"]
+        os.mkdir = orig["mkdir"]
+        sqlite3.connect = orig["connect"]
+        joblib.dump = orig["dump"]
+    assert not violations, "writes into runtime state were attempted: " + "; ".join(violations)
+
+
+# Modules that exercise the REAL database-backed ledger bind their own database.
+_REAL_TOTP_LEDGER_FILES = frozenset(
+    {"test_totp_step_is_single_use_across_workers.py", "test_totp_code_is_single_use.py"}
+)
+
+
+@pytest.fixture(autouse=True)
+def _reset_totp_step_ledger(request, monkeypatch):
+    """TOTP time steps are single-use per user (auth/totp_replay.py).
+
+    Tests reuse user ids and run inside one 30-second step, so the ledger is
+    cleared around each test. Without this, one test's accepted code would be
+    refused in the next. The shared (database) half of the ledger fails closed when
+    its table is absent, so tests that do not bind a database get an in-memory
+    stand-in; the files in ``_REAL_TOTP_LEDGER_FILES`` use the real one.
+    """
+    from auth import totp_replay
+    from auth.totp_replay import reset_for_tests
+
+    if request.node.fspath.basename not in _REAL_TOTP_LEDGER_FILES:
+        seen: set[tuple[str, int]] = set()
+
+        def _in_memory(user_id: str, step: int, now_step: int) -> bool:
+            key = (user_id, step)
+            if key in seen:
+                return False
+            seen.add(key)
+            return True
+
+        monkeypatch.setattr(totp_replay, "_claim_shared", _in_memory)
+    reset_for_tests()
+    yield
+    reset_for_tests()

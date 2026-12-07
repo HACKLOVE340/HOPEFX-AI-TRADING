@@ -40,6 +40,16 @@ import {
   subscribeSpeech,
 } from '../hub/speechBus';
 
+// R-91 (2026-11-29): the bus takes frames only from the current playback lease.
+// These tests exercise the bus itself, so they hold one test lease.
+import { claimVoicePlayback as __claim, type VoicePlaybackLease as __Lease } from '../hub/voicePlayback';
+let __testLease: __Lease | null = null;
+function testLease(): __Lease {
+  if (!__testLease || !__testLease.isCurrent()) __testLease = __claim('test-publisher', () => {});
+  return __testLease;
+}
+
+
 beforeEach(() => resetSpeechBus());
 
 describe('the speech bus', () => {
@@ -51,7 +61,7 @@ describe('the speech bus', () => {
     // A head that mounts mid-utterance must open its mouth on its first frame.
     // Waiting for the next publish means the mouth is shut for whatever is left
     // of the sentence, which on a short reply is the whole reply.
-    publishSpeech({ utterance: 'gold is bid', progress: 0.5, speaking: true });
+    publishSpeech({ utterance: 'gold is bid', progress: 0.5, speaking: true }, testLease());
     const seen = vi.fn();
     subscribeSpeech(seen);
     expect(seen).toHaveBeenCalledWith({ utterance: 'gold is bid', progress: 0.5, speaking: true });
@@ -64,7 +74,7 @@ describe('the speech bus', () => {
     subscribeSpeech(b);
     a.mockClear();
     b.mockClear();
-    publishSpeech({ utterance: 'hello', progress: null, speaking: true });
+    publishSpeech({ utterance: 'hello', progress: null, speaking: true }, testLease());
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
   });
@@ -74,7 +84,7 @@ describe('the speech bus', () => {
     const off = subscribeSpeech(seen);
     off();
     seen.mockClear();
-    publishSpeech({ utterance: 'hello', progress: null, speaking: true });
+    publishSpeech({ utterance: 'hello', progress: null, speaking: true }, testLease());
     expect(seen).not.toHaveBeenCalled();
   });
 
@@ -86,7 +96,7 @@ describe('the speech bus', () => {
     subscribeSpeech(broken);
     subscribeSpeech(working);
     working.mockClear();
-    expect(() => publishSpeech({ utterance: 'hi', progress: null, speaking: true })).not.toThrow();
+    expect(() => publishSpeech({ utterance: 'hi', progress: null, speaking: true }, testLease())).not.toThrow();
     expect(working).toHaveBeenCalledTimes(1);
   });
 
@@ -94,13 +104,13 @@ describe('the speech bus', () => {
     // Cloud TTS fires `ontimeupdate` several times a second and Web Speech
     // fires `boundary` per word. Re-rendering every head in the app for a frame
     // that did not change is how a decorative canvas becomes a frame-rate bug.
-    publishSpeech({ utterance: 'hello', progress: 0.25, speaking: true });
+    publishSpeech({ utterance: 'hello', progress: 0.25, speaking: true }, testLease());
     const seen = vi.fn();
     subscribeSpeech(seen);
     seen.mockClear();
-    publishSpeech({ utterance: 'hello', progress: 0.25, speaking: true });
+    publishSpeech({ utterance: 'hello', progress: 0.25, speaking: true }, testLease());
     expect(seen).not.toHaveBeenCalled();
-    publishSpeech({ utterance: 'hello', progress: 0.26, speaking: true });
+    publishSpeech({ utterance: 'hello', progress: 0.26, speaking: true }, testLease());
     expect(seen).toHaveBeenCalledTimes(1);
   });
 
@@ -108,8 +118,8 @@ describe('the speech bus', () => {
     // The hook already refuses to leave a stale utterance beside a live
     // progress figure. The bus is a second place that could reintroduce it, so
     // it enforces the same rule rather than trusting every publisher.
-    publishSpeech({ utterance: 'gold is bid', progress: 0.5, speaking: true });
-    publishSpeech({ utterance: 'gold is bid', progress: 0.5, speaking: false });
+    publishSpeech({ utterance: 'gold is bid', progress: 0.5, speaking: true }, testLease());
+    publishSpeech({ utterance: 'gold is bid', progress: 0.5, speaking: false }, testLease());
     expect(currentSpeech()).toEqual(SILENT);
   });
 
@@ -117,14 +127,14 @@ describe('the speech bus', () => {
     // `mouthFor` reads null as "speaking, nothing measured" and holds a steady
     // shape. Reading NaN as 0 would put the mouth at index 0 of the string for
     // the whole utterance — animated, precise, and wrong.
-    publishSpeech({ utterance: 'gold', progress: Number.NaN, speaking: true });
+    publishSpeech({ utterance: 'gold', progress: Number.NaN, speaking: true }, testLease());
     expect(currentSpeech().progress).toBeNull();
   });
 
   it('clamps a progress outside 0..1', () => {
-    publishSpeech({ utterance: 'gold', progress: 1.4, speaking: true });
+    publishSpeech({ utterance: 'gold', progress: 1.4, speaking: true }, testLease());
     expect(currentSpeech().progress).toBe(1);
-    publishSpeech({ utterance: 'gold', progress: -0.3, speaking: true });
+    publishSpeech({ utterance: 'gold', progress: -0.3, speaking: true }, testLease());
     expect(currentSpeech().progress).toBe(0);
   });
 
@@ -132,7 +142,7 @@ describe('the speech bus', () => {
     // `speak('')` returns early in the hook without starting synthesis. A bus
     // frame claiming speech with nothing to say would animate a mouth against
     // an utterance that was never spoken.
-    publishSpeech({ utterance: '   ', progress: null, speaking: true });
+    publishSpeech({ utterance: '   ', progress: null, speaking: true }, testLease());
     expect(currentSpeech()).toEqual(SILENT);
   });
 });
@@ -151,6 +161,7 @@ class FakeUtterance {
   text: string;
   lang = '';
   onboundary: ((e: { charIndex: number }) => void) | null = null;
+  onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(text: string) { this.text = text; }
@@ -162,7 +173,9 @@ function installFakeSynthesis(): { spoken: FakeUtterance[] } {
   Object.defineProperty(window, 'speechSynthesis', {
     configurable: true,
     value: {
-      speak: (u: FakeUtterance) => { spoken.push(u); },
+      // A real engine fires `start` when the utterance begins; speaking is
+      // measured from it (2026-12-01), so the fake fires it too.
+      speak: (u: FakeUtterance) => { spoken.push(u); u.onstart?.(); },
       cancel: () => { /* nothing queued in the fake */ },
     },
   });

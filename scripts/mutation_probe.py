@@ -30,6 +30,11 @@ import subprocess
 import sys
 import tempfile
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -37,6 +42,7 @@ def _run(tree: pathlib.Path, tests: list[str]) -> tuple[int, list[str], str]:
     proc = subprocess.run(
         [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rf", "--no-header", *tests],
         cwd=tree,
+        env=scrubbed_env(),
         capture_output=True,
         text=True,
         timeout=1800,

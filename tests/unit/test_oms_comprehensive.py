@@ -217,7 +217,8 @@ class TestOLMSubmitOrder:
         o = oms.create_order(symbol="XAUUSD", side="BUY", order_type="MARKET", quantity=Decimal("1.0"))
         oms._transition(o, OrderStatus.PENDING_NEW)
         await oms._async_submit(o)
-        assert o.status == OrderStatus.REJECTED
+        # A raise may follow an accepted send: unknown, not rejected (OMS-AUD-04).
+        assert o.status == OrderStatus.SUBMISSION_UNKNOWN
 
 
 class TestOLMFillOrder:

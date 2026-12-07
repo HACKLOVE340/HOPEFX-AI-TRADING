@@ -187,6 +187,23 @@ TASKS: tuple[RecurringTask, ...] = (
         what_it_does="Delivers queued outbound messages. No model call, and a delivery that fails stays queued.",
     ),
     RecurringTask(
+        key="financial_reconciliation",
+        title="Financial reconciliation",
+        env_var="RECONCILIATION_INTERVAL_SECONDS",
+        default="300 seconds",
+        default_seconds=300.0,
+        on_by_default=True,
+        spends_money=False,
+        dispatches_paid_work=False,
+        entry_point="finance.reconciliation:run_forever",
+        what_it_does=(
+            "Records a broker account snapshot and compares it against the "
+            "internal ledger using Decimal arithmetic. Discrepancies are "
+            "logged at ERROR for operator action — never auto-resolved. "
+            "Financial integrity, no model call."
+        ),
+    ),
+    RecurringTask(
         key="secrets_refresh",
         title="Secrets refresh",
         env_var="SECRETS_REFRESH_INTERVAL_SECONDS",

@@ -43,16 +43,40 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+
+# ── Artifact integrity: an injected verifier, not an import ───────────────────
+# `research` may not import `ml` (enforced by scripts/ci/gate_package_ownership.py),
+# so the checksum baseline cannot be reached from here. `ml` installs its verifier
+# on this module when it is imported; `load` refuses rather than proceeding
+# without one, because the very next thing it does is deserialise a pickle.
+_INTEGRITY_VERIFIER: Any | None = None
+
+
+def install_integrity_verifier(verifier: Any) -> None:
+    """Let the serving package supply the artifact-integrity check.
+
+    Called by `ml` at import time. Kept as an explicit setter rather than a
+    module-attribute poke so the direction of the dependency is visible: `ml`
+    knows about `research`, and `research` never reaches back.
+    """
+    global _INTEGRITY_VERIFIER
+    _INTEGRITY_VERIFIER = verifier
+
+
+def _integrity_verifier() -> Any | None:
+    return _INTEGRITY_VERIFIER
+
 
 logger = logging.getLogger(__name__)
 
 # ── PyTorch (preferred; lighter than TF for this use-case) ───────────────────
 try:
-    import torch
+    import torch  # type: ignore[import-not-found]
     from torch import nn, optim
-    from torch.utils.data import DataLoader, TensorDataset
+    from torch.utils.data import DataLoader, TensorDataset  # type: ignore[import-not-found]
 
     TORCH_AVAILABLE = True
 except ImportError:
@@ -438,19 +462,27 @@ class DeepPredictor:
         self.label_smoothing = label_smoothing
         self.pos_weight = pos_weight
         self.grad_clip = grad_clip
+        # ── preprocessing contract ──
+        # The transform applied to features before they reach the network. Set
+        # by the trainer (see `fit`) and restored by `load`; `None` means the
+        # checkpoint carries no scaler, which `transform` and the strict loader
+        # treat as unfit for serving rather than as "no scaling needed".
+        self.scaler: Any = None
+        self.feature_names: list[str] | None = None
+        self.checkpoint_format: int = 2
         self._device_str = device
         self._use_amp_requested = use_amp
         self._model_kwargs = model_kwargs
         self._history: dict = {"train_loss": [], "val_loss": [], "lr": []}
 
         # Defer heavy torch initialisation to _init_torch() called by fit/predict
-        self.model = None
-        self.optimizer = None
-        self.scheduler = None
-        self.criterion = None
-        self.device = None
+        self.model: Any = None
+        self.optimizer: Any = None
+        self.scheduler: Any = None
+        self.criterion: Any = None
+        self.device: Any = None
         self.use_amp = False
-        self._scaler = None
+        self._scaler: Any = None
 
     def _init_torch(self) -> None:
         """Initialise PyTorch model, optimiser, and loss. Called lazily."""
@@ -465,7 +497,7 @@ class DeepPredictor:
             self.device = torch.device(self._device_str)
 
         self.use_amp = self._use_amp_requested and self.device.type == "cuda"
-        self._scaler = torch.cuda.amp.GradScaler() if self.use_amp else None
+        self._scaler: Any = torch.cuda.amp.GradScaler() if self.use_amp else None  # type: ignore[no-redef]
 
         self.model = self._build_model(self.n_features, self.seq_len, **self._model_kwargs).to(self.device)
         self.optimizer = optim.AdamW(self.model.parameters(), lr=self.lr, weight_decay=1e-4)
@@ -539,7 +571,7 @@ class DeepPredictor:
                 )
 
         train_loader = self._to_loader(X_train, y_train, shuffle=True)
-        val_loader = self._to_loader(X_val, y_val, shuffle=False) if X_val is not None else None
+        val_loader = self._to_loader(X_val, y_val, shuffle=False) if X_val is not None else None  # type: ignore[arg-type]
 
         best_val_loss = float("inf")
         patience_counter = 0
@@ -657,7 +689,7 @@ class DeepPredictor:
 
         Returns a dict with keys: accuracy, auc, f1, n_samples.
         """
-        from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
+        from sklearn.metrics import accuracy_score, f1_score, roc_auc_score  # type: ignore[import-untyped]
 
         proba = self.predict(X)
         preds = (proba >= threshold).astype(int)
@@ -672,6 +704,28 @@ class DeepPredictor:
             result["auc"] = 0.5
         return result
 
+    def transform(self, features: Any) -> np.ndarray:
+        """Apply the checkpoint's own preprocessing to raw features.
+
+        Training and serving MUST call this same method. `train_lstm_signal.py`
+        scaled its arrays inline and `lstm_signal_layer` did not scale at all, so
+        the two ran different functions over the same weights. One method used by
+        both is what makes the parity test possible.
+
+        Raises rather than returning raw input when no scaler is present: a
+        silently-unscaled array is a valid-looking input the network cannot read.
+        """
+        array = np.asarray(features, dtype=np.float64)
+        if self.scaler is None:
+            raise RuntimeError(
+                "this checkpoint records no preprocessing scaler, so its features "
+                "cannot be transformed the way they were during training"
+            )
+        columns = np.asarray(self.scaler.mean_).shape[0]
+        if array.ndim != 2 or array.shape[1] != columns:
+            raise ValueError(f"expected a 2-D array with {columns} feature columns, got shape {array.shape}")
+        return np.asarray(self.scaler.transform(array), dtype=np.float32)
+
     def save(self, path: str | Path) -> None:
         self._init_torch()
         path = Path(path)
@@ -685,21 +739,73 @@ class DeepPredictor:
                 "task": self.task,
                 "label_smoothing": self.label_smoothing,
                 "pos_weight": self.pos_weight,
+                # ── preprocessing contract (format version 2) ──
+                # The scaler is part of the model. `train_lstm_signal.py` fits a
+                # StandardScaler on the training rows and scales train/validation
+                # with it, but until now only the weights were saved — so the
+                # serving layer fed RAW features to a network trained on scaled
+                # ones. It loaded fine and produced a confident probability from
+                # inputs it had never been trained to interpret. Persisting the
+                # scaler here is what makes "train" and "serve" the same function.
+                "checkpoint_format": 2,
+                "scaler": self.scaler,
+                "feature_names": list(self.feature_names) if self.feature_names else None,
             },
             path,
         )
         logger.info("DeepPredictor saved → %s", path)
 
     @classmethod
-    def load(cls, path: str | Path, device: str = "auto") -> DeepPredictor:
+    def load(cls, path: str | Path, device: str = "auto", *, strict_scaler: bool = True) -> DeepPredictor:
+        """Load a checkpoint, refusing bytes the integrity baseline does not know.
+
+        ``weights_only=False`` is required because the checkpoint carries
+        non-tensor metadata (architecture, task, label_smoothing, scaler), which
+        means ``torch.load`` here can execute arbitrary code from a pickle. The
+        previous comment said "Path is validated by caller" and no caller
+        validated anything: `lstm_signal.pt` was recorded in
+        ``model_checksums.json`` and the loader never consulted it, so recording a
+        checksum provided exactly no protection. The check now happens HERE,
+        before deserialisation, because a gate a caller can forget is not a gate.
+        """
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(f"DeepPredictor model not found: {path}")
         if not TORCH_AVAILABLE:
             raise RuntimeError("PyTorch is required for DeepPredictor.load()")
-        # weights_only=False required: checkpoint contains non-tensor metadata
-        # (architecture, task, label_smoothing). Path is validated by caller.
-        checkpoint = torch.load(path, map_location="cpu", weights_only=False)  # nosec B614
+
+        # Verify before deserialising. A refusal must stop the load, not be
+        # logged and stepped over: the next statement is the arbitrary-code
+        # execution surface.
+        #
+        # The baseline lives in `ml` and `research` may not import `ml` (package
+        # ownership gate: research -> ml is not allowed, and inverting it would
+        # make the pipeline depend on the serving package). So the comparison is
+        # injected: `ml` installs its verifier at import time. When nothing has
+        # installed one, this refuses rather than loading unverified — an
+        # unverified pickle is exactly what the check exists to prevent.
+        verifier = _integrity_verifier()
+        if verifier is None:
+            raise RuntimeError(
+                f"REFUSING to load {path.name}: no artifact integrity verifier is "
+                f"installed, so these bytes cannot be checked before torch.load "
+                f"deserialises them as code. Import `ml` first, or pass "
+                f"`integrity_verifier=` explicitly if you have verified them yourself."
+            )
+        try:
+            verified = bool(verifier(path))
+        except Exception as exc:
+            raise RuntimeError(
+                f"refusing to torch.load {path.name}: the integrity baseline could not be consulted ({exc})"
+            ) from exc
+        if not verified:
+            raise RuntimeError(
+                f"REFUSING to load {path.name}: it failed the integrity check against "
+                f"model_checksums.json. The file is present — this is a refusal, not a "
+                f"missing model, and torch.load would deserialise it as trusted code."
+            )
+
+        checkpoint = torch.load(path, map_location="cpu", weights_only=False)  # nosec B614 - integrity-verified immediately above
         predictor = cls(
             architecture=checkpoint["architecture"],
             n_features=checkpoint["n_features"],
@@ -712,7 +818,39 @@ class DeepPredictor:
         predictor._init_torch()
         predictor.model.load_state_dict(checkpoint["state_dict"])
         predictor.model.eval()
-        logger.info("DeepPredictor loaded ← %s", path)
+
+        # Restore the preprocessing contract. A checkpoint written before format
+        # 2 has none, so it cannot be scored the way it was trained — refuse it
+        # rather than serve wrong-scale inputs. `strict_scaler=False` exists for
+        # callers that only want the weights (e.g. inspection), and they get
+        # `predictor.scaler is None` so the absence is visible, not assumed.
+        predictor.scaler = checkpoint.get("scaler")
+        predictor.feature_names = checkpoint.get("feature_names")
+        predictor.checkpoint_format = int(checkpoint.get("checkpoint_format", 1))
+        if predictor.checkpoint_format < 2 and strict_scaler:
+            raise RuntimeError(
+                f"{path.name} is checkpoint format {predictor.checkpoint_format}, which "
+                "records no preprocessing scaler. The network was trained on scaled "
+                "features, so serving it on raw ones would silently change its input "
+                "distribution. Retrain to emit format 2 "
+                "(`python ml/train_lstm_signal.py --csv data/XAUUSD_40Y_clamped.csv`)."
+            )
+        if predictor.scaler is not None and predictor.feature_names is not None:
+            mean = getattr(predictor.scaler, "mean_", None)
+            # `mean_` is a numpy array, so `or []` would raise on `bool(array)`.
+            n_scaler = int(np.asarray(mean).size) if mean is not None else 0
+            if n_scaler and n_scaler != predictor.n_features:
+                raise RuntimeError(
+                    f"{path.name}: scaler covers {n_scaler} features but the network "
+                    f"expects {predictor.n_features} — the preprocessing contract does "
+                    f"not match the weights"
+                )
+        logger.info(
+            "DeepPredictor loaded ← %s (format=%d, scaler=%s)",
+            path,
+            predictor.checkpoint_format,
+            "present" if predictor.scaler is not None else "absent",
+        )
         return predictor
 
     def parameter_count(self) -> int:

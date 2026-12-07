@@ -153,7 +153,11 @@ def _get_sample_data(model_name: str, model: Any) -> np.ndarray | None:
         n_features = len(feature_names) or (model.n_features_in_ if hasattr(model, "n_features_in_") else 50)
 
         # Build a small background matrix from XAUUSD data
-        df = pd.read_csv(Path("data/XAUUSD_40Y.csv"), parse_dates=["Date"])
+        # The frozen cleaned series, for the same reason every other loader uses
+        # it: the raw file carries impossible OHLC and weekend bars.
+        _frozen = Path("data/frozen/XAUUSD_40Y_frozen.csv")
+        _raw = Path("data/XAUUSD_40Y.csv")
+        df = pd.read_csv(_frozen if _frozen.exists() else _raw, parse_dates=["Date"])
         df = df.rename(columns={"Date": "timestamp"}).sort_values("timestamp")
         df = df.tail(500).reset_index(drop=True)
 

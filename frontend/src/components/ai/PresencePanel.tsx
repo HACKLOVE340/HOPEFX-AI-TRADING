@@ -25,6 +25,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PresenceLayout } from '../../lib/presenceLayout';
 
 import { PresenceStage } from '../../hub/PresenceStage';
 import type { PlaneFacts } from '../../hub/presence/panelField';
@@ -51,9 +52,11 @@ import { useStore, selectAiJobs, selectKillSwitch } from '../../store';
 import { useVoice } from '../../hooks/useVoice';
 import { useListeningGate } from '../../hub/useListeningGate';
 import { persistSession, recallSession } from '../../hub/workspaceStore';
-import { aiAssistantApi } from '../../hooks/useApi';
+import { useChatStream } from '../chat/core/useChatStream';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
+import { useVadBargeIn } from '../../hub/vad';
+import { TurnExportButton } from '../../hub/TurnExportButton';
 
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
@@ -110,6 +113,9 @@ export interface PresencePanelProps {
    * three days and was reversed.
    */
   composition?: 'stage' | 'command_center';
+  /** The operator's layout choice; with `onLayoutChange` the stage shows the switch. */
+  presenceLayout?: PresenceLayout;
+  onLayoutChange?: (layout: PresenceLayout) => void;
   /** The operator's monthly AI spend ceiling, from the server. Null when not loaded. */
   aiBudget?: AiBudgetReading | null;
 }
@@ -140,6 +146,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   onOpenPath,
   aiBudget,
   composition = 'stage',
+  presenceLayout,
+  onLayoutChange,
 }) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
@@ -182,7 +190,19 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
     [feedStale, lastDataAt, nowMs],
   );
   const jobs = useStore(selectAiJobs);
-  const voice = useVoice('en-US', { filteredInput: true });
+  const voice = useVoice('en-US', { filteredInput: true, surface: 'presence' });
+  // VAD barge-in, OFF unless 'hopefx.presence.vad' is set to 'on'; push-to-talk stays the default.
+  useVadBargeIn(voice.speaking);
+  // Gate B item e: when the recogniser last heard words this turn. Only a
+  // changed, non-empty recogniser transcript moves it; nothing else does.
+  const [lastHeardAt, setLastHeardAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!voice.listening) {
+      setLastHeardAt(null);
+      return;
+    }
+    if (voice.transcript.trim()) setLastHeardAt(performance.now());
+  }, [voice.listening, voice.transcript]);
 
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);
@@ -208,6 +228,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
     feedStale,
     micOpen: voice.listening,
     speaking: voice.speaking,
+    // The one measured feed state, the same one the market card shows, so the
+    // sentence cannot say "live" beside a STALE card (iPad report 2026-12-01).
+    // Null when AI Core has not read it: the sentence then says "not measured".
+    feedFreshness,
     jobsRunning: jobCounts.running,
     jobsQueued: jobCounts.queued,
     // Measured by the hosting page from the same constraints as the risk bar.
@@ -307,62 +331,34 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
     }
   }, [voice.listening, turn]);
 
+  // The head shares the Assistant's authenticated gateway through the shared
+  // chat core (useChatStream, plan Task 1.5) and keeps its own history.
+  // Local plane commands never spend a model call; an ordinary question does.
+  // Stop/unmount cancels the request, and a stopped answer is never spoken.
+  const chat = useChatStream({ profile: 'user', conversationId: 'presence', withNotices: false });
+  const spokenAnswers = useRef(new Set<string>());
+
   const onStop = useCallback(() => {
-    chatAbortRef.current?.abort();
-    chatAbortRef.current = null;
+    chat.stop();
     turn.dispose();
     setTranscript([...turn.transcript]);
-  }, [turn]);
+  }, [turn, chat]);
 
-  // The head shares the Assistant's authenticated gateway and keeps its own
-  // history. Local plane commands never spend a model call; an ordinary
-  // question does. Stop/unmount cancels the request and cannot speak a late
-  // answer into a different conversation.
-  const chatAbortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => {
-    chatAbortRef.current?.abort();
-    chatAbortRef.current = null;
-  }, []);
   const answerQuestion = useCallback(async (phrase: string) => {
-    if (chatAbortRef.current) {
+    if (chat.sending || !chat.send(phrase)) {
       turn.say('I am still answering the previous question. Stop it before asking another.');
       setTranscript([...turn.transcript]);
-      return;
     }
-    const controller = new AbortController();
-    chatAbortRef.current = controller;
-    try {
-      const completion: {
-        response: { response?: string; mode?: string; provider?: string | null; model?: string | null; notice?: string | null } | null;
-      } = { response: null };
-      await aiAssistantApi.stream(
-        phrase,
-        'presence',
-        undefined,
-        undefined,
-        (event) => {
-          if (event.type === 'done') completion.response = event;
-          else if (event.type === 'error') throw new Error(event.message || 'The assistant stream ended early.');
-        },
-        controller.signal,
-      );
-      const data = completion.response;
-      if (controller.signal.aborted || !data) return;
-      const answer = data.response?.trim();
-      const provenance = data.mode === 'offline'
-        ? 'No model answered; this is the platform reference.'
-        : data.provider
-          ? `Answered by ${[data.provider, data.model].filter(Boolean).join(' ')}.`
-          : 'The answering model was not identified.';
-      // The offline answer already ends with its own honest caveat, and the
-      // workspace chat renders the fix-it notice separately — joining the
-      // notice here said every word twice (the 2026-11-06 screenshot's
-      // duplicated wall of guidance).
-      turn.say([answer || 'The assistant returned no answer.', provenance].filter(Boolean).join(' '));
-      setTranscript([...turn.transcript]);
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      const status = (error as { response?: { status?: number } })?.response?.status;
+  }, [turn, chat]);
+
+  // Speak each finished answer once, with where it came from.
+  useEffect(() => {
+    const last = chat.turns[chat.turns.length - 1];
+    if (!last || last.role !== 'assistant' || last.streaming || spokenAnswers.current.has(last.id)) return;
+    spokenAnswers.current.add(last.id);
+    if (last.notice === 'Generation stopped by you.') return;
+    if (last.failed) {
+      const status = last.failureStatus;
       turn.say(status === 401
         ? 'Your session has expired. Sign in again to ask the assistant.'
         : status === 403
@@ -371,10 +367,20 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
           ? 'The AI usage limit has been reached. Try again later.'
           : 'The assistant could not answer. Check the AI Core model status and try again.');
       setTranscript([...turn.transcript]);
-    } finally {
-      if (chatAbortRef.current === controller) chatAbortRef.current = null;
+      return;
     }
-  }, [turn]);
+    const answer = last.content.trim();
+    const provenance = last.offline
+      ? 'No model answered; this is the platform reference.'
+      : last.servedBy
+        ? `Answered by ${last.servedBy.replace(' · ', ' ')}.`
+        : 'The answering model was not identified.';
+    // The offline answer already ends with its own honest caveat, and the
+    // workspace chat renders the fix-it notice separately — joining the notice
+    // here said every word twice (the 2026-11-06 screenshot).
+    turn.say([answer || 'The assistant returned no answer.', provenance].filter(Boolean).join(' '));
+    setTranscript([...turn.transcript]);
+  }, [chat.turns, turn]);
 
   // The plane. One engine for the life of the panel — rebuilding it would wipe
   // whatever the operator had summoned on every render.
@@ -924,6 +930,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   );
 
   return (
+    <>
     <PresenceStage
       presence={presence}
       channels={channels}
@@ -933,9 +940,12 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
       // for the picture. Callers may still ask for the field explicitly.
       composition={composition}
       planeFacts={planeFacts}
+      presenceLayout={presenceLayout}
+      onLayoutChange={onLayoutChange}
       surfaces={surfaces}
       focusedId={focusedId}
       listening={voice.listening}
+      lastHeardAt={lastHeardAt}
       muted={muted}
       sttSupported={voice.sttSupported}
       microphoneStatus={voice.microphoneStatus}
@@ -990,5 +1000,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
       aiBudget={aiBudget ?? null}
       onExit={() => onExit?.()}
     />
+    <TurnExportButton />
+    </>
   );
 };

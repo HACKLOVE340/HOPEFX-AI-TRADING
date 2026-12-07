@@ -1,0 +1,8 @@
+{
+  "measured_on": "2026-11-30",
+  "path": "frontend/src/hub/smartTurnFeatures.ts + onnxruntime-web 1.20.1 (wasm, 1 thread), run under Node 20 by vitest, not in a browser",
+  "features_vs_numpy": "304 sampled cells within 1e-4 and the mean within 1e-5 of ai.evals.smart_turn.whisper_log_mel on a fixed signal (frontend/src/test/smart_turn_features_match_numpy.test.ts)",
+  "end_to_end_vs_python": {"clips": 40, "source": "first 40 rows of smart-turn-data-v3.2-test shard 00000 (CC BY 4.0)", "decision_flips_at_0.5": 0, "max_abs_probability_difference": 0.0849},
+  "latency_ms_median": {"features": 100.5, "inference": 178.1, "total_per_decision": 278.6},
+  "caveats": ["Node wasm, not a real browser; browser timing UNMEASURED", "probability differs by up to 0.085 from onnxruntime Python on the int8 model; no decision changed on 40 clips"]
+}

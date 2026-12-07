@@ -45,7 +45,7 @@ from data_layer.feeds.gold.metals_api import MetalsAPIFeed
 from data_layer.feeds.gold.metals_dev import MetalsDevFeed
 from data_layer.feeds.gold.yahoo import YahooGoldFeed
 from data_layer.quality.engine import dqe
-from data_layer.types import FeedSource, GoldTick, TickQuality
+from data_layer.types import FeedSource, GoldTick, TickQuality, provenance_record
 
 logger = logging.getLogger(__name__)
 
@@ -349,12 +349,42 @@ class GoldFeedManager:
         # Feed quorum: require at least MIN_FEED_QUORUM independent live sources
         # before publishing a consensus price. A single source has no
         # cross-validation — a compromised or malfunctioning feed could move the
-        # consensus unchecked. Default 1 preserves prior single-feed behaviour;
-        # operators handling live capital should raise this to >= 2 so a lone
-        # source can never drive execution. When quorum is not met we leave the
-        # previous consensus tick in place; it ages out via the staleness gates
-        # and downstream consumers fail closed.
-        _min_quorum = int(os.getenv("MIN_FEED_QUORUM", "1"))
+        # consensus unchecked. When quorum is not met we leave the previous
+        # consensus tick in place; it ages out via the staleness gates and
+        # downstream consumers fail closed.
+        #
+        # THE DEFAULT DEPENDS ON INTENT, which is the fix. The comment here used
+        # to say "operators handling live capital should raise this to >= 2" and
+        # then default to 1 — so the safe configuration was a manual step nobody
+        # was required to take, and the dangerous one was what you got by doing
+        # nothing. A single feed could drive live execution out of the box.
+        #
+        # Now: paper runs keep 1 (a lone feed is a usable simulator), and a
+        # process that declares live intent gets 2 with no configuration at all.
+        # An explicit MIN_FEED_QUORUM is always honoured, so an operator can
+        # choose 1 for paper or 3 for live deliberately — the point is only that
+        # nobody reaches real capital by omission.
+        _live_intent = os.getenv("FEATURE_LIVE_TRADING", "false").strip().lower() == "true"
+        _default_quorum = "2" if _live_intent else "1"
+        _raw_quorum = os.getenv("MIN_FEED_QUORUM")
+        try:
+            _min_quorum = int(_raw_quorum if _raw_quorum is not None else _default_quorum)
+        except (TypeError, ValueError):
+            # A quorum that cannot be read is not "1". Fall back to the intent
+            # default rather than to the weakest possible value.
+            logger.error(
+                "MIN_FEED_QUORUM=%r is not an integer; using %s for live_intent=%s",
+                _raw_quorum,
+                _default_quorum,
+                _live_intent,
+            )
+            _min_quorum = int(_default_quorum)
+        if _live_intent and _min_quorum < 2:
+            logger.critical(
+                "MIN_FEED_QUORUM=%d with FEATURE_LIVE_TRADING=true: a single price source can "
+                "drive live execution. Set MIN_FEED_QUORUM>=2 before trading real capital.",
+                _min_quorum,
+            )
         if len(live) < _min_quorum:
             logger.warning(
                 "Feed quorum not met: %d live source(s) < MIN_FEED_QUORUM=%d; withholding consensus update",
@@ -383,6 +413,20 @@ class GoldFeedManager:
         # every source froze. `live` is non-empty (checked above).
         newest_ts = max(t.timestamp for t in live.values())
 
+        # A consensus is only as real as its least-real contributor: if any
+        # live source is synthetic, so is the price derived from it. Without
+        # this the consensus was always is_synthetic=False, whatever fed it.
+        synthetic = [t for t in live.values() if t.is_synthetic]
+        provenance: dict[str, object] = {}
+        if synthetic:
+            provenance = {
+                "is_synthetic": True,
+                "source_type": synthetic[0].source_type or "synthetic",
+                "source_id": ",".join(sorted({str(t.source_id or t.source.value) for t in synthetic})),
+                "environment": synthetic[0].environment,
+                "data_quality": "synthetic_contributor",
+            }
+
         self._consensus_tick = GoldTick(
             symbol="XAU_USD",
             timestamp=newest_ts,
@@ -393,6 +437,7 @@ class GoldFeedManager:
             confidence=round(confidence, 4),
             spread=round(half_spread * 2, 4),
             lineage_id=str(uuid.uuid4()),
+            **provenance,  # type: ignore[arg-type]
         )
         self._last_consensus_at = time.time()
 
@@ -421,6 +466,7 @@ class GoldFeedManager:
                         "spread": self._consensus_tick.spread,
                         "lineage_id": self._consensus_tick.lineage_id,
                         "epoch": self._consensus_tick.timestamp.timestamp(),
+                        **provenance_record(self._consensus_tick),
                     }
                 )
                 _r, _p = self._redis, payload
@@ -450,6 +496,7 @@ class GoldFeedManager:
                 "spread": tick.spread,
                 "lineage_id": tick.lineage_id,
                 "epoch": tick.timestamp.timestamp(),
+                **provenance_record(tick),
             }
             serialised = json.dumps(payload)
             loop = asyncio.get_running_loop()

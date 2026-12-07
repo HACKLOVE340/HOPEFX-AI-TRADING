@@ -66,7 +66,12 @@ _UNPROVEN = (
 
 
 def _admin_url() -> URL | None:
-    """A sync (psycopg2) URL for a PostgreSQL server, or None if none is configured."""
+    """A sync URL for a PostgreSQL server, or None if none is configured.
+
+    The driver is named explicitly (``postgresql+psycopg2``, the one requirements.txt
+    installs): bare ``postgresql`` is psycopg v3 under SQLAlchemy 2.1, which is in
+    no requirements file, so the test errored before reaching the server.
+    """
     for var in _URL_VARS:
         raw = os.getenv(var, "")
         if not raw:
@@ -74,7 +79,7 @@ def _admin_url() -> URL | None:
         scheme = raw.split("://", 1)[0].split("+", 1)[0]
         if scheme not in ("postgresql", "postgres"):
             continue
-        return sa.engine.make_url(raw.replace("postgres://", "postgresql://", 1)).set(drivername="postgresql")
+        return sa.engine.make_url(raw.replace("postgres://", "postgresql://", 1)).set(drivername="postgresql+psycopg2")
     return None
 
 

@@ -92,7 +92,9 @@ class _Broker:
     async def close_position(self, position_id: str):
         self.close_calls.append(position_id)
         self._positions = [p for p in self._positions if p.id != position_id]
-        return {"realized_pnl": 12.5}
+        # The close route reads the answer through interpret_broker_ack: only an
+        # explicit confirmation is one (a bare P&L dict is an unknown answer).
+        return {"success": True, "realized_pnl": 12.5}
 
 
 class _Resolution:
@@ -168,6 +170,16 @@ def _client(monkeypatch, tmp_path, *, broker=None, sub="operator-a", jti="sessio
 
     if broker is not None:
         monkeypatch.setattr("core.account_registry.get_account_registry", lambda: _Registry(_Resolution(broker)))
+
+    # The execute route runs `risk.enforcement.enforce_pre_trade_gates()` (since
+    # 97108ffcf), which refuses 503 "risk manager not initialised" when
+    # `app_state.risk_manager` is None, as it is in a bare test app. Install a real
+    # RiskManager for this test and let monkeypatch put the attribute back; the
+    # route is not made to tolerate a missing one.
+    from core.app_state import app_state
+    from risk.manager import RiskManager
+
+    monkeypatch.setattr(app_state, "risk_manager", RiskManager())
 
     app = FastAPI()
     app.include_router(iv.router, prefix="/api/superadmin")

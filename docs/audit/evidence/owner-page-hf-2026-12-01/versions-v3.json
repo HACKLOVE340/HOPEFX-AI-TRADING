@@ -1,0 +1,306 @@
+{
+  "base": "http://localhost:8000",
+  "at": "2026-12-01T05:55:10.824Z",
+  "unpkg_mapped_to": "0.0.0.0",
+  "direct": {
+    "original_desktop": {
+      "sha256": "e8a5b38680b464216c85b4fe4cffd2bd94789a6602e0472bf188477e03857b91",
+      "bytes": 10148370,
+      "controlled_by_worker": true,
+      "csp_violations": [],
+      "page_errors": [],
+      "requests": [
+        "GET /api/presence/world/page",
+        "GET /api/presence/world/three/build/three.module.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/EffectComposer.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/RenderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/OutputPass.js",
+        "GET /api/presence/world/three/examples/jsm/loaders/GLTFLoader.js",
+        "GET /api/presence/world/three/examples/jsm/objects/Reflector.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/Pass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/OutputShader.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/CopyShader.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/ShaderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/MaskPass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+        "GET /api/presence/world/three/examples/jsm/utils/BufferGeometryUtils.js",
+        "GET /api/presence/world/three/examples/jsm/utils/SkeletonUtils.js",
+        "GET /api/presence/world/three/build/three.core.js"
+      ],
+      "real": null,
+      "requests_outside_allowlist": [],
+      "unpkg_requests": 16,
+      "unpkg_not_from_worker": [],
+      "in_page_blob_or_data_requests": 5
+    },
+    "v2_desktop": {
+      "sha256": "3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429",
+      "bytes": 10166917,
+      "controlled_by_worker": true,
+      "csp_violations": [],
+      "page_errors": [],
+      "requests": [
+        "GET /api/presence/world/page",
+        "GET /api/presence/world/three/build/three.module.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/EffectComposer.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/RenderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/OutputPass.js",
+        "GET /api/presence/world/three/examples/jsm/loaders/GLTFLoader.js",
+        "GET /api/presence/world/three/examples/jsm/objects/Reflector.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/Pass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/OutputShader.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/CopyShader.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/ShaderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/MaskPass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+        "GET /api/presence/world/three/examples/jsm/utils/BufferGeometryUtils.js",
+        "GET /api/presence/world/three/examples/jsm/utils/SkeletonUtils.js",
+        "GET /api/presence/world/three/build/three.core.js",
+        "GET /api/ai/presence/signals",
+        "GET /api/chat/status",
+        "GET /api/ai-core/presence",
+        "GET /api/ai-core/agents",
+        "GET /api/news/geopolitical/events"
+      ],
+      "real": {
+        "polls": 2,
+        "panels": {
+          "presence": "unmeasured | Unmeasured: no decision or refusal has been recorded in this process · 0 refusals",
+          "risk": "live | Headroom 100% (healthy)",
+          "route": "unavailable | Unavailable: no model is ready · 0 of 12 providers reachable · local retrieval answers instead",
+          "agents": "live | 1 registered HOPEFX agent, 1 approved · 0 running, 0 queued",
+          "market": "unavailable | Unavailable: market feed outage (0 of 0 sources up, 0 quoted)"
+        },
+        "geo": "unavailable | Unavailable: no live geopolitical feed (the route returned its static fallback list, 9 curated entries, not a measurement)",
+        "banner": "Read-only. Readings come from the platform (live now: agents, risk); anything without a measured source says Unavailable or Unmeasured. Nothing here changes anything.",
+        "roster": "1 registered HOPEFX agent · 262 plugin agents hidden · day clock 05:56 (local time)",
+        "reviewer_asides": [
+          "none",
+          "none"
+        ]
+      },
+      "requests_outside_allowlist": [],
+      "unpkg_requests": 16,
+      "unpkg_not_from_worker": [],
+      "in_page_blob_or_data_requests": 5
+    },
+    "v3_desktop": {
+      "sha256": "6103da015c614bb144da9bd28b105d0d3e37d805c1692f0d3a8b714a9d8ab8c9",
+      "bytes": 10174426,
+      "controlled_by_worker": true,
+      "csp_violations": [],
+      "page_errors": [],
+      "requests": [
+        "GET /api/presence/world/page",
+        "GET /api/presence/world/three/build/three.module.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/EffectComposer.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/RenderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/OutputPass.js",
+        "GET /api/presence/world/three/examples/jsm/loaders/GLTFLoader.js",
+        "GET /api/presence/world/three/examples/jsm/objects/Reflector.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/Pass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/CopyShader.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/ShaderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/MaskPass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/OutputShader.js",
+        "GET /api/presence/world/three/build/three.core.js",
+        "GET /api/presence/world/three/examples/jsm/utils/BufferGeometryUtils.js",
+        "GET /api/presence/world/three/examples/jsm/utils/SkeletonUtils.js",
+        "GET /api/ai/presence/signals",
+        "GET /api/chat/status",
+        "GET /api/ai-core/presence",
+        "GET /api/ai-core/agents",
+        "GET /api/news/geopolitical/events"
+      ],
+      "real": {
+        "polls": 2,
+        "panels": {
+          "presence": "unmeasured | Unmeasured: no decision or refusal has been recorded in this process · 0 refusals",
+          "risk": "live | Headroom 100% (healthy)",
+          "route": "unavailable | Unavailable: no model is ready · 0 of 12 providers reachable · local retrieval answers instead",
+          "agents": "live | 1 registered HOPEFX agent, 1 approved · 0 running, 0 queued",
+          "market": "unavailable | Unavailable: market feed outage (0 of 0 sources up, 0 quoted)"
+        },
+        "geo": "unavailable | Unavailable: no live geopolitical feed (the route returned its static fallback list, 9 curated entries, not a measurement)",
+        "banner": "Read-only. Readings come from the platform (live now: agents, risk); anything without a measured source says Unavailable or Unmeasured. Nothing here changes anything.",
+        "roster": "1 registered HOPEFX agent · 262 plugin agents hidden · day clock 05:56 (local time)",
+        "reviewer_asides": [
+          "none",
+          "none"
+        ]
+      },
+      "requests_outside_allowlist": [],
+      "unpkg_requests": 16,
+      "unpkg_not_from_worker": [],
+      "in_page_blob_or_data_requests": 5
+    },
+    "original_phone": {
+      "sha256": "e8a5b38680b464216c85b4fe4cffd2bd94789a6602e0472bf188477e03857b91",
+      "bytes": 10148370,
+      "controlled_by_worker": true,
+      "csp_violations": [],
+      "page_errors": [],
+      "requests": [
+        "GET /api/presence/world/page",
+        "GET /api/presence/world/three/build/three.module.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/EffectComposer.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/RenderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/OutputPass.js",
+        "GET /api/presence/world/three/examples/jsm/loaders/GLTFLoader.js",
+        "GET /api/presence/world/three/examples/jsm/objects/Reflector.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/Pass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/CopyShader.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/ShaderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/MaskPass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/OutputShader.js",
+        "GET /api/presence/world/three/examples/jsm/utils/BufferGeometryUtils.js",
+        "GET /api/presence/world/three/examples/jsm/utils/SkeletonUtils.js",
+        "GET /api/presence/world/three/build/three.core.js"
+      ],
+      "real": null,
+      "requests_outside_allowlist": [],
+      "unpkg_requests": 16,
+      "unpkg_not_from_worker": [],
+      "in_page_blob_or_data_requests": 5
+    },
+    "v2_phone": {
+      "sha256": "3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429",
+      "bytes": 10166917,
+      "controlled_by_worker": true,
+      "csp_violations": [],
+      "page_errors": [],
+      "requests": [
+        "GET /api/presence/world/page",
+        "GET /api/presence/world/three/build/three.module.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/EffectComposer.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/RenderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/OutputPass.js",
+        "GET /api/presence/world/three/examples/jsm/loaders/GLTFLoader.js",
+        "GET /api/presence/world/three/examples/jsm/objects/Reflector.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/Pass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/OutputShader.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/CopyShader.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/ShaderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/MaskPass.js",
+        "GET /api/presence/world/three/examples/jsm/utils/BufferGeometryUtils.js",
+        "GET /api/presence/world/three/examples/jsm/utils/SkeletonUtils.js",
+        "GET /api/presence/world/three/build/three.core.js",
+        "GET /api/ai/presence/signals",
+        "GET /api/chat/status",
+        "GET /api/ai-core/presence",
+        "GET /api/ai-core/agents",
+        "GET /api/news/geopolitical/events"
+      ],
+      "real": {
+        "polls": 2,
+        "panels": {
+          "presence": "unmeasured | Unmeasured: no decision or refusal has been recorded in this process · 0 refusals",
+          "risk": "live | Headroom 100% (healthy)",
+          "route": "unavailable | Unavailable: no model is ready · 0 of 12 providers reachable · local retrieval answers instead",
+          "agents": "live | 1 registered HOPEFX agent, 1 approved · 0 running, 0 queued",
+          "market": "unavailable | Unavailable: market feed outage (0 of 0 sources up, 0 quoted)"
+        },
+        "geo": "unavailable | Unavailable: no live geopolitical feed (the route returned its static fallback list, 9 curated entries, not a measurement)",
+        "banner": "Read-only. Readings come from the platform (live now: agents, risk); anything without a measured source says Unavailable or Unmeasured. Nothing here changes anything.",
+        "roster": "1 registered HOPEFX agent · 262 plugin agents hidden · day clock 05:57 (local time)",
+        "reviewer_asides": [
+          "none",
+          "none"
+        ]
+      },
+      "requests_outside_allowlist": [],
+      "unpkg_requests": 16,
+      "unpkg_not_from_worker": [],
+      "in_page_blob_or_data_requests": 5
+    },
+    "v3_phone": {
+      "sha256": "6103da015c614bb144da9bd28b105d0d3e37d805c1692f0d3a8b714a9d8ab8c9",
+      "bytes": 10174426,
+      "controlled_by_worker": true,
+      "csp_violations": [],
+      "page_errors": [],
+      "requests": [
+        "GET /api/presence/world/page",
+        "GET /api/presence/world/three/build/three.module.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/EffectComposer.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/RenderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/OutputPass.js",
+        "GET /api/presence/world/three/examples/jsm/loaders/GLTFLoader.js",
+        "GET /api/presence/world/three/examples/jsm/objects/Reflector.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/CopyShader.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/ShaderPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/MaskPass.js",
+        "GET /api/presence/world/three/examples/jsm/postprocessing/Pass.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/OutputShader.js",
+        "GET /api/presence/world/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+        "GET /api/presence/world/three/examples/jsm/utils/BufferGeometryUtils.js",
+        "GET /api/presence/world/three/examples/jsm/utils/SkeletonUtils.js",
+        "GET /api/presence/world/three/build/three.core.js",
+        "GET /api/ai/presence/signals",
+        "GET /api/chat/status",
+        "GET /api/ai-core/presence",
+        "GET /api/ai-core/agents",
+        "GET /api/news/geopolitical/events"
+      ],
+      "real": {
+        "polls": 2,
+        "panels": {
+          "presence": "unmeasured | Unmeasured: no decision or refusal has been recorded in this process · 0 refusals",
+          "risk": "live | Headroom 100% (healthy)",
+          "route": "unavailable | Unavailable: no model is ready · 0 of 12 providers reachable · local retrieval answers instead",
+          "agents": "live | 1 registered HOPEFX agent, 1 approved · 0 running, 0 queued",
+          "market": "unavailable | Unavailable: market feed outage (0 of 0 sources up, 0 quoted)"
+        },
+        "geo": "unavailable | Unavailable: no live geopolitical feed (the route returned its static fallback list, 9 curated entries, not a measurement)",
+        "banner": "Read-only. Readings come from the platform (live now: agents, risk); anything without a measured source says Unavailable or Unmeasured. Nothing here changes anything.",
+        "roster": "1 registered HOPEFX agent · 262 plugin agents hidden · day clock 05:58 (local time)",
+        "reviewer_asides": [
+          "none",
+          "none"
+        ]
+      },
+      "requests_outside_allowlist": [],
+      "unpkg_requests": 16,
+      "unpkg_not_from_worker": [],
+      "in_page_blob_or_data_requests": 5
+    }
+  },
+  "ai_core": {
+    "default": {
+      "src": "/api/presence/world/page?v=2026-12-01-globe-land",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "width": 1390,
+        "height": 2000
+      },
+      "exit_button": 1,
+      "csp_violations": []
+    },
+    "original": {
+      "src": "/api/presence/world/page",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "width": 1390,
+        "height": 2000
+      },
+      "exit_button": 1,
+      "csp_violations": []
+    }
+  },
+  "admin": {
+    "v2_route": 403,
+    "original_route": 403,
+    "frame_present": 0
+  }
+}

@@ -29,7 +29,9 @@ import {
 import type { Presence } from '../hub/presence';
 import type { Surface } from '../hub/workspace';
 
-vi.mock('../hub/PresenceCore', () => ({ PresenceCore: () => <div>figure</div> }));
+vi.mock('../hub/PresenceCore', () => ({
+  PresenceCore: (p: { announce?: string }) => <div data-announce={p.announce ?? ''}>figure</div>,
+}));
 
 const presence: Presence = {
   state: 'idle',
@@ -222,15 +224,29 @@ describe('the composition on screen', () => {
     };
     render(<CommandCenter presence={presence} sources={sources} />);
     expect(screen.getByRole('alert').textContent).toBe('Risk probe unanswered.');
-    expect(screen.getByText(/1 of 1 panels need attention: Risk\./)).toBeTruthy();
+  });
+
+  it('announces through PresenceCore\'s one polite region, not a second one', () => {
+    const sources: AmbientSources = {
+      presence: { state: 'ok' },
+      modelRoute: { state: 'ok' },
+      agents: { state: 'ok' },
+      risk: { state: 'refused', reason: 'Risk probe unanswered.' },
+      market: { state: 'ok' },
+    };
+    const { container } = render(<CommandCenter presence={presence} sources={sources} />);
+    // PresenceCore is mocked here; its region is covered in its own tests.
+    expect(container.querySelectorAll('[aria-live]')).toHaveLength(0);
+    const core = container.querySelector('[data-announce]');
+    expect(core?.getAttribute('data-announce')).toMatch(/1 of 1 panels need attention: Risk\./);
   });
 
   it('says how many surfaces it had to hide', () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       surface({ id: `s${i}`, kind: 'chart', meaning: `m${i}`, order: i }),
     );
-    render(<CommandCenter presence={presence} surfaces={many} />);
+    const { container } = render(<CommandCenter presence={presence} surfaces={many} />);
     expect(screen.getAllByRole('article')).toHaveLength(MAX_PANELS);
-    expect(screen.getByText(/2 further surfaces hidden/)).toBeTruthy();
+    expect(container.querySelector('[data-announce]')?.getAttribute('data-announce')).toMatch(/2 further surfaces hidden/);
   });
 });

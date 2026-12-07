@@ -520,10 +520,24 @@ export function describeOrderAcknowledgement(
   message: string;
   fillPrice: number | null;
   filledQuantity: number | null;
+  /**
+   * Whether the BOOKS recorded the fill, reported separately from the broker's
+   * outcome. `undefined` means the server did not say — which is not the same as
+   * "posted", and must not be read as success.
+   */
+  accountingState?: 'posted' | 'unconfirmed' | 'not_required' | 'unknown';
+  accountingError?: string | null;
+  /**
+   * Whether the platform recorded the POSITION. A second, independent failure.
+   * 'closed' is a broker-proven close the position manager reflected.
+   */
+  positionState?: 'recorded' | 'closed' | 'unresolved';
 } {
   const ack = (value ?? {}) as {
     order_id?: string; status?: string; filled_quantity?: unknown; filled_price?: unknown;
     fill_price?: unknown; stop_loss_placed?: boolean | null;
+    accounting_state?: unknown; accounting_error?: unknown;
+    position_state?: unknown; position_error?: unknown;
   };
   const status = String(ack.status ?? '').toLowerCase();
   const label = `${request.side.toUpperCase()} ${request.symbol}`;
@@ -555,8 +569,37 @@ export function describeOrderAcknowledgement(
   if (unprotected) {
     message += ' STOP LOSS was NOT placed. This position is UNPROTECTED; close it or set a stop manually.';
   }
-  return { status: partial ? 'partial' : 'filled', severity: partial || unprotected ? 'warning' : 'success',
-    fillPrice: price, filledQuantity: quantity, message };
+
+  // The broker executing an order and the platform accounting for it are two
+  // facts. This function only ever reported the first, so a fill the ledger
+  // rejected was presented as an unqualified success — the trader had no way to
+  // know the books disagreed with the venue.
+  const rawAccounting = String(ack.accounting_state ?? '').toLowerCase();
+  const accountingState = rawAccounting === 'posted' || rawAccounting === 'unconfirmed'
+    || rawAccounting === 'not_required' || rawAccounting === 'unknown'
+    ? (rawAccounting as 'posted' | 'unconfirmed' | 'not_required' | 'unknown')
+    : undefined;
+  const rawPosition = String(ack.position_state ?? '').toLowerCase();
+  const positionState = rawPosition === 'unresolved' || rawPosition === 'recorded' || rawPosition === 'closed'
+    ? (rawPosition as 'recorded' | 'closed' | 'unresolved')
+    : undefined;
+  const bookNotWritten = accountingState === 'unconfirmed' || accountingState === 'unknown';
+  if (bookNotWritten) {
+    message += ' The trade was executed but has NOT been confirmed in the ledger'
+      + (typeof ack.accounting_error === 'string' && ack.accounting_error ? ` (${ack.accounting_error})` : '')
+      + '. Reconciliation will chase it; do not treat the books as settled.';
+  }
+  if (positionState === 'unresolved') {
+    message += ' The position was NOT recorded by the platform: it may have no stop and may be missing'
+      + ' from exposure and the positions list. Check with your broker.'
+      + (typeof ack.position_error === 'string' && ack.position_error ? ` (${ack.position_error})` : '');
+  }
+
+  return { status: partial ? 'partial' : 'filled',
+    severity: partial || unprotected || bookNotWritten || positionState === 'unresolved' ? 'warning' : 'success',
+    fillPrice: price, filledQuantity: quantity, message,
+    accountingState, accountingError: typeof ack.accounting_error === 'string' ? ack.accounting_error : null,
+    positionState };
 }
 
 /**

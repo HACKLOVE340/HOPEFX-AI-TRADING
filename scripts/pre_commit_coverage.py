@@ -20,6 +20,24 @@ and the two must not be compared. `risk/manager.py` reads 43% here and 89.65% in
 test file and that figure runs all of them. Quoting this number as the module's
 coverage would understate it by 46 points.
 
+Known failures (owner decision 2026-11-23)
+------------------------------------------
+A failing test used to refuse the commit whoever caused it, so a failure already on
+the tip blocked every lane that touched a module its file imports. Failures measured on
+the committed tip are now listed in ``tests/KNOWN_FAILURES.txt`` (one pytest node id per
+line, then ``#``, the date and the reason; ``[py311]``/``[py312]`` in the reason limits
+an entry to that interpreter). The run is unchanged — the listed tests stay in it, so
+their lines still count towards coverage — and the gate still refuses when:
+
+* a failing test is NOT on the list (a new failure);
+* a listed test now PASSES (the list may only shrink: delete its line in this commit);
+* the module's coverage is under its floor.
+
+The list only shrinks: ``scripts/known_failures_guard.py`` (commit-msg stage) refuses a
+commit that adds a node id, unless the message carries the owner's
+``Known-Failures-Growth-Approved-By-Owner:`` trailer. Agents must never write it.
+Proven able to fail by ``tests/unit/test_coverage_gate_known_failures.py``.
+
 Exit codes
 ----------
 0 — coverage gate passed (or no testable modules changed)
@@ -54,10 +72,51 @@ from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 _THRESHOLD = int(os.getenv("COVERAGE_THRESHOLD", "80"))
 _SKIP = os.getenv("SKIP_COVERAGE_GATE", "0").strip() == "1"
 _MODULE_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_SECONDS", "60"))
 _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600"))
+
+#: Modules whose focused test set cannot finish inside the 180 s cap (owner
+#: decision 2026-11-30). auth/service.py pairs with 36 test files, and measured
+#: alone they took about 290 s for 82.67%, so under the cap the gate timed out and
+#: produced no number at all. These modules get up to _LARGE_MODULE_TIMEOUT_SECONDS.
+#: The floor is the same, nothing is skipped, and every other module keeps the cap.
+#: Adding a module here is a reviewed change, not an environment variable.
+#: core/router_registry.py: 23 paired test files, timed out at 180 s on 2026-12-01.
+#: database/user_models.py: 30 paired test files, timed out at 180 s on 2026-12-06
+#: (the commit that added the Stripe lease columns touched it).
+#: auth/jwt.py: 34 paired test files, timed out at 180 s on an idle machine on
+#: 2026-12-06 (the revocation fail-closed fix touched it). Owner decision 2026-12-06.
+#: brokers/paper_trading.py: 71 paired test files, timed out at 180 s on 2026-12-06
+#: (the Redis-restore fixes touched it). Owner decision 2026-12-06.
+#: risk/manager.py: 88 paired test files; measured once at 418 s for 91% against
+#: its 90% floor on 2026-12-06. Owner decision 2026-12-06.
+LARGE_MODULES: frozenset[str] = frozenset(
+    {
+        "auth/jwt.py",
+        "auth/service.py",
+        "brokers/paper_trading.py",
+        "core/router_registry.py",
+        "database/user_models.py",
+        "risk/manager.py",
+    }
+)
+_LARGE_MODULE_TIMEOUT_SECONDS = 600
+_MODULE_TIMEOUT_CAP_SECONDS = 180
+
+
+def _module_timeout(module_path: Path, n_tests: int) -> int:
+    """Seconds one module's coverage run may take."""
+    if module_path.as_posix() in LARGE_MODULES:
+        return _LARGE_MODULE_TIMEOUT_SECONDS
+    return max(_MODULE_TIMEOUT_SECONDS, min(_MODULE_TIMEOUT_CAP_SECONDS, 10 * n_tests))
+
 
 #: Where the recorded debt lives. Generated, never hand-written.
 #:
@@ -356,6 +415,89 @@ def _coverage_target(module_path: Path) -> str:
     return "."
 
 
+#: Failures measured on the committed tip. Repo-relative: the hook runs at the root.
+KNOWN_FAILURES_PATH = Path("tests") / "KNOWN_FAILURES.txt"
+_TAG = re.compile(r"\[(py3\d+)\]")
+
+
+def parse_known_failures(text: str) -> dict[str, frozenset[str]]:
+    """``node id -> interpreter tags`` (empty = every interpreter).
+
+    A line without a reason is refused: an unexplained entry is an allowlist with no
+    record of why, and the next reader cannot tell whether it may be deleted.
+    """
+    known: dict[str, frozenset[str]] = {}
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        node, sep, reason = line.partition(" #")
+        if not sep or not reason.strip():
+            raise ValueError(f"{KNOWN_FAILURES_PATH}:{number}: every entry needs '  # <date> <reason>'")
+        known[node.strip()] = frozenset(_TAG.findall(reason))
+    return known
+
+
+def _load_known_failures() -> dict[str, frozenset[str]]:
+    try:
+        return parse_known_failures(KNOWN_FAILURES_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def failed_node_ids(output: str) -> set[str]:
+    """Node ids from pytest's ``-rfE`` short summary (FAILED / ERROR lines)."""
+    found: set[str] = set()
+    for line in output.splitlines():
+        for prefix in ("FAILED ", "ERROR "):
+            if line.startswith(prefix):
+                found.add(line[len(prefix) :].split(" - ", 1)[0].strip())
+    return found
+
+
+def passed_node_ids(junit_xml: str, *, root: Path | None = None) -> set[str]:
+    """Node ids that PASSED, read from a junit report.
+
+    junit names a test by dotted ``classname`` plus ``name``; the file is the longest
+    dotted prefix that exists as ``<path>.py`` under *root*, and the rest are classes.
+    """
+    import xml.etree.ElementTree as ET  # nosec B405 — parsing pytest's own report
+
+    base = root or Path(".")
+    passed: set[str] = set()
+    # The report is written by this hook's own pytest subprocess into a private
+    # TemporaryDirectory, never by an outside party; defusedxml is not a declared
+    # dependency of the hook environment.
+    for case in ET.fromstring(junit_xml).iter("testcase"):  # nosec B314  # noqa: S314
+        if any(child.tag in ("failure", "error", "skipped") for child in case):
+            continue
+        parts = (case.get("classname") or "").split(".")
+        for cut in range(len(parts), 0, -1):
+            path = "/".join(parts[:cut]) + ".py"
+            if (base / path).is_file():
+                node = "::".join([path, *parts[cut:], case.get("name") or ""])
+                passed.add(node)
+                break
+    return passed
+
+
+def _applies(tags: frozenset[str], pyver: str) -> bool:
+    return not tags or pyver in tags
+
+
+def classify_failures(
+    failed: set[str], passed: set[str], known: dict[str, frozenset[str]], pyver: str
+) -> tuple[list[str], list[str]]:
+    """``(new failures, stale entries)``. Either one refuses the commit."""
+    new = sorted(n for n in failed if not (n in known and _applies(known[n], pyver)))
+    stale = sorted(n for n in passed if n in known and _applies(known[n], pyver))
+    return new, stale
+
+
+def _pyver() -> str:
+    return f"py{sys.version_info.major}{sys.version_info.minor}"
+
+
 def _coverage_command(module_path: Path, test_paths: list[Path]) -> list[str]:
     """The pytest invocation the gate runs. Extracted so it can be asserted."""
     return [
@@ -378,6 +520,11 @@ def _coverage_command(module_path: Path, test_paths: list[Path]) -> list[str]:
         "-q",
         "--no-header",
         "--tb=no",
+        # The FAILED/ERROR summary lines name the failing node ids, which are compared
+        # with tests/KNOWN_FAILURES.txt; a collection error is reported, not fatal, so a
+        # known-broken file cannot hide the rest of the run.
+        "-rfE",
+        "--continue-on-collection-errors",
         # Router registration and macro-source fallbacks can exceed 30 seconds
         # under branch coverage. Match the required CI suite's per-test limit;
         # the module and total subprocess budgets still bound the hook.
@@ -435,11 +582,16 @@ def _run_coverage(module_path: Path, test_paths: list[Path]) -> tuple[float | No
     # sequentially. Isolation lives here rather than in
     # `.pre-commit-config.yaml` because the hook is not the only caller.
     with tempfile.TemporaryDirectory(prefix="hopefx-cov-") as scratch:
+        # pytest is started from a git hook, which exported GIT_DIR / GIT_INDEX_FILE; a test that runs
+        # git in a temp directory would otherwise act on the repository being committed. conftest
+        # scrubs too, but `--noconftest` runs do not load it, so the protection lives here as well.
         env = {
-            **os.environ,
+            **scrubbed_env(),
             "CI_FAST": "1",
             "COVERAGE_FILE": str(Path(scratch) / ".coverage"),
         }
+        junit = Path(scratch) / "junit.xml"
+        cmd = [*cmd, f"--junitxml={junit}"]
         try:
             result = subprocess.run(  # nosec B603 — fixed args, no shell
                 cmd,
@@ -449,15 +601,49 @@ def _run_coverage(module_path: Path, test_paths: list[Path]) -> tuple[float | No
                 # A module imported by many focused tests needs more time than a
                 # small leaf module, but the extension is bounded so one broad
                 # pairing cannot make the hook unbounded again.
-                timeout=max(_MODULE_TIMEOUT_SECONDS, min(180, 10 * len(test_paths))),
+                timeout=_module_timeout(module_path, len(test_paths)),
                 env=env,
             )
             output = result.stdout + result.stderr
             # pytest-cov can print a valid coverage table even if assertions or
-            # collection failed. A coverage percentage never overrides a
-            # failing test run, including for modules in the debt baseline.
-            if result.returncode != 0:
+            # collection failed. A coverage percentage never overrides a failing
+            # test run, including for modules in the debt baseline — except a
+            # failure listed in tests/KNOWN_FAILURES.txt, measured on the tip.
+            # Exit 1 is "tests failed"; anything else (interrupted, internal error,
+            # usage error) is not explained by a list and always refuses.
+            if result.returncode not in (0, 1):
                 raise CoverageRunFailed(f"pytest exited {result.returncode} for {module_path}:\n{output[-2000:]}")
+            failed = failed_node_ids(output)
+            if result.returncode == 1 and not failed:
+                raise CoverageRunFailed(
+                    f"pytest exited 1 for {module_path} and named no failing test:\n{output[-2000:]}"
+                )
+            known = _load_known_failures()
+            try:
+                passed = passed_node_ids(junit.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                # Without the report the shrink-only check cannot see a listed test
+                # pass. That only matters if a listed entry belongs to this run, so
+                # refuse then, never silently skip the check.
+                run_files = {str(p).replace("\\", "/") for p in test_paths}
+                if any(node.split("::", 1)[0] in run_files for node in known):
+                    raise CoverageRunFailed(f"no readable junit report for {module_path}: {exc}") from exc
+                passed = set()
+            new, stale = classify_failures(failed, passed, known, _pyver())
+            problems = []
+            if new:
+                problems.append(f"{len(new)} NEW failure(s), not in {KNOWN_FAILURES_PATH}: " + ", ".join(new[:20]))
+            if stale:
+                problems.append(
+                    f"{len(stale)} listed test(s) now PASSES — delete their lines from "
+                    f"{KNOWN_FAILURES_PATH} in this commit: " + ", ".join(stale[:20])
+                )
+            if problems:
+                raise CoverageRunFailed(
+                    f"pytest exited {result.returncode} for {module_path}: "
+                    + " · ".join(problems)
+                    + f"\n{output[-2000:]}"
+                )
             return _parse_module_coverage(output, module_path), output
         except subprocess.TimeoutExpired:
             return None, f"Coverage check timed out for {module_path}"

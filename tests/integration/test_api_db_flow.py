@@ -243,8 +243,20 @@ class TestTradingFlow:
         assert "recommended_size" in body or "size" in body or "position_size" in body
 
     def test_risk_metrics_endpoint_responds(self, trading_client):
+        """Wired, and honest about having nothing to measure with.
+
+        This fixture has no broker, which used to make the route answer **200 with five zeros** —
+        `daily_pnl 0.0, max_drawdown 0.0, risk_score 0.0` — and this assertion passed because of it.
+        That is the finding, not the test: a green suite here was proof that the invention worked.
+        The route now refuses, so the test asserts the refusal and its reason instead of a status.
+        """
         r = trading_client.get("/api/trading/risk-metrics", headers=_auth())
-        assert r.status_code == 200
+
+        assert r.status_code == 503, r.text
+        detail = r.json()["detail"]
+        assert detail["control"] == "get_risk_metrics"
+        assert detail["unavailable_reason"], detail
+        assert "0.0" not in r.text, "an unmeasured risk page must not carry a plausible zero"
 
     def test_performance_summary_endpoint_responds(self, trading_client):
         r = trading_client.get("/api/trading/performance/summary", headers=_auth())

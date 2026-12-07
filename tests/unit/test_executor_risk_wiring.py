@@ -181,8 +181,13 @@ class TestRiskApprovalTokenNotForged:
 
         try:
             ex = TradeExecutor(broker=broker, risk_manager=risk, position_tracker=MagicMock())
+            # Priced, like the control case below: since F277 (626b2d093) the gate
+            # refuses a market order it cannot price, which would block this order
+            # BEFORE the token check and make the assertion below test the wrong
+            # refusal. With a price every upstream gate passes and the missing
+            # token is what refuses.
             result = await ex.execute_signal(
-                {"symbol": "XAU_USD", "action": "buy", "size": 1.0}  # no risk_approval_token
+                {"symbol": "XAU_USD", "action": "buy", "size": 1.0, "price": 3300.0}  # no risk_approval_token
             )
 
             assert result.success is False

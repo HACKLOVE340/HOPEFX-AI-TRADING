@@ -1,0 +1,2638 @@
+# HOPEFX AI Core — original 16-domain / 320-capability crosswalk
+#
+# Source: owner-supplied 60-domain AI framework v1.0 (2026-11-07), Part 6 step 3:
+# "The original 16-domain framework and its 320 capabilities must remain intact."
+# Each of the sixteen original domains (3.1 to 3.16) lists twenty numbered
+# capabilities. This file keeps all 320 and says where each one lives in the
+# 60-domain register (docs/ai/specs/AI_60_DOMAINS.toml).
+# Checked by `python scripts/ai_capability_crosswalk.py --check`.
+#
+# STATUS VOCABULARY — identical to AI_60_DOMAINS.toml (spec §18)
+#   VERIFIED_EXISTING      implemented, integrated, tested and demonstrated at runtime
+#   PARTIALLY_IMPLEMENTED  evidence required AND a gap
+#   PLANNED / NOT_IMPLEMENTED  NO evidence (a pointer to nothing reads as progress); gap required
+#   BLOCKED                gap must name the blocker
+#   NOT_APPLICABLE         gap must give the reviewed reason
+#   EXPERIMENTAL           evidence required; never production
+#
+# Evidence is a repository path that must exist. It shows code was LOCATED, not
+# that it works. No row is VERIFIED_EXISTING: on 2026-11-08 CI jobs did not
+# start (GitHub billing), so nothing here has runtime evidence.
+#
+# Section 3.16 framework rows: every framework now has an adapter in ai/frameworks/
+# (thin, lazily imported, refusing with FrameworkUnavailable when absent). Only
+# onnxruntime is installed here; the rest are PARTIALLY_IMPLEMENTED with a gap
+# saying they have never run against the real package.
+
+[meta]
+spec = "HOPEFX 60-domain AI framework v1.0, Part 6 step 3 (owner-supplied, 2026-11-07)"
+entries = 320
+mapped_on = "2026-11-08"
+
+
+# ── 3.1 ─────────────────────────────────────────────────────────────
+
+["3.1.01"]
+original_domain = "3.1"
+title = "Large Language Models"
+maps_to = ["domain-12", "domain-11"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/client.py", "ai/gateway/providers.py"]
+gap = "Models are consumed through the gateway; the platform hosts, trains and evaluates none itself."
+
+["3.1.02"]
+original_domain = "3.1"
+title = "Small Language Models"
+maps_to = ["domain-13"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/local_model.py", "scripts/import_unsloth_gguf.py"]
+gap = "A local model can be imported and selected; no small model is trained or benchmarked in this repository."
+
+["3.1.03"]
+original_domain = "3.1"
+title = "Vision-Language Models"
+maps_to = ["domain-24", "domain-21"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py", "ai/vision/detect.py", "ai/departments/vision_ops.py"]
+gap = "Image input is routed to a vendor that supports it; no vision-language model is hosted here and readings need corroboration."
+
+["3.1.04"]
+original_domain = "3.1"
+title = "Multimodal AI models"
+maps_to = ["domain-24"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py", "ai/vision/detect.py"]
+gap = "Text plus image only; audio and video are not routed through the multimodal path."
+
+["3.1.05"]
+original_domain = "3.1"
+title = "Generative AI models"
+maps_to = ["domain-14"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py", "ai/gateway/client.py"]
+gap = "Text generation only; the gateway declares no image or video synthesis."
+
+["3.1.06"]
+original_domain = "3.1"
+title = "Reasoning models"
+maps_to = ["domain-12", "domain-18"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/task_routing.py", "ai/gateway/chain.py"]
+gap = "A 'reasoning' role routes to a configured model; no reasoning-model benchmark or reasoning-quality evaluation exists."
+
+["3.1.07"]
+original_domain = "3.1"
+title = "Foundation models"
+maps_to = ["domain-11"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/providers.py", "docs/ai/MODEL_CATALOGUE.md"]
+gap = "Foundation models are catalogued and consumed; none is built, pretrained or adapted here."
+
+["3.1.08"]
+original_domain = "3.1"
+title = "Diffusion models"
+maps_to = ["domain-14"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/diffusion.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Tiny 1-D DDPM (per-step ridge noise predictor) trained and sampled on SYNTHETIC bimodal data only. No image/time-series diffusion, no GPU, not used for any price or signal."
+
+["3.1.09"]
+original_domain = "3.1"
+title = "Transformer architectures"
+maps_to = ["domain-08", "domain-12"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/advanced_ai.py"]
+gap = "A transformer appears only as a sentence-transformers embedding encoder behind a lazy import; no transformer is trained or served."
+
+["3.1.10"]
+original_domain = "3.1"
+title = "Mixture of Experts"
+maps_to = ["domain-11", "domain-08"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/moe.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Softmax-gated linear MoE (top-k routing, load report) beats a single linear model on SYNTHETIC piecewise data only. Not a production model; any trading use would still need ml/component_skill.py measured skill."
+
+["3.1.11"]
+original_domain = "3.1"
+title = "World models"
+maps_to = ["domain-38", "domain-39"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/world_model.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Least-squares world model of a SYNTHETIC point-mass env with random-shooting MPC in imagination. Toy linear dynamics only; no market world model."
+
+["3.1.12"]
+original_domain = "3.1"
+title = "Neural networks"
+maps_to = ["domain-08"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/lstm.py", "ml/models/base.py", "ml/online_learner.py"]
+gap = "LSTM and a torch online learner exist; TensorFlow is imported lazily but declared in no requirements file."
+
+["3.1.13"]
+original_domain = "3.1"
+title = "Deep learning models"
+maps_to = ["domain-08"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/lstm_predictor.py", "research/pipeline/models_deep.py", "ml/rl_agent.py"]
+gap = "Small recurrent and policy networks only; no deep architecture beyond them and no GPU training path proven."
+
+["3.1.14"]
+original_domain = "3.1"
+title = "Predictive AI models"
+maps_to = ["domain-07", "domain-42"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/predictor.py", "ml/inference_engine.py", "ml/training.py"]
+gap = "Inference is gated on staleness and drift; the committed model is past the freshness limit so inference is refused until a current model is registered."
+
+["3.1.15"]
+original_domain = "3.1"
+title = "Classification models"
+maps_to = ["domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/random_forest.py", "ml/training.py", "ml/signal_scorer.py"]
+gap = "Tree-based and boosted direction classifiers; out-of-sample skill is tracked per component and several carry weight zero."
+
+["3.1.16"]
+original_domain = "3.1"
+title = "Embedding models"
+maps_to = ["domain-28", "domain-15"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/advanced_ai.py", "research/vector_store.py"]
+gap = "Sentence-transformers is an optional lazy import feeding an embedded Chroma store; no embedding model is evaluated or versioned."
+
+["3.1.17"]
+original_domain = "3.1"
+title = "Speech recognition models"
+maps_to = ["domain-16", "domain-23"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py"]
+gap = "Server-side speech-to-text is a cloud-provider call behind an API key; no recognition model is hosted or evaluated here."
+
+["3.1.18"]
+original_domain = "3.1"
+title = "Text-to-speech models"
+maps_to = ["domain-16", "domain-23"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py"]
+gap = "Server-side text-to-speech is a cloud-provider call behind an API key; no synthesis model is hosted or evaluated here."
+
+["3.1.19"]
+original_domain = "3.1"
+title = "Computer vision models"
+maps_to = ["domain-21"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/vision/detect.py", "ai/departments/vision_ops.py"]
+gap = "Screen and camera reading is delegated to a vision-capable model through the gateway with a typed contract; no CV model of its own."
+
+["3.1.20"]
+original_domain = "3.1"
+title = "Video understanding models"
+maps_to = ["domain-22"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "ai/video/temporal.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers and a CUDA device (capability video_model): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
+
+
+# ── 3.2 ─────────────────────────────────────────────────────────────
+
+["3.2.01"]
+original_domain = "3.2"
+title = "Supervised learning"
+maps_to = ["domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/models/random_forest.py"]
+gap = "Direction classifiers on labelled history; skill over the base rate is the gate and several components are weighted zero."
+
+["3.2.02"]
+original_domain = "3.2"
+title = "Unsupervised learning"
+maps_to = ["domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/regime.py", "research/pipeline/regime_models.py"]
+gap = "Regime detection by unsupervised methods; no broader representation or clustering capability."
+
+["3.2.03"]
+original_domain = "3.2"
+title = "Semi-supervised learning"
+maps_to = ["domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/label_efficiency/self_training.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Self-training with a confidence floor; pseudo labels kept separate with their round. Research utility on numpy/sklearn estimators; no production model is trained this way and no gain over supervised baseline has been measured on platform data."
+
+["3.2.04"]
+original_domain = "3.2"
+title = "Self-supervised learning"
+maps_to = ["domain-07", "domain-08"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/self_supervised.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Linear InfoNCE contrastive encoder on SYNTHETIC data; linear probe beats a random projection. No pretrained encoder, not applied to market data."
+
+["3.2.05"]
+original_domain = "3.2"
+title = "Reinforcement learning"
+maps_to = ["domain-09"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/rl_agent.py", "ml/train_rl_nuclear.py"]
+gap = "PPO candidate training only; a trained policy is never a serving handle and no RL policy trades."
+
+["3.2.06"]
+original_domain = "3.2"
+title = "RLHF"
+maps_to = ["domain-09", "domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/label_efficiency/preference.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Bradley-Terry reward model from pairwise preferences (the reward half of RLHF), verified on synthetic data. No policy optimisation (PPO/DPO) against it, no collected human-preference dataset, no LLM is tuned."
+
+["3.2.07"]
+original_domain = "3.2"
+title = "Deep reinforcement learning"
+maps_to = ["domain-09", "domain-08"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/rl_agent.py", "ml/rl_models", "docs/ai/RL_OOF_EVIDENCE.md"]
+gap = "Stable-Baselines3 PPO on a Gymnasium environment; out-of-fold evidence is documented but no policy is promoted."
+
+["3.2.08"]
+original_domain = "3.2"
+title = "Online learning"
+maps_to = ["domain-10", "domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/online_learner.py", "ml/continuous_learning.py"]
+gap = "Incremental learner with persisted state; not proven under live drift."
+
+["3.2.09"]
+original_domain = "3.2"
+title = "Transfer learning"
+maps_to = ["domain-10"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/transfer.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Logistic source->target transfer with L2 pull beats scratch on SYNTHETIC tasks only. No pretrained-model transfer."
+
+["3.2.10"]
+original_domain = "3.2"
+title = "Federated learning"
+maps_to = ["domain-10"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/federated.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "In-process FedAvg with pairwise-masked aggregation on SYNTHETIC clients; refuses on client dropout (no secret-sharing recovery). No network, no real clients."
+
+["3.2.11"]
+original_domain = "3.2"
+title = "Continual learning"
+maps_to = ["domain-10"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/online_learner.py"]
+gap = "Elastic weight consolidation plus replay in the online learner; no forgetting benchmark."
+
+["3.2.12"]
+original_domain = "3.2"
+title = "Active learning"
+maps_to = ["domain-10", "domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/label_efficiency/active.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Least-confidence/margin/entropy query selection over a pool's probabilities. Not connected to a labelling queue (ai/annotation) or any training loop; no measured label savings."
+
+["3.2.13"]
+original_domain = "3.2"
+title = "Evolutionary algorithms"
+maps_to = ["domain-06", "domain-33"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/swarm/optimisers.py"]
+gap = "Differential evolution and particle swarm exist; not wired into training or strategy search."
+
+["3.2.14"]
+original_domain = "3.2"
+title = "Meta-learning"
+maps_to = ["domain-10"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/meta_learning.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Reptile on SYNTHETIC linear-regression task families beats zero-init few-shot. No MAML second-order, no real task distribution."
+
+["3.2.15"]
+original_domain = "3.2"
+title = "Ensemble learning"
+maps_to = ["domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/ensemble.py", "research/pipeline/models_ensemble.py"]
+gap = "Stacking and boosted ensembles; leakage guard proves calibration properties but ensemble skill is component-weighted."
+
+["3.2.16"]
+original_domain = "3.2"
+title = "Few-shot learning"
+maps_to = ["domain-10", "domain-12"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/fewshot/fewshot.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Prototype (nearest-centroid) classifier, similarity example selection, fenced few-shot prompts and seeded N-way K-shot episodes vs a majority baseline; lexical bag-of-words only (no learned encoder), evaluated on synthetic text only, and ai/assistant does not use it."
+
+["3.2.17"]
+original_domain = "3.2"
+title = "Zero-shot learning"
+maps_to = ["domain-10", "domain-12"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/fewshot/zeroshot.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Zero-shot classification from label descriptions with abstention and a coverage/accuracy-on-answered report; lexical similarity only (no NLI or embedding model), no benchmark on platform data, no production caller."
+
+["3.2.18"]
+original_domain = "3.2"
+title = "AutoML"
+maps_to = ["domain-50"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["backtesting/hyperopt.py", "enhanced_ml_predictor.py"]
+gap = "Optuna hyperparameter search only; no automated model-family or feature search."
+
+["3.2.19"]
+original_domain = "3.2"
+title = "Anomaly detection"
+maps_to = ["domain-07", "domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/pipeline/anomaly.py", "data_layer/quality/engine.py"]
+gap = "Isolation-forest and local-outlier ensemble and feed-quality checks; not connected to an alert path."
+
+["3.2.20"]
+original_domain = "3.2"
+title = "Time-series learning"
+maps_to = ["domain-07", "domain-05"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/lstm.py", "ml/mtf_features.py", "ml/macro_features.py"]
+gap = "Sequence and multi-timeframe models; no time-series foundation model and honest out-of-sample skill is modest."
+
+
+# ── 3.3 ─────────────────────────────────────────────────────────────
+
+["3.3.01"]
+original_domain = "3.3"
+title = "AI agents"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py"]
+gap = "A bounded agent loop exists; no agent is registered in ai/agent/registry.py and the loop does not consult it."
+
+["3.3.02"]
+original_domain = "3.3"
+title = "Autonomous agents"
+maps_to = ["domain-31", "domain-34"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/improve/cycle.py", "ai/awareness/watchers.py"]
+gap = "Autonomous loops are off by default and draft-only by decision (ADR 0022); nothing acts without a human step."
+
+["3.3.03"]
+original_domain = "3.3"
+title = "Multi-Agent Systems"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/bus/agent_bus.py", "ai/council/session.py"]
+gap = "In-process agent bus and council session; no agent population runs on it in production."
+
+["3.3.04"]
+original_domain = "3.3"
+title = "Multi-agent orchestration"
+maps_to = ["domain-32", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/orchestrator.py"]
+gap = "Orchestrator coordinates department actions; no multi-agent workflow engine."
+
+["3.3.05"]
+original_domain = "3.3"
+title = "Agentic AI"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/assistant/agentic.py"]
+gap = "Model-driven planner with at most three read-only lookups per turn; no mutating tool."
+
+["3.3.06"]
+original_domain = "3.3"
+title = "Hierarchical agents"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/orchestrator.py", "ai/departments/__init__.py"]
+gap = "Departments are tool registries, not an agent hierarchy."
+
+["3.3.07"]
+original_domain = "3.3"
+title = "Collaborative agents"
+maps_to = ["domain-32", "domain-40"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/debate/session.py", "ai/assistant/handoff.py"]
+gap = "Debate and handoff exist; no collaborating agents run in production."
+
+["3.3.08"]
+original_domain = "3.3"
+title = "Specialized agents"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/registry.py", "ai/departments/__init__.py"]
+gap = "AgentSpec registry with owner, tier and budget; no agent is registered or approved yet."
+
+["3.3.09"]
+original_domain = "3.3"
+title = "Planning agents"
+maps_to = ["domain-06", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/assistant/agentic.py"]
+gap = "Planning is a single-turn planner; no multi-step plan repair."
+
+["3.3.10"]
+original_domain = "3.3"
+title = "Research agents"
+maps_to = ["domain-31", "domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/departments/research.py", "ai/assistant/internal_research.py"]
+gap = "Internal research over platform data only; no external research agent."
+
+["3.3.11"]
+original_domain = "3.3"
+title = "Coding agents"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/improve/cycle.py", "ai/improve/patcher.py", "tooling/agent_sdk/run_agent.py"]
+gap = "Patches are drafted and never applied by the platform; the SDK runner is a developer tool outside the runtime."
+
+["3.3.12"]
+original_domain = "3.3"
+title = "Trading agents"
+maps_to = ["domain-34", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/departments/markets_execution.py", "core/signal_engine.py", "ai/debate/trade.py"]
+gap = "AI proposes and the risk gates decide; no autonomous trading agent and live trading is not enabled."
+
+["3.3.13"]
+original_domain = "3.3"
+title = "Monitoring agents"
+maps_to = ["domain-60", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/awareness/watchers.py", "ai/telemetry/agents.py"]
+gap = "Watchers and agent telemetry exist; no agent monitors other agents end to end."
+
+["3.3.14"]
+original_domain = "3.3"
+title = "Supervisor agents"
+maps_to = ["domain-31", "domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["brain/nuclear_supervisor.py", "ai/agent/orchestrator.py"]
+gap = "A supervisor module and orchestrator exist; no supervisor agent over a registered agent set."
+
+["3.3.15"]
+original_domain = "3.3"
+title = "Swarm intelligence"
+maps_to = ["domain-33"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/swarm/consensus.py", "ai/swarm/optimisers.py"]
+gap = "Consensus and swarm optimisers are library code with no production caller."
+
+["3.3.16"]
+original_domain = "3.3"
+title = "Agent-to-agent communication"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/bus/agent_bus.py"]
+gap = "In-process bus only; no Agent2Agent protocol or cross-process agent messaging."
+
+["3.3.17"]
+original_domain = "3.3"
+title = "Tool-calling agents"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/tools/bus.py", "ai/assistant/agentic.py"]
+gap = "Every call goes through ToolBus with fenced results; five read-only chat tools, no mutating tool."
+
+["3.3.18"]
+original_domain = "3.3"
+title = "Persistent agents"
+maps_to = ["domain-31", "domain-29"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/jobs/store.py", "ai/jobs/durable.py", "ai/memory/store.py"]
+gap = "Durable checkpointed tasks and memory persist; there is no long-lived agent with its own durable state and no production caller."
+
+["3.3.19"]
+original_domain = "3.3"
+title = "Human-supervised autonomous agents"
+maps_to = ["domain-40", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["persistence/approval_store.py", "ai/policy/roles.py", "ai/improve/proposal.py"]
+gap = "Approval and role gates exist; no autonomous agent is yet running under them."
+
+["3.3.20"]
+original_domain = "3.3"
+title = "Recovery and remediation agents"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["security/self_healer.py", "security/ai_repair_sandbox.py", "resilience/auto_rollback.py"]
+gap = "Self-healer, repair sandbox and rollback exist; remediation is not proven end to end and AI repair is draft-only."
+
+
+# ── 3.4 ─────────────────────────────────────────────────────────────
+
+["3.4.01"]
+original_domain = "3.4"
+title = "Chain-of-thought-capable reasoning"
+maps_to = ["domain-12", "domain-18"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/task_routing.py"]
+gap = "Reasoning-role routing only; chain-of-thought is not elicited, captured or evaluated."
+
+["3.4.02"]
+original_domain = "3.4"
+title = "Tree of Thoughts methods"
+maps_to = ["domain-18"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/deliberation/thoughts.py", "tests/unit/test_deliberation.py"]
+gap = "Beam-search Tree of Thoughts with caller-supplied propose/score; full trace including pruned branches. No model-backed proposer is wired; no production caller."
+
+["3.4.03"]
+original_domain = "3.4"
+title = "Graph of Thoughts methods"
+maps_to = ["domain-18"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/deliberation/thoughts.py", "tests/unit/test_deliberation.py"]
+gap = "ThoughtGraph DAG with aggregate (multi-parent) and refine operations. No model-backed operations and no production caller."
+
+["3.4.04"]
+original_domain = "3.4"
+title = "Multi-step reasoning"
+maps_to = ["domain-18", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/debate/reasoning.py"]
+gap = "Bounded loop and debate reasoning; no multi-step reasoning benchmark."
+
+["3.4.05"]
+original_domain = "3.4"
+title = "Logical reasoning"
+maps_to = ["domain-18", "domain-04"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/rules.py", "ai/reasoning/facts.py"]
+gap = "Horn-clause forward and backward chaining with proof trees; no authored rule set and no production caller."
+
+["3.4.06"]
+original_domain = "3.4"
+title = "Causal reasoning"
+maps_to = ["domain-19"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/causal/graph.py", "ai/causal/estimate.py", "ai/causal/refute.py", "ml/causal_ensemble.py"]
+gap = "Causal graph, estimation and refutation tools; not wired to trading and the full causal backtest inputs are staged."
+
+["3.4.07"]
+original_domain = "3.4"
+title = "Mathematical reasoning"
+maps_to = ["domain-18", "domain-02"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/arithmetic.py", "ai/evals/reasoning_eval.py", "tests/unit/test_deliberation.py"]
+gap = "Exact (Fraction) evaluation of an AST-whitelisted arithmetic subset and claim checking. No symbolic algebra, equation solving or proof; not yet called on assistant output."
+
+["3.4.08"]
+original_domain = "3.4"
+title = "Strategic planning"
+maps_to = ["domain-06", "domain-34"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/planning/strategic.py", "tests/unit/test_strategic_planning.py"]
+gap = "Goals with measurable objectives and deadlines, milestone/task DAG (cycles refused via ai.jobs.durable.order_steps), budget check, critical path, scenario comparison on caller criteria (labelled estimates), recorded revisions, export to unrun durable TaskSpecs; trading/order/broker/risk-limit wording refused. No plan generation from a model, no time-aware scheduling against the deadline, durations are caller estimates, in memory, no production caller."
+
+["3.4.09"]
+original_domain = "3.4"
+title = "Task decomposition"
+maps_to = ["domain-06", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/agentic.py", "ai/agent/loop.py"]
+gap = "A planner picks up to three lookups; no general decomposition of a goal into subtasks."
+
+["3.4.10"]
+original_domain = "3.4"
+title = "Goal-oriented planning"
+maps_to = ["domain-06"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py"]
+gap = "A loop with a stop condition and budget; no goal representation or plan repair."
+
+["3.4.11"]
+original_domain = "3.4"
+title = "Decision trees"
+maps_to = ["domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/random_forest.py", "research/pipeline/models_ensemble.py"]
+gap = "Tree ensembles as predictors; no interpretable decision-tree policy used for decisions."
+
+["3.4.12"]
+original_domain = "3.4"
+title = "Search algorithms"
+maps_to = ["domain-06", "domain-03"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/swarm/optimisers.py", "backtesting/hyperopt.py"]
+gap = "Parameter search only; no graph or tree search."
+
+["3.4.13"]
+original_domain = "3.4"
+title = "Monte Carlo Tree Search"
+maps_to = ["domain-06"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/deliberation/mcts.py", "tests/unit/test_deliberation.py"]
+gap = "Seeded UCT MCTS over any deterministic Environment, values labelled estimate; verified on Nim. No trading/planning environment is modelled and no production caller (deliberately not wired to execution)."
+
+["3.4.14"]
+original_domain = "3.4"
+title = "Constraint solving"
+maps_to = ["domain-18", "domain-06"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/constraints.py"]
+gap = "Constraint checking exists; no solver and no production caller."
+
+["3.4.15"]
+original_domain = "3.4"
+title = "Hypothesis generation"
+maps_to = ["domain-19", "domain-42"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/forecast/contract.py"]
+gap = "Hypotheses are labelled and held to an assumptions requirement; nothing generates them."
+
+["3.4.16"]
+original_domain = "3.4"
+title = "Reflection and critique"
+maps_to = ["domain-56", "domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/debate/session.py", "ai/core/challenger.py"]
+gap = "Challenge and debate steps exist; no model critique-and-revise loop."
+
+["3.4.17"]
+original_domain = "3.4"
+title = "Self-correction"
+maps_to = ["domain-18", "domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/deliberation/correction.py", "tests/unit/test_deliberation.py"]
+gap = "Verifier-gated generate/verify/revise loop that never returns a failing draft. No model-backed generator or production caller."
+
+["3.4.18"]
+original_domain = "3.4"
+title = "Multi-agent debate"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/debate/session.py", "ai/council/session.py", "ai/debate/evidence.py"]
+gap = "Debate and council sessions with an evidence step; not exercised in production."
+
+["3.4.19"]
+original_domain = "3.4"
+title = "Deliberative reasoning"
+maps_to = ["domain-18", "domain-34"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/debate/reasoning.py", "ai/debate/trade.py"]
+gap = "Deliberation on trade ideas; no evaluation that deliberation improves outcomes."
+
+["3.4.20"]
+original_domain = "3.4"
+title = "Decision intelligence"
+maps_to = ["domain-34"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["core/decision/HOPEFXDecisionEngine.py", "ai/ledger/decisions.py"]
+gap = "Five-phase decision pipeline and a decision ledger that records refusals; ledger is not a decision-quality analytics layer."
+
+
+# ── 3.5 ─────────────────────────────────────────────────────────────
+
+["3.5.01"]
+original_domain = "3.5"
+title = "Short-term memory"
+maps_to = ["domain-29"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/conversation.py", "ai/memory/tiers.py"]
+gap = "Session-scoped memory with enforced clearing; in-process, so it does not survive a restart."
+
+["3.5.02"]
+original_domain = "3.5"
+title = "Long-term memory"
+maps_to = ["domain-29"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/store.py", "ai/memory/sql_backend.py", "ai/memory/governance.py"]
+gap = "Long-term writes need approval and persist in SQL; consolidation and retention policy are thin."
+
+["3.5.03"]
+original_domain = "3.5"
+title = "Episodic memory"
+maps_to = ["domain-29", "domain-17"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/tiers.py", "ai/learning/experience_store.py"]
+gap = "Episodic tier bounded per operator; no episode summarisation or recall quality measure."
+
+["3.5.04"]
+original_domain = "3.5"
+title = "Semantic memory"
+maps_to = ["domain-29", "domain-27"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/graph.py", "ai/memory/tiers.py"]
+gap = "Approved facts and a memory graph; no semantic model beyond key facts."
+
+["3.5.05"]
+original_domain = "3.5"
+title = "Procedural memory"
+maps_to = ["domain-29"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/procedural.py", "tests/unit/test_governed_automation.py"]
+gap = "SQLite procedural store: append-only versions, verification by a non-author before recall, tenant-scoped recall, replay only as a governed rpa ActionPlan, outcomes only from real run reports; lexical recall, not linked to ai/skills_learning, no production caller."
+
+["3.5.06"]
+original_domain = "3.5"
+title = "Working memory"
+maps_to = ["domain-29", "domain-17"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/tiers.py"]
+gap = "Working tier cleared at end of turn; not a managed scratch space for agents."
+
+["3.5.07"]
+original_domain = "3.5"
+title = "Vector databases"
+maps_to = ["domain-28", "domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/vector_store.py"]
+gap = "Embedded ChromaDB behind a CI gate that forbids a server mode; not wired to the assistant retrieval path."
+
+["3.5.08"]
+original_domain = "3.5"
+title = "Knowledge graphs"
+maps_to = ["domain-27"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/graph.py", "ai/graph/view.py", "ai/graph/resolution.py"]
+gap = "Typed graph with provenance and entity resolution; not a persisted knowledge-graph product."
+
+["3.5.09"]
+original_domain = "3.5"
+title = "Graph databases"
+maps_to = ["domain-27", "domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/graph/store.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Persisted SQLite property-graph store (typed nodes/edges, indexed adjacency, recursive-CTE multi-hop, shortest path, triple-pattern match, TypedGraph interop); no query language, no clustering or Neo4j-scale storage, no production caller."
+
+["3.5.10"]
+original_domain = "3.5"
+title = "Retrieval-Augmented Generation"
+maps_to = ["domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py", "ai/evals/rag_agent.py"]
+gap = "Platform-reference retrieval with a retrieval evaluation; corpus is the platform's own docs."
+
+["3.5.11"]
+original_domain = "3.5"
+title = "GraphRAG"
+maps_to = ["domain-28", "domain-27"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/graph/graphrag.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Label-propagation communities with extractive summaries, community-first retrieval, can_retrieve gating and fenced results; summaries are extractive (no model), similarity is lexical, and the assistant's RAG path does not call it."
+
+["3.5.12"]
+original_domain = "3.5"
+title = "Hybrid search"
+maps_to = ["domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/knowledge.py", "research/vector_store.py"]
+gap = "BM25-style lexical scoring and an embedding store both exist; no fusion of the two."
+
+["3.5.13"]
+original_domain = "3.5"
+title = "Semantic search"
+maps_to = ["domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/vector_store.py", "ai/assistant/knowledge.py"]
+gap = "Embedded vector similarity exists in research; the assistant path is lexical, not semantic."
+
+["3.5.14"]
+original_domain = "3.5"
+title = "Context management"
+maps_to = ["domain-29", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/context/assembler.py", "ai/assistant/knowledge.py", "ai/memory/conversation.py"]
+gap = "Token-budgeted context assembler with untrusted-content fencing exists; the token count is a word-based estimate and nothing in production calls it."
+
+["3.5.15"]
+original_domain = "3.5"
+title = "Memory consolidation"
+maps_to = ["domain-29"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/consolidation.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Plans near-duplicate merges per tenant/kind with provenance and flags conflicting groups; deletes nothing. Lexical (Jaccard) similarity only; not applied through ai/memory governance and no scheduled job."
+
+["3.5.16"]
+original_domain = "3.5"
+title = "Memory retrieval"
+maps_to = ["domain-29", "domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/store.py", "ai/memory/tiers.py"]
+gap = "Recall by operator and workspace; no relevance ranking or retrieval quality measurement."
+
+["3.5.17"]
+original_domain = "3.5"
+title = "Knowledge representation"
+maps_to = ["domain-04", "domain-27"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/facts.py", "ai/knowledge/sources.py"]
+gap = "Facts, rules and a source registry; no ontology."
+
+["3.5.18"]
+original_domain = "3.5"
+title = "Persistent agent memory"
+maps_to = ["domain-29", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/store.py", "ai/memory/sql_backend.py"]
+gap = "Persistent per-operator memory; agents have no memory of their own."
+
+["3.5.19"]
+original_domain = "3.5"
+title = "Personalization engines"
+maps_to = ["domain-30"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/recommend/model.py", "ai/recommend/ranker.py", "ai/recommend/evaluation.py"]
+gap = "Recommender with offline evaluation; not tied to user behaviour in production."
+
+["3.5.20"]
+original_domain = "3.5"
+title = "Knowledge management systems"
+maps_to = ["domain-27", "domain-43"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/knowledge/registry.py", "ai/knowledge/sources.py", "ai/knowledge/lifecycle.py"]
+gap = "Source registry with purpose flags and asset lifecycle, durable in SQL; no ingestion or curation workflow."
+
+
+# ── 3.6 ─────────────────────────────────────────────────────────────
+
+["3.6.01"]
+original_domain = "3.6"
+title = "LLM orchestration"
+maps_to = ["domain-51", "domain-12"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/client.py", "ai/gateway/chain.py"]
+gap = "One gateway chain for every AI surface with breakers and budgets; no prompt-pipeline orchestration beyond it."
+
+["3.6.02"]
+original_domain = "3.6"
+title = "Agent orchestration"
+maps_to = ["domain-51", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/orchestrator.py"]
+gap = "Department-action orchestrator; no agent scheduler."
+
+["3.6.03"]
+original_domain = "3.6"
+title = "Workflow engines"
+maps_to = ["domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["nocode/builder.py", "nocode/graph_validation.py", "ai/jobs/runner.py"]
+gap = "A node-graph builder and a job runner; no general workflow engine with retries and compensation."
+
+["3.6.04"]
+original_domain = "3.6"
+title = "Agent runtime environments"
+maps_to = ["domain-31", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/runtime.py", "ai/sandbox/runner.py"]
+gap = "Agent runtime and an isolated code sandbox; no hosted agent runtime environment."
+
+["3.6.05"]
+original_domain = "3.6"
+title = "Model routing"
+maps_to = ["domain-12", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/task_routing.py", "ai/gateway/chain.py"]
+gap = "Role-based routing through a configured chain; routing quality is not measured."
+
+["3.6.06"]
+original_domain = "3.6"
+title = "Dynamic model selection"
+maps_to = ["domain-12", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/performance.py", "ai/gateway/breakers.py"]
+gap = "Performance-aware chain with circuit breakers; selection is not learned."
+
+["3.6.07"]
+original_domain = "3.6"
+title = "Task scheduling"
+maps_to = ["domain-51", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/schedules.py", "celery_app.py", "ai/jobs/triggered.py"]
+gap = "Schedules, a Celery app and triggered jobs; schedule coverage of AI work is partial."
+
+["3.6.08"]
+original_domain = "3.6"
+title = "Parallel execution"
+maps_to = ["domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/jobs/runner.py", "ai/jobs/priority.py"]
+gap = "Job runner with priorities; concurrency is proven only locally (docs/ai/LOCAL_CONCURRENCY_PROOF.md)."
+
+["3.6.09"]
+original_domain = "3.6"
+title = "Sequential execution"
+maps_to = ["domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/jobs/runner.py", "ai/agent/loop.py"]
+gap = "Sequential agent steps and jobs; no declarative sequence definitions."
+
+["3.6.10"]
+original_domain = "3.6"
+title = "Event-driven architecture"
+maps_to = ["domain-51", "domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["events/event_store.py", "ai/bus/triggers.py", "ai/bus/agent_bus.py"]
+gap = "Event store and enqueue-only triggers exist; no external broker."
+
+["3.6.11"]
+original_domain = "3.6"
+title = "Distributed task execution"
+maps_to = ["domain-53", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["celery_app.py", "ai/jobs/isolation.py"]
+gap = "Celery and isolated job processes; no distributed execution across hosts proven."
+
+["3.6.12"]
+original_domain = "3.6"
+title = "Function calling"
+maps_to = ["domain-12", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/tools/bus.py", "ai/assistant/agentic.py"]
+gap = "Calls go through ToolBus; the provider-native function-calling interface is not used."
+
+["3.6.13"]
+original_domain = "3.6"
+title = "Tool calling"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/tools/bus.py", "ai/capabilities/contracts.py"]
+gap = "ToolBus with risk tiers and approvals; read-only for the chat path."
+
+["3.6.14"]
+original_domain = "3.6"
+title = "API orchestration"
+maps_to = ["domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/caller.py", "ai/capabilities/broker.py"]
+gap = "In-process calls to the platform's own routes and a capability broker; no external API orchestration."
+
+["3.6.15"]
+original_domain = "3.6"
+title = "Agent communication protocols"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/bus/agent_bus.py", "ai/capabilities/contracts.py"]
+gap = "Internal message contracts only; no standard agent protocol."
+
+["3.6.16"]
+original_domain = "3.6"
+title = "Model Context Protocol"
+maps_to = ["domain-51", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/tools/mcp_readonly.py", "api/ai_core.py"]
+gap = "Read-only MCP shape (initialize, tools/list, tools/call) re-implemented in-house and mounted; no MCP client and no write tools by design."
+
+["3.6.17"]
+original_domain = "3.6"
+title = "Agent2Agent communication"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/a2a.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "HMAC-signed envelope bound to the sender's agent credential, intent allowlist, expiry, nonce replay and per-conversation ordering refusals, fenced bodies, audit; in-process mailboxes only (no network transport, not the Google A2A wire protocol), no registered agent uses it."
+
+["3.6.18"]
+original_domain = "3.6"
+title = "State machines"
+maps_to = ["domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["nocode/state_machine.py", "ai/knowledge/lifecycle.py", "execution/oms.py"]
+gap = "State machines for no-code flows, knowledge assets and orders; no shared state-machine facility for agents."
+
+["3.6.19"]
+original_domain = "3.6"
+title = "Execution graphs"
+maps_to = ["domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["nocode/graph_validation.py", "ai/bus/graph.py"]
+gap = "Graph validation and an agent bus graph; no persisted execution graphs with replay."
+
+["3.6.20"]
+original_domain = "3.6"
+title = "Human-in-the-loop systems"
+maps_to = ["domain-40", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["persistence/approval_store.py", "persistence/step_up_store.py", "ai/policy/roles.py"]
+gap = "Approvals and step-up auth gate sensitive actions; no review queue UI proven for AI proposals."
+
+
+# ── 3.7 ─────────────────────────────────────────────────────────────
+
+["3.7.01"]
+original_domain = "3.7"
+title = "Pretraining"
+maps_to = ["domain-46"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "ml/pretraining/plan.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers and a CUDA cluster (capability pretraining): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
+
+["3.7.02"]
+original_domain = "3.7"
+title = "Supervised fine-tuning"
+maps_to = ["domain-47"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/finetune/pipeline.py", "scripts/import_unsloth_gguf.py"]
+gap = "Governed PEFT/LoRA contract only (datasets must be can_train, runs recorded, never activates); training does not run here because torch, transformers and peft are not installed."
+
+["3.7.03"]
+original_domain = "3.7"
+title = "Instruction tuning"
+maps_to = ["domain-47"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers/trl (capability instruction_tuning; held-out eval split required): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
+
+["3.7.04"]
+original_domain = "3.7"
+title = "Parameter-Efficient Fine-Tuning"
+maps_to = ["domain-47"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/finetune/pipeline.py"]
+gap = "Governed PEFT/LoRA contract only (datasets must be can_train, runs recorded, never activates); training does not run here because torch, transformers and peft are not installed."
+
+["3.7.05"]
+original_domain = "3.7"
+title = "LoRA"
+maps_to = ["domain-47"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/finetune/pipeline.py", "scripts/import_unsloth_gguf.py"]
+gap = "Governed PEFT/LoRA contract only (datasets must be can_train, runs recorded, never activates); training does not run here because torch, transformers and peft are not installed."
+
+["3.7.06"]
+original_domain = "3.7"
+title = "QLoRA"
+maps_to = ["domain-47", "domain-48"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without bitsandbytes 4-bit kernels on CUDA (capability qlora; bits=4, nf4/fp4): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
+
+["3.7.07"]
+original_domain = "3.7"
+title = "Reinforcement fine-tuning"
+maps_to = ["domain-47", "domain-09"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers/trl and CUDA (capability reinforcement_finetuning; named grader that is not the policy): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
+
+["3.7.08"]
+original_domain = "3.7"
+title = "Knowledge distillation"
+maps_to = ["domain-48"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/compression/distill.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Temperature-softened distillation into a softmax-regression student with held-out fidelity. Student class is linear only; no production model has been distilled or promoted."
+
+["3.7.09"]
+original_domain = "3.7"
+title = "Model pruning"
+maps_to = ["domain-48"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/compression/prune.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Global/per-tensor magnitude pruning on numpy weight dicts. No structured pruning, no fine-tune after pruning, not applied to any committed artifact."
+
+["3.7.10"]
+original_domain = "3.7"
+title = "Quantization"
+maps_to = ["domain-48"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/compression/quantize.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Symmetric int8 per-tensor/per-channel quantisation with bounded round-trip error. No int8 inference kernels, no GGUF/LLM quantisation (GGUF models are still imported, not produced), not applied to committed artifacts."
+
+["3.7.11"]
+original_domain = "3.7"
+title = "Synthetic data generation"
+maps_to = ["domain-44"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/pipeline/synthetic.py"]
+gap = "Synthetic series for research; not validated against real distributions as training data."
+
+["3.7.12"]
+original_domain = "3.7"
+title = "Dataset curation"
+maps_to = ["domain-43", "domain-44"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/validation.py", "ml/cached_series.py", "scripts/clamp_ohlc.py"]
+gap = "Cleaning and a clean-since boundary for committed history; no curation workflow with review."
+
+["3.7.13"]
+original_domain = "3.7"
+title = "Curriculum learning"
+maps_to = ["domain-10"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/label_efficiency/curriculum.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Easy-to-hard ordering and staged index sets from a caller difficulty score. No training loop consumes it; no measured benefit over shuffled baseline."
+
+["3.7.14"]
+original_domain = "3.7"
+title = "Adversarial training"
+maps_to = ["domain-57"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/adversarial.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "FGSM adversarial training of logistic regression raises robust accuracy on SYNTHETIC data. Linear models only; no PGD, no deep nets."
+
+["3.7.15"]
+original_domain = "3.7"
+title = "Model compression"
+maps_to = ["domain-48"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/compression/report.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Prune+quantise pipeline reporting measured bytes and weight-space error. Sparsity is not exploited in storage; task accuracy after compression is not evaluated here."
+
+["3.7.16"]
+original_domain = "3.7"
+title = "Hyperparameter optimization"
+maps_to = ["domain-50", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["backtesting/hyperopt.py", "enhanced_ml_predictor.py"]
+gap = "Optuna search for strategy and model parameters; not tracked as experiments end to end."
+
+["3.7.17"]
+original_domain = "3.7"
+title = "Neural architecture search"
+maps_to = ["domain-50"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/nas.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Seeded evolutionary search over random-feature network width/activation/ridge with full history, SYNTHETIC data only. No deep-net or GPU NAS."
+
+["3.7.18"]
+original_domain = "3.7"
+title = "Continuous training"
+maps_to = ["domain-55", "domain-10"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/continuous_learning.py", "ml/hourly_trainer.py", ".github/workflows/retrain.yml"]
+gap = "Scheduled retraining workflows and a continuous learner; promotion is refused by design without review."
+
+["3.7.19"]
+original_domain = "3.7"
+title = "Model merging"
+maps_to = ["domain-47", "domain-48"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/compression/merge.py", "tests/unit/test_label_efficiency_and_compression.py"]
+gap = "Weighted parameter averaging with strict name/shape checks. No TIES/DARE-style merging, no LLM weights, and no merged model evaluated or promoted."
+
+["3.7.20"]
+original_domain = "3.7"
+title = "Model optimization"
+maps_to = ["domain-48", "domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_quality_gate.py", "ml/live_inference.py"]
+gap = "Quality gates and a live inference path; no latency or size optimisation of models."
+
+
+# ── 3.8 ─────────────────────────────────────────────────────────────
+
+["3.8.01"]
+original_domain = "3.8"
+title = "Computer vision"
+maps_to = ["domain-21"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/vision/detect.py", "ai/departments/vision_ops.py"]
+gap = "Typed screen and camera readings through a vision-capable model; no in-repo CV model."
+
+["3.8.02"]
+original_domain = "3.8"
+title = "Image understanding"
+maps_to = ["domain-21", "domain-24"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/vision/detect.py", "ai/gateway/adapters.py"]
+gap = "Image understanding by a gateway vendor with unknown as a first-class answer; not benchmarked."
+
+["3.8.03"]
+original_domain = "3.8"
+title = "Image generation"
+maps_to = ["domain-14", "domain-24"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/diffusers and CUDA (capability image_generation; watermark required): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
+
+["3.8.04"]
+original_domain = "3.8"
+title = "Video generation"
+maps_to = ["domain-14", "domain-22"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/diffusers and CUDA (capability video_generation; watermark required): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
+
+["3.8.05"]
+original_domain = "3.8"
+title = "Video understanding"
+maps_to = ["domain-22"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/contract.py", "ai/video/temporal.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without a registered video-understanding provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
+
+["3.8.06"]
+original_domain = "3.8"
+title = "Audio intelligence"
+maps_to = ["domain-23"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py", "ai/departments/voice_interface.py"]
+gap = "Voice I/O only; no audio analysis such as classification or diarisation."
+
+["3.8.07"]
+original_domain = "3.8"
+title = "Speech-to-text"
+maps_to = ["domain-16", "domain-23"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py"]
+gap = "Cloud speech-to-text behind an API key and a browser fallback; no hosted model."
+
+["3.8.08"]
+original_domain = "3.8"
+title = "Text-to-speech"
+maps_to = ["domain-16", "domain-23"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py"]
+gap = "Cloud text-to-speech behind an API key; browser speech is the default."
+
+["3.8.09"]
+original_domain = "3.8"
+title = "Voice synthesis"
+maps_to = ["domain-16", "domain-23"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py"]
+gap = "Provider voices only; no voice cloning or custom synthesis."
+
+["3.8.10"]
+original_domain = "3.8"
+title = "Real-time voice interaction"
+maps_to = ["domain-16"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py", "ai/departments/voice_interface.py", "ai/telephony/agentphone.py"]
+gap = "Voice routes and a telephony adapter; real-time duplex latency has not been measured."
+
+["3.8.11"]
+original_domain = "3.8"
+title = "Gesture recognition"
+maps_to = ["domain-35", "domain-37"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "Provider registered when mediapipe is installed: mediapipe solutions.hands (Apache-2.0) landmarks + rule-based gesture classifier. Accuracy UNMEASURED: only blank frames run (0 false labels); no labelled hand images evaluated. Optional dependency (requirements-perception.txt)."
+
+["3.8.12"]
+original_domain = "3.8"
+title = "Facial-expression analysis"
+maps_to = ["domain-37"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "Provider registered when mediapipe is installed: face_mesh (Apache-2.0) + geometric expression heuristic, not a trained expression model. Accuracy UNMEASURED: only blank frames run (0 false labels). Consent + reference still required; identity fields refused."
+
+["3.8.13"]
+original_domain = "3.8"
+title = "3D scene understanding"
+maps_to = ["domain-25"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/spatial/world.py", "ai/spatial/assurance.py"]
+gap = "Spatial scene model with claim limits; it represents scenes, it does not understand imagery."
+
+["3.8.14"]
+original_domain = "3.8"
+title = "Spatial intelligence"
+maps_to = ["domain-25"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/spatial/world.py", "ai/spatial/timeline.py", "docs/ai/specs/SPATIAL_CAPABILITIES.toml"]
+gap = "Spatial capabilities are measured in their own register; many remain staged or planned."
+
+["3.8.15"]
+original_domain = "3.8"
+title = "Motion generation"
+maps_to = ["domain-35", "domain-25"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["devices/motion.py", "devices/simulator.py"]
+gap = "Device motion handling and a simulator; no generative motion model."
+
+["3.8.16"]
+original_domain = "3.8"
+title = "Object detection"
+maps_to = ["domain-21"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "yolox_nano ONNX (Apache-2.0, sha256-pinned, gitignored cache) registered when onnxruntime and the weights are present. Measured 2026-11-09 on two public sample photos only: bus 0.89 + 3 persons, 2 persons + tie; 0 false positives on 10 noise frames; 24-75 ms CPU. No mAP computed. A missing weights file is reported in providers.SKIPPED and logged, not dropped silently."
+
+["3.8.17"]
+original_domain = "3.8"
+title = "Object tracking"
+maps_to = ["domain-21", "domain-22"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/tracking.py", "ai/perception/providers.py", "tests/unit/test_compute_planning_and_perception.py", "tests/unit/test_perception_providers.py"]
+gap = "Real IoU + constant-velocity Kalman multi-object tracker; yolox_nano (3.8.16) can now supply boxes, but detector-to-tracker has not been evaluated on video. Tracker tested on synthetic tracks only."
+
+["3.8.18"]
+original_domain = "3.8"
+title = "OCR"
+maps_to = ["domain-21"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "rapidocr-onnxruntime 1.4.4 (Apache-2.0; PaddleOCR PP-OCRv4 weights, Apache-2.0, sha256s recorded) registered when installed. Measured on 30 synthetic rendered strings: 73% exact match, 100% character recall (misses are dropped spaces), ~1.1 s/call CPU. Not measured on real chart screenshots."
+
+["3.8.19"]
+original_domain = "3.8"
+title = "Document intelligence"
+maps_to = ["domain-21", "domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/vision/detect.py", "ai/guardrails/untrusted.py"]
+gap = "Document text is extracted by the vision model and fenced; no layout or table understanding."
+
+["3.8.20"]
+original_domain = "3.8"
+title = "Multimodal fusion"
+maps_to = ["domain-24"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py", "ai/assistant/service.py"]
+gap = "Text and images share a chat turn; no fusion with audio, video or market data."
+
+
+# ── 3.9 ─────────────────────────────────────────────────────────────
+
+["3.9.01"]
+original_domain = "3.9"
+title = "LLM evaluation"
+maps_to = ["domain-58", "domain-12"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/suite.py", "ai/evals/runner.py", "ai/evals/cases/baseline.json"]
+gap = "Evaluation suite and committed cases with a promotion gate; cases are few and no run has a live model result."
+
+["3.9.02"]
+original_domain = "3.9"
+title = "Agent evaluation"
+maps_to = ["domain-58", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/rag_agent.py", "ai/evals/cases/agent_cases.json"]
+gap = "Agent cases exist; no agent is registered to evaluate."
+
+["3.9.03"]
+original_domain = "3.9"
+title = "Model benchmarking"
+maps_to = ["domain-58"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/gate.py", "ai/evals/store.py", "ai/evals/committed_cases.py"]
+gap = "Candidates are scored against a committed baseline; no public benchmark suite."
+
+["3.9.04"]
+original_domain = "3.9"
+title = "Reasoning evaluation"
+maps_to = ["domain-58", "domain-18"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/reasoning_eval.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Scores final answer and arithmetic steps separately, reporting 'lucky' answers. Only '<expr> = <number>' steps are checkable; no committed reasoning case set or scheduled run."
+
+["3.9.05"]
+original_domain = "3.9"
+title = "Hallucination detection"
+maps_to = ["domain-58", "domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["invariants/ai.py"]
+gap = "A pre-trade hallucination guard blocks stale or low-confidence context; there is no hallucination detector for generated text."
+
+["3.9.06"]
+original_domain = "3.9"
+title = "Accuracy measurement"
+maps_to = ["domain-58", "domain-05"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/calibration_metrics.py", "ml/oos_skill.py", "ai/forecast/calibration.py"]
+gap = "Calibration, out-of-sample skill and pinball scoring; skill is modest and gated."
+
+["3.9.07"]
+original_domain = "3.9"
+title = "Reliability testing"
+maps_to = ["domain-58", "domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/runner.py", "ml/performance_monitor.py"]
+gap = "Eval runner and ML performance monitor; no repeated-run reliability study."
+
+["3.9.08"]
+original_domain = "3.9"
+title = "Regression testing"
+maps_to = ["domain-58", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/gate.py", "tests/unit/test_committed_eval_cases.py"]
+gap = "Committed baseline with a gate; CI is down so the gate has not run hosted."
+
+["3.9.09"]
+original_domain = "3.9"
+title = "Adversarial testing"
+maps_to = ["domain-57", "domain-58"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/redteam/adversarial.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Seeded mutation harness (case, leetspeak, zero-width, spacing, base64) measuring per-mutation detection and false positives. Character-level mutations only; no paraphrase/translation attacks and not run in CI against the live guard."
+
+["3.9.10"]
+original_domain = "3.9"
+title = "Red teaming"
+maps_to = ["domain-57", "domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/redteam/campaign.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Findings ledger with reproducer, severity and closure rules (closer != reporter, regression test named). In memory; no campaign has been run and nothing persists it."
+
+["3.9.11"]
+original_domain = "3.9"
+title = "Bias evaluation"
+maps_to = ["domain-58", "domain-59"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/fairness.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Demographic parity, disparate impact, equal opportunity and equalised odds with a minimum group size. No platform decision log has been evaluated; group attributes must be supplied by the caller."
+
+["3.9.12"]
+original_domain = "3.9"
+title = "Safety evaluation"
+maps_to = ["domain-58", "domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/guardrails/input.py", "ai/guardrails/output.py", "ai/guardrails/untrusted.py"]
+gap = "Guardrails are unit tested; there is no safety benchmark."
+
+["3.9.13"]
+original_domain = "3.9"
+title = "Tool-calling evaluation"
+maps_to = ["domain-58", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/rag_agent.py", "ai/evals/cases/agent_cases.json"]
+gap = "Tool selection cases in the agent suite; no tool-calling accuracy over a live model."
+
+["3.9.14"]
+original_domain = "3.9"
+title = "Memory evaluation"
+maps_to = ["domain-58", "domain-29"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/memory_eval.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Recall@k, MRR and stale-over-current detection against any write/search pair. Not yet run against ai/memory stores; synthetic probes measure retrieval, not answer quality."
+
+["3.9.15"]
+original_domain = "3.9"
+title = "RAG evaluation"
+maps_to = ["domain-58", "domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/rag_agent.py", "ai/evals/fixtures_retrieval.py", "ai/evals/cases/retrieval_cases.json"]
+gap = "Retrieval cases and fixtures exist; corpus is the platform reference only."
+
+["3.9.16"]
+original_domain = "3.9"
+title = "Latency benchmarking"
+maps_to = ["domain-58", "domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/performance.py", "tests/unit/test_gateway_performance.py"]
+gap = "Gateway latency measured per vendor; no benchmark suite for inference engines."
+
+["3.9.17"]
+original_domain = "3.9"
+title = "Performance evaluation"
+maps_to = ["domain-58"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/performance_monitor.py", "ml/component_skill.py", "ai/gateway/performance.py"]
+gap = "Component skill and gateway performance are measured; no unified evaluation dashboard."
+
+["3.9.18"]
+original_domain = "3.9"
+title = "Human evaluation"
+maps_to = ["domain-58", "domain-40"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/human.py", "ai/annotation/agreement.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Rubric ratings and blind pairwise preferences with bootstrap CIs, Fleiss kappa and model-rater refusal. In memory; no UI, no persistence, no evaluation has been run."
+
+["3.9.19"]
+original_domain = "3.9"
+title = "Continuous evaluation"
+maps_to = ["domain-58", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/schedule.py", "ai/evals/gate.py"]
+gap = "Scheduled evaluation exists; not proven running while CI is down."
+
+["3.9.20"]
+original_domain = "3.9"
+title = "Simulation testing"
+maps_to = ["domain-38", "domain-58"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["replay/engine.py", "chaos/controller.py", "ai/forecast/simulation.py"]
+gap = "Replay, chaos injection and simulation exist; not tied to AI evaluation."
+
+
+# ── 3.10 ─────────────────────────────────────────────────────────────
+
+["3.10.01"]
+original_domain = "3.10"
+title = "AI alignment"
+maps_to = ["domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["invariants/ai_governance.py", "ai/policy/roles.py", "docs/ai/OWNER_DIRECTIVES.md"]
+gap = "Alignment is enforced by constraint (invariants, roles, risk gates), not by model alignment techniques."
+
+["3.10.02"]
+original_domain = "3.10"
+title = "AI guardrails"
+maps_to = ["domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/guardrails/input.py", "ai/guardrails/output.py", "ai/guardrails/untrusted.py"]
+gap = "Input fencing, output validation and untrusted-content guard; coverage by adversarial testing is missing."
+
+["3.10.03"]
+original_domain = "3.10"
+title = "Prompt-injection protection"
+maps_to = ["domain-56", "domain-57"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/guardrails/untrusted.py", "ai/guardrails/input.py"]
+gap = "Injection indicators are scanned and high severity is marked data-only; no measured detection rate."
+
+["3.10.04"]
+original_domain = "3.10"
+title = "Jailbreak detection"
+maps_to = ["domain-57"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/redteam/jailbreak.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Heuristic jailbreak scoring over normalised text (invisible chars, leetspeak, spacing, base64) plus ai/guardrails/untrusted scan. Not a classifier; paraphrase and other languages evade it; not wired into the chat input path."
+
+["3.10.05"]
+original_domain = "3.10"
+title = "Data privacy"
+maps_to = ["domain-59"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/privacy/consent.py", "ai/vault/protected.py", "ai/gateway/retention.py"]
+gap = "Consent, protected vault and retention rules exist; no formal privacy impact assessment."
+
+["3.10.06"]
+original_domain = "3.10"
+title = "Model access control"
+maps_to = ["domain-57", "domain-59"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/credential_guard.py", "ai/policy/roles.py", "ai/gateway/budget.py"]
+gap = "Credential guard, roles and per-user spend ceilings; no per-model access policy."
+
+["3.10.07"]
+original_domain = "3.10"
+title = "Identity and authentication"
+maps_to = ["domain-57"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["auth", "security/security_manager.py", "persistence/step_up_store.py", "ai/agent/credentials.py"]
+gap = "Authentication with step-up and superadmin 2FA, plus signed short-lived agent credentials; nothing presents an agent credential yet and none is exercised in a hosted pipeline."
+
+["3.10.08"]
+original_domain = "3.10"
+title = "Authorization systems"
+maps_to = ["domain-57", "domain-59"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/policy/roles.py", "ai/tools/bus.py"]
+gap = "Role-gated tools and approvals; role set is small."
+
+["3.10.09"]
+original_domain = "3.10"
+title = "AI auditing"
+maps_to = ["domain-59", "domain-58"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/ledger/decisions.py", "ai/gateway/audit.py", "ai/capabilities/audit.py"]
+gap = "Decision ledger and gateway and capability audit trails; no tamper-evident chain for all of them."
+
+["3.10.10"]
+original_domain = "3.10"
+title = "Explainable AI"
+maps_to = ["domain-58"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["explainability/explainer.py", "ml/explainability.py", "charting/nuclear_explainability.py"]
+gap = "SHAP-based explanation of tree models; no explanation for language-model outputs."
+
+["3.10.11"]
+original_domain = "3.10"
+title = "Responsible AI"
+maps_to = ["domain-59"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/privacy/consent.py", "docs/ai/OWNER_DIRECTIVES.md"]
+gap = "Responsible-AI rules live in directives and consent code; no responsible-AI programme."
+
+["3.10.12"]
+original_domain = "3.10"
+title = "Model governance"
+maps_to = ["domain-59", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_eligibility.py", "ml/model_registry.py", "ml/experiment_tracker.py"]
+gap = "Eligibility, registry and a hash-chained experiment tracker; promotion is refused by default."
+
+["3.10.13"]
+original_domain = "3.10"
+title = "Data governance"
+maps_to = ["domain-59", "domain-43"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/knowledge/sources.py", "ai/knowledge/lifecycle.py", "data_layer/lineage/store.py"]
+gap = "Source purpose flags and lineage; no data owner or retention catalogue."
+
+["3.10.14"]
+original_domain = "3.10"
+title = "Output validation"
+maps_to = ["domain-56", "domain-58"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/guardrails/output.py", "ai/vision/detect.py"]
+gap = "Declared-shape validation refuses coercion; limited to the surfaces that declare a contract."
+
+["3.10.15"]
+original_domain = "3.10"
+title = "Toxicity and abuse detection"
+maps_to = ["domain-56", "domain-57"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "TF-IDF + logistic regression trained at load on Davidson 2017 tweets (sha256-pinned). Held-out 4,957: toxic AUC 0.98, F1 0.96 -- F1 inflated by the 83% toxic class balance; hate AUC 0.85, F1 0.41 (weak, not for decisions). Licence NEEDS REVIEW: repo is MIT but tweets are third-party content. ai/redteam/moderation.py remains financial-promotion only."
+
+["3.10.16"]
+original_domain = "3.10"
+title = "Content moderation"
+maps_to = ["domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/redteam/moderation.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Rule-based moderation of financial-promotion abuse (guaranteed returns, pumps, regulator impersonation, off-platform solicitation). Narrow policy only, not wired into any publishing path; general harms need a classifier (see 3.10.15)."
+
+["3.10.17"]
+original_domain = "3.10"
+title = "Policy enforcement"
+maps_to = ["domain-56", "domain-59"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["invariants/ai_governance.py", "invariants/ai.py", "ai/policy/roles.py"]
+gap = "Invariants and role policies enforce rules; they are not user-editable policy."
+
+["3.10.18"]
+original_domain = "3.10"
+title = "Secure tool execution"
+maps_to = ["domain-57"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/sandbox/runner.py", "ai/jobs/isolation.py", "security/ai_repair_sandbox.py"]
+gap = "Sandboxed code and isolated job processes; a hardened remote runner is planned, not built."
+
+["3.10.19"]
+original_domain = "3.10"
+title = "Adversarial defense"
+maps_to = ["domain-57"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/guardrails/untrusted.py", "ai/gateway/credential_guard.py", "security/llm_wrapper.py"]
+gap = "Fencing and credential guards; no adversarial ML defences such as robust training."
+
+["3.10.20"]
+original_domain = "3.10"
+title = "AI risk management"
+maps_to = ["domain-59", "domain-56"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["AI_CONCERNS_AUDIT.md", "invariants/ai_governance.py", "docs/audit/plans/2026-10-10-ai-risk-and-runner-remediation.md"]
+gap = "A static risk audit and remediation plan; no risk register with owners and review cadence."
+
+
+# ── 3.11 ─────────────────────────────────────────────────────────────
+
+["3.11.01"]
+original_domain = "3.11"
+title = "GPU computing"
+maps_to = ["domain-52"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["core/acceleration/gpu_engine.py", "ai/telemetry/host.py"]
+gap = "GPU engine and host telemetry exist; no GPU workload is proven on this platform's hardware."
+
+["3.11.02"]
+original_domain = "3.11"
+title = "Distributed computing"
+maps_to = ["domain-53", "domain-49"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["celery_app.py", "ai/jobs/isolation.py"]
+gap = "Celery and isolated processes; no multi-node compute."
+
+["3.11.03"]
+original_domain = "3.11"
+title = "Cloud computing"
+maps_to = ["domain-53"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["deployments/vps_bootstrap.sh", "deployments/docker-compose.hostinger.yml", "deployment/k8s_config.yaml"]
+gap = "VPS and provider-neutral deployment assets; no managed cloud AI service in use."
+
+["3.11.04"]
+original_domain = "3.11"
+title = "Edge AI"
+maps_to = ["domain-54", "domain-53"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/compute/edge.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "int8 edge package with measured size/latency/error budget that refuses on breach; ONNX export refuses (onnx not installed). Latency is measured on this host, not a device; nothing deployed."
+
+["3.11.05"]
+original_domain = "3.11"
+title = "Model serving"
+maps_to = ["domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/live_inference.py", "ml/inference_engine.py", "ai/local_model.py"]
+gap = "In-process inference and local model serving through Ollama; no dedicated model server."
+
+["3.11.06"]
+original_domain = "3.11"
+title = "Inference engines"
+maps_to = ["domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/inference_engine.py", "ai/local_model.py"]
+gap = "Inference engine with staleness and drift gating; no vLLM, TensorRT or ONNX runtime path."
+
+["3.11.07"]
+original_domain = "3.11"
+title = "Kubernetes orchestration"
+maps_to = ["domain-53"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["k8s/k8s-deployment.yaml", "k8s/network-policy.yaml", "k8s/pdb.yaml", "helm/hopefx/Chart.yaml"]
+gap = "Manifests, a Helm chart and a network policy exist; never applied to a cluster from this register's evidence."
+
+["3.11.08"]
+original_domain = "3.11"
+title = "Docker containers"
+maps_to = ["domain-53", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["Dockerfile", "docker-compose.yml", "docker/Dockerfile"]
+gap = "Image and compose definitions; hosted image build is blocked while CI is down."
+
+["3.11.09"]
+original_domain = "3.11"
+title = "GPU scheduling"
+maps_to = ["domain-52", "domain-53"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/compute/gpu_scheduler.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Best-fit, priority-ordered bin-packing PLANNER with queue/refusal; executes nothing (no GPU here), memory-only model of devices."
+
+["3.11.10"]
+original_domain = "3.11"
+title = "Model caching"
+maps_to = ["domain-54", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/cache/store.py", "data_layer/cache/redis_store.py"]
+gap = "AI response cache and Redis cache; no model-weight caching."
+
+["3.11.11"]
+original_domain = "3.11"
+title = "Inference optimization"
+maps_to = ["domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/compute/inference_opt.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Measured batching (identical-output check), LRU result cache with hit rate, early-exit cascade with exit rate and agreement. Not wired into ml/inference_engine.py."
+
+["3.11.12"]
+original_domain = "3.11"
+title = "Batch inference"
+maps_to = ["domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/batch_inference.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Chunked offline batch runner with per-row failure isolation, order preservation and resumable checkpoints. Single process, no parallel workers or scheduler; not used by any production job."
+
+["3.11.13"]
+original_domain = "3.11"
+title = "Real-time inference"
+maps_to = ["domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/live_inference.py", "ml/inference_engine.py"]
+gap = "Real-time inference on live bars; latency is not benchmarked."
+
+["3.11.14"]
+original_domain = "3.11"
+title = "Model registries"
+maps_to = ["domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_registry.py", "ml/model_artifact_integrity.py", "ml/saved_models/registry.json"]
+gap = "Registry binds artifacts to hashes and ages; one active model and it is stale."
+
+["3.11.15"]
+original_domain = "3.11"
+title = "Feature stores"
+maps_to = ["domain-45", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/feature_set.py", "ml/macro_store.py"]
+gap = "A feature-set definition and a macro store; no feature store with online and offline serving."
+
+["3.11.16"]
+original_domain = "3.11"
+title = "Data pipelines"
+maps_to = ["domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/orchestrator.py", "data_layer/normalization/pipeline.py", "data/scheduler.py"]
+gap = "Ingestion, normalisation and scheduling run in process; no pipeline orchestrator."
+
+["3.11.17"]
+original_domain = "3.11"
+title = "ML pipelines"
+maps_to = ["domain-55", "domain-42"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/pipeline.py", "research/pipeline/run_pipeline.py", "scripts/retrain_model_bundle.py"]
+gap = "Training pipelines and bundle packaging; promotion is refused by design."
+
+["3.11.18"]
+original_domain = "3.11"
+title = "MLOps"
+maps_to = ["domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/experiment_tracker.py", "ml/experiment_lineage.py", ".github/workflows/ml-lineage.yml"]
+gap = "Hash-chained experiment tracking and lineage workflow; not run hosted."
+
+["3.11.19"]
+original_domain = "3.11"
+title = "LLMOps"
+maps_to = ["domain-55", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/gate.py", "ai/gateway/budget.py", "ai/gateway/audit.py"]
+gap = "Eval gate, budgets and audit for model calls; no prompt or version registry."
+
+["3.11.20"]
+original_domain = "3.11"
+title = "AIOps"
+maps_to = ["domain-55", "domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/host.py", "ai/awareness/watchers.py", "security/self_healer.py"]
+gap = "Host telemetry, watchers and a self-healer; remediation is not autonomous."
+
+
+# ── 3.12 ─────────────────────────────────────────────────────────────
+
+["3.12.01"]
+original_domain = "3.12"
+title = "Model monitoring"
+maps_to = ["domain-60", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/performance_monitor.py", "ml/drift_monitor.py", "grafana/dashboards/ml_model_metrics.json"]
+gap = "Performance and drift monitors with a dashboard; alert delivery is unproven."
+
+["3.12.02"]
+original_domain = "3.12"
+title = "Agent monitoring"
+maps_to = ["domain-60", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/agents.py", "ai/telemetry/neural.py"]
+gap = "Agent telemetry readings; no agents run to be monitored."
+
+["3.12.03"]
+original_domain = "3.12"
+title = "Token monitoring"
+maps_to = ["domain-60", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py", "ai/gateway/audit.py"]
+gap = "Token usage appears in adapter results and audit; no token dashboard or quota alerting."
+
+["3.12.04"]
+original_domain = "3.12"
+title = "Cost monitoring"
+maps_to = ["domain-60", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/budget.py", "ai/gateway/budget_store.py"]
+gap = "Per-user spend ceilings with a durable store; no cost attribution report."
+
+["3.12.05"]
+original_domain = "3.12"
+title = "Latency monitoring"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/performance.py", "prometheus.yml", "monitoring/rules/alerts.yml"]
+gap = "Gateway latency and Prometheus alert rules; no latency SLO."
+
+["3.12.06"]
+original_domain = "3.12"
+title = "Error tracking"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["monitoring/sentry_config.py"]
+gap = "Sentry configuration; error tracking depends on a DSN being set."
+
+["3.12.07"]
+original_domain = "3.12"
+title = "Model drift detection"
+maps_to = ["domain-60", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/drift_detector.py", "ml/drift_monitor.py"]
+gap = "Drift detection exists; most of today's feature z is zero-filled features, not real drift (ADR 0019)."
+
+["3.12.08"]
+original_domain = "3.12"
+title = "Data drift detection"
+maps_to = ["domain-60", "domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/quality/engine.py", "ml/drift_detector.py"]
+gap = "Feed quality and feature drift checks; no input-distribution monitor for AI prompts."
+
+["3.12.09"]
+original_domain = "3.12"
+title = "Distributed tracing"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["tracing/opentelemetry_setup.py", "tracing/setup.py"]
+gap = "OpenTelemetry setup present; no collector or trace backend verified."
+
+["3.12.10"]
+original_domain = "3.12"
+title = "Structured logging"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["utils/logger.py", "tests/unit/test_structured_logger.py"]
+gap = "Structured logger with context; coverage of AI paths is partial."
+
+["3.12.11"]
+original_domain = "3.12"
+title = "Performance dashboards"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["grafana/dashboards/system_health.json", "grafana/dashboards/trading_performance.json", "monitoring/grafana/invariant_dashboard.json"]
+gap = "Dashboards exist; none shows AI cost or agent activity."
+
+["3.12.12"]
+original_domain = "3.12"
+title = "Agent activity tracking"
+maps_to = ["domain-60", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/agents.py", "ai/ledger/decisions.py"]
+gap = "Agent telemetry and a decision ledger; no activity timeline per agent."
+
+["3.12.13"]
+original_domain = "3.12"
+title = "Workflow monitoring"
+maps_to = ["domain-60", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/jobs/progress.py", "ai/jobs/store.py", "ai/telemetry/reading.py"]
+gap = "Job progress and state are tracked; no workflow-level SLO."
+
+["3.12.14"]
+original_domain = "3.12"
+title = "Resource monitoring"
+maps_to = ["domain-60", "domain-52"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/host.py", "monitoring/prometheus.yml"]
+gap = "Host resource readings and Prometheus; no per-service resource budgets."
+
+["3.12.15"]
+original_domain = "3.12"
+title = "GPU monitoring"
+maps_to = ["domain-60", "domain-52"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/host.py"]
+gap = "GPU presence is probed by host telemetry; no GPU utilisation or memory metrics."
+
+["3.12.16"]
+original_domain = "3.12"
+title = "Memory monitoring"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/host.py", "health/health_check_service.py"]
+gap = "Memory readings from host telemetry; no leak detection."
+
+["3.12.17"]
+original_domain = "3.12"
+title = "Health checks"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["core/health.py", "health/health_check_service.py", "heartbeat_monitor.py"]
+gap = "Health endpoints and a heartbeat monitor; dependency health is shallow."
+
+["3.12.18"]
+original_domain = "3.12"
+title = "Automated incident detection"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/bus/health_failure.py", "ai/bus/risk_threshold.py", "monitoring/rules/alerts.yml"]
+gap = "Health failures and risk thresholds reach the AI unprompted; no incident correlation."
+
+["3.12.19"]
+original_domain = "3.12"
+title = "Anomaly detection"
+maps_to = ["domain-60", "domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/pipeline/anomaly.py", "ai/awareness/watchers.py"]
+gap = "Anomaly detectors and watchers; not applied to platform telemetry."
+
+["3.12.20"]
+original_domain = "3.12"
+title = "Self-healing infrastructure"
+maps_to = ["domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["security/self_healer.py", "resilience/auto_rollback.py", "resilience/hot_standby.py"]
+gap = "Self-healer, rollback and hot standby modules; untested against real failures."
+
+
+# ── 3.13 ─────────────────────────────────────────────────────────────
+
+["3.13.01"]
+original_domain = "3.13"
+title = "AGI research"
+maps_to = ["domain-01", "domain-17"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/breadth.py", "tests/unit/test_frontier_research.py"]
+gap = "Only a breadth-evaluation harness over five narrow HOPEFX checks; it states and enforces that it is not AGI (is_agi is always False). No AGI exists here and none is claimed."
+
+["3.13.02"]
+original_domain = "3.13"
+title = "Cognitive architectures"
+maps_to = ["domain-17"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["brain/cognitive_engine.py", "ai/memory/tiers.py"]
+gap = "A cognitive engine module and tiered memory; not a cognitive architecture with evaluation."
+
+["3.13.03"]
+original_domain = "3.13"
+title = "Computational neuroscience"
+maps_to = ["domain-17"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/neuro.py", "ai/frontier/neuromorphic.py", "tests/unit/test_frontier_research.py"]
+gap = "Research models only: Oja Hebbian PCA, a linear predictive-coding network and LIF/STDP neurons on synthetic data; no biological data, no validation against neural recordings, not wired to trading."
+
+["3.13.04"]
+original_domain = "3.13"
+title = "Neuro-symbolic AI"
+maps_to = ["domain-20"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/neurosymbolic/core.py", "ai/reasoning/rules.py"]
+gap = "Hard rules can overrule a model score and soft rules feed a learned combiner; synthetic data only and not wired into trading."
+
+["3.13.05"]
+original_domain = "3.13"
+title = "Symbolic AI"
+maps_to = ["domain-04", "domain-18"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/facts.py", "ai/reasoning/rules.py", "ai/reasoning/constraints.py"]
+gap = "Rule engine with proofs; no authored rule set and no production caller."
+
+["3.13.06"]
+original_domain = "3.13"
+title = "Causal AI"
+maps_to = ["domain-19"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/causal/graph.py", "ai/causal/estimate.py", "ml/causal_ensemble.py"]
+gap = "Causal toolkit and a causal ensemble contract; not wired to trading decisions."
+
+["3.13.07"]
+original_domain = "3.13"
+title = "Embodied AI"
+maps_to = ["domain-35"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/embodied.py", "ai/hri/envelope.py", "tests/unit/test_frontier_research.py"]
+gap = "A grid-world agent whose every move is gated by the ai/hri safety envelope (refusals recorded, missing sensing halts); simulated body only, no real device, physics or learned policy."
+
+["3.13.08"]
+original_domain = "3.13"
+title = "Physical AI"
+maps_to = ["domain-39", "domain-35"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/twin/device.py", "devices/simulator.py"]
+gap = "Device twins and a simulator; no physical actuation."
+
+["3.13.09"]
+original_domain = "3.13"
+title = "Robotics intelligence"
+maps_to = ["domain-35"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["devices/manifest.py", "devices/motion.py", "devices/authority.py"]
+gap = "Device registry, motion and authority model; no robotics intelligence."
+
+["3.13.10"]
+original_domain = "3.13"
+title = "Autonomous decision systems"
+maps_to = ["domain-34"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["risk/manager.py", "core/decision/HOPEFXDecisionEngine.py"]
+gap = "Risk-gated decisions with a kill switch; live trading is not enabled."
+
+["3.13.11"]
+original_domain = "3.13"
+title = "Artificial life research"
+maps_to = ["domain-33"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/alife.py", "tests/unit/test_frontier_research.py"]
+gap = "Elementary CA, Game of Life and a bit-string evolving population with measured fitness/diversity against a drift control; a toy research simulation, no open-ended evolution."
+
+["3.13.12"]
+original_domain = "3.13"
+title = "Collective intelligence"
+maps_to = ["domain-33"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/swarm/consensus.py", "ai/debate/session.py"]
+gap = "Consensus and debate primitives; no collective-intelligence experiment."
+
+["3.13.13"]
+original_domain = "3.13"
+title = "Swarm robotics"
+maps_to = ["domain-35", "domain-33"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/swarm_robotics.py", "ai/swarm/consensus.py", "tests/unit/test_frontier_research.py"]
+gap = "2-D boids flocking with measured polarisation and fault-tolerant sensor consensus via ai.swarm.robust_median; simulated point robots only, no hardware, no communication model."
+
+["3.13.14"]
+original_domain = "3.13"
+title = "Digital twins"
+maps_to = ["domain-39"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/twin/model.py", "ai/twin/device.py", "tests/unit/test_digital_twin.py"]
+gap = "Twin model and device twin with tests; no twin of the trading platform."
+
+["3.13.15"]
+original_domain = "3.13"
+title = "Simulation intelligence"
+maps_to = ["domain-38"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["replay/engine.py", "chaos/controller.py", "ai/forecast/simulation.py", "ai/spatial/simulation.py"]
+gap = "Replay, chaos and Monte Carlo simulation; no learned simulator."
+
+["3.13.16"]
+original_domain = "3.13"
+title = "Spatial computing"
+maps_to = ["domain-25"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/spatial/world.py", "ai/spatial/playback.py", "docs/ai/specs/SPATIAL_INTELLIGENCE.md"]
+gap = "Spatial scene model and playback; no AR or XR computing."
+
+["3.13.17"]
+original_domain = "3.13"
+title = "Neuromorphic computing"
+maps_to = ["domain-48", "domain-52"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/neuromorphic.py", "tests/unit/test_frontier_research.py"]
+gap = "Software LIF spiking layer with pair-based STDP (rate checked against the closed form); no neuromorphic hardware, research simulation only."
+
+["3.13.18"]
+original_domain = "3.13"
+title = "Quantum machine learning research"
+maps_to = ["domain-08"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/quantum.py", "tests/unit/test_frontier_research.py"]
+gap = "A CLASSICAL numpy statevector simulation and a parameter-shift variational classifier on tiny synthetic data; no quantum hardware or SDK and no quantum advantage."
+
+["3.13.19"]
+original_domain = "3.13"
+title = "Self-evolving systems research"
+maps_to = ["domain-31", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/improve/cycle.py", "ai/improve/proposal.py", "ai/skills_learning/skills.py"]
+gap = "A self-improvement loop that drafts changes for human review (ADR 0022); by design it cannot evolve itself; verified experience may become a reviewed skill, in memory with no production caller."
+
+["3.13.20"]
+original_domain = "3.13"
+title = "Adaptive intelligence"
+maps_to = ["domain-10", "domain-07"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/online_learner.py", "ml/multisymbol_adaptive.py", "ml/regime_conditional.py"]
+gap = "Online and regime-conditional adaptation; adaptation is not measured against drift."
+
+
+# ── 3.14 ─────────────────────────────────────────────────────────────
+
+["3.14.01"]
+original_domain = "3.14"
+title = "Conversational AI"
+maps_to = ["domain-16", "domain-15"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/service.py", "ai/chat/policy.py", "brain/llm_agent.py"]
+gap = "One chat path with per-user history, routing and policy; quality has no live model evaluation."
+
+["3.14.02"]
+original_domain = "3.14"
+title = "Voice assistants"
+maps_to = ["domain-16", "domain-23"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py", "ai/departments/voice_interface.py"]
+gap = "Voice I/O with spoken commands confirmed in the browser; no wake word or on-device assistant."
+
+["3.14.03"]
+original_domain = "3.14"
+title = "AI copilots"
+maps_to = ["domain-40"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/service.py", "ai/assistant/hub_context.py", "api/ai_core.py"]
+gap = "An assistant aware of platform pages and risk state; read-only by decision."
+
+["3.14.04"]
+original_domain = "3.14"
+title = "AI workspaces"
+maps_to = ["domain-40"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/hub/app_surface.py", "ai/assistant/workbench.py"]
+gap = "AI Hub surface and workbench; not a collaborative workspace."
+
+["3.14.05"]
+original_domain = "3.14"
+title = "Computer-use agents"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/automation/plan.py", "tests/unit/test_governed_automation.py"]
+gap = "Governed computer action-plan contract: fixed vocabulary, dry-run default, approval by a non-proposer bound to the plan digest, every step through ToolBus with per-step bound approvals, trading surfaces refused; no desktop-control handler is registered, so nothing acts on a host."
+
+["3.14.06"]
+original_domain = "3.14"
+title = "Browser-use agents"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/automation/plan.py", "tests/unit/test_governed_automation.py"]
+gap = "Governed browser action-plan contract with an https-only domain allowlist (empty allows nothing), dry-run default, human approval and ToolBus dispatch; no headless-browser handler exists or is registered, and no model plans browser steps."
+
+["3.14.07"]
+original_domain = "3.14"
+title = "AI research assistants"
+maps_to = ["domain-40", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/internal_research.py", "ai/departments/research.py"]
+gap = "Research over internal platform data only."
+
+["3.14.08"]
+original_domain = "3.14"
+title = "AI coding assistants"
+maps_to = ["domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/improve/cycle.py", "tooling/agent_sdk/run_agent.py"]
+gap = "Draft-only improvement jobs and a developer SDK runner outside the runtime."
+
+["3.14.09"]
+original_domain = "3.14"
+title = "AI personal assistants"
+maps_to = ["domain-40"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/proactive.py", "ai/assistant/service.py"]
+gap = "Proactive notices on drawdown; text composed from figures, not generated."
+
+["3.14.10"]
+original_domain = "3.14"
+title = "AI automation"
+maps_to = ["domain-34", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/schedules.py", "ai/jobs/triggered.py", "api/admin_jobs.py"]
+gap = "Fixed superadmin jobs and schedules; no user-defined AI automation."
+
+["3.14.11"]
+original_domain = "3.14"
+title = "Robotic Process Automation"
+maps_to = ["domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/automation/rpa.py", "tests/unit/test_governed_automation.py"]
+gap = "Recordings with declared variables instantiate into validated rpa ActionPlans replayed only through the governed runner; there is no recorder that captures UI actions and no UI handler, so recordings are authored by hand."
+
+["3.14.12"]
+original_domain = "3.14"
+title = "AI decision-support systems"
+maps_to = ["domain-40", "domain-34"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/debate/trade.py", "ai/departments/risk_compliance.py", "core/signal_engine.py"]
+gap = "Decision support with risk gates; no measured decision-quality effect."
+
+["3.14.13"]
+original_domain = "3.14"
+title = "AI knowledge assistants"
+maps_to = ["domain-40", "domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py"]
+gap = "Assistant grounded in the platform reference; lexical retrieval only."
+
+["3.14.14"]
+original_domain = "3.14"
+title = "AI creative systems"
+maps_to = ["domain-14"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/creative/__init__.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Seeded procedural generators (Markov text with moderation, SVG compositions, in-scale MIDI melodies) with reproducible hashes and kind=generated provenance; no generative model (diffusion/LLM/music model), no quality evaluation, no UI."
+
+["3.14.15"]
+original_domain = "3.14"
+title = "Interactive AI visualization"
+maps_to = ["domain-40", "domain-25"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/spatial/world.py", "charting/chart_engine.py"]
+gap = "Charts and spatial views driven by platform data; the visuals are not model-generated."
+
+["3.14.16"]
+original_domain = "3.14"
+title = "Real-time AI collaboration"
+maps_to = ["domain-40"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/collab/__init__.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Server-authoritative OT session (insert/delete) with convergence, presence, tenant scoping, an op log and AI edits held as proposals until a human accepts; in-process only, not wired to a websocket, and a delete spanning a concurrent insert removes the inserted text (documented simplification)."
+
+["3.14.17"]
+original_domain = "3.14"
+title = "Autonomous workflow automation"
+maps_to = ["domain-34", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/admin_jobs.py", "ai/jobs/triggered.py"]
+gap = "Fixed jobs run on schedules or triggers; no autonomous workflow composition."
+
+["3.14.18"]
+original_domain = "3.14"
+title = "AI-powered search"
+maps_to = ["domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/knowledge.py", "research/vector_store.py"]
+gap = "Lexical search over platform reference and an embedded vector store; no unified AI search."
+
+["3.14.19"]
+original_domain = "3.14"
+title = "AI-powered analytics"
+maps_to = ["domain-42"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["analytics/performance.py", "analytics/risk.py", "analytics/portfolio.py"]
+gap = "Analytics are computed by ordinary code; no AI analyst."
+
+["3.14.20"]
+original_domain = "3.14"
+title = "AI-powered digital interfaces"
+maps_to = ["domain-40"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/hub/app_surface.py", "ai/hub/capabilities.py"]
+gap = "AI Hub capability map and surface; presence behaviour is derived from measurements."
+
+
+# ── 3.15 ─────────────────────────────────────────────────────────────
+
+["3.15.01"]
+original_domain = "3.15"
+title = "Data engineering"
+maps_to = ["domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/orchestrator.py", "data_layer/tick_store.py", "market_data/mt5_live_feed.py"]
+gap = "Feed orchestration and a tick store; XAUUSD has no intraday source without a live feed."
+
+["3.15.02"]
+original_domain = "3.15"
+title = "Data science"
+maps_to = ["domain-42"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/pipeline.py", "risk/analytics.py", "research/pipeline/orchestrator.py"]
+gap = "Statistical analysis and research pipelines; no notebook or experiment workspace."
+
+["3.15.03"]
+original_domain = "3.15"
+title = "Data analytics"
+maps_to = ["domain-42"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["analytics/performance.py", "analytics/ratios.py", "analytics/monte_carlo.py"]
+gap = "Performance and risk analytics; no self-serve analytics layer."
+
+["3.15.04"]
+original_domain = "3.15"
+title = "Big-data processing"
+maps_to = ["domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/data_platform/bigdata.py", "tests/unit/test_data_platform.py"]
+gap = "Chunked CSV/JSONL streaming and a disk hash-partitioned group-by with mergeable aggregates, checked exact against in-memory results; single host and single process, no Spark/Dask cluster, not run on platform data."
+
+["3.15.05"]
+original_domain = "3.15"
+title = "Data warehousing"
+maps_to = ["domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/data_platform/warehouse.py", "tests/unit/test_data_platform.py"]
+gap = "Separate SQLite star schema with SCD type 2 dimensions, as-of surrogate-key fact loads, idempotent batch ids and a load log; no ETL from the application database, no columnar engine, no deployment."
+
+["3.15.06"]
+original_domain = "3.15"
+title = "Data lakes and lakehouses"
+maps_to = ["domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/data_platform/lake.py", "tests/unit/test_data_platform.py"]
+gap = "Root-confined local lake: content-addressed raw zone, partitioned JSONL tables with an append-only snapshot log, time travel, schema enforcement, add-column evolution and exclusive-create commits; no object store, no Parquet/Delta/Iceberg format, no compaction."
+
+["3.15.07"]
+original_domain = "3.15"
+title = "Real-time data streaming"
+maps_to = ["domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/stream/publisher.py", "data/real_time_price_engine.py", "api/ws_live.py"]
+gap = "In-process streaming to WebSocket clients; no durable stream broker."
+
+["3.15.08"]
+original_domain = "3.15"
+title = "Data annotation"
+maps_to = ["domain-43"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/annotation/project.py", "ai/annotation/agreement.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Multi-annotator projects, Cohen/Fleiss kappa, adjudication by a non-labeller, model pre-labels never gold. In memory; no UI, storage or link to ai/knowledge datasets."
+
+["3.15.09"]
+original_domain = "3.15"
+title = "Data labelling"
+maps_to = ["domain-43", "domain-45"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_eligibility.py", "ml/signal_features.py"]
+gap = "Targets are derived by rule from price paths; no manual labelling workflow."
+
+["3.15.10"]
+original_domain = "3.15"
+title = "Data validation"
+maps_to = ["domain-43"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/validation.py", "data_layer/quality/engine.py", "scripts/clamp_ohlc.py"]
+gap = "Validation of ticks and bars and an OHLC clamp; committed history before 2020 is not safe to train on."
+
+["3.15.11"]
+original_domain = "3.15"
+title = "Data normalization"
+maps_to = ["domain-41", "domain-45"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/normalization/pipeline.py"]
+gap = "Normalisation of vendor quotes; not a general feature scaler."
+
+["3.15.12"]
+original_domain = "3.15"
+title = "Feature engineering"
+maps_to = ["domain-45"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/signal_features.py", "ml/features/feature_engineering.py", "ml/mtf_features.py"]
+gap = "Technical, multi-timeframe and macro features; many are zero-filled without feeds."
+
+["3.15.13"]
+original_domain = "3.15"
+title = "Feature selection"
+maps_to = ["domain-45"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/feature_set.py", "ml/component_skill.py"]
+gap = "Feature sets and component skill weighting; no automated selection procedure."
+
+["3.15.14"]
+original_domain = "3.15"
+title = "Feature extraction"
+maps_to = ["domain-45", "domain-15"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/features/technical.py", "ml/macro_features.py", "ai/nlp/extract.py"]
+gap = "Rule-based extraction from prices, macro series and news text; no learned extractors."
+
+["3.15.15"]
+original_domain = "3.15"
+title = "Data augmentation"
+maps_to = ["domain-44", "domain-45"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/pipeline/synthetic.py"]
+gap = "Synthetic series only; no augmentation of training sets."
+
+["3.15.16"]
+original_domain = "3.15"
+title = "Data lineage"
+maps_to = ["domain-43"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/lineage/store.py", "ai/jobs/lineage.py", "ml/experiment_lineage.py"]
+gap = "Lineage records for feeds, jobs and experiments; not unified."
+
+["3.15.17"]
+original_domain = "3.15"
+title = "Data versioning"
+maps_to = ["domain-43", "domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/artifact_provenance.py", "ml/model_artifact_integrity.py"]
+gap = "Model artifacts are hash-bound; datasets are not versioned."
+
+["3.15.18"]
+original_domain = "3.15"
+title = "Data-quality monitoring"
+maps_to = ["domain-43", "domain-60"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/quality/engine.py", "data_layer/outage.py"]
+gap = "Feed quality and outage checks; no data-quality scorecard."
+
+["3.15.19"]
+original_domain = "3.15"
+title = "Multimodal data processing"
+maps_to = ["domain-24", "domain-41"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["news/providers.py", "data_layer/sentiment/engine.py"]
+gap = "Prices, macro and news text are processed side by side; they are not fused."
+
+["3.15.20"]
+original_domain = "3.15"
+title = "Automated data discovery"
+maps_to = ["domain-43"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/data_discovery/profile.py", "tests/unit/test_evaluation_and_redteam.py"]
+gap = "Root-confined discovery and profiling of CSV/JSONL (types, nulls, time range, sha256); registers nothing and reports can_train=False. No Parquet/DB sources, no lineage, no scheduled scan."
+
+
+# ── 3.16 ─────────────────────────────────────────────────────────────
+
+["3.16.01"]
+original_domain = "3.16"
+title = "PyTorch"
+maps_to = ["domain-08", "domain-52"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["requirements-cpu.txt", "ml/online_learner.py", "research/pipeline/models_deep.py", "ml/advanced_predictor.py"]
+gap = "Declared only in the CPU requirements file (not requirements.txt) and imported behind guards; no GPU build."
+
+["3.16.02"]
+original_domain = "3.16"
+title = "TensorFlow"
+maps_to = ["domain-08"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/models/lstm.py"]
+gap = "Imported lazily for the LSTM path but declared in no requirements file, so a clean install cannot run it."
+
+["3.16.03"]
+original_domain = "3.16"
+title = "JAX"
+maps_to = ["domain-08", "domain-52"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/jax_bridge.py", "ai/frameworks/_core.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.04"]
+original_domain = "3.16"
+title = "Hugging Face Transformers"
+maps_to = ["domain-11", "domain-15"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/transformers_bridge.py", "ai/frameworks/_core.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.05"]
+original_domain = "3.16"
+title = "LangChain"
+maps_to = ["domain-51", "domain-31"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/langchain_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.06"]
+original_domain = "3.16"
+title = "LangGraph"
+maps_to = ["domain-31", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/langgraph_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.07"]
+original_domain = "3.16"
+title = "LlamaIndex"
+maps_to = ["domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/llamaindex_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.08"]
+original_domain = "3.16"
+title = "CrewAI"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/crewai_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.09"]
+original_domain = "3.16"
+title = "AutoGen"
+maps_to = ["domain-32"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/autogen_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.10"]
+original_domain = "3.16"
+title = "Microsoft Semantic Kernel"
+maps_to = ["domain-31", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/semantic_kernel_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.11"]
+original_domain = "3.16"
+title = "Haystack"
+maps_to = ["domain-28"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/haystack_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.12"]
+original_domain = "3.16"
+title = "vLLM"
+maps_to = ["domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/vllm_bridge.py", "ai/frameworks/_core.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.13"]
+original_domain = "3.16"
+title = "Ollama"
+maps_to = ["domain-13", "domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/local_model.py", "ai/gateway/discovery.py"]
+gap = "Used through its HTTP API and CLI discovery; the ollama Python package is not a dependency."
+
+["3.16.14"]
+original_domain = "3.16"
+title = "ONNX Runtime"
+maps_to = ["domain-54"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/onnxruntime_bridge.py", "ai/frameworks/_core.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists and has executed here: onnxruntime is installed (requirements.txt security pin) and the test runs a manifest-verified hand-encoded model on the CPU provider. No production caller."
+
+["3.16.15"]
+original_domain = "3.16"
+title = "NVIDIA TensorRT"
+maps_to = ["domain-54", "domain-52"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/tensorrt_bridge.py", "ai/frameworks/_core.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.16"]
+original_domain = "3.16"
+title = "Ray"
+maps_to = ["domain-49", "domain-53"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/ray_bridge.py", "ai/frameworks/_core.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.17"]
+original_domain = "3.16"
+title = "MLflow"
+maps_to = ["domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["scripts/retrain_model.py", "scripts/ci/gate_k_requirements_consistency.py"]
+gap = "Metrics are logged when MLFLOW_TRACKING_URI is set; mlflow is imported lazily and declared in no requirements file."
+
+["3.16.18"]
+original_domain = "3.16"
+title = "Weights & Biases"
+maps_to = ["domain-55"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/wandb_bridge.py", "ai/frameworks/_core.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.19"]
+original_domain = "3.16"
+title = "DSPy"
+maps_to = ["domain-51", "domain-47"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/dspy_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."
+
+["3.16.20"]
+original_domain = "3.16"
+title = "OpenAI Agents SDK"
+maps_to = ["domain-31", "domain-51"]
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frameworks/openai_agents_bridge.py", "ai/frameworks/governance.py", "tests/unit/test_ai_frameworks.py"]
+gap = "Adapter exists (ai/frameworks/); package not installed here, so never executed against the real framework (tests use injected fake modules); no production caller. Optional install: requirements-frameworks.txt."

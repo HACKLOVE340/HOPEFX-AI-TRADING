@@ -36,7 +36,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, get_current_user
-from api.db_store import db_delete, db_get, db_set
+from api.db_store import db_delete, db_get, db_set_or_refuse
 from auth.service import decrypt_totp_secret, encrypt_totp_secret
 
 logger = logging.getLogger(__name__)
@@ -65,11 +65,23 @@ def _get_secret(user_id: str) -> str | None:
 
 
 def _set_secret(user_id: str, secret: str) -> None:
+    """Persist the TOTP secret, or refuse to say the account has one.
+
+    Durable write first, in-process fallback second — the order is the fix. Under the old
+    order a `False` from the store left the secret only in `_secrets_mem`, enrolment
+    reported success, and the second factor disappeared at the next restart: the exact
+    failure the enrolment screen exists to prevent. Refusing before touching memory also
+    means a refusal has nothing to roll back, which matters because there is no
+    transaction spanning a key-value write and a dict.
+
+    The memory map is still populated, and still with ciphertext: it is the read path for
+    a process whose store row exists but cannot be re-read yet, not a substitute for one.
+    """
     # Encrypt before either persistence path. The helper refuses to return
     # plaintext when CONFIG_ENCRYPTION_KEY is missing.
     encrypted = encrypt_totp_secret(secret)
+    db_set_or_refuse(_KEY_SECRET.format(user_id), secret, what="Your 2FA secret", changed_by="2fa")
     _secrets_mem[user_id] = encrypted
-    db_set(_KEY_SECRET.format(user_id), secret, changed_by="2fa")
 
 
 def _del_secret(user_id: str) -> None:
@@ -85,8 +97,22 @@ def _get_enabled(user_id: str) -> bool:
 
 
 def _set_enabled(user_id: str, value: bool) -> None:
+    """Turn 2FA on or off for real, or refuse.
+
+    This flag is what `POST /api/2fa/verify` reports as activation, so a discarded `False`
+    means an account believes it is protected until the process recycles. Refusing is right
+    in both directions: an activation that 503s is retried while the authenticator is still
+    open, and a *removal* that 503s leaves the user annoyed at a second factor that still
+    works — the safe half of the asymmetry, against a user told "disabled" and then blocked
+    at the next login with no record of why.
+    """
+    db_set_or_refuse(
+        _KEY_ENABLED.format(user_id),
+        value,
+        what="2FA activation" if value else "2FA removal",
+        changed_by="2fa",
+    )
     _enabled_mem[user_id] = value
-    db_set(_KEY_ENABLED.format(user_id), value, changed_by="2fa")
 
 
 def _get_backup_codes(user_id: str) -> list:
@@ -97,8 +123,17 @@ def _get_backup_codes(user_id: str) -> list:
 
 
 def _set_backup_codes(user_id: str, codes: list) -> None:
+    """Replace the backup-code set durably, refusing if the write did not land.
+
+    Two hazards meet on one line. On generation the route hands the caller codes in the
+    response body: if the store refused, those codes are believed and never honoured, and
+    the recovery path is gone precisely when it is needed. On consumption the list written
+    here is the *remaining* set, so a discarded `False` leaves a spent code live in the
+    store and reusable after a restart — in a flow whose single-use property is the only
+    reason it is trusted as a second factor at all.
+    """
+    db_set_or_refuse(_KEY_BACKUP.format(user_id), codes, what="Your backup codes", changed_by="2fa")
     _backup_codes_mem[user_id] = codes
-    db_set(_KEY_BACKUP.format(user_id), codes, changed_by="2fa")
 
 
 def _del_backup_codes(user_id: str) -> None:
@@ -128,10 +163,21 @@ def _totp(secret_b32: str, t: int | None = None) -> str:
     return str(code % 1_000_000).zfill(6)
 
 
-def _verify_totp(secret_b32: str, code: str, window: int = 1) -> bool:
-    """Accept codes within ±window time steps to handle clock skew."""
+def _verify_totp(secret_b32: str, code: str, window: int = 1, *, user_id: str | None = None) -> bool:
+    """Accept codes within ±window time steps to handle clock skew.
+
+    With ``user_id``, the matched step is claimed in ``auth.totp_replay``, so the
+    same user cannot use it twice (TRB-10). Both route call sites pass it.
+    """
     t = int(time.time()) // 30
-    return any(_totp(secret_b32, t + i) == code for i in range(-window, window + 1))
+    for i in range(-window, window + 1):
+        if hmac.compare_digest(_totp(secret_b32, t + i), str(code)):
+            if user_id is None:
+                return True
+            from auth.totp_replay import claim
+
+            return claim(user_id, t + i, t)
+    return False
 
 
 def _verify_backup_code(user_id: str, code: str) -> bool:
@@ -251,7 +297,7 @@ async def verify_2fa(
         return VerifyResponse(success=True, message="Verified via backup code.")
 
     # TOTP path
-    if _verify_totp(secret, req.code):
+    if _verify_totp(secret, req.code, user_id=user.sub):
         _set_enabled(user.sub, True)
         logger.info("2FA activated for user %s", user.sub)
         return VerifyResponse(success=True, message="2FA activated successfully.")
@@ -281,7 +327,9 @@ async def disable_2fa(
             detail="2FA state inconsistent — no secret found.",
         )
 
-    valid = (len(req.code) == 8 and _verify_backup_code(user.sub, req.code)) or (_verify_totp(secret, req.code))
+    valid = (len(req.code) == 8 and _verify_backup_code(user.sub, req.code)) or (
+        _verify_totp(secret, req.code, user_id=user.sub)
+    )
 
     if valid:
         _set_enabled(user.sub, False)

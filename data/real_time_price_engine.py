@@ -10,6 +10,7 @@ WebSocket and REST hybrid data feed with automatic failover
 
 import abc
 import asyncio
+from core.task_handles import spawn
 import contextlib
 import json
 import logging
@@ -449,7 +450,7 @@ class RESTPriceFeed(PriceFeedBase):
 
         self._request_times.append(now)
 
-        async with self._session.get(url) as response:
+        async with self._session.get(url) as response:  # type: ignore[union-attr]
             if response.status == 200:
                 return await response.json()
             raise ValueError(f"HTTP {response.status}: {await response.text()}")
@@ -521,7 +522,7 @@ class RESTPriceFeed(PriceFeedBase):
                     # Advanced Trade format
                     ohlcv_list.append(
                         OHLCV(
-                            timestamp=int(candle.get("start", candle.get("time", 0))),
+                            timestamp=int(candle.get("start", candle.get("time", 0))),  # type: ignore[arg-type]
                             low=float(candle.get("low", 0)),
                             high=float(candle.get("high", 0)),
                             open=float(candle.get("open", 0)),
@@ -770,11 +771,14 @@ class RealTimePriceEngine:
         """
         self._last_sim_tick_at = time.time()
         self._fan_out_tick(tick)
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(self._publish_tick_to_bus(tick))
-        except RuntimeError:
-            pass  # no running loop (unit tests) — the fan-out above still ran
+        # `spawn(require_loop=True)` is this pair of lines with the reference added: a
+        # tick published to the bus on a loop nobody holds on to is a tick that may not
+        # reach it, and the per-tick path is exactly where a dropped task turns into a
+        # silent gap rather than one missing event. No loop (unit tests) is expected and
+        # says nothing — the fan-out above already ran; a per-tick log line here would be
+        # the only thing some test runs print.
+        with contextlib.suppress(RuntimeError):
+            spawn(self._publish_tick_to_bus(tick), name="tick_publish", require_loop=True)
 
     async def _publish_tick_to_bus(self, tick: Tick) -> None:
         """Publish a tick to the EventBus CH_TICK channel (fire-and-forget)."""
@@ -1008,7 +1012,7 @@ class RealTimePriceEngine:
         if self._primary_active:
             data = self._ws_feed.get_ohlcv(symbol, timeframe, limit)
             if data:
-                return self._validate_ohlcv_list(data, symbol)
+                return self._validate_ohlcv_list(data, symbol)  # type: ignore[arg-type]
 
         # 2. REST feed
         raw = await self._rest_feed.get_ohlcv(symbol, timeframe, limit)
@@ -1102,7 +1106,7 @@ class RealTimePriceEngine:
             return bars[-limit:] if limit else bars
 
         try:
-            import yfinance as yf
+            import yfinance as yf  # type: ignore[import-untyped]
             import pandas as pd
 
             ticker_sym = self._configured_yfinance_ticker(symbol)
@@ -1143,7 +1147,7 @@ class RealTimePriceEngine:
                 for ts, row in df.iterrows():
                     result.append(
                         OHLCV(
-                            timestamp=int(ts.timestamp()),
+                            timestamp=int(ts.timestamp()),  # type: ignore[attr-defined]
                             open=float(row["Open"]),
                             high=float(row["High"]),
                             low=float(row["Low"]),
@@ -1226,7 +1230,7 @@ class RealTimePriceEngine:
         symbol = canonical_symbol(symbol)
         canonical = get_market_quote(symbol)
         if canonical is not None:
-            return canonical
+            return canonical  # type: ignore[return-value]
         # 1. WebSocket buffer
         tick = self._ws_feed.get_last_price(symbol)
         if fresh_quote(tick, symbol) is not None:

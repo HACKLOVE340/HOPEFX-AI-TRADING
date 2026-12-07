@@ -10,13 +10,20 @@ actually loads, and that what comes back is what went in.
 
 It is not a mock. It creates a scratch database, writes rows, backs it up,
 restores into a second scratch database, and compares a checksum over the data.
-CI runs `postgres:16` with `DATABASE_URL` set, so this executes there rather than
-being skipped — an untested restore is the whole defect this phase exists to
-close, and a test that always skips would recreate it in a new place.
+Because it needs a server, it used to be written as "skip if the environment has
+none" — and an untested restore is the whole defect this phase exists to close, so
+a test that always skips would recreate it in a new place. The server is therefore
+*found or started*: `HOPEFX_TEST_PG_URL`/`DATABASE_URL` when one is configured (CI's
+`postgres:16` service), otherwise the `pgserver` wheel, whose bundled distribution
+supplies the `psql`/`pg_dump` these tests shell out to as well as the server.
 
-Where no server is reachable the skip says so explicitly, because "0 failures"
-from a suite that ran nothing is the reading this repository has been caught by
-before.
+Two kinds of absence are reported differently, because they are different facts. No
+server anywhere is an environment fact and skips, saying UNPROVEN — "0 failures" from
+a suite that ran nothing is the reading this repository has been caught by before. A
+*reachable server with no client binary* is not: it meant this file skipped on a CI
+runner whose `postgresql-client` was absent while the job's comment claimed the proof
+ran, so under `HOPEFX_REQUIRE_POSTGRES=1` (already set for this job, already used to
+make the Alembic chain's skip a failure) it fails and names the tool it looked for.
 """
 
 from __future__ import annotations
@@ -29,6 +36,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
+from tests.integration._postgres_server import (
+    configured_server,
+    socket_dir_in_url,
+)
 
 from database.backup import run_backup
 from database.restore import BackupFormat, RestoreRefused, verify_backup
@@ -37,18 +48,36 @@ pytestmark = [pytest.mark.integration]
 
 _CHECKSUM = "SELECT md5(string_agg(symbol || qty::text, ',' ORDER BY id)) FROM trades"
 
+#: The tools this file shells out to. Naming them matters because the skip message has to say which
+#: one was missing: "PostgreSQL not reachable" was written about the server and got used about the
+#: client, which is a different fact with a different remedy.
+_CLIENT_TOOLS = ("psql", "pg_dump")
+
+
+def _require_server() -> bool:
+    """Is a missing PostgreSQL an error here rather than a skip?
+
+    `HOPEFX_REQUIRE_POSTGRES` is CI's existing switch for exactly this question — it already turns
+    the Alembic chain's skip into a failure, because a service that is configured and then absent is
+    a broken job, not an environment fact. This test used to skip regardless, so on a runner without
+    the client binaries the one proof that a backup loads was silently not run while the job's own
+    comment claimed it was.
+    """
+    return os.getenv("HOPEFX_REQUIRE_POSTGRES", "").strip().lower() in ("1", "true", "yes")
+
 
 def _server_url() -> str | None:
-    """A libpq URL for a reachable server, or None."""
-    raw = os.getenv("HOPEFX_TEST_PG_URL") or os.getenv("DATABASE_URL") or ""
+    """A libpq URL for a reachable server, or None.
+
+    The driver suffix is dropped here rather than in the caller: `psql` and `pg_dump` speak libpq and
+    refuse a SQLAlchemy scheme, and `database.backup._backup_postgres` raises on one too.
+    """
+    raw = os.getenv("TEST_POSTGRES_URL") or os.getenv("HOPEFX_TEST_PG_URL") or os.getenv("DATABASE_URL") or ""
     if not raw:
         return None
-    parsed = urlparse(raw)
-    scheme = parsed.scheme.split("+")[0]
-    if scheme not in ("postgresql", "postgres"):
-        return None
-    # Drop any SQLAlchemy driver suffix; pg_dump and psql speak libpq.
-    return raw.replace(f"{parsed.scheme}://", "postgresql://", 1)
+    if urlparse(raw).scheme.split("+")[0] not in ("postgresql", "postgres"):
+        return None  # a sqlite DATABASE_URL is not a PostgreSQL server
+    return raw
 
 
 def _psql(url: str, database: str, sql: str, *, stdin: bytes | None = None) -> str:
@@ -56,6 +85,14 @@ def _psql(url: str, database: str, sql: str, *, stdin: bytes | None = None) -> s
     cmd = ["psql", "--no-password", "-v", "ON_ERROR_STOP=1", "-tAq"]
     if parsed.hostname:
         cmd += ["-h", parsed.hostname]
+    else:
+        # A URL naming a unix socket directory (`?host=/tmp/pgdata`, which is how `pgserver`
+        # describes itself) has no host and no port. Silently omitting `-h` sends the client to
+        # `/var/run/postgresql` instead — a different server, or none — and the failure then reads as
+        # "PostgreSQL not reachable" when the reachable server was fine all along.
+        socket_dir = socket_dir_in_url(url)
+        if socket_dir:
+            cmd += ["-h", socket_dir]
     if parsed.port:
         cmd += ["-p", str(parsed.port)]
     if parsed.username:
@@ -73,17 +110,57 @@ def _psql(url: str, database: str, sql: str, *, stdin: bytes | None = None) -> s
 
 
 @pytest.fixture(scope="module")
-def server() -> str:
-    url = _server_url()
-    if url is None:
-        pytest.skip("no PostgreSQL URL in HOPEFX_TEST_PG_URL or DATABASE_URL — restore is UNPROVEN here")
-    parsed = urlparse(url)
-    admin = parsed.path.lstrip("/") or "postgres"
-    try:
-        _psql(url, admin, "SELECT 1")
-    except (RuntimeError, FileNotFoundError) as exc:
-        pytest.skip(f"PostgreSQL not reachable — restore is UNPROVEN here: {exc}")
-    return url
+def server(request, tmp_path_factory: pytest.TempPathFactory) -> str:
+    """A real server the `psql`/`pg_dump` on `PATH` can reach, started locally if need be.
+
+    Two facts are separated on purpose. *Which server* is an environment question, so no server being
+    findable or startable is a skip that says UNPROVEN. *Whether the client exists* is not: a running
+    server with no `psql` used to fall into the same skip, which is how a suite reports 0 failures for
+    a restore nobody performed. Under `HOPEFX_REQUIRE_POSTGRES` the second case fails loudly, and it
+    is named for what is missing.
+    """
+    bundle = configured_server(tmp_path_factory)
+    with bundle as (url, extra_env):
+        missing = [tool for tool in _CLIENT_TOOLS if not _on_path(tool, extra_env)]
+        if missing:
+            message = (
+                f"a PostgreSQL server is reachable but {'/'.join(missing)} is not on PATH — the "
+                "restore is UNPROVEN, and installing the client (postgresql-client on CI, or the "
+                "client binaries bundled in the `pgserver` wheel) is the fix"
+            )
+            if _require_server():
+                pytest.fail(message)
+            pytest.skip(message)
+        saved = {key: os.environ.get(key) for key in extra_env}
+        os.environ.update(extra_env)
+        try:
+            try:
+                _psql(url, urlparse(url).path.lstrip("/") or "postgres", "SELECT 1")
+            except (RuntimeError, FileNotFoundError) as exc:
+                reason = f"PostgreSQL not reachable — restore is UNPROVEN here: {exc}"
+                if _require_server():
+                    pytest.fail(reason)
+                pytest.skip(reason)
+            yield url
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
+def _on_path(tool: str, extra_env: dict[str, str]) -> bool:
+    """Would a subprocess with `extra_env` applied find `tool`?
+
+    Checked the way the child will check it — against the env it is about to inherit, not the parent's
+    `PATH`. The first version of this helper asked `shutil.which(tool)` alone and called CI's own
+    client "missing" because it looked before the fixture had applied the PATH entry.
+    """
+    search = extra_env.get("PATH") or os.environ.get("PATH", "")
+    return any(
+        directory and os.access(os.path.join(directory, tool), os.X_OK) for directory in search.split(os.pathsep)
+    )
 
 
 @pytest.fixture

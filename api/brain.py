@@ -24,7 +24,7 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone as _tz
-from typing import Literal
+from typing import Literal, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -89,7 +89,7 @@ _NO_BACKEND_DETAIL = (
 )
 
 
-def _configured_primary():
+def _configured_primary() -> Any:
     """The operator-configured primary leg, or None when unset/unreadable.
 
     Never fatal: a config-store problem must degrade to the environment
@@ -239,7 +239,7 @@ _STRATEGY_QUOTA_UNITS = 3
 _STRATEGY_QUOTA_BUCKET = "chat"
 
 
-def _strategy_generation_gate():
+def _strategy_generation_gate() -> Any:
     """Plan first, then quota: a refused plan must not consume quota units.
 
     Admin and superadmin pass both (``require_plan`` and ``ai_quota`` exempt
@@ -259,7 +259,7 @@ def _strategy_generation_gate():
 _require_strategy_generation = _strategy_generation_gate()
 
 
-def _audit_strategy_request(user: TokenPayload, req: GenerateRequest, *, outcome: str, **fields) -> None:
+def _audit_strategy_request(user: TokenPayload, req: GenerateRequest, *, outcome: str, **fields: Any) -> None:
     """One compliance-chain entry per generation request: who, model, cost, outcome.
 
     Written through `ComplianceManager.log_ai_strategy_request` — the same
@@ -444,7 +444,7 @@ async def generate_strategy(
         )
 
 
-def _strategy_candle_fetcher():
+def _strategy_candle_fetcher() -> Any:
     """Live candles for the generator's backtest, or None when there are none.
 
     Read from the same source `/api/brain/analyze` uses. No substitute series:
@@ -704,7 +704,7 @@ def _expire_idle_conversations(now: float) -> None:
         _chat_conversations.pop(k, None)
 
 
-async def _get_conversation(key: tuple[str, str], make_agent) -> _Conversation:
+async def _get_conversation(key: tuple[str, str], make_agent: Any) -> _Conversation:
     """The conversation for one key, creating it if this is its first message."""
     async with _chat_registry_lock:
         now = time.monotonic()
@@ -873,7 +873,7 @@ async def chat(
 async def clear_chat_history(
     session_id: str | None = None,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """End exactly one authenticated brain-chat conversation and its short-lived memory."""
     from ai.memory import tiers
 
@@ -1452,5 +1452,12 @@ async def get_insights(
         "generated_at": datetime.now(_tz.utc).isoformat(),
         "llm_enhanced": backend is not None,
     }
-    db_set(_INSIGHTS_KEY.format(uid=user.sub), result)
+    # Best-effort on purpose, and stated here rather than assumed: `result` is the thing this route
+    # just generated, not a reading of stored state, so a cache write that fails costs a recompute on
+    # the next request and misrepresents nothing to the caller. Converting this to a 503 would take a
+    # working page down to protect a cache entry — the standing rule from the money-path sweep. What
+    # was missing is the record of that reasoning, which is why `db_set`'s bool was ignored in
+    # silence: it now says so where the log can also show it.
+    if not db_set(_INSIGHTS_KEY.format(uid=user.sub), result):
+        logger.warning("brain insights cache write failed for user=%s; the next request will regenerate them", user.sub)
     return result

@@ -276,7 +276,7 @@ def test_affiliate_payout_reports_totals(monkeypatch) -> None:
         def process_pending_payouts(self):
             return {"paid_count": 3, "total_paid_usd": 42.5}
 
-    _stub(monkeypatch, "monetization.affiliate", AffiliateManager=_Aff)
+    _stub(monkeypatch, "monetization.affiliate", affiliate_manager=_Aff())
     assert _call(celery_app.affiliate_commission_payout) == {
         "status": "ok",
         "paid_count": 3,
@@ -289,7 +289,7 @@ def test_affiliate_payout_defaults_when_the_result_is_empty(monkeypatch) -> None
         def process_pending_payouts(self):
             return {}
 
-    _stub(monkeypatch, "monetization.affiliate", AffiliateManager=_Aff)
+    _stub(monkeypatch, "monetization.affiliate", affiliate_manager=_Aff())
     assert _call(celery_app.affiliate_commission_payout) == {"status": "ok", "paid_count": 0, "total_paid_usd": 0.0}
 
 
@@ -303,7 +303,7 @@ def test_affiliate_payout_failure_is_reraised(monkeypatch) -> None:
         def process_pending_payouts(self):
             raise RuntimeError("provider 500")
 
-    _stub(monkeypatch, "monetization.affiliate", AffiliateManager=_Aff)
+    _stub(monkeypatch, "monetization.affiliate", affiliate_manager=_Aff())
     with pytest.raises(RuntimeError, match="provider 500"):
         _call(celery_app.affiliate_commission_payout)
 

@@ -529,7 +529,16 @@ class HOPEFXDecisionEngine:
             return ComponentWeight(name="model", weight=0.0, passed=False, reason=f"skill unreadable: {exc}")
 
     def _apply_phase_stores(self, prob: float, ctx: DecisionContext) -> float:
-        """Apply anomaly weighting, online blend, and deep ensemble blend."""
+        """Apply anomaly weighting, online blend, and deep ensemble blend.
+
+        Each adjustment exists to *reduce* confidence on anomalous or
+        degraded data. A silent ``except: pass`` would let a persistent
+        import or runtime error in ``core.signal_engine`` disable all three
+        adjustments with no counter, no warning, and no observability — the
+        trade proceeds at the unadjusted probability. Log every failure at
+        WARNING and count them so the degradation is visible in metrics and
+        logs rather than invisible. See docs/HARDENING_BACKLOG.md S1-10.
+        """
         for fn_name in ("_apply_anomaly_weighting", "_apply_online_blend", "_apply_deep_ensemble_blend"):
             try:
                 import importlib
@@ -538,8 +547,16 @@ class HOPEFXDecisionEngine:
                 fn = getattr(mod, fn_name)
                 ohlcv_df = self._build_ohlcv_df(ctx.data)
                 prob = float(fn(prob, ohlcv_df, ctx.symbol))
-            except Exception:  # nosec B110 — signal engine plugin is optional; keep prior prob on failure  # noqa: S110
-                pass
+            except Exception as exc:  # nosec B110 — signal engine plugin is optional; keep prior prob on failure
+                self._signal_engine_failures = getattr(self, "_signal_engine_failures", 0) + 1
+                logger.warning(
+                    "Phase2 signal-engine adjustment '%s' failed for %s: %s — "
+                    "proceeding with unadjusted probability (total failures: %d)",
+                    fn_name,
+                    ctx.symbol,
+                    exc,
+                    self._signal_engine_failures,
+                )
         return prob
 
     # ── Phase 3: Risk gate ────────────────────────────────────────────────────
@@ -785,7 +802,15 @@ class HOPEFXDecisionEngine:
                     metadata=payload,
                 )
             except Exception as exc:
-                logger.debug("Phase5 compliance log failed: %s", exc)
+                # A regulatory audit trail that fails to record a trade is a
+                # compliance event, not a routine debug occurrence. Log at
+                # WARNING so it surfaces in alerting and is never hidden by
+                # default verbosity. See docs/HARDENING_BACKLOG.md S1-11.
+                logger.warning(
+                    "Phase5 compliance audit log failed for %s: %s — trade NOT recorded in audit trail",
+                    ctx.symbol,
+                    exc,
+                )
 
         # Online learner feedback
         try:

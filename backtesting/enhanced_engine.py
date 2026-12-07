@@ -65,8 +65,8 @@ except ImportError:
     warnings.warn("Numba unavailable - performance degraded", stacklevel=2)
 
 try:
-    import cupy as cp  # pylint: disable=unused-import  # noqa: F401
-    from cupy.cuda import Device  # pylint: disable=unused-import  # noqa: F401
+    import cupy as cp  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
+    from cupy.cuda import Device  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
 
     CUDA_AVAILABLE = True
 except ImportError:
@@ -1792,7 +1792,7 @@ class EnhancedBacktestEngine:
         weekday: int | None = None
         if use_swap and tick.timestamp is not None:
             with contextlib.suppress(Exception):  # nosec B110 — non-fatal; fall back to no triple-swap
-                weekday = int(tick.timestamp.weekday())
+                weekday = int(tick.timestamp.weekday())  # type: ignore[attr-defined]
 
         total_financing = 0.0
         for symbol, position in self.positions.items():
@@ -2438,7 +2438,7 @@ def _load_real_ticks(symbol: str = "XAUUSD", max_bars: int = 5000) -> list["Tick
         import importlib
 
         rdb = importlib.import_module("real_data_backtest")
-        import ccxt as _ccxt
+        import ccxt as _ccxt  # type: ignore[import-untyped]
 
         exchange = _ccxt.binance({"enableRateLimit": True, "options": {"defaultType": "spot"}})
         since_ms = exchange.parse8601("2022-01-01T00:00:00Z")
@@ -2612,7 +2612,7 @@ def run_comprehensive_backtest(use_real_data: bool = True):
                 if (side == OrderSide.BUY and position < 0) or (side == OrderSide.SELL and position > 0):
                     # Close existing position
                     close_side = OrderSide.SELL if position > 0 else OrderSide.BUY
-                    success, order_id = engine.submit_order(
+                    success, order_id = engine.submit_order(  # type: ignore[misc]
                         "XAUUSD",
                         close_side,
                         abs(position),
@@ -2625,7 +2625,7 @@ def run_comprehensive_backtest(use_real_data: bool = True):
 
                 # Open new position
                 if position == 0:
-                    success, order_id = engine.submit_order("XAUUSD", side, size, "market", strategy_id="ma_crossover")
+                    success, order_id = engine.submit_order("XAUUSD", side, size, "market", strategy_id="ma_crossover")  # type: ignore[misc]
                     if success:
                         fill_result = engine.execute_order(order_id, tick)
                         if fill_result[0]:

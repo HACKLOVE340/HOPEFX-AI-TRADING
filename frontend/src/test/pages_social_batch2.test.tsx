@@ -612,3 +612,37 @@ describe('Leaderboard page', () => {
     }
   });
 });
+
+// ─── T0-05: performance provenance (owner decision 2026-11-27) ───────────────
+
+const RANKED = [
+  { id: 'a', rank: 1, name: 'Ann Paper', return_3m: 12.3, sharpe: 1.5, followers: 3, win_rate: 60, trades: 5, source: 'paper' },
+  { id: 'b', rank: 2, name: 'Bob Unknown', return_3m: 9.9, sharpe: 1.1, followers: 1, win_rate: 55, trades: 4 },
+];
+
+describe('Performance figures carry their source (T0-05)', () => {
+  it('leaderboard labels paper figures and hides unlabelled ones', async () => {
+    const mod = await import('../hooks/useApi');
+    (mod.api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) =>
+      Promise.resolve({ data: String(url).includes('/leaderboard') ? RANKED : {} }));
+    const Leaderboard = (await import('../pages/Leaderboard')).default;
+    wrap(<Leaderboard />);
+    await waitFor(() => expect(screen.getAllByText('Bob Unknown').length).toBeGreaterThan(0));
+    expect(screen.getAllByText('Paper trading').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('+9.9%')).toHaveLength(0);
+    expect(screen.getAllByText(/not available/i).length).toBeGreaterThan(0);
+  });
+
+  it('copy trading shows the interim risk notice and hides unlabelled figures', async () => {
+    const mod = await import('../hooks/useApi');
+    (mod.copyTradingApi.leaders as ReturnType<typeof vi.fn>).mockResolvedValue({ data: RANKED });
+    const { GENERAL_RISK_WARNING } = await import('../lib/riskDisclosure');
+    const CopyTrading = (await import('../pages/CopyTrading')).default;
+    wrap(<CopyTrading />);
+    await waitFor(() => expect(screen.getAllByText('Bob Unknown').length).toBeGreaterThan(0));
+    expect(document.body.textContent).toContain(GENERAL_RISK_WARNING.split('\n')[0]);
+    expect(document.body.textContent).toMatch(/pending counsel-approved wording/i);
+    expect(screen.getAllByText('Paper trading').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('+9.9%')).toHaveLength(0);
+  });
+});

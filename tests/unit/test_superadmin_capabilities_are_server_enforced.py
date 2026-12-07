@@ -29,6 +29,7 @@ the most strictly guarded endpoints in the package.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,71 @@ GUARD_NAMES = (
     # level of the check lives in one place (see that module's docstring).
     "_require_intervention_authority",
 )
+
+
+def _is_route(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether the function is a `@router.<method>` handler rather than a helper."""
+    return any(
+        isinstance(d, ast.Call)
+        and isinstance(d.func, ast.Attribute)
+        and isinstance(d.func.value, ast.Name)
+        and d.func.value.id == "router"
+        for d in node.decorator_list
+    )
+
+
+def _depends_on(node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    """The names this signature installs through `Depends(...)`.
+
+    The dependency is in a default value, so it is read from the AST rather than the source text; and it
+    has to be `Depends(name)` specifically — a bare type annotation is not a guard.
+    """
+    installed: set[str] = set()
+    for sub in ast.walk(node.args):
+        if (
+            isinstance(sub, ast.Call)
+            and isinstance(sub.func, ast.Name)
+            and sub.func.id == "Depends"
+            and sub.args
+            and isinstance(sub.args[0], ast.Name)
+        ):
+            installed.add(sub.args[0].id)
+    return installed
+
+
+@functools.cache
+def _guards_in(filename: str) -> frozenset[str]:
+    """The guard names that are real **in this file**, wrappers resolved transitively.
+
+    A route that depends on a module-local wrapper is guarded exactly as strongly as the wrapper is, and
+    the wrapper's own signature says so — but only the wrapper's *name* appears on the route. Matching
+    names against a fixed list therefore reported `trading_interventions.py`'s five routes as unguarded
+    when each one carries `_require_intervention_authority`, which depends on `require_superadmin_2fa`
+    (a TOTP-verified token) and refuses self-approval besides. A security gate that cries wolf is worse
+    than no gate: the next reader learns to skip the failure.
+
+    Resolved, never assumed, and only through the seam a guard is actually installed on: a name joins the
+    set when it *is* one of `GUARD_NAMES`, or when it is a non-route function that installs one of those
+    names with `Depends`. Route handlers are excluded on purpose — a handler is not a guard, and letting
+    handlers into the set would make the map say "guarded" about anything that depended on one.
+
+    ``test_no_endpoint_is_itself_a_guard`` pins that exclusion, and
+    ``test_the_wrapper_dependency_is_resolved_not_assumed`` pins the indirection.
+    """
+    tree = ast.parse((SUPERADMIN_DIR / filename).read_text(encoding="utf-8"))
+    guards = set(GUARD_NAMES)
+    grew = True
+    while grew:
+        grew = False
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if node.name in guards or _is_route(node):
+                continue
+            if _depends_on(node) & guards:
+                guards.add(node.name)
+                grew = True
+    return frozenset(guards)
 
 
 def _route_functions():
@@ -80,13 +146,49 @@ def test_every_superadmin_endpoint_requires_a_role():
     unguarded = []
     for filename, node in _route_functions():
         signature = ast.unparse(node.args)
-        if not any(guard in signature for guard in GUARD_NAMES):
+        if not any(guard in signature for guard in _guards_in(filename)):
             unguarded.append(f"{filename}::{node.name}")
 
     assert not unguarded, (
         "superadmin endpoints with no server-side role dependency — a trader-role token reaches them:\n  "
         + "\n  ".join(unguarded)
     )
+
+
+def test_the_wrapper_dependency_is_resolved_not_assumed():
+    """Pin the indirection the map above exists for, in both directions.
+
+    `trading_interventions.py`'s five routes name a wrapper, so the scan has to see the wrapper AND the
+    guard underneath it. If the wrapper is ever rewritten to stop depending on the guard, the resolution
+    must stop counting it — the set is derived from signatures, and this asserts that it is.
+    """
+    guards = _guards_in("trading_interventions.py")
+
+    assert "_require_intervention_authority" in guards
+    assert "require_superadmin_2fa" in guards, "the wrapper's own guard is no longer in the file"
+
+    module = ast.parse((SUPERADMIN_DIR / "trading_interventions.py").read_text(encoding="utf-8"))
+    wrapper = next(
+        node
+        for node in ast.walk(module)
+        if isinstance(node, ast.FunctionDef) and node.name == "_require_intervention_authority"
+    )
+    assert "require_superadmin_2fa" in _depends_on(wrapper), "the wrapper installs no guard of its own"
+
+
+def test_no_endpoint_is_itself_a_guard():
+    """The closure must not inflate: a route handler is never a role guard.
+
+    The first draft resolved wrappers with `any(guard in ast.unparse(node.args))`, which also matched the
+    *handler* carrying `Depends(_require_intervention_authority)` — so every guarded endpoint joined the
+    set. A later endpoint depending on one of those names would then have been reported guarded by a
+    handler that only ever runs inside its own request.
+    """
+    inflated = [
+        f"{filename}::{node.name}" for filename, node in _route_functions() if node.name in _guards_in(filename)
+    ]
+
+    assert not inflated, f"route handlers counted as guards: {inflated}"
 
 
 def test_the_nuclear_controls_additionally_require_2fa():

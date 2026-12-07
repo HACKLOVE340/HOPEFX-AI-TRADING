@@ -1118,6 +1118,45 @@ class AffiliateManager:
             if requested < self.MIN_PAYOUT:
                 raise ValueError(f"Withdrawal amount ${requested} is below minimum ${self.MIN_PAYOUT}")
 
+            # AML gate — this path was previously UNREACHED: affiliate commission
+            # withdrawals bypassed AML screening entirely, so a regulated money
+            # movement could proceed without sanctions/PEP checks. Fail closed
+            # when the gate itself errors, matching the wallet debit_wallet path.
+            try:
+                from compliance.aml import get_aml_gate
+
+                kyc_status = "unverified"
+                try:
+                    from core.app_state import app_state as _app_state
+
+                    _cm = getattr(_app_state, "compliance_manager", None)
+                    if _cm is not None:
+                        kyc_status = "approved" if _cm.is_kyc_approved(affiliate_id) else "unverified"
+                except Exception:  # nosec B110 — fail closed
+                    kyc_status = "unverified"
+
+                aml_decision = get_aml_gate().check_withdrawal(
+                    user_id=affiliate_id,
+                    amount=requested,
+                    kyc_status=kyc_status,
+                )
+                if not aml_decision.allowed:
+                    logger.warning(
+                        "AML blocked affiliate withdrawal for %s: %s",
+                        affiliate_id,
+                        aml_decision.reason,
+                    )
+                    raise ValueError(f"Withdrawal blocked: {aml_decision.reason}")
+            except ValueError:
+                raise
+            except Exception as _aml_err:
+                logger.error(
+                    "AML check error — BLOCKING affiliate withdrawal (fail-closed) for %s: %s",
+                    affiliate_id,
+                    _aml_err,
+                )
+                raise ValueError("Withdrawal temporarily unavailable (compliance check failed)") from _aml_err
+
             payment_method = affiliate.payment_details.get("method", "bank_transfer")
             payout_id = f"WD-{uuid.uuid4().hex[:12].upper()}"
             payout = Payout(
@@ -1211,6 +1250,40 @@ class AffiliateManager:
             bucket = buckets.get(key, {"commissions": 0.0, "referrals": 0})
             result.append({"month": label, "commissions": bucket["commissions"], "referrals": bucket["referrals"]})
         return result
+
+    def process_pending_payouts(self) -> dict[str, Any]:
+        """Process pending affiliate commission payouts.
+
+        Finds active affiliates with outstanding commissions above
+        ``MIN_PAYOUT`` and creates a payout request for each, using the
+        affiliate's configured payment method. This is the method the
+        Celery task `celery_app.affiliate_commission_payout` calls — it
+        previously did not exist, so the task raised AttributeError and
+        was swallowed by the task's exception handler (S-57).
+
+        Returns a summary dict with ``paid_count`` and ``total_paid_usd``.
+        """
+        with self._lock:
+            paid_count = 0
+            total_paid = Decimal("0.00")
+
+            for affiliate in self.get_all_affiliates(AffiliateStatus.ACTIVE):
+                pending = self._calculate_pending_commission(affiliate.affiliate_id)
+                if pending < self.MIN_PAYOUT:
+                    continue
+
+                payment_method = affiliate.payment_details.get("method", "bank_transfer")
+                payout = self.request_payout(affiliate.affiliate_id, payment_method)
+                if payout is not None:
+                    paid_count += 1
+                    total_paid += payout.amount
+
+            logger.info(
+                "process_pending_payouts: created %d payout(s), total $%s",
+                paid_count,
+                total_paid,
+            )
+            return {"paid_count": paid_count, "total_paid_usd": float(total_paid)}
 
     def get_stats(self) -> dict[str, Any]:
         """Get overall affiliate program statistics"""

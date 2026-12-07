@@ -34,6 +34,7 @@ from pathlib import Path
 import pytest
 
 from scripts import frontend_artifact
+from tests.unit._frontend_build import skip_unless_real_frontend_build
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -88,8 +89,7 @@ class TestTheRealRepositoryAgrees:
         wrong in either direction, one of these disagreeing is how it shows.
         """
         built = REPO_ROOT / frontend_artifact.built_directory(REPO_ROOT)
-        if not (built / "index.html").is_file():
-            pytest.skip("no build output on disk — run `npm run build` in frontend/ to exercise this")
+        skip_unless_real_frontend_build(REPO_ROOT)
         assert (built / "index.html").is_file()
         assert (built / "assets").is_dir(), "the build's assets/ directory is not where the derivation says"
         assert not (REPO_ROOT / "frontend" / "dist").exists(), (
@@ -167,6 +167,26 @@ class TestEachDeclarationIsChecked:
         )
         errors = frontend_artifact.check(root)
         assert any("no later stage copies it out" in e for e in errors), errors
+
+    def test_a_vendored_dependency_copy_is_not_read_as_the_artifact(self, tmp_path: Path):
+        """`COPY --from=frontend-builder …/node_modules/three/…` ships a dependency, not the build.
+
+        Hosted run 47319785208: the presence page's three.js copy (Dockerfile,
+        2026-11-30) was read as a second, wrong artifact and failed the gate four
+        ways. A copy from under the builder's `node_modules/` is exempt; any other
+        copy from the builder is still held to the artifact path.
+        """
+        root = _fixture(tmp_path)
+        assert frontend_artifact.check(root) == []
+        # The same builder, a path that is neither the artifact nor a dependency.
+        _edit(
+            root / "Dockerfile",
+            "COPY --from=frontend-builder /build/static ./static",
+            "COPY --from=frontend-builder /build/static ./static\n"
+            "COPY --from=frontend-builder /build/frontend/src ./static/src",
+        )
+        errors = frontend_artifact.check(root)
+        assert any("/build/frontend/src" in e and "names a path the build does not create" in e for e in errors), errors
 
     def test_a_build_script_that_does_not_build_is_checked(self, tmp_path: Path):
         root = _fixture(tmp_path)

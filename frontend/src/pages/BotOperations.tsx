@@ -24,6 +24,8 @@
  * rule the boot sequence is being trimmed to.
  */
 
+import { useConfirm } from '../components/ConfirmDialog';
+import { CONTROL_CONFIRMS } from '../lib/controlConfirms';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -236,6 +238,7 @@ export default function BotOperations() {
   const [trades, setTrades] = useState<TradeRow[]>([]);
   const [signals, setSignals] = useState<LiveSignal[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [pauseReason, setPauseReason] = useState('');
@@ -479,21 +482,31 @@ export default function BotOperations() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
                 <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
                   <button
-                    onClick={() => run('Resume trading', () => botApi.resumeTrading())}
+                    onClick={async () => {
+                      if (!(await confirm(CONTROL_CONFIRMS.resumeFromPause))) return;
+                      void run('Resume trading', () => botApi.resumeTrading());
+                    }}
                     disabled={busy !== null || (superStatus?.status !== 'paused')}
                     style={controlStyle(busy === 'Resume trading')}
                   >
                     <Play size="1em" aria-hidden /> Resume
                   </button>
                   <button
-                    onClick={() => run('Pause trading', () => botApi.pauseTrading(pauseReason || 'paused from Bot Operations'))}
+                    onClick={async () => {
+                      if (!(await confirm(CONTROL_CONFIRMS.enginePause))) return;
+                      void run('Pause trading', () => botApi.pauseTrading(pauseReason || 'paused from Bot Operations'));
+                    }}
                     disabled={busy !== null || superStatus?.status === 'paused'}
                     style={controlStyle(busy === 'Pause trading')}
                   >
                     <Pause size="1em" aria-hidden /> Pause
                   </button>
                   <button
-                    onClick={() => run(kill?.active ? 'Deactivate kill switch' : 'Activate kill switch', () => botApi.killSwitch(!kill?.active))}
+                    onClick={async () => {
+                      // Activating stays one click; lifting confirms first.
+                      if (kill?.active && !(await confirm(CONTROL_CONFIRMS.liftKillSwitch))) return;
+                      void run(kill?.active ? 'Deactivate kill switch' : 'Activate kill switch', () => botApi.killSwitch(!kill?.active));
+                    }}
                     disabled={busy !== null}
                     style={controlStyle(busy?.startsWith(kill?.active ? 'Deactivate' : 'Activate') ?? false, kill?.active ? 'var(--warn)' : 'var(--loss)')}
                   >

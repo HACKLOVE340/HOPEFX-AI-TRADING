@@ -62,6 +62,7 @@ ML features produced (26 total)
 from __future__ import annotations
 
 import asyncio
+from core.task_handles import spawn
 import logging
 import os
 import time
@@ -119,7 +120,26 @@ from data_layer.validation import (  # noqa: F401 — public re-exports for call
     validate_features,
     validate_ohlcv,
 )
-from data_layer.types import FeedSource, GoldTick, MicrostructureSnapshot, QualityReport, TickQuality
+
+# Re-exported so callers outside `data_layer` can audit a dataset without reaching
+# past the public surface: gate_g_import_discipline permits only
+# `data_layer.orchestrator`, `data_layer.tick_store` and `data_layer.feeds.*` from
+# outside this package, and both `ml` and `scripts` need the audit.
+from data_layer.dataset_audit import (  # noqa: F401 — public re-export
+    Check as DatasetCheck,
+    DatasetAudit,
+    audit as audit_dataset,
+)
+from data_layer.types import (
+    FeedSource,
+    GoldTick,
+    MicrostructureSnapshot,
+    QualityReport,
+    TickQuality,
+    PROVENANCE_UNKNOWN,  # noqa: F401 - re-exported: api/ reads it through this public surface
+    provenance_from_record,
+    provenance_record,
+)
 from utils.redaction import redact_url
 from redis_url import redis_url_with_password
 
@@ -136,6 +156,8 @@ def _redis_url() -> str:
     from cache.redis_client import redis_url_for_clients
 
     return redis_url_for_clients()
+
+
 _CB_FAILURE_THRESHOLD = int(os.getenv("ORCHESTRATOR_CB_FAILURES", "5"))
 _CB_RECOVERY_TIMEOUT_S = float(os.getenv("ORCHESTRATOR_CB_RECOVERY_S", "30.0"))
 _WS_BROADCAST_QUEUE_SIZE = int(os.getenv("ORCHESTRATOR_WS_QUEUE", "256"))
@@ -832,6 +854,10 @@ class MarketDataOrchestrator:
                         confidence=cached.get("confidence", 1.0),
                         spread=cached.get("spread", 0.0),
                         lineage_id=cached.get("lineage_id", ""),
+                        # Fail closed: a record that does not carry its
+                        # provenance (written before it was persisted) is
+                        # restored as synthetic/unknown, never as proven-real.
+                        **provenance_from_record(cached),
                     )
                     # Freshness gate: never serve a stale OR future-dated cached
                     # tick as the live price. Match the DQE stale threshold (the
@@ -974,6 +1000,7 @@ class MarketDataOrchestrator:
                     "spread": tick.spread,
                     "lineage_id": tick.lineage_id,
                     "epoch": tick.timestamp.timestamp(),
+                    **provenance_record(tick),
                 }
                 self._redis_store.set_tick(tick.symbol, tick_dict, broadcast=True)
                 cb_redis.record_success()
@@ -1057,7 +1084,10 @@ class MarketDataOrchestrator:
                 except RuntimeError:
                     loop = None
                 if loop is not None:
-                    asyncio.create_task(_coro_fn(tick), name=f"tick_cb_{_name}")
+                    # Held reference: a per-tick callback scheduled with a dropped
+                    # handle is skipped at the collector's discretion, which reads as
+                    # a flaky feed rather than as a bug in the dispatcher.
+                    spawn(_coro_fn(tick), name=f"tick_cb_{_name}")
             except Exception as _exc:
                 logger.debug("Orchestrator: async tick callback %s error: %s", _name, _exc)
 

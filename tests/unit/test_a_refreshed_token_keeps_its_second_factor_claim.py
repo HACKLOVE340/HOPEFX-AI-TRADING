@@ -52,6 +52,25 @@ EMAIL = "second-factor@example.test"
 TRADER_EMAIL = "no-second-factor@example.test"
 
 
+@pytest.fixture(autouse=True)
+def _revocation_store():
+    """An in-process token-revocation store, for the lifetime of this file.
+
+    `auth.service` fails closed when it cannot ask whether a token was revoked, which is
+    right in production and made this file depend on the rest of the suite: alone it raised
+    `TokenRevocationUnavailable` in seven tests, and in company it inherited some other
+    test's store and reported five failures — neither number said anything about the code
+    under test. `tests/support/revocation_store.py` exists for exactly this, and restores
+    the blacklist afterwards so
+    `tests/unit/test_token_revocation_survives_redis.py` still sees the outage path.
+    """
+    import auth.service as _svc
+    from tests.support.revocation_store import revocation_store_installed
+
+    with revocation_store_installed(_svc._blacklist):
+        yield
+
+
 @pytest.fixture
 def session_factory():
     from sqlalchemy import create_engine
@@ -134,7 +153,8 @@ def superadmin(session_factory):
     service = AuthService(session_factory)
     ok, _uri, secret = service.setup_2fa("u-superadmin")
     assert ok, "the fixture could not enrol a second factor, so this file would prove nothing"
-    ok, message = service.confirm_2fa("u-superadmin", pyotp.TOTP(secret).now())
+    # Enrol with the previous step, so a login in this step is not a replay (TRB-10).
+    ok, message = service.confirm_2fa("u-superadmin", pyotp.TOTP(secret).at(__import__("time").time() - 30))
     assert ok, f"the fixture could not confirm the second factor: {message}"
     return {"id": "u-superadmin", "email": EMAIL, "secret": secret}
 
@@ -288,7 +308,9 @@ class TestTheClaimIsNeverInvented:
 
         from auth.service import AuthService
 
-        ok, message = AuthService(session_factory).disable_2fa("u-superadmin", pyotp.TOTP(superadmin["secret"]).now())
+        ok, message = AuthService(session_factory).disable_2fa(
+            "u-superadmin", pyotp.TOTP(superadmin["secret"]).at(__import__("time").time() + 30)
+        )  # the login above used this step; steps are single-use (TRB-10)
         assert ok, message
 
         ok, message, second = svc.refresh(first["refresh_token"])

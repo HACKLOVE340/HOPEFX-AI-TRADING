@@ -24,9 +24,12 @@ Wires together Tasks 25–29 plus payment-method management:
 
 import hashlib
 import logging
+
+from api.error_details import unavailable_read
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 
 UTC = timezone.utc
 
@@ -105,19 +108,19 @@ def require_payments_configured() -> None:
 # ── Lazy imports (graceful if packages missing) ───────────────────────────────
 
 
-def _get_subscription_manager():
+def _get_subscription_manager() -> Any:
     from monetization.subscription import subscription_manager
 
     return subscription_manager
 
 
-def _get_affiliate_manager():
+def _get_affiliate_manager() -> Any:
     from monetization.affiliate import affiliate_manager
 
     return affiliate_manager
 
 
-def _get_flutterwave():
+def _get_flutterwave() -> Any:
     from payments.fintech.flutterwave import FlutterwaveClient
 
     return FlutterwaveClient(secret_key=os.getenv("FLUTTERWAVE_SECRET_KEY", ""))
@@ -239,7 +242,7 @@ _PLANS = [
 
 
 @router.get("/plans", summary="List available subscription plans")
-async def get_plans():
+async def get_plans() -> Any:
     """Return all available subscription plans with pricing and feature details."""
     return {"plans": _PLANS}
 
@@ -250,7 +253,7 @@ async def get_plans():
 
 
 @router.get("/subscription")
-async def get_subscription(user: TokenPayload = Depends(get_current_user)):
+async def get_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the authenticated user's active subscription.
 
@@ -309,7 +312,7 @@ def _tier_features(tier: str) -> list:
     t = tier.lower()
     for plan in _PLANS:
         if plan["id"] == t:
-            return list(plan["features"])
+            return list(plan["features"])  # type: ignore[call-overload]
     return ["paper_trading"]
 
 
@@ -323,7 +326,7 @@ def _tier_features(tier: str) -> list:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _already_credited(wallet_manager, user_id: str, reference: str) -> bool:
+def _already_credited(wallet_manager: Any, user_id: str, reference: str) -> bool:
     """Has this external payment already moved money for this user?
 
     Queried against the SAME session factory the ledger writes through, so the
@@ -443,7 +446,7 @@ def _credit_confirmed_deposit(data: dict) -> dict:
 
 
 @router.post("/webhook/stripe", include_in_schema=True)
-async def stripe_webhook(request: Request):
+async def stripe_webhook(request: Request) -> Any:
     """
     Stripe webhook receiver — production client with signature verification.
 
@@ -520,7 +523,7 @@ async def stripe_webhook(request: Request):
 
 
 @router.get("/stripe/config", dependencies=[Depends(require_payments_configured)])
-async def stripe_config():
+async def stripe_config() -> Any:
     """
     Return safe Stripe configuration for the frontend (no secret keys).
     Used by the checkout page to initialise Stripe.js.
@@ -547,7 +550,7 @@ async def create_payment_intent(
     body: CreatePaymentIntentRequest,
     request: Request,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Create a Stripe PaymentIntent for the authenticated user.
 
@@ -600,7 +603,7 @@ async def create_payment_intent(
 
 
 @router.post("/affiliate/generate-link")
-async def generate_referral_link(user: TokenPayload = Depends(get_current_user)):
+async def generate_referral_link(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get or create the authenticated user's unique referral link.
 
@@ -652,7 +655,7 @@ _TRIAL_DAYS: int = int(os.getenv("NEW_USER_TRIAL_DAYS", "14"))
 async def activate_free_tier(
     body: FreeTierBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Called immediately after successful registration.
 
@@ -701,6 +704,26 @@ async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
             "features": ["paper_trading", "journal", "performance", "alerts"],
         }
 
+    # T0-07 (owner decision 2026-11-27): the trial end date is durable
+    # (``users.trial_ends_at``) and is what the plan gate reads, so the trial
+    # survives a restart, expires, and is granted once per account. A second
+    # request after a restart (empty memory) is refused here.
+    from monetization.durable_state import start_trial
+
+    outcome, trial_end = start_trial(user_id, _TRIAL_DAYS)
+    if outcome == "already_used":
+        return {
+            "tier": "free",
+            "trial": False,
+            "message": "The free trial has already been used on this account.",
+            "trial_ends_at": trial_end.isoformat() if trial_end else None,
+            "upgrade_url": "/pricing",
+        }
+    if outcome != "started":
+        # No durable record: the in-memory record below is display only and the
+        # plan gate (which reads the database) grants nothing from it.
+        logger.error("Trial for %s not recorded durably (%s); no gated access granted", user_id, outcome)
+
     # Create a STARTER trial — gives access to journal, performance, alerts, wallet
     # without requiring a credit card.  Reverts to FREE after _TRIAL_DAYS.
     sub = mgr.create_subscription(
@@ -714,10 +737,8 @@ async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
     # module-level dict holding this same object, and there is no
     # save_subscription/update_subscription to call.
     #
-    # It is therefore not durable. User.plan (database/user_models.py) is the only
-    # persisted record of a plan and it has no concept of a trial, so after a
-    # restart a trial reads as whatever `plan` says, with no expiry. Making trials
-    # genuinely expire needs a real subscriptions table.
+    # This in-memory record is for the billing page only. The durable trial is
+    # ``users.trial_ends_at`` (written above), which the plan gate reads.
     sub.status = SubscriptionStatus.TRIAL
 
     if ref_code:
@@ -773,7 +794,7 @@ class FlutterwaveVerifyBody(BaseModel):
 async def flutterwave_init(
     body: FlutterwaveInitBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Initialise a Flutterwave payment session.
 
@@ -824,7 +845,7 @@ async def flutterwave_init(
 async def flutterwave_verify(
     body: FlutterwaveVerifyBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Verify a Flutterwave transaction and activate the subscription.
 
@@ -896,7 +917,7 @@ async def flutterwave_verify(
 
 
 @router.get("/payments/flutterwave/status", dependencies=[Depends(require_payments_configured)])
-async def flutterwave_status():
+async def flutterwave_status() -> Any:
     """Return whether Flutterwave is configured."""
     key = os.getenv("FLUTTERWAVE_SECRET_KEY", "")
     return {
@@ -945,6 +966,16 @@ def _ledger_view(user_id: str) -> tuple[float | None, bool, bool]:
     return cents, True, mature
 
 
+def _is_simulated_broker(broker: object) -> bool:
+    """Whether the broker that answered trades simulated money. Fails closed (True)."""
+    try:
+        from payments.wallet_reconciliation import is_simulated_broker
+
+        return is_simulated_broker(broker)
+    except Exception:  # pragma: no cover - when unsure, do not seed
+        return True
+
+
 def _broker_label(broker: object) -> str:
     """The broker's class name, so the balance can say which venue answered."""
     try:
@@ -956,7 +987,7 @@ def _broker_label(broker: object) -> str:
 
 
 @router.get("/balance")
-async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
+async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> Any:
     """
     Return the balance the platform stands behind, and say where it came from.
 
@@ -988,7 +1019,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     """
     from decimal import ROUND_HALF_UP, Decimal
 
-    def _account_field(account, name: str) -> float:
+    def _account_field(account: Any, name: str) -> float:
         """Read a field from a broker account that may be an object OR a mapping.
 
         This was `getattr(account, name, 0) or account.get(name, 0)`, and the
@@ -1003,7 +1034,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
             value = account.get(name, 0)
         return float(value if value is not None else 0)
 
-    def _cents(value) -> float:
+    def _cents(value: Any) -> float:
         """Quantize to cents, HALF_UP.
 
         `round(x, 2)` is banker's rounding: `round(2.675, 2)` is 2.67. On a
@@ -1016,6 +1047,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     pending: float | None = None
     source: str | None = None
     broker_class = ""
+    broker_simulated = False
     failures: list[str] = []
 
     # ── The wallet ledger is authoritative (owner decision, 2026-11-04) ───────
@@ -1078,6 +1110,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
                 frozen = _account_field(account, "margin_used")
                 source = "broker"
                 broker_class = _broker_label(broker)
+                broker_simulated = _is_simulated_broker(broker)
         else:
             failures.append("broker: not configured")
     except Exception as exc:
@@ -1097,45 +1130,11 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         logger.warning("Balance: subscription lookup failed for user=%s: %s", user.sub, exc)
         failures.append(f"subscription_manager: {exc}")
 
-    # ── Seed the ledger from what just answered (owner decision, 2026-11-04) ──
-    # The operator step this used to need — read the broker by hand, export,
-    # review, apply — was the reason the split stayed open: it needed figures only
-    # an operator could see. The same one-time write now happens here, from
-    # whichever broker just answered, attributed to its class, idempotent, and
-    # only when a source actually established the figure. A ledger that can speak
-    # for the account already returned above, so this path is reached at most once
-    # per account.
+    # NO SEEDING HERE (owner decision 2026-11-24, replacing 2026-11-04). A GET
+    # only reads: the page-audit crawler watched this read write opening_balance
+    # rows. Seeding an account's opening balance is `POST /api/billing/wallet/seed`,
+    # admin-only and audited before it writes.
     reconciled: dict | None = None
-    if source == "broker" and balance is not None and not ledger_mature:
-        from decimal import Decimal as _Decimal
-
-        from payments.wallet_reconciliation import LegacyBalance, auto_reconcile
-
-        wallet_manager = getattr(__import__("core.app_state", fromlist=["app_state"]).app_state, "wallet_manager", None)
-        if wallet_manager is not None:
-            try:
-                reconciled = auto_reconcile(
-                    wallet_manager,
-                    [
-                        LegacyBalance(
-                            user_id=user.sub,
-                            amount=_Decimal(str(balance)),
-                            source="broker",
-                            detail="read at balance time",
-                            attribution=broker_class,
-                        )
-                    ],
-                )
-            except Exception as exc:  # pragma: no cover - reconciliation is not the read path's job to fail
-                logger.warning("Balance: auto-reconciliation failed for user=%s: %s", user.sub, exc)
-                failures.append(f"reconciliation: {exc}")
-            else:
-                # Re-read: if the seed landed, the ledger can speak now, and the
-                # number shown must be the ledger's rather than the broker's.
-                ledger_balance, wallet_exists, ledger_mature = _ledger_view(user.sub)
-                if ledger_mature and ledger_balance is not None:
-                    balance = ledger_balance
-                    source = "wallet_ledger"
 
     # The ledger was already read above. It is reported alongside the legacy
     # figure so the disagreement is measurable, and so the reconciliation has a
@@ -1176,12 +1175,115 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         # This account's ledger cannot speak for it yet. The shown number is the
         # legacy figure; it is labelled rather than passed off as the ledger's.
         "needs_reconciliation": not ledger_mature,
+        # What the wallet ledger can say about this account, in words a page can
+        # show: no wallet yet, a wallet with no history yet, or the ledger itself.
+        # "not_created" is NOT a zero balance.
+        "wallet_status": "ledger" if ledger_mature else ("not_seeded" if wallet_exists else "not_created"),
         # Present only when this read seeded the ledger, so a client can tell a
         # number that was always the ledger's from one that became the ledger's
         # during the request.
         "reconciled_now": reconciled,
         "broker_class": broker_class or None,
+        # True when the broker that answered trades simulated money: its balance is
+        # shown, and is never money a withdrawal can draw on.
+        "broker_simulated": broker_simulated,
     }
+
+
+class WalletSeedRequest(BaseModel):
+    """Seed ONE account's wallet ledger from its real broker's current balance."""
+
+    user_id: str = Field(..., min_length=1, max_length=100)
+
+
+_SEED_OPERATOR_ROLES = frozenset({"admin", "superadmin"})
+
+
+def _audit_wallet_seed(operator: Any, action: str, detail: Any) -> None:
+    """Persist the audit record of a wallet seed, or raise (hash-chained superadmin audit)."""
+    from api.superadmin._shared import require_superadmin_audit
+
+    require_superadmin_audit(operator, action, detail)
+
+
+@router.post("/wallet/seed", status_code=200)
+async def seed_wallet(req: WalletSeedRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
+    """Seed one account's opening balance in the wallet ledger. Admin/superadmin only.
+
+    Owner decision 2026-11-24: a balance READ never writes the ledger; this is the
+    explicit action that does. The figure is the account's own broker balance, read
+    now; a simulated/paper broker is refused (409), as is an account no broker
+    answered for. The audit record (who, for whom, how much, which broker) is
+    persisted BEFORE the write, and without it nothing is written (503). The write
+    is `payments.wallet_reconciliation`'s: idempotent, attributed, refusing an
+    unestablished figure.
+    """
+    import asyncio
+    from decimal import Decimal
+
+    from core.app_state import app_state
+    from payments.wallet_reconciliation import LegacyBalance, auto_reconcile
+
+    if getattr(user, "role", None) not in _SEED_OPERATOR_ROLES:
+        raise HTTPException(status_code=403, detail="Seeding a wallet is an administrator action")
+
+    broker = None
+    try:
+        from core.account_registry import get_account_registry
+
+        broker = get_account_registry().peek(req.user_id)
+    except Exception as exc:
+        logger.warning("wallet seed: account broker lookup failed for user=%s: %s", req.user_id, exc)
+    if broker is None:
+        candidate = getattr(app_state, "broker", None)
+        owner = getattr(candidate, "user_id", None) or getattr(candidate, "_user_id", None)
+        broker = candidate if owner == req.user_id else None
+    if broker is None:
+        raise HTTPException(status_code=409, detail="No broker answered for this account; nothing to seed from")
+    if _is_simulated_broker(broker):
+        raise HTTPException(status_code=409, detail="A simulated broker's balance is not money and is never seeded")
+    try:
+        account = await asyncio.wait_for(broker.get_account(), timeout=3.0)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="The broker balance could not be read") from exc
+    raw = getattr(account, "balance", None) if account is not None else None
+    if raw is None and hasattr(account, "get"):
+        raw = account.get("balance")
+    if raw is None:
+        raise HTTPException(status_code=409, detail="The broker reported no balance; nothing to seed")
+    amount = Decimal(str(raw)).quantize(Decimal("0.01"))
+    wallet_manager = getattr(app_state, "wallet_manager", None)
+    if wallet_manager is None:
+        raise HTTPException(status_code=503, detail="No wallet ledger is configured")
+
+    broker_class = _broker_label(broker)
+    try:
+        _audit_wallet_seed(
+            user,
+            "wallet_seed",
+            {"user_id": req.user_id, "amount": str(amount), "broker_class": broker_class},
+        )
+    except Exception as exc:
+        logger.error(
+            "wallet seed for user=%s REFUSED: audit record not persisted (%s)", req.user_id, type(exc).__name__
+        )
+        raise HTTPException(status_code=503, detail="Seed refused: the audit record could not be written") from exc
+
+    result = auto_reconcile(
+        wallet_manager,
+        [
+            LegacyBalance(
+                user_id=req.user_id,
+                amount=amount,
+                source="broker",
+                detail=f"seeded by {getattr(user, 'sub', '?')}",
+                attribution=broker_class,
+            )
+        ],
+        apply_writes=True,
+        dry_run=False,
+    )
+    return {"user_id": req.user_id, "initiated_by": getattr(user, "sub", None), **result}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1194,8 +1296,8 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
 async def list_payments(
     period: str | None = None,
     page: int = 1,
-    user=None,  # TokenPayload — typed loosely to avoid circular import
-) -> dict:
+    user: Any = None,  # TokenPayload — typed loosely to avoid circular import
+) -> Any:
     """
     Return paginated payment history for the superadmin financial panel.
 
@@ -1209,7 +1311,7 @@ async def list_payments(
     """
     PAGE_SIZE = 50
     offset = (page - 1) * PAGE_SIZE
-    payments: list[dict] = []
+    payments: list[Any] = []
 
     # ── 1. Stripe charges ─────────────────────────────────────────────────────
     try:
@@ -1337,8 +1439,8 @@ async def list_payments(
 async def process_refund(
     payment_id: str,
     reason: str = "requested_by_customer",
-    user=None,
-) -> dict:
+    user: Any = None,
+) -> Any:
     """
     Issue a refund for a payment.
 
@@ -1382,10 +1484,10 @@ async def process_refund(
             return {
                 "ok": True,
                 "payment_id": payment_id,
-                "refund_id": refund.get("id"),
-                "status": refund.get("status", "pending"),
-                "amount": (refund.get("amount", 0) or 0) / 100,
-                "currency": (refund.get("currency", "usd") or "usd").upper(),
+                "refund_id": getattr(refund, "id", None),
+                "status": getattr(refund, "status", "pending"),
+                "amount": (getattr(refund, "amount", 0) or 0) / 100,
+                "currency": (getattr(refund, "currency", "usd") or "usd").upper(),
             }
     except Exception as exc:
         logger.warning("process_refund: Stripe direct refund failed: %s", exc)
@@ -1408,7 +1510,7 @@ async def process_refund(
     )
 
 
-async def get_affiliate_stats(user=None) -> dict:
+async def get_affiliate_stats(user: Any = None) -> dict:
     """
     Return aggregate affiliate program statistics for the superadmin panel.
 
@@ -1473,13 +1575,20 @@ async def get_affiliate_stats(user=None) -> dict:
 
 
 @router.get("/payment-methods")
-async def list_payment_methods(user: TokenPayload = Depends(get_current_user)):
+async def list_payment_methods(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the authenticated user's saved Stripe payment methods.
 
     Resolves the Stripe customer ID from the subscription manager, then
-    calls the Stripe API to list attached cards.  Returns an empty list
-    when Stripe is not configured or the user has no saved methods.
+    calls the Stripe API to list attached cards.
+
+    An empty list means one thing only: Stripe answered, and the user has no saved methods. A
+    Stripe that did not answer -- not configured, unreachable, or raising -- is a 503 refusal with
+    ``availability: "unavailable"``, not ``{"methods": []}``. That split is what
+    ``tests/integration/test_read_routes_refuse_instead_of_reporting_none.py`` witnesses at the
+    function level and what ``tests/e2e/test_auth_billing_trading.py::TestBillingFlow`` now asserts
+    through the real HTTP stack; this sentence used to promise the empty list for both cases, which
+    is how a later reader would have "restored" the fabrication this route was changed to refuse.
     """
     try:
         from monetization.stripe_live import get_stripe_client
@@ -1488,9 +1597,17 @@ async def list_payment_methods(user: TokenPayload = Depends(get_current_user)):
         customer_id = client.get_or_create_customer(user.sub, getattr(user, "email", None))
         methods = client.list_payment_methods(customer_id)
         return {"methods": methods}
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.warning("list_payment_methods: %s", exc)
-        return {"methods": []}
+        # `{"methods": []}` on a Stripe failure is not an empty wallet — it is a page telling the
+        # user they have no cards, to the person deciding whether their next payment will work. The
+        # `except HTTPException: raise` above matters for a specific reason: `get_stripe_client()`
+        # refuses with its own status when payments are not configured, and redrawing that as "no
+        # methods" throws away the difference between "Stripe is switched off" and "you saved
+        # nothing".
+        logger.error("list_payment_methods: Stripe read failed: %s", exc, exc_info=True)
+        raise unavailable_read("the saved payment methods", exc, control="list_payment_methods") from exc
 
 
 class AttachPaymentMethodBody(BaseModel):
@@ -1501,7 +1618,7 @@ class AttachPaymentMethodBody(BaseModel):
 async def attach_payment_method(
     body: AttachPaymentMethodBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Attach a Stripe payment method to the authenticated user's customer record
     and set it as the default invoice payment method.
@@ -1529,7 +1646,7 @@ async def attach_payment_method(
 async def detach_payment_method(
     payment_method_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Detach (remove) a saved payment method from the authenticated user's
     Stripe customer record.
@@ -1569,7 +1686,7 @@ async def get_transactions(
     limit: int = 50,
     offset: int = 0,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """
     Return the authenticated user's transaction history.
 
@@ -1627,7 +1744,7 @@ async def get_transactions(
         logger.debug("Subscription payment history unavailable: %s", exc)
 
     # Sort by date descending, apply pagination
-    def _sort_key(tx: dict):
+    def _sort_key(tx: dict) -> Any:
         d = tx.get("date")
         if d is None:
             return ""
@@ -1702,7 +1819,7 @@ _DEFAULT_ACCOUNT_MANAGER = {
 
 
 @router.get("/elite/account-manager", summary="Get dedicated account manager contact (Elite)")
-async def get_account_manager(user: TokenPayload = Depends(require_plan("elite"))):
+async def get_account_manager(user: TokenPayload = Depends(require_plan("elite"))) -> Any:
     """
     Return the dedicated account manager details for the authenticated Elite user.
 
@@ -1726,7 +1843,7 @@ class SupportTicketRequest(BaseModel):
 async def create_support_ticket(
     body: SupportTicketRequest,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Create a dedicated support ticket for an Elite subscriber.
 
@@ -1776,7 +1893,7 @@ async def list_support_tickets(
     limit: int = 50,
     offset: int = 0,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Return all support tickets submitted by the authenticated Elite user.
 
@@ -1808,7 +1925,7 @@ async def list_support_tickets(
 async def get_ticket_timeline(
     ticket_id: str,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Return the event timeline for a specific Elite support ticket.
     Timeline events include: created, status changes, replies, and resolution.
@@ -1879,7 +1996,7 @@ class CustomDevRequest(BaseModel):
 async def submit_custom_dev_request(
     body: CustomDevRequest,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Submit a bespoke development request (strategy, indicator, integration, etc.)
     for an Elite subscriber.
@@ -1927,7 +2044,7 @@ async def list_custom_dev_requests(
     limit: int = 50,
     offset: int = 0,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Return all custom development requests submitted by the authenticated Elite user.
     """
@@ -1953,35 +2070,33 @@ async def list_custom_dev_requests(
 
 
 @router.post("/subscription/cancel", summary="Cancel active subscription")
-async def cancel_subscription(user: TokenPayload = Depends(get_current_user)):
-    try:
-        from api.db_store import db_get, db_set
+async def cancel_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
+    # No try/except around this. There used to be one, logging a warning and falling
+    # through to `{"success": true}` — which was unreachable in the way that mattered,
+    # because `db_set` never raises: the failure that had to be caught was the one that
+    # returns False quietly. `db_set_or_refuse` raises exactly that case.
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        sub["cancel_at_period_end"] = True
-        sub["cancelled_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-    except Exception as exc:
-        logger.warning("cancel_subscription: %s", exc)
+    sub = db_get(f"subscription:{user.sub}") or {}
+    sub["cancel_at_period_end"] = True
+    sub["cancelled_at"] = datetime.now(UTC).isoformat()
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The cancellation request", changed_by=user.sub)
     return {"success": True, "cancel_at_period_end": True, "message": "Subscription will cancel at period end"}
 
 
 @router.post("/subscription/resume", summary="Resume cancelled subscription")
-async def resume_subscription(user: TokenPayload = Depends(get_current_user)):
-    try:
-        from api.db_store import db_get, db_set
+async def resume_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        sub["cancel_at_period_end"] = False
-        sub["resumed_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-    except Exception as exc:
-        logger.warning("resume_subscription: %s", exc)
+    sub = db_get(f"subscription:{user.sub}") or {}
+    sub["cancel_at_period_end"] = False
+    sub["resumed_at"] = datetime.now(UTC).isoformat()
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The resumption", changed_by=user.sub)
     return {"success": True, "cancel_at_period_end": False, "message": "Subscription resumed"}
 
 
 @router.post("/subscription/change", summary="Change subscription plan")
-async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_current_user)):
+async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_current_user)) -> Any:
     plan = body.get("plan", "")
     # Derived, not transcribed. The other hand-written copy of this set — in
     # api/superadmin/users.py — had drifted and was missing "elite", so the same
@@ -1991,25 +2106,27 @@ async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_
     valid_plans = {t.value for t in SubscriptionTier}
     if plan not in valid_plans:
         raise HTTPException(status_code=400, detail=f"Invalid plan. Must be one of: {', '.join(sorted(valid_plans))}")
-    try:
-        from api.db_store import db_get, db_set
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        old_plan = sub.get("plan", "free")
-        sub["plan"] = plan
-        sub["plan_changed_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-        return {"success": True, "old_plan": old_plan, "new_plan": plan}
-    except Exception as exc:
-        logger.warning("change_subscription_plan: %s", exc)
-        return {"success": True, "old_plan": "unknown", "new_plan": plan}
+    sub = db_get(f"subscription:{user.sub}") or {}
+    old_plan = sub.get("plan", "free")
+    sub["plan"] = plan
+    sub["plan_changed_at"] = datetime.now(UTC).isoformat()
+    # The plan is both the entitlement and the price. A failed write used to land in the
+    # `except` below and return `{"success": true, "old_plan": "unknown", ...}`, so a
+    # database error was indistinguishable from a plan change that had happened — and the
+    # caller went on billing or granting for a tier this deployment never recorded.
+    # There is now no fallback path and no second `return`: either the stored record says
+    # the new plan, or the caller is told the change is not in effect.
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The plan change", changed_by=user.sub)
+    return {"success": True, "old_plan": old_plan, "new_plan": plan}
 
 
 @router.post("/payment-methods/{payment_method_id}/default", summary="Set default payment method")
 async def set_default_payment_method(
     payment_method_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     try:
         from api.db_store import db_get, db_set
 
@@ -2027,7 +2144,7 @@ async def list_invoices(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     try:
         from api.db_store import db_get
 
@@ -2035,12 +2152,16 @@ async def list_invoices(
         invoices.sort(key=lambda x: x.get("created_at", ""), reverse=True)
         page = invoices[offset : offset + limit]
         return {"invoices": page, "total": len(invoices), "limit": limit, "offset": offset}
-    except Exception:
-        return {"invoices": [], "total": 0, "limit": limit, "offset": offset}
+    except Exception as exc:
+        # A bare `except Exception:` with no log line at all, answering an empty invoice list. A
+        # missing invoice is how someone pays twice, or assumes a bill was never issued and does
+        # not pay at all.
+        logger.error("list_invoices: unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the invoice list", exc, control="list_invoices") from exc
 
 
 @router.get("/invoices/{invoice_id}", summary="Get invoice detail")
-async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     try:
         from api.db_store import db_get
 
@@ -2060,12 +2181,32 @@ async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_
 # frontend cryptoCheckoutApi can use a single /billing prefix.
 
 
+def _crypto_rates_unavailable(exc: BaseException) -> Exception:
+    """The refusal both rate routes share, so the second one cannot drift back to a made-up price.
+
+    Returned rather than raised, in the house style (`api/superadmin/_store.py::store_unreadable`),
+    so the decision sits on the route's own line.
+    """
+    logger.error("crypto rate feed unavailable: %s", exc, exc_info=True)
+    return HTTPException(
+        status_code=503,
+        detail={
+            "error": "rate_feed_unavailable",
+            "note": (
+                "No exchange rate could be read, so no price is being quoted. This is not a zero "
+                "and not a stale estimate — retry, or use card checkout."
+            ),
+            "reason": type(exc).__name__,
+        },
+    )
+
+
 @router.get(
     "/crypto/rates",
     summary="Live crypto exchange rates for checkout",
     dependencies=[Depends(require_payments_configured)],
 )
-async def crypto_rates(user: TokenPayload = Depends(get_current_user)):
+async def crypto_rates(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return live BTC/ETH/USDT rates in USD for the crypto checkout flow."""
     try:
         import aiohttp
@@ -2086,15 +2227,14 @@ async def crypto_rates(user: TokenPayload = Depends(get_current_user)):
                 "timestamp": datetime.now(UTC).isoformat(),
             }
     except Exception as exc:
-        logger.debug("crypto rates fetch error: %s", exc)
-        # Fallback approximate rates
-        return {
-            "BTC": {"rate": 65000.0, "symbol": "BTC"},
-            "ETH": {"rate": 3500.0, "symbol": "ETH"},
-            "USDT": {"rate": 1.0, "symbol": "USDT"},
-            "timestamp": datetime.now(UTC).isoformat(),
-            "source": "fallback",
-        }
+        # A hardcoded BTC price is a number this route makes up. The payload was labelled
+        # `"source": "fallback"`, which a caller may or may not honour — and quoting 65000 for a
+        # coin trading at 118000 is not a degraded display, it is a wrong payment amount on a
+        # checkout page. `api/payments.py::get_rates_endpoint`, which the crypto checkout calls,
+        # already answers **503** when the feed fails; this is the platform's only remaining route
+        # that invents a price, and the blueprint rule "unavailable values never masquerade as
+        # zero" covers a stale value masquerading as a live one.
+        raise _crypto_rates_unavailable(exc) from exc
 
 
 @router.post(
@@ -2103,7 +2243,7 @@ async def crypto_rates(user: TokenPayload = Depends(get_current_user)):
 async def create_crypto_order(
     payload: dict,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Create a crypto payment order and return a deposit address."""
     import uuid as _uuid
 
@@ -2243,7 +2383,7 @@ def _public_crypto_order(order: dict) -> dict:
 
 
 @router.get("/crypto/order/{order_id}", summary="Get crypto order status")
-async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return the current status of a crypto payment order."""
     try:
         from api.db_store import db_get
@@ -2259,8 +2399,15 @@ async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_curre
 
 
 @router.post("/crypto/order/{order_id}/cancel", summary="Cancel a pending crypto order")
-async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)):
-    """Cancel a pending crypto payment order."""
+async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
+    """Cancel a pending crypto payment order.
+
+    Refuses unless the write happened. `db_set` returns False rather than raising,
+    so the return value is the only thing that can tell a cancelled order from an
+    order this deployment *tried* to cancel — and an operator who believes the
+    second one is the first will stop watching a deposit address that is still
+    live. Same reasoning `create_crypto_order` above already applies to issuance.
+    """
     try:
         from api.db_store import db_get, db_set
 
@@ -2270,9 +2417,60 @@ async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_cu
         if order.get("status") != "pending":
             raise HTTPException(status_code=400, detail="Only pending orders can be cancelled") from None
         order["status"] = "cancelled"
-        db_set(f"crypto_order:{order_id}", order)
+        if not db_set(f"crypto_order:{order_id}", order):
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    f"Order {order_id} could not be marked cancelled — it is still PENDING and its "
+                    "deposit address is still live. Do not treat it as cancelled; retry shortly."
+                ),
+            ) from None
+        _sync_crypto_order_index(user.sub, order)
         return {"ok": True, "order_id": order_id, "status": "cancelled"}
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to cancel order") from None
+
+
+def _sync_crypto_order_index(user_id: str, order: dict) -> None:
+    """Keep the per-user order index in step with the record that just changed.
+
+    Best-effort on purpose, and loud when it fails. The authoritative key is
+    `crypto_order:{id}` — every reader in the API goes there, which is why a bad
+    index write must not turn a completed cancellation into a 500 (the caller's
+    order really is cancelled, and telling them otherwise would be its own wrong
+    answer). What it must not do is fail quietly: an index that drifts is a future
+    "my orders" page showing a cancelled order as awaiting payment, and the only
+    trace of how that started would be this line.
+    """
+    from api.db_store import db_get, db_set
+
+    key = f"crypto_orders:{user_id}"
+    try:
+        orders = db_get(key)
+    except Exception as exc:  # corrupt stored value — nothing safe to write back
+        logger.error("crypto order %s cancelled but %s could not be read: %s", order.get("order_id"), key, exc)
+        return
+    if not isinstance(orders, list):
+        logger.error(
+            "crypto order %s cancelled but %s is not a list (%r); index left stale",
+            order.get("order_id"),
+            key,
+            type(orders).__name__,
+        )
+        return
+    changed = False
+    for i, row in enumerate(orders):
+        if isinstance(row, dict) and row.get("order_id") == order.get("order_id"):
+            orders[i] = order
+            changed = True
+            break
+    if not changed:
+        # Not an error: an order can be absent from its index (created before the
+        # index existed, or a write that failed then). Say so once, at debug, since
+        # there is nothing to correct.
+        logger.debug("crypto order %s is not in %s; nothing to sync", order.get("order_id"), key)
+        return
+    if not db_set(key, orders, changed_by="billing"):
+        logger.error("crypto order %s cancelled; %s could not be rewritten and is stale", order.get("order_id"), key)

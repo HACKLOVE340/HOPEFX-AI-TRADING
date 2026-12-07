@@ -1,0 +1,547 @@
+{
+ "reference": {
+  "rows": 1090,
+  "first": "2020-01-02 00:00:00+00:00",
+  "last": "2024-07-09 00:00:00+00:00"
+ },
+ "thresholds": {
+  "med_max": 0.0015,
+  "w05_min": 0.9,
+  "coverage_min": 0.9,
+  "violation_max": 0.005
+ },
+ "datasets": {
+  "oanda": {
+   "repo": "bunqi/OANDA_XAUUSD_Gold",
+   "revision": "aeec698ea5214c9a7dcfd8b47767cafade68e1b2",
+   "kind": "H1",
+   "rows_read": 126030,
+   "rows_dropped_at_frozen_cutoff": 14241,
+   "duplicates_dropped": 0,
+   "files_sha256": "856f0d3a93bb6258982939e1c2bc8e0925abd44e454168caa33c13accb20e10e",
+   "integrity": {
+    "bars": 111789,
+    "ohlc_violations": 0,
+    "ohlc_violation_share": 0.0,
+    "non_positive": 0,
+    "first": "2006-03-19 20:00:00+00:00",
+    "last": "2024-07-09 23:00:00+00:00"
+   },
+   "gaps_over_72h": 25,
+   "alignment_table": {
+    "00:00UTC|shift0": {
+     "overlap": 1090,
+     "med": 0.0014549250939804304,
+     "p95": 0.008105830484270047,
+     "w05": 0.9036697247706422,
+     "coverage": 1.0
+    },
+    "00:00UTC|shift1": {
+     "overlap": 1088,
+     "med": 0.005010436028716092,
+     "p95": 0.019414558658743607,
+     "w05": 0.49816176470588236,
+     "coverage": 0.998165137614679
+    },
+    "21:00UTC|shift0": {
+     "overlap": 940,
+     "med": 0.00485812129796126,
+     "p95": 0.021259074257720268,
+     "w05": 0.5106382978723404,
+     "coverage": 0.8623853211009175
+    },
+    "21:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.001272744538777848,
+     "p95": 0.007086915564485641,
+     "w05": 0.908256880733945,
+     "coverage": 1.0
+    },
+    "22:00UTC|shift0": {
+     "overlap": 865,
+     "med": 0.005353923429732843,
+     "p95": 0.021520487821546697,
+     "w05": 0.4682080924855491,
+     "coverage": 0.7935779816513762
+    },
+    "22:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.001300018998125485,
+     "p95": 0.007140929027708921,
+     "w05": 0.9100917431192661,
+     "coverage": 1.0
+    },
+    "17:00NY|shift0": {
+     "overlap": 865,
+     "med": 0.005353923429732843,
+     "p95": 0.021520487821546697,
+     "w05": 0.4682080924855491,
+     "coverage": 0.7935779816513762
+    },
+    "17:00NY|shift1": {
+     "overlap": 1090,
+     "med": 0.001300018998125485,
+     "p95": 0.007140929027708921,
+     "w05": 0.9100917431192661,
+     "coverage": 1.0
+    }
+   },
+   "best": {
+    "alignment": "21:00UTC|shift1",
+    "overlap": 1090,
+    "med": 0.001272744538777848,
+    "p95": 0.007086915564485641,
+    "w05": 0.908256880733945,
+    "coverage": 1.0
+   },
+   "pass": true,
+   "reason": "all thresholds met"
+  },
+  "vichetkao": {
+   "repo": "vichetkao/xauusd_dataset_2026",
+   "revision": "72e87ef64dbdf592ccd7adc169a60ca620b0dce4",
+   "kind": "H1",
+   "rows_read": 100861,
+   "rows_dropped_at_frozen_cutoff": 8884,
+   "duplicates_dropped": 0,
+   "files_sha256": "bc2dfccfcfac61327f3e73dcefcc5dbf7e2df4195ee3bdd7be256020716f9da3",
+   "integrity": {
+    "bars": 91977,
+    "ohlc_violations": 0,
+    "ohlc_violation_share": 0.0,
+    "non_positive": 0,
+    "first": "2009-03-15 21:00:00+00:00",
+    "last": "2024-07-09 23:00:00+00:00"
+   },
+   "gaps_over_72h": 27,
+   "alignment_table": {
+    "00:00UTC|shift0": {
+     "overlap": 1090,
+     "med": 0.0014237454901944169,
+     "p95": 0.00812623274684761,
+     "w05": 0.9045871559633027,
+     "coverage": 1.0
+    },
+    "00:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.0050137506553178945,
+     "p95": 0.019403222613654736,
+     "w05": 0.4981651376146789,
+     "coverage": 1.0
+    },
+    "21:00UTC|shift0": {
+     "overlap": 939,
+     "med": 0.004862406531490837,
+     "p95": 0.020886132748345384,
+     "w05": 0.5101171458998935,
+     "coverage": 0.8614678899082568
+    },
+    "21:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.0012177533924987438,
+     "p95": 0.006998100491906546,
+     "w05": 0.9045871559633027,
+     "coverage": 1.0
+    },
+    "22:00UTC|shift0": {
+     "overlap": 865,
+     "med": 0.0053617885448999925,
+     "p95": 0.021277145209427976,
+     "w05": 0.47398843930635837,
+     "coverage": 0.7935779816513762
+    },
+    "22:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.001227818488169219,
+     "p95": 0.0070716724155362376,
+     "w05": 0.908256880733945,
+     "coverage": 1.0
+    },
+    "17:00NY|shift0": {
+     "overlap": 865,
+     "med": 0.0053617885448999925,
+     "p95": 0.021277145209427976,
+     "w05": 0.47398843930635837,
+     "coverage": 0.7935779816513762
+    },
+    "17:00NY|shift1": {
+     "overlap": 1090,
+     "med": 0.001227818488169219,
+     "p95": 0.0070716724155362376,
+     "w05": 0.908256880733945,
+     "coverage": 1.0
+    }
+   },
+   "best": {
+    "alignment": "21:00UTC|shift1",
+    "overlap": 1090,
+    "med": 0.0012177533924987438,
+    "p95": 0.006998100491906546,
+    "w05": 0.9045871559633027,
+    "coverage": 1.0
+   },
+   "pass": true,
+   "reason": "all thresholds met"
+  },
+  "zombitx64": {
+   "repo": "ZombitX64/xauusd-gold-price-historical-data-2004-2025",
+   "revision": "ff6469dc91bad67f3ceea3f1b5e3df1224f26ba7",
+   "kind": "H1",
+   "rows_read": 121823,
+   "rows_dropped_at_frozen_cutoff": 5165,
+   "duplicates_dropped": 0,
+   "files_sha256": "0c3879b748c3252e23bac308f9dcd76428507aa56661c7ae2d7650cd767fa16e",
+   "integrity": {
+    "bars": 116658,
+    "ohlc_violations": 0,
+    "ohlc_violation_share": 0.0,
+    "non_positive": 0,
+    "first": "2004-06-11 07:00:00+00:00",
+    "last": "2024-07-09 23:00:00+00:00"
+   },
+   "gaps_over_72h": 55,
+   "alignment_table": {
+    "00:00UTC|shift0": {
+     "overlap": 1090,
+     "med": 0.0012920345505489372,
+     "p95": 0.006942845822615439,
+     "w05": 0.9128440366972477,
+     "coverage": 1.0
+    },
+    "00:00UTC|shift1": {
+     "overlap": 883,
+     "med": 0.005092836718685656,
+     "p95": 0.019159259592827754,
+     "w05": 0.49263873159682897,
+     "coverage": 0.810091743119266
+    },
+    "21:00UTC|shift0": {
+     "overlap": 1083,
+     "med": 0.004094247365607373,
+     "p95": 0.019166435504736543,
+     "w05": 0.5734072022160664,
+     "coverage": 0.9935779816513761
+    },
+    "21:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.0007612034610231522,
+     "p95": 0.0038578952989001486,
+     "w05": 0.9688073394495413,
+     "coverage": 1.0
+    },
+    "22:00UTC|shift0": {
+     "overlap": 1083,
+     "med": 0.004166217994341581,
+     "p95": 0.01953426759310841,
+     "w05": 0.5678670360110804,
+     "coverage": 0.9935779816513761
+    },
+    "22:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.0010774304629908027,
+     "p95": 0.006031339232325583,
+     "w05": 0.9348623853211009,
+     "coverage": 1.0
+    },
+    "17:00NY|shift0": {
+     "overlap": 1083,
+     "med": 0.004185654008438844,
+     "p95": 0.01903393168534463,
+     "w05": 0.5706371191135734,
+     "coverage": 0.9935779816513761
+    },
+    "17:00NY|shift1": {
+     "overlap": 1090,
+     "med": 0.0009060841664149111,
+     "p95": 0.004415464801214203,
+     "w05": 0.9587155963302753,
+     "coverage": 1.0
+    }
+   },
+   "best": {
+    "alignment": "21:00UTC|shift1",
+    "overlap": 1090,
+    "med": 0.0007612034610231522,
+    "p95": 0.0038578952989001486,
+    "w05": 0.9688073394495413,
+    "coverage": 1.0
+   },
+   "pass": true,
+   "reason": "all thresholds met"
+  },
+  "zombitx64_as_EET": {
+   "repo": "ZombitX64/xauusd-gold-price-historical-data-2004-2025",
+   "revision": "ff6469dc91bad67f3ceea3f1b5e3df1224f26ba7",
+   "kind": "H1",
+   "rows_read": 121823,
+   "rows_dropped_at_frozen_cutoff": 5163,
+   "duplicates_dropped": 0,
+   "files_sha256": "0c3879b748c3252e23bac308f9dcd76428507aa56661c7ae2d7650cd767fa16e",
+   "integrity": {
+    "bars": 116660,
+    "ohlc_violations": 0,
+    "ohlc_violation_share": 0.0,
+    "non_positive": 0,
+    "first": "2004-06-11 04:00:00+00:00",
+    "last": "2024-07-09 23:00:00+00:00"
+   },
+   "gaps_over_72h": 55,
+   "alignment_table": {
+    "00:00UTC|shift0": {
+     "overlap": 1090,
+     "med": 0.0014302348564275702,
+     "p95": 0.008167784105151392,
+     "w05": 0.9055045871559633,
+     "coverage": 1.0
+    },
+    "00:00UTC|shift1": {
+     "overlap": 1089,
+     "med": 0.005039912952897296,
+     "p95": 0.019419175606709502,
+     "w05": 0.49770431588613406,
+     "coverage": 0.9990825688073395
+    },
+    "21:00UTC|shift0": {
+     "overlap": 938,
+     "med": 0.00482459517015027,
+     "p95": 0.021202818693484348,
+     "w05": 0.511727078891258,
+     "coverage": 0.8605504587155963
+    },
+    "21:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.0012747611167900907,
+     "p95": 0.0069348813411615196,
+     "w05": 0.9110091743119266,
+     "coverage": 1.0
+    },
+    "22:00UTC|shift0": {
+     "overlap": 865,
+     "med": 0.0053783284300131795,
+     "p95": 0.021589528857133892,
+     "w05": 0.46705202312138727,
+     "coverage": 0.7935779816513762
+    },
+    "22:00UTC|shift1": {
+     "overlap": 1090,
+     "med": 0.0012920345505489372,
+     "p95": 0.006942845822615439,
+     "w05": 0.9128440366972477,
+     "coverage": 1.0
+    },
+    "17:00NY|shift0": {
+     "overlap": 865,
+     "med": 0.0053783284300131795,
+     "p95": 0.021589528857133892,
+     "w05": 0.46705202312138727,
+     "coverage": 0.7935779816513762
+    },
+    "17:00NY|shift1": {
+     "overlap": 1090,
+     "med": 0.0012920345505489372,
+     "p95": 0.006942845822615439,
+     "w05": 0.9128440366972477,
+     "coverage": 1.0
+    }
+   },
+   "best": {
+    "alignment": "21:00UTC|shift1",
+    "overlap": 1090,
+    "med": 0.0012747611167900907,
+    "p95": 0.0069348813411615196,
+    "w05": 0.9110091743119266,
+    "coverage": 1.0
+   },
+   "pass": true,
+   "reason": "all thresholds met"
+  },
+  "alshahri": {
+   "repo": "alshahri/xauusd-h1-bid-2019-01-01-2023-05-30",
+   "revision": "ce6ca77cbfd61691b512dcf7a22badcba9bbd095",
+   "kind": "H1",
+   "rows_read": 15642,
+   "rows_dropped_at_frozen_cutoff": 0,
+   "duplicates_dropped": 0,
+   "files_sha256": "bdbecd0054240b62c957e21f7a6a6d2e4145d8d6ca3f621ea1ce78feaf557430",
+   "integrity": {
+    "bars": 15642,
+    "ohlc_violations": 0,
+    "ohlc_violation_share": 0.0,
+    "non_positive": 0,
+    "first": "2019-01-01 23:00:00+00:00",
+    "last": "2023-05-29 23:00:00+00:00"
+   },
+   "gaps_over_72h": 23,
+   "alignment_table": {
+    "00:00UTC|shift0": {
+     "overlap": 498,
+     "med": 0.0014535515762751916,
+     "p95": 0.009024326533911605,
+     "w05": 0.8995983935742972,
+     "coverage": 0.45688073394495415
+    },
+    "00:00UTC|shift1": {
+     "overlap": 494,
+     "med": 0.005326047644667209,
+     "p95": 0.02187526108077071,
+     "w05": 0.47368421052631576,
+     "coverage": 0.45321100917431195
+    },
+    "21:00UTC|shift0": {
+     "overlap": 443,
+     "med": 0.0049929198795926055,
+     "p95": 0.022297793072969058,
+     "w05": 0.5011286681715575,
+     "coverage": 0.40642201834862385
+    },
+    "21:00UTC|shift1": {
+     "overlap": 508,
+     "med": 0.0012842997072159967,
+     "p95": 0.008992270118407369,
+     "w05": 0.8799212598425197,
+     "coverage": 0.46605504587155966
+    },
+    "22:00UTC|shift0": {
+     "overlap": 406,
+     "med": 0.005659651284136424,
+     "p95": 0.02293605737554444,
+     "w05": 0.46798029556650245,
+     "coverage": 0.3724770642201835
+    },
+    "22:00UTC|shift1": {
+     "overlap": 508,
+     "med": 0.0012657522740149307,
+     "p95": 0.008927140427272958,
+     "w05": 0.8877952755905512,
+     "coverage": 0.46605504587155966
+    },
+    "17:00NY|shift0": {
+     "overlap": 406,
+     "med": 0.005659651284136424,
+     "p95": 0.02293605737554444,
+     "w05": 0.46798029556650245,
+     "coverage": 0.3724770642201835
+    },
+    "17:00NY|shift1": {
+     "overlap": 508,
+     "med": 0.0012657522740149307,
+     "p95": 0.008927140427272958,
+     "w05": 0.8877952755905512,
+     "coverage": 0.46605504587155966
+    }
+   },
+   "best": {
+    "alignment": "22:00UTC|shift1",
+    "overlap": 508,
+    "med": 0.0012657522740149307,
+    "p95": 0.008927140427272958,
+    "w05": 0.8877952755905512,
+    "coverage": 0.46605504587155966
+   },
+   "pass": false,
+   "reason": "share within 0.5% 0.8877952755905512 < 0.9; coverage 0.466 < 0.9"
+  },
+  "jonus_data": {
+   "repo": "JonusNattapong/xauusd-dataset",
+   "revision": "b514ff412d0149dd4533475cbffb71311d35e10f",
+   "kind": "D1",
+   "rows_read": 3238,
+   "rows_dropped_at_frozen_cutoff": 0,
+   "duplicates_dropped": 0,
+   "files_sha256": "2f921de90bd832391a777665beda68220b9de61acea263a1d86a394323c84b5c",
+   "integrity": {
+    "bars": 3238,
+    "ohlc_violations": 500,
+    "ohlc_violation_share": 0.15441630636195183,
+    "non_positive": 0,
+    "first": "2000-01-03 00:00:00+00:00",
+    "last": "2024-06-28 00:00:00+00:00"
+   },
+   "median_decimals_in_close": 13.0,
+   "best": {
+    "alignment": "date",
+    "overlap": 591,
+    "med": 0.2590907825610529,
+    "p95": 0.6110423815737105,
+    "w05": 0.0,
+    "coverage": 0.5422018348623853
+   },
+   "pass": false,
+   "reason": "median |diff| 0.2590907825610529 > 0.0015; share within 0.5% 0.0 < 0.9; coverage 0.542 < 0.9; OHLC violations 0.1544 > 0.005"
+  },
+  "jonus_full": {
+   "repo": "JonusNattapong/xauusd-dataset",
+   "revision": "b514ff412d0149dd4533475cbffb71311d35e10f",
+   "kind": "D1",
+   "rows_read": 6312,
+   "rows_dropped_at_frozen_cutoff": 328,
+   "duplicates_dropped": 0,
+   "files_sha256": "461889be867dd83645856e49f9b9eaad06f25325abe24d9b1751bc5a016b2042",
+   "integrity": {
+    "bars": 5984,
+    "ohlc_violations": 441,
+    "ohlc_violation_share": 0.07369652406417113,
+    "non_positive": 0,
+    "first": "2000-08-30 00:00:00+00:00",
+    "last": "2024-07-09 00:00:00+00:00"
+   },
+   "median_decimals_in_close": 13.0,
+   "best": {
+    "alignment": "date",
+    "overlap": 1090,
+    "med": 9.689649083099994e-11,
+    "p95": 2.406339072447139e-10,
+    "w05": 1.0,
+    "coverage": 1.0
+   },
+   "pass": false,
+   "reason": "OHLC violations 0.0737 > 0.005"
+  }
+ },
+ "pre2020_cross_source": {
+  "oanda~vichetkao": {
+   "reference_alignment": "22:00UTC|shift0",
+   "best": {
+    "alignment": "22:00UTC|shift0",
+    "overlap": 2070,
+    "med": 0.00023109777351221217,
+    "p95": 0.0008689292246853441,
+    "w05": 1.0,
+    "coverage": 0.9632387156817124
+   }
+  },
+  "oanda~zombitx64": {
+   "reference_alignment": "22:00UTC|shift0",
+   "best": {
+    "alignment": "22:00UTC|shift0",
+    "overlap": 2140,
+    "med": 0.0007267935369275058,
+    "p95": 0.003527462270574877,
+    "w05": 0.9766355140186916,
+    "coverage": 0.9958120055839925
+   }
+  },
+  "vichetkao~zombitx64": {
+   "reference_alignment": "22:00UTC|shift0",
+   "best": {
+    "alignment": "22:00UTC|shift0",
+    "overlap": 2070,
+    "med": 0.000774666901078358,
+    "p95": 0.0035068009075378214,
+    "w05": 0.9748792270531401,
+    "coverage": 0.9985528219971056
+   }
+  },
+  "oanda~zombitx64_as_EET": {
+   "reference_alignment": "22:00UTC|shift0",
+   "best": {
+    "alignment": "22:00UTC|shift0",
+    "overlap": 2059,
+    "med": 0.000267857142857153,
+    "p95": 0.0010436737943471772,
+    "w05": 0.9985429820301117,
+    "coverage": 0.9581200558399255
+   }
+  }
+ }
+}

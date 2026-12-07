@@ -278,31 +278,40 @@ def test_check_blocked_when_kill_switch_active():
     assert "kill_switch" in result.reason
 
 
+def _stub_all_checks(g):
+    """Stub every check the gate defines, discovered from the instance.
+
+    Listing them by hand rots: this file and test_live_trading_gate.py both named
+    a subset, so "all pass" stopped meaning all pass as checks were added and the
+    aggregate tests failed against a correctly working gate.
+    """
+    for name in [n for n in dir(g) if n.startswith("_check_")]:
+        setattr(g, name, lambda _n=name: (True, "ok"))
+    return g
+
+
 def test_check_allowed_when_all_pass():
-    g = LiveTradingGate()
-    g._check_kill_switch = lambda: (True, "ok")
-    g._check_paper_clock = lambda: (True, "ok")
-    g._check_oos_accuracy = lambda: (True, "ok")
-    g._check_sharpe_gate = lambda: (True, "ok")
-    g._check_model_evidence = lambda: (True, "ok")
-    g._check_model_eligibility = lambda: (True, "ok")  # see test_live_trading_gate
-    g._check_feature_flag = lambda: (True, "ok")
+    g = _stub_all_checks(LiveTradingGate())
     result = g.check()
     assert result.allowed
     assert result.reason == ""
 
 
 def test_check_all_checks_evaluated_even_after_first_failure():
-    g = LiveTradingGate()
+    g = _stub_all_checks(LiveTradingGate())
     g._check_kill_switch = lambda: (False, "ks blocked")
     g._check_paper_clock = lambda: (False, "paper blocked")
-    g._check_oos_accuracy = lambda: (True, "ok")
-    g._check_sharpe_gate = lambda: (True, "ok")
     g._check_feature_flag = lambda: (False, "flag off")
     result = g.check()
     assert not result.allowed
-    # 9 checks including active model and realized trade evidence (2026-10-09).
-    assert len(result.checks) == 9
+    # Every defined check ran, and a failure in one does not short-circuit the
+    # rest. This asserted `len(result.checks) == 9`; the gate has since grown to
+    # ten. Set equality against the class states the same invariant and names
+    # any check that silently stops running.
+    defined = {n[len("_check_"):] for n in dir(g) if n.startswith("_check_")}
+    assert defined
+    assert set(result.checks) == defined
+    assert result.checks["feature_flag"]["passed"] is False
 
 
 def test_check_handles_exception_in_check_fn():

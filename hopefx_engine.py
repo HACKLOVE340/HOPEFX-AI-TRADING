@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import math
 import os
@@ -246,7 +247,8 @@ def _router_refusal_is_terminal(reason: object) -> bool:
       ``unauthorized:…`` (``enforce_order_authorization`` refused; the router
       logs it at CRITICAL as "Router BLOCKED order"), ``spread_too_wide:…``,
       ``sentiment_blackout:…``, ``macro_impact_blackout:…`` and
-      ``fia_throttle:…`` (the FIA 3.4 regulatory message throttle).
+      ``fia_throttle:…`` (the FIA 3.4 regulatory message throttle), and
+      ``algo_delegation_disabled:…`` (a large order the router refuses to slice).
     * **Transport gaps**, where nothing was transmitted and the pre-route gates
       already passed to get there — ``no_brokers_available``.
 
@@ -261,6 +263,31 @@ def _router_refusal_is_terminal(reason: object) -> bool:
     if not isinstance(reason, str) or not reason:
         return True
     return reason.strip().split(":", 1)[0] not in _ROUTER_TRANSPORT_GAPS
+
+
+async def _connect_candidate(candidate: Any) -> bool:
+    """Connect a fallback broker; True only for an explicit ``True`` answer.
+
+    ``MT5Broker.connect`` is async: ``if candidate.connect():`` tested a
+    coroutine (always truthy, never awaited), so an unconnected broker was
+    registered with the SmartRouter. A raise, a non-bool or ``False`` refuses.
+    """
+    connect = getattr(candidate, "connect", None)
+    if not callable(connect):
+        return False
+    try:
+        answer = connect()
+        if inspect.isawaitable(answer):
+            answer = await answer
+    except Exception as exc:  # a broker that cannot connect is not registered
+        logger.warning(
+            "SmartRouter: %s connect() raised %s -- not registered", type(candidate).__name__, type(exc).__name__
+        )
+        return False
+    if answer is not True:
+        logger.warning("SmartRouter: %s connect() answered %r -- not registered", type(candidate).__name__, answer)
+        return False
+    return True
 
 
 class HopeFXEngine:
@@ -684,7 +711,21 @@ class HopeFXEngine:
         name = self.broker_name if self.broker_name not in ("oanda", "mt5") else "paper"
         self._broker = BrokerFactory.create_broker(name)
         if self._broker is None:
+            # Say the fallback out loud, and at a level above the success line it replaces.
+            # Measured 2026-11-17: this function logged `Broker ready: <requested venue>`
+            # whether or not the requested venue existed, because `create_broker` answers an
+            # unloadable name with a bare `None` and the paper fallback then filled in. An
+            # operator reading that line of a paper-only process sees a live venue connected.
+            reason = BrokerFactory.availability_report()["unavailable"].get(name)
+            logger.error(
+                "broker %r is not available — %s. The engine is running on `paper` instead: "
+                "no order from this process will reach %r",
+                name,
+                reason or "unknown broker name",
+                name,
+            )
             self._broker = BrokerFactory.create_broker("paper")
+            name = "paper"
         logger.info("Broker ready: %s", name)
 
     # ── main loop ─────────────────────────────────────────────────────────────
@@ -1213,6 +1254,9 @@ class HopeFXEngine:
                     not getattr(closed, "position_id", None)
                     or len(candidates) != len(same_symbol)
                     or not candidates
+                    # An unknown entry price cannot be matched against the broker's
+                    # entry: reconcile it first (owner policy 2026-11-20).
+                    or any(getattr(pos, "price_unknown", False) or pos.entry_price is None for pos in candidates)
                     or not math.isclose(sum(pos.quantity for pos in candidates), exit_quantity, rel_tol=1e-9)
                     or not math.isclose(
                         sum(pos.entry_price * pos.quantity for pos in candidates) / exit_quantity,
@@ -1582,6 +1626,25 @@ class HopeFXEngine:
                 exc,
             )
 
+    def _algo_context_for_router(self):
+        """The SmartRouter algo context, or None unless all three parts exist.
+
+        A large order may run as an algo only when the risk manager (per-child
+        re-approval), the data orchestrator (per-child price) and the position
+        tracker (one aggregated position) are all wired. With None the router
+        refuses large orders (``algo_delegation_disabled``). At defaults this
+        fallback path is live-only and capped at MAX_LIVE_POSITION_SIZE (1.0),
+        below ALGO_LARGE_ORDER_THRESHOLD (10.0), so it never sends a large order.
+        """
+        risk_manager = getattr(self, "_risk_manager", None)
+        orchestrator = getattr(self, "_dl_orchestrator", None)
+        tracker = getattr(self, "_position_tracker", None)
+        if risk_manager is None or orchestrator is None or tracker is None:
+            return None
+        from execution.smart_router import AlgoExecutionContext
+
+        return AlgoExecutionContext(risk_manager=risk_manager, data_orchestrator=orchestrator, fill_sink=tracker)
+
     def _execution_binding_is_safe(self) -> bool:
         """Paper signals may only reach the same canonical simulated broker."""
         if self.trading_mode == "live":
@@ -1829,9 +1892,39 @@ class HopeFXEngine:
                                 symbol,
                                 side,
                             )
-                            if hasattr(broker, "close_position"):
-                                _close = broker.close_position(symbol)
-                                await _close if _inspect.isawaitable(_close) else _close
+                            if not hasattr(broker, "close_position"):
+                                logger.error(
+                                    "Broker cannot close the opposite %s %s — reversal to %s refused",
+                                    pos_side,
+                                    symbol,
+                                    side,
+                                )
+                                return
+                            _close = broker.close_position(symbol)
+                            _close_raw = await _close if _inspect.isawaitable(_close) else _close
+                            # The answer used to be discarded: a refused close
+                            # (False, OANDA's truthy {"status": "rejected"}) was
+                            # reported to risk as closed and the reversal was
+                            # placed on top of the position that stayed open.
+                            from brokers.cancel_outcome import (
+                                CLOSE_CONFIRMED,
+                                CLOSE_REFUSED,
+                                CancelOutcome,
+                                interpret_broker_ack,
+                            )
+
+                            _close_outcome = interpret_broker_ack(_close_raw, CLOSE_CONFIRMED, CLOSE_REFUSED)
+                            if _close_outcome is not CancelOutcome.CONFIRMED:
+                                logger.error(
+                                    "Close of opposite %s %s NOT confirmed (%s: %r) — reversal to %s refused; "
+                                    "reconcile the position before retrying",
+                                    pos_side,
+                                    symbol,
+                                    _close_outcome.name,
+                                    _close_raw,
+                                    side,
+                                )
+                                return
                             risk_manager.notify_position_closed(symbol)
 
             if not hasattr(broker, "place_order"):
@@ -1868,7 +1961,9 @@ class HopeFXEngine:
                 from execution.smart_router import SmartRouter as _SmartRouter
 
                 if self._smart_router is None:
-                    self._smart_router = _SmartRouter()
+                    # Large orders run as an algo only with all three of these
+                    # wired; otherwise the router refuses them (owner decision).
+                    self._smart_router = _SmartRouter(algo_context=self._algo_context_for_router())
                     self._smart_router.add_broker("primary", broker)
                     try:
                         from brokers.factory import BrokerFactory as _BF
@@ -1882,7 +1977,7 @@ class HopeFXEngine:
                                 if _candidate is None or type(_candidate) in _seen_classes:
                                     continue
                                 _seen_classes.add(type(_candidate))
-                                if hasattr(_candidate, "connect") and _candidate.connect():
+                                if await _connect_candidate(_candidate):
                                     self._smart_router.add_broker(_broker_name, _candidate)
                             except Exception as _reg_exc:
                                 logger.debug("SmartRouter: skipping %s (%s)", _broker_name, _reg_exc)
@@ -1902,8 +1997,27 @@ class HopeFXEngine:
                     "sentiment": 0.0,
                     "impact": 0.0,
                     "features": {},
+                    # Proof the order passed the risk gate, and the decision it
+                    # serves: enforce_order_authorization reads both (F0-04G).
+                    "risk_approval_token": getattr(sized, "risk_approval_token", None),
+                    "decision_id": getattr(decision, "decision_id", None),
+                    # A large order run as an algo applies these once, to its one position.
+                    "stop_loss": stop_loss_price,
+                    "take_profit": take_profit_price,
                 }
                 sr_result = await self._smart_router.route_and_execute(sr_request)
+                if sr_result.get("status") == "algo_submitted":
+                    # Handed off: the router re-approves, prices and books every
+                    # child into one position. Nothing is booked here, and no
+                    # direct order may follow.
+                    logger.info(
+                        "SmartRouter: %s %s %.4f handed to the algo layer (algo_id=%s)",
+                        side,
+                        symbol,
+                        quantity,
+                        sr_result.get("algo_id"),
+                    )
+                    return
                 if sr_result.get("status") == "filled":
                     result = sr_result
                     _used_smart_router = True
@@ -1950,6 +2064,24 @@ class HopeFXEngine:
                 return
 
             if not _used_smart_router:
+                # F0-04G: the router's authorization check runs only on its routed
+                # path, after its early no_brokers_available return, so a direct
+                # order skipped it. Run the same check here; a refusal or an
+                # unavailable check sends nothing, in any mode.
+                try:
+                    from invariants import enforcement as _enforcement
+
+                    _auth = _enforcement.enforce_order_authorization(sr_request, consume=True)
+                except Exception as _auth_exc:  # an unavailable control is not permission
+                    logger.error(
+                        "Direct order for %s refused: authorization check raised %s",
+                        symbol,
+                        type(_auth_exc).__name__,
+                    )
+                    return
+                if not _auth.allowed:
+                    logger.critical("Direct order for %s BLOCKED: %s", symbol, _auth.reason)
+                    return
                 _order_coro = broker.place_order(**order_kwargs)
                 result = await _order_coro if _inspect.isawaitable(_order_coro) else _order_coro
 
@@ -1962,7 +2094,12 @@ class HopeFXEngine:
             if isinstance(result, dict):
                 result_status = str(result.get("status", "")).lower()
                 raw_price = result.get("fill_price")
-                raw_quantity = result.get("filled_quantity", quantity if result_status == "filled" else 0)
+                # The EXECUTED size, never the requested one. SmartRouter
+                # verifies and returns it as ``quantity``; adapters use
+                # ``filled_quantity``. A fill that states neither is not booked.
+                raw_quantity = result.get("filled_quantity")
+                if raw_quantity is None:
+                    raw_quantity = result.get("quantity")
             else:
                 status = getattr(result, "status", None)
                 result_status = str(getattr(status, "value", status)).lower()
@@ -1984,6 +2121,7 @@ class HopeFXEngine:
                 or not math.isfinite(filled_quantity)
                 or fill_price <= 0
                 or filled_quantity <= 0
+                or filled_quantity > float(quantity)
             ):
                 logger.error("Broker returned invalid fill details for %s — reconcile before retry", symbol)
                 return
@@ -2155,7 +2293,6 @@ class HopeFXEngine:
         if isinstance(history, list):
             return list(history[-n:])
         return []
-
 
     def _get_status(self) -> dict:
         tl_stats: dict[str, Any] = self._trade_logger.stats if self._trade_logger else {}

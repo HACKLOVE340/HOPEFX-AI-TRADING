@@ -60,7 +60,7 @@ const TrialBanner: React.FC = () => {
       </span>
       <div style={{ display: 'flex', gap: 'var(--space-8)', flexShrink: 0 }}>
         <button
-          onClick={() => navigate('/pricing')}
+          onClick={() => navigate('/upgrade')}
           style={{
             background: urgency ? 'var(--loss)' : 'var(--accent)',
             border: 'none',

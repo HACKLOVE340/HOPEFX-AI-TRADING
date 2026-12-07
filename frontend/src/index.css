@@ -112,6 +112,11 @@
     --nav-row:       32px;
     --sidebar-w:     224px;
     --sidebar-w-collapsed: 60px;
+    /* Referenced by UnifiedChatPage with a literal fallback under a name that
+       was never declared, so the literal was the value and could not follow
+       the theme. Declared here, derived from tokens that do. */
+    --header-h:      56px;
+    --sidebar-bg:    var(--sunken);
     --topbar-h:      56px;
 
     /* ── Support desk semantics ────────────────────────────────────────────
@@ -150,6 +155,21 @@
     --accent-soft:   rgba(201, 169, 106, .14);
     --accent-ink:    #14100a;
     --accent-edge:   #57492e;   /* accent mixed toward border, plain value  */
+
+    /* ── Chat and community only (owner decision 2026-11-23) ──────────────
+       Champagne brass is the accent of the chat surfaces ONLY. The global
+       --accent is unchanged; chat_accent_is_scoped.test.ts pins both. The
+       user's own bubble is neutral; red stays for loss, danger and failure. */
+    --chat-accent:        #cfc7b2;
+    --chat-accent-ink:    #14130f;
+    --chat-accent-soft:   rgba(207, 199, 178, .14);
+    --chat-focus:         #cfc7b2;
+    --chat-bubble-user:   #21262d;
+    --chat-bubble-user-ink: var(--text);
+    --chat-bubble-ai:     var(--raised);
+    --chat-bubble-ai-edge: var(--border);
+    --chat-code-bg:       var(--sunken);
+    --chat-meta:          var(--text-dim);
 
     /* ── The page ground ──────────────────────────────────────────────────
        `AppBackground` is a fixed, inset-0 layer on every authenticated route,
@@ -409,6 +429,7 @@
     --on-gain:              #06230f;
     --on-warn:              #251a02;
     --on-accent:            var(--accent-ink);
+    --on-ai-model:          #140b28;  /* ink on a --ai-model fill        */
     --success:              var(--ok);
     --warning:              var(--warn);
     --coin-usdt:            #26a17b;
@@ -419,6 +440,7 @@
     --font-mono:            'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --fs-1:                 10px;
     --fs-2:                 11px;
+    --fs-2xs:                9px;   /* badge and legend type below --fs-1       */
     --radius-sm:            var(--r-sm);
     --space-11:             11px;
     --space-15:             15px;
@@ -485,6 +507,17 @@
     --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
     --accent-edge:   #c4b285;
+
+    --chat-accent:        #625a46;
+    --chat-accent-ink:    #ffffff;
+    --chat-accent-soft:   rgba(98, 90, 70, .14);
+    --chat-focus:         #625a46;
+    --chat-bubble-user:   #eceae5;
+    --chat-bubble-user-ink: var(--text);
+    --chat-bubble-ai:     var(--raised);
+    --chat-bubble-ai-edge: var(--border);
+    --chat-code-bg:       var(--sunken);
+    --chat-meta:          var(--text-dim);
     --on-danger:     #fff6f6;
     --link:          #7a5a17;
     --focus:  #80652c;
@@ -584,6 +617,7 @@
     --solid:                #0b0e12;
     --on-solid:             #f7f8f9;
     --on-solid-dim:         #b9c0c9;
+    --on-ai-model:          #fbf7ff;
     --on-gain:              #f2fbf6;
     --on-warn:              #fff8e6;
     --coin-usdt:            #26a17b;
@@ -660,6 +694,17 @@
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;
     --accent-edge:   rgba(201, 169, 106, .35);
+
+    --chat-accent:        #cfc7b2;
+    --chat-accent-ink:    #14130f;
+    --chat-accent-soft:   rgba(207, 199, 178, .14);
+    --chat-focus:         #cfc7b2;
+    --chat-bubble-user:   #21262d;
+    --chat-bubble-user-ink: var(--text);
+    --chat-bubble-ai:     var(--raised);
+    --chat-bubble-ai-edge: var(--border);
+    --chat-code-bg:       var(--sunken);
+    --chat-meta:          var(--text-dim);
     --link:          #d9be8c;
     --focus:         #e3c584;
     --ai-model:      #a78bfa;
@@ -713,6 +758,16 @@
   /* Under the light theme the instrument palette steps aside: each token
      inherits the light root value, so the AI pages read as light like the rest. */
 :root[data-theme="light"] [data-surface="ai"] {
+    --chat-accent: inherit;
+    --chat-accent-ink: inherit;
+    --chat-accent-soft: inherit;
+    --chat-focus: inherit;
+    --chat-bubble-user: inherit;
+    --chat-bubble-user-ink: inherit;
+    --chat-bubble-ai: inherit;
+    --chat-bubble-ai-edge: inherit;
+    --chat-code-bg: inherit;
+    --chat-meta: inherit;
     --accent: inherit;
     --accent-edge: inherit;
     --accent-ink: inherit;

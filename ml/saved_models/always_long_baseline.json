@@ -1,0 +1,33 @@
+{
+  "measured_at": "2026-11-18T11:07:31.892818+00:00",
+  "basis": "always long from every bar in the window, held for the horizon",
+  "window_start": "2023-10-24",
+  "window_bars": 764,
+  "horizon": 5,
+  "cost_bps_per_side": 2.5,
+  "always_long": {
+    "n_entries": 759,
+    "mean_net_return": 0.004531724463168932,
+    "win_rate": 0.5915678524374176,
+    "std_net_return": 0.028594263720529898,
+    "sharpe": 1.5848369125571427,
+    "exposure": "always long, one new position every bar"
+  },
+  "limitations": [
+    "Full exposure: one new long every bar, far more than a strategy that is flat between signals.",
+    "Does not model the strategy's own holding periods or trade count; the campaign does not emit per-trade entry bars.",
+    "Uses the gate's 2.5 bps assumption, which is below the 4.106 bps measured from the paper fills, so this baseline is generous to itself."
+  ],
+  "strategy": {
+    "source": "ml/saved_models/paper_evidence.json",
+    "n_trades": 82,
+    "mean_net_return": 0.007411812938609758,
+    "win_rate": 0.5975609756097561,
+    "sharpe": 2.8796888864254573,
+    "sharpe_se": 0.25051907189218403,
+    "long_share": 0.926829268292683
+  },
+  "same_per_trade_horizon_comparison_possible": false,
+  "note": "The two headline figures are NOT like-for-like and must not be subtracted: the baseline averages 759 full-exposure entries while the strategy averages 82 selective ones. They are both reported so a reader can see that the strategy's per-trade advantage comes with roughly a ninth of the exposure, and that neither number alone establishes skill.",
+  "strategy_mean_net_return_retained": 0.007411812938609758
+}

@@ -83,7 +83,9 @@ class _Broker:
             raise ConnectionError("broker connection dropped mid-request")
         if self.close_removes:
             self._positions = [p for p in self._positions if p.id != position_id]
-            return {"realized_pnl": 12.5}
+            # The close route reads the answer through interpret_broker_ack: only an
+            # explicit confirmation is one (a bare P&L dict is an unknown answer).
+            return {"success": True, "realized_pnl": 12.5}
         return {"realized_pnl": 0.0}  # acknowledged, book unchanged
 
 
@@ -119,6 +121,16 @@ def _client(monkeypatch, tmp_path, *, broker=None, isolated=True, mode="paper", 
     if broker is not None:
         registry = _Registry(_Resolution(broker, isolated=isolated, reason="" if isolated else "shared venue account"))
         monkeypatch.setattr("core.account_registry.get_account_registry", lambda: registry)
+
+    # The execute route runs `risk.enforcement.enforce_pre_trade_gates()` (since
+    # 97108ffcf), which refuses 503 "risk manager not initialised" when
+    # `app_state.risk_manager` is None, as it is in a bare test app. Install a real
+    # RiskManager for this test and let monkeypatch put the attribute back; the
+    # route is not made to tolerate a missing one.
+    from core.app_state import app_state
+    from risk.manager import RiskManager
+
+    monkeypatch.setattr(app_state, "risk_manager", RiskManager())
 
     app = FastAPI()
     app.include_router(iv.router, prefix="/api/superadmin")

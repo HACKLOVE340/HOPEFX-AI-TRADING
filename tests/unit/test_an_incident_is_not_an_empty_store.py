@@ -204,6 +204,11 @@ class TestAnUnreadableStoreIsNotAnEmptyOne:
 
     async def test_no_client_configured_is_its_own_reason(self, monkeypatch):
         _install(monkeypatch, None)
+        # The two causes of `None` are told apart by REDIS_URL alone, so this test has to own that
+        # variable: with one set in the ambient environment (a developer's shell, a CI runner that
+        # exports it) the reader answers `redis_unreachable` and the assertion below would be testing
+        # the shell instead of the code.
+        monkeypatch.delenv("REDIS_URL", raising=False)
         entries, unavailable = alerting._read_alert_history()
         assert entries == []
         assert unavailable == "redis_not_configured"

@@ -94,7 +94,13 @@ async def list_templates(
         return {"templates": templates, "total": len(templates)}
     except Exception as e:
         logger.error(f"Failed to list templates: {e}")
-        # Return built-in templates as fallback
+        # Return built-in templates as fallback — deliberately kept, per the standing rule that a
+        # working page is better than a 503 when nobody acts on the difference. What was missing was
+        # the label: the response below now says it is the built-in set, so a user who cannot find
+        # their saved template learns that the builder is down instead of concluding they never
+        # saved one. The `source` keys are asserted in
+        # tests/integration/test_route_truthfulness_sweep.py.
+        # Return built-in templates as a labelled fallback
         built_in = [
             {
                 "id": "smc_breakout",
@@ -139,7 +145,16 @@ async def list_templates(
         ]
         if category:
             built_in = [t for t in built_in if t["category"] == category]
-        return {"templates": built_in, "total": len(built_in)}
+        # The page keeps working — the standing rule is that a best-effort list is not worth a 503 —
+        # but the payload now says which list it is. Without `source` a user cannot tell "you have no
+        # saved templates" from "the builder that stores them is down", and the second one is a bug
+        # report they should file.
+        return {
+            "templates": built_in,
+            "total": len(built_in),
+            "source": "built_in_fallback",
+            "builder_error": e.__class__.__name__,
+        }
 
 
 @router.post("/deploy")

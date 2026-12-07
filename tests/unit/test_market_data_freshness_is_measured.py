@@ -221,6 +221,13 @@ def test_a_temporary_path_is_labelled_rather_than_quoted_as_authority(register, 
     assert "no vendor named" in note
 
 
+def test_the_temporary_path_label_does_not_follow_the_shells_tmpdir(register, tmp_path, monkeypatch):
+    """Measured 2026-12-07: with TMPDIR=/dev/shm the /tmp source lost its caveat on `--write`."""
+    monkeypatch.setattr(register.tempfile, "gettempdir", lambda: "/dev/shm")
+    _provenance(tmp_path, {"bars_added": 187, "source": "/tmp/export.csv", "range": {"from": "a", "to": "b"}})
+    assert "no vendor named" in register._last_price_import(tmp_path)
+
+
 def test_the_placeholder_record_says_nothing(register, tmp_path):
     """The "no import has been made" record must not read as an import."""
     _provenance(tmp_path, {"bars_added": 0, "source": None, "range": {"from": None, "to": None}})

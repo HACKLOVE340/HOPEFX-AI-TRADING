@@ -47,6 +47,7 @@ than passed in.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -124,6 +125,9 @@ class LoopRun:
     observations: list[dict[str, Any]] = field(default_factory=list)
     completed: bool = False
     stopped_reason: str = ""
+    #: The approved AgentSpec this run was governed by, when one was named.
+    #: Recorded so the evidence can identify the authority, not infer it.
+    agent_spec: Any = None
 
     def record(self, phase: str, detail: str) -> None:
         self.steps.append(Step(phase=phase, detail=detail))
@@ -178,11 +182,54 @@ def run_loop(
     operator: str,
     planner: Callable[[LoopContext], Plan],
     budget: LoopBudget | None = None,
+    agent_id: str | None = None,
+    registry: Any = None,
 ) -> LoopRun:
-    """Run one bounded Think → Execute → Monitor → Improve cycle."""
+    """Run one bounded Think → Execute → Monitor → Improve cycle.
+
+    With ``agent_id`` the run is governed by that agent's `AgentSpec` in the
+    process-wide registry (`ai.agent.registry.get_agent_registry`, or
+    ``registry`` when a caller passes one):
+
+    * the agent must resolve for execution (approved) BEFORE the planner is
+      asked anything — otherwise the run stops with ``agent_not_approved``;
+    * every tool the planner chooses must also pass ``authorize_tool`` for that
+      agent, after the department allowlist and before the bus — a denial stops
+      the run with ``agent_tool_not_permitted`` and is recorded in the trace;
+    * the spec bounds the run: ``timeout_seconds`` caps ``max_seconds`` and
+      ``max_budget`` (floored) caps ``max_tool_calls``; the stricter of spec and
+      caller wins.
+
+    Without ``agent_id`` nothing here runs and the loop behaves as before.
+    """
     budget = budget or LoopBudget()
     permitted = permitted_actions(department)
     run = LoopRun(department=department, goal=goal)
+    _span_start_monotonic = time.monotonic()
+    if agent_id is not None:
+        from ai.agent.registry import AgentRegistryError, get_agent_registry
+
+        registry = get_agent_registry() if registry is None else registry
+        try:
+            spec = registry.resolve_for_execution(agent_id)
+        except AgentRegistryError as exc:
+            run.record("govern", f"refused: agent {agent_id!r} may not run: {exc}")
+            run.stopped_reason = "agent_not_approved"
+            _remember(run)
+            return run
+        budget = LoopBudget(
+            max_steps=budget.max_steps,
+            max_tool_calls=max(0, min(budget.max_tool_calls, math.floor(spec.max_budget))),
+            max_seconds=min(budget.max_seconds, float(spec.timeout_seconds)),
+        )
+        run.record(
+            "govern",
+            f"agent {agent_id!r} v{spec.version} approved; bounds: "
+            f"{budget.max_tool_calls} tool call(s), {budget.max_seconds}s",
+        )
+        # Kept so the evidence journal can name the authority that ran, rather
+        # than deriving it back out of a trace string.
+        run.agent_spec = spec
     context = LoopContext(
         department=department,
         goal=goal,
@@ -237,6 +284,18 @@ def run_loop(
             run.record("think", f"refused: {plan.action} is not permitted for {department}")
             run.stopped_reason = "planner_chose_a_forbidden_action"
             break
+
+        # The agent's own spec, when one governs this run. Never skipped: a
+        # denial is recorded and ends the run before anything reaches the bus.
+        if agent_id is not None:
+            from ai.agent.registry import AgentRegistryError
+
+            try:
+                registry.authorize_tool(agent_id, plan.action, raise_on_deny=True)
+            except AgentRegistryError as exc:
+                run.record("govern", f"refused: {exc}")
+                run.stopped_reason = "agent_tool_not_permitted"
+                break
 
         if run.tool_calls >= budget.max_tool_calls:
             run.stopped_reason = "tool_call_budget_exhausted"
@@ -304,7 +363,90 @@ def run_loop(
         run.stopped_reason = run.stopped_reason or "step_budget_exhausted"
 
     _remember(run)
+    _journal(run, operator=operator, budget=budget)
+    _emit_invoke_agent_span(run, agent_id=agent_id, start_monotonic=_span_start_monotonic)
     return run
+
+
+def _emit_invoke_agent_span(run: LoopRun, *, agent_id: str | None, start_monotonic: float) -> None:
+    """Best-effort `invoke_agent` GenAI-semconv-shaped span (observability
+    only; see `ai.gateway.genai_semconv`). Purely additive: it must never
+    fail or slow the run it is observing, and records only identifying
+    metadata -- never the goal, a tool argument or an observation.
+
+    Duration is measured with `time.monotonic()`, matching every other
+    duration in this module (the deadline, `remaining_seconds`), rather than
+    the wall clock `genai_semconv` itself uses for the span's start/end
+    timestamps -- those two clocks are independent on purpose.
+    """
+    try:
+        from ai.gateway.genai_semconv import emit_agent_invocation_span
+
+        duration_ms = max(time.monotonic() - start_monotonic, 0.0) * 1_000
+        emit_agent_invocation_span(
+            agent_id=agent_id or run.department,
+            department=run.department,
+            success=run.completed,
+            duration_ms=duration_ms,
+        )
+    except Exception:
+        logger.debug("ai.agent: invoke_agent span emission failed for %s", run.department, exc_info=True)
+
+
+def _journal(run: LoopRun, *, operator: str, budget: LoopBudget) -> None:
+    """Record the run as governed-task evidence, with its data provenance.
+
+    `_remember` above writes a trace to department memory; this writes the
+    answerable account to the governed-task journal, which is what the
+    `/api/ai-core/governed-tasks` surface reads. Both are kept because they
+    answer different questions and neither can be reconstructed from the other.
+
+    A journal failure never fails the run: the work already happened, and
+    losing the record of it is an audit problem, not a reason to discard a
+    correct result. It is logged at ERROR so it cannot pass unnoticed.
+    """
+    try:
+        from ai.governed_tasks import Observation, from_loop_run, get_journal
+        from ai.live_provenance import classify
+
+        observations = []
+        for item in run.observations:
+            value = item.get("value")
+            # The provenance block lives inside the tool's `summary` (tools return
+            # `{summary: {...provenance...}, bars: [...]}`), not at the top level.
+            # Reading only the top level silently recorded every observation as
+            # `unknown`, which is the failure this whole module exists to catch.
+            block = None
+            if isinstance(value, dict):
+                block = value.get("provenance") or (value.get("summary") or {}).get("provenance")
+            available = bool(isinstance(value, dict) and value.get("available") is True)
+            observations.append(
+                Observation(
+                    tool=str(item.get("tool") or ""),
+                    available=available,
+                    provenance_class=str((block or {}).get("class") or classify(None)),
+                    counts_as_live_price=bool((block or {}).get("counts_as_live_price")),
+                    source=str((block or {}).get("source") or "unknown"),
+                    detail={"keys": sorted(value)[:12]} if isinstance(value, dict) else {},
+                )
+            )
+
+        spec = getattr(run, "agent_spec", None)
+        task = from_loop_run(
+            run,
+            agent_spec=spec,
+            approved_by=getattr(spec, "owner", None),
+            bounds={
+                "max_steps": budget.max_steps,
+                "max_tool_calls": budget.max_tool_calls,
+                "max_seconds": budget.max_seconds,
+            },
+            observations=observations,
+        )
+        task.operator = operator
+        get_journal().append(task)
+    except Exception as exc:
+        logger.error("governed-task journal write failed for %s: %s", run.department, exc)
 
 
 def _remember(run: LoopRun) -> None:

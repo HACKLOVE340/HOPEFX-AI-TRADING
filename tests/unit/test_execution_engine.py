@@ -465,8 +465,9 @@ class TestExecutionEngine:
         report = await engine.execute(req)
 
         assert report.success is False
-        assert report.status == ExecutionStatus.ERROR
-        assert "BROKER_ERROR" in report.message
+        # The exception may follow a send the venue accepted: unknown, not a refusal.
+        assert report.status == ExecutionStatus.UNKNOWN
+        assert "SUBMISSION_UNKNOWN" in report.message
 
     @pytest.mark.asyncio
     async def test_never_raises_to_caller(self):

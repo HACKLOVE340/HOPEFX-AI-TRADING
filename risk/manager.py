@@ -29,6 +29,8 @@ Position sizing formula
   impact_f    = 1 - impact_score * IMPACT_SCALE
   dd_f        = 1 - (current_dd / MAX_DD) * DD_SCALE
   final_size  = base_size * quality_f * sentiment_f * impact_f * dd_f
+  final_size *= vol_f   ONLY when RISK_VOL_TARGETING_ENABLED is true (default off);
+                        vol_f = clip(target / forecast, 0, 2.0), risk/vol_targeting.py
   final_size  = clamp(final_size, MIN_SIZE, MAX_SIZE)
 """
 
@@ -51,6 +53,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from invariants.enforcement import enforce_pre_trade
+from risk import vol_targeting as _vol_targeting
 
 if TYPE_CHECKING:
     from risk.drawdown_tracker import DrawdownTracker
@@ -64,7 +67,56 @@ logger = logging.getLogger(__name__)
 # environments that only set INITIAL_BALANCE don't start with a 90% drawdown.
 _ACCOUNT_EQUITY = float(os.getenv("RISK_ACCOUNT_EQUITY") or os.getenv("INITIAL_BALANCE") or "100000")
 _MAX_POSITION_PCT = float(os.getenv("RISK_MAX_POSITION_PCT", "0.05"))
+
+# The superadmin emergency risk grant, written by `api/superadmin/nuclear_controls.py` and read
+# here — the reading is the whole of the finding `SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED`: the
+# key existed, the status page displayed it, and no decision consulted it.
+
+# `risk/` may not import `cache/`: `package_register.toml` records the layering and
+# `scripts/ci/gate_package_ownership.py` fails the tree on an unregistered edge, because adding a
+# dependency should be a reviewed architectural decision rather than a quiet expansion of the graph.
+# So the store arrives from the composition root (`core/startup_factories.py::init_risk_manager`,
+# which is allowed to know both), in the same shape this module already uses for
+# `add_threshold_listener`: a module-level registry, set once at startup.
+_risk_override_provider: Any | None = None
+
+
+def set_risk_override_provider(provider: Any | None) -> None:
+    """Register the zero-arg callable that returns the sync store holding the grant.
+
+    Passing None unregisters, which is what tests do; there is no attempt to make this thread-safe
+    or once-only because the startup path is the only writer and it runs before traffic.
+    """
+    # A deliberate process-wide seam, shaped like the threshold listeners above; this tree's ruff
+    # config does not enable the global-statement rule, so no exemption is claimed either.
+    global _risk_override_provider
+    _risk_override_provider = provider
+
+
+def risk_override_provider_registered() -> bool:
+    """Whether the trade path can currently see the store at all.
+
+    Exposed because "the override is not enforcing anything" has to be answerable from outside the
+    class: the status page and the register's probe both need to tell `unwired` from `no grant`.
+    """
+    return _risk_override_provider is not None
+
+
+_RISK_OVERRIDE_KEY = "superadmin:nuclear:risk_override"
+# A grant longer than this is not an emergency control, it is a new default — and a widened risk
+# budget that nobody re-reads is the shape of the control that gets forgotten. A grant asking for
+# more is refused rather than silently truncated, because truncating changes what was agreed.
+_RISK_OVERRIDE_MAX_HOURS = float(os.getenv("RISK_OVERRIDE_MAX_HOURS", "4"))
 _MIN_POSITION_PCT = float(os.getenv("RISK_MIN_POSITION_PCT", "0.001"))
+
+
+def _vol_targeting_enabled() -> bool:
+    """RISK_VOL_TARGETING_ENABLED, read on every sizing call. Default FALSE (owner decision 2026-12-06).
+
+    Only an explicit true/1/yes/on turns it on; anything else — unset, empty,
+    or a value nobody meant — leaves sizing exactly as it was.
+    """
+    return os.getenv("RISK_VOL_TARGETING_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
 # ── Threshold listeners ───────────────────────────────────────────────────────
@@ -77,6 +129,43 @@ _MIN_POSITION_PCT = float(os.getenv("RISK_MIN_POSITION_PCT", "0.001"))
 #: logged here, and nothing it returns is read. A listener cannot delay, alter or
 #: prevent a halt.
 _THRESHOLD_LISTENERS: list[Any] = []
+
+
+#: Late-bound hooks for the drift gate, filled by whoever owns the drift source.
+#:
+#: `risk` may not import `ml` (package_register.toml records `risk`'s imports, and
+#: `ml` is not among them — the dependency runs the other way: `ml` may import
+#: `risk`). A risk manager that reached into the drift package would invert that.
+#:
+#: So the source is registered into here instead. This is not a subscription that
+#: can be forgotten: an unregistered hook is READ at decision time and reported by
+#: name, and `core.startup_factories` registers it on every cold start beside the
+#: other ML wiring. If that wiring ever stops running, the log says the drift
+#: state is unmeasured rather than pretending the model is fine.
+_DRIFT_HOOKS: dict[str, Any] = {}
+
+
+def register_drift_hooks(
+    *,
+    detector_source: Any = None,
+    serves_symbol: Any = None,
+) -> None:
+    """Register the drift source the risk manager reads at decision time.
+
+    ``detector_source`` returns the drift detector (or None). ``serves_symbol``
+    answers whether a monitored model trades a given instrument, and exists
+    because a drift verdict keyed on `xgb_horizon5_v3` must not be attributed to
+    an unrelated pair.
+    """
+    if detector_source is not None:
+        _DRIFT_HOOKS["detector"] = detector_source
+    if serves_symbol is not None:
+        _DRIFT_HOOKS["serves_symbol"] = serves_symbol
+
+
+def clear_drift_hooks() -> None:
+    """Remove the hooks. For tests and for an explicit teardown."""
+    _DRIFT_HOOKS.clear()
 
 
 def add_threshold_listener(listener: Any) -> None:
@@ -195,6 +284,11 @@ class PositionSizingResult:
     sentiment_f: float = 1.0  # sentiment scaling factor
     impact_f: float = 1.0  # macro impact scaling factor
     dd_f: float = 1.0  # drawdown scaling factor
+    # Volatility-targeting factor actually applied (1.0 when off or on fallback),
+    # and what it was computed from: state (off / active / fallback:<reason>),
+    # factor, forecast_vol, target_vol, data_age_days, sessions, floor_hits.
+    vol_f: float = 1.0
+    vol_targeting: dict[str, Any] = field(default_factory=lambda: {"state": "off"})
     lineage_id: str = ""
     # Proof this sizing passed the full risk gate — copied onto the Order so the
     # OMS can refuse any order that never went through risk (No Unauthorized Trade).
@@ -598,7 +692,17 @@ class RiskManager:
         lineage_store=None,
         initial_balance: float | None = None,
         halt_state_file: Any | None = None,
+        account_scope: str | None = None,
+        daily_bar_provider: Any | None = None,
     ) -> None:
+        # Volatility targeting reads CLOSED daily OHLC bars through this callable,
+        # `provider(symbol) -> bars` (see risk/vol_targeting.py for the shape). No
+        # production construction site passes one yet: with the switch on and no
+        # provider, sizing falls back to factor 1.0 and says so at ERROR.
+        self._daily_bar_provider = daily_bar_provider
+        # D2: a manager scoped to one account (a personal paper account) halts
+        # that account only; it never activates the process-wide kill switch.
+        self._account_scope = account_scope
         self._orch = orchestrator
         self._lineage = lineage_store
         self._config = config or RiskConfig()
@@ -872,6 +976,26 @@ class RiskManager:
             return mid_price - sl_dist, mid_price + tp_dist
         return mid_price + sl_dist, mid_price - tp_dist
 
+    def _default_stop_for(self, direction: Any, entry: float) -> tuple[float | None, str]:
+        """``(stop, "")`` from the configured default distance, or ``(None, reason)``.
+
+        Same source as the master control loop's protective stop:
+        ``calculate_stop_loss`` reading ``RiskConfig.default_stop_loss_pct``.
+        """
+        from core.side import UnknownSideError, normalise_side
+
+        try:
+            side = normalise_side(direction)
+        except UnknownSideError:
+            return None, f"direction {direction!r} is not a BUY or a SELL"
+        pct = self._config.default_stop_loss_pct
+        if isinstance(pct, bool) or not isinstance(pct, int | float) or not math.isfinite(pct) or not 0 < pct < 100:
+            return None, f"default_stop_loss_pct {pct!r} is not a usable percentage"
+        stop = self.calculate_stop_loss(entry, side)
+        if not math.isfinite(stop) or stop <= 0 or (side == "BUY") != (stop < entry):
+            return None, f"default stop {stop!r} is not on the protective side of {entry!r}"
+        return stop, ""
+
     @staticmethod
     def _numeric_or_none(v: Any) -> float | None:
         """Return *v* as a float only if it is genuinely a finite int/float.
@@ -967,6 +1091,169 @@ class RiskManager:
             self._state.open_positions = max(0, self._state.open_positions - 1)
             count = self._state.open_positions
         logger.info("Position closed for %s — open_positions=%d", symbol, count)
+
+    def risk_override(self) -> dict[str, Any]:
+        """The live superadmin risk grant, resolved from the store at decision time.
+
+        Returned shape is always a dict, so a caller never has to branch on `None` and never
+        mistakes "absent" for "unreadable":
+
+        * ``{"state": "live", "cap_pct": float, "expires_at": str, "granted_by": str}``
+        * ``{"state": "none"}`` — nothing stored;
+        * ``{"state": "expired", "expires_at": ...}`` — stored but past its expiry;
+        * ``{"state": "unusable", "reason": str}`` — stored, and refused: no parseable expiry, an
+          expiry beyond `_RISK_OVERRIDE_MAX_HOURS`, or no positive widening value;
+        * ``{"state": "unreachable", "reason": str}`` — the store itself did not answer;
+        * ``{"state": "unwired", "reason": "no_provider_registered"}`` — the process never registered
+          a store, which is the shape of "the control is silently off" and so gets its own state.
+
+        The reading is a fresh Redis `get` on every call, deliberately: a cached grant is a
+        permanent grant with extra steps, and the expiry only means anything if it is checked at
+        the moment of the decision. A store failure never widens anything — the ceiling stays where
+        the config put it, which is the fail-closed direction for a *risk budget*.
+
+        Units are stated because they are the easy way to be 100× wrong:
+        `max_position_size_pct` and `fraction`/`max_risk_fraction` are fractions of equity
+        (0.08 = 8%), while `max_risk_pct`/`risk_pct` are percents, divided by 100 here. A key the
+        route does not know is not guessed at.
+        """
+        provider = _risk_override_provider
+        if provider is None:
+            # Nothing was wired, so nothing is widened. Fail-closed is the safe direction for a risk
+            # budget, but it is also a control quietly disabled, which is the defect this finding was —
+            # so it is logged, reported as its own state, and asserted by a test that the production
+            # composition root registers the provider.
+            logger.warning(
+                "risk_override: no override provider is registered (see `risk.manager.set_risk_override_provider`), "
+                "so a stored grant cannot be honoured and the configured ceiling stands"
+            )
+            return {"state": "unwired", "reason": "no_provider_registered"}
+        try:
+            rc = provider()
+        except Exception as exc:
+            logger.warning("risk_override: the store raised while reading the grant: %s", exc)
+            return {"state": "unreachable", "reason": f"{type(exc).__name__}: {exc}"}
+        if rc is None:
+            # The provider answered, and what it said is "no server". That is not evidence that no
+            # grant exists, so it is a different state from `unwired` and a different one from `none`.
+            logger.warning("risk_override: no Redis client, so no stored grant can be honoured")
+            return {"state": "unreachable", "reason": "no_redis_client"}
+
+        try:
+            raw = rc.get(_RISK_OVERRIDE_KEY)
+        except Exception as exc:
+            logger.warning("risk_override: grant unreadable: %s", exc)
+            return {"state": "unreachable", "reason": f"{type(exc).__name__}: {exc}"}
+        if raw is None:
+            return {"state": "none"}
+        try:
+            payload = json.loads(raw) if isinstance(raw, (str, bytes, bytearray)) else raw
+        except Exception as exc:
+            logger.warning("risk_override: grant holds unreadable JSON: %s", exc)
+            return {"state": "unusable", "reason": f"json: {type(exc).__name__}"}
+        if not isinstance(payload, dict) or not payload:
+            return {"state": "unusable", "reason": "not_an_object"}
+
+        cap = self._override_cap(payload)
+        if cap is None:
+            logger.warning(
+                "risk_override: refused — no usable widening in %s (keys seen: %s)",
+                _RISK_OVERRIDE_KEY,
+                sorted(payload),
+            )
+            return {"state": "unusable", "reason": "no_cap", "keys": sorted(payload)}
+
+        expires_raw = payload.get("expires_at")
+        if not expires_raw:
+            logger.warning(
+                "risk_override: refused — the grant carries no `expires_at`, and a permanent "
+                "widening of the risk budget is the defect this control exists to avoid"
+            )
+            return {"state": "unusable", "reason": "no_expiry"}
+        try:
+            expires = datetime.fromisoformat(str(expires_raw))
+        except Exception as exc:
+            logger.warning("risk_override: refused — `expires_at` is unparseable (%s): %s", expires_raw, exc)
+            return {"state": "unusable", "reason": "bad_expiry"}
+        if expires.tzinfo is None:
+            # A naive expiry is compared against a naive clock by whoever reads it next, and the
+            # two differ by hours on a server set to anything but UTC. Refuse instead of guessing.
+            logger.warning("risk_override: refused — `expires_at` carries no offset: %s", expires_raw)
+            return {"state": "unusable", "reason": "naive_expiry"}
+
+        now = datetime.now(expires.tzinfo)
+        if expires <= now:
+            logger.warning("risk_override: grant expired at %s — the configured ceiling is back in force", expires_raw)
+            return {
+                "state": "expired",
+                "expires_at": str(expires_raw),
+                "expired_for_hours": round((now - expires).total_seconds() / 3600, 2),
+            }
+        horizon = (expires - now).total_seconds() / 3600
+        if horizon > _RISK_OVERRIDE_MAX_HOURS:
+            logger.warning(
+                "risk_override: refused — the grant runs %.2f h, beyond the %.2f h emergency window",
+                horizon,
+                _RISK_OVERRIDE_MAX_HOURS,
+            )
+            return {"state": "unusable", "reason": "too_long", "hours": round(horizon, 2)}
+
+        return {
+            "state": "live",
+            "cap_pct": cap,
+            "expires_at": str(expires_raw),
+            "granted_by": str(payload.get("set_by") or "unknown"),
+            "hours_left": round(horizon, 2),
+        }
+
+    @staticmethod
+    def _override_cap(payload: dict[str, Any]) -> float | None:
+        """Resolve the grant's widening to a fraction of equity, or refuse it.
+
+        Percent-valued keys are divided here and nowhere else, so a grant that mixes the two
+        (`max_risk_pct: 8` next to `fraction: 0.02`) resolves to the *tighter* value rather than
+        the louder one: `min()` over the keys present. Choosing the smaller of two answers is the
+        only safe tie-break for a limit.
+        """
+        candidates: list[float] = []
+        for key in ("max_position_size_pct", "fraction", "max_risk_fraction"):
+            if key in payload:
+                candidates.append(RiskManager._as_fraction(payload.get(key)))
+        for key in ("max_risk_pct", "risk_pct"):
+            if key in payload:
+                as_pct = RiskManager._as_fraction(payload.get(key))
+                if as_pct is not None:
+                    candidates.append(as_pct / 100.0)
+        usable = [c for c in candidates if c is not None and 0.0 < c <= 1.0]
+        if not usable:
+            return None
+        return min(usable)
+
+    @staticmethod
+    def _as_fraction(value: Any) -> float | None:
+        try:
+            out = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not -float("inf") < out < float("inf"):  # NaN and either infinity cannot be a limit
+            return None
+        return out
+
+    def effective_position_cap_pct(self) -> tuple[float, dict[str, Any] | None]:
+        """The per-position ceiling in force: the environment ceiling, tightened by config.
+
+        Returns ``(cap_pct, override)``. `override` is always None: a stored superadmin grant
+        changes no ceiling. Owner decision 2026-11-29, taken when the arena lineage was merged:
+        `e283a479d` registered the grant's store so that a live grant RAISED this cap above config
+        and env, and that behaviour was not carried into the merged branch. This restores what
+        `36d87ebb0` did (the grant was read by the status page only). The resolver
+        `risk_override()` is kept so the status page can still say what is stored and in what
+        state. The callers (`size_order`, both bodies of `check_modify_order`, `get_status`) are
+        unchanged: their widening branches only run when this returns an override, so they do
+        not run. Re-enabling a widening needs a new owner decision; see
+        `SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED` in docs/audit/CORRECTION_REGISTER.md §4.
+        """
+        return min(_MAX_POSITION_PCT, self._config.max_position_size_pct), None
 
     def size_order(self, signal, equity_override: float | None = None) -> PositionSizingResult:
         """
@@ -1089,6 +1376,15 @@ class RiskManager:
         base_notional = equity * kelly_f * _KELLY_FRACTION
         final_notional = base_notional * quality_f * sentiment_f * impact_f * dd_f
 
+        # Volatility targeting (owner decision 2026-12-06): one more factor in the
+        # chain, BEFORE the position cap and the risk-at-stop cap below, which
+        # still bind. Off by default; while off nothing is called and nothing is
+        # multiplied, so sizing is byte-for-byte what it was.
+        vol_f, vol_details = 1.0, {"state": "off"}
+        if _vol_targeting_enabled():
+            vol_f, vol_details = self._vol_target_factor(symbol)
+            final_notional = final_notional * vol_f
+
         # Cap first, then decide whether what remains is worth trading.
         #
         # This used to be max(equity * _MIN_POSITION_PCT, ...), which lifted a
@@ -1103,7 +1399,30 @@ class RiskManager:
         # applied — a limit accepted, stored, reported back by get_limits(), and
         # never enforced. Config may tighten the ceiling, never loosen it.
         # See docs/HARDENING_BACKLOG.md S1-13.
-        position_cap_pct = min(_MAX_POSITION_PCT, self._config.max_position_size_pct)
+        position_cap_pct, _override = self.effective_position_cap_pct()
+        if _override is not None:
+            # Said three places, because a widened risk budget that is invisible is the failure
+            # this whole control was accused of: the log line for the operator on call, the
+            # threshold event for whoever is listening, and the lineage refusal channel below.
+            logger.warning(
+                "size_order: superadmin risk override in force — position cap widened to %.2f%% "
+                "(granted by %s, expires %s, %.2f h left)",
+                position_cap_pct * 100,
+                _override["granted_by"],
+                _override["expires_at"],
+                _override["hours_left"],
+            )
+            _emit_threshold(
+                {
+                    "event": "risk_override_applied",
+                    "decision": "position_cap_widened",
+                    "cap_pct": position_cap_pct,
+                    "symbol": self._signal_symbol(signal),
+                    "granted_by": _override["granted_by"],
+                    "expires_at": _override["expires_at"],
+                    "measurement_status": "measured",
+                }
+            )
         final_notional = min(final_notional, equity * position_cap_pct)
 
         # Cap loss-at-the-stop, not just exposure. Notional is what is on the
@@ -1114,6 +1433,18 @@ class RiskManager:
         # See docs/HARDENING_BACKLOG.md S1-14.
         _entry = float(getattr(signal, "tick_mid", 0.0) or 0.0)
         _sl = self._numeric_or_none(getattr(signal, "stop_loss_price", None))
+        _caller_sl = _sl
+        if _sl is None and math.isfinite(_entry) and _entry > 0:
+            # ONE stop distance (owner decision): without a caller stop the stop is
+            # the one the master loop attaches, calculate_stop_loss ->
+            # RiskConfig.default_stop_loss_pct. An unusable setting or an unknown
+            # direction refuses; there is no second source to fall back to.
+            _sl, _stop_problem = self._default_stop_for(direction, _entry)
+            if _sl is None:
+                return self._with_vol(
+                    self._zero_sizing(symbol, direction, lineage_id, f"stop:{_stop_problem}"),
+                    vol_details,
+                )
         if _sl is not None and _entry > 0:
             stop_distance = abs(_entry - _sl)
             if stop_distance > 0:
@@ -1134,11 +1465,14 @@ class RiskManager:
 
         _min_notional = equity * _MIN_POSITION_PCT
         if final_notional < _min_notional:
-            return self._zero_sizing(
-                symbol,
-                direction,
-                lineage_id,
-                f"below_min_position:{final_notional:.2f}<{_min_notional:.2f}",
+            return self._with_vol(
+                self._zero_sizing(
+                    symbol,
+                    direction,
+                    lineage_id,
+                    f"below_min_position:{final_notional:.2f}<{_min_notional:.2f}",
+                ),
+                vol_details,
             )
 
         raw_mid = getattr(signal, "tick_mid", 0.0)
@@ -1154,19 +1488,35 @@ class RiskManager:
                 "size_order: tick_mid missing or zero for %s — returning zero size",
                 symbol,
             )
-            return self._zero_sizing(symbol, direction, lineage_id, "tick_mid_unavailable")
+            return self._with_vol(
+                self._zero_sizing(symbol, direction, lineage_id, "tick_mid_unavailable"),
+                vol_details,
+            )
         mid_price = raw_mid
         quantity = final_notional / mid_price
         if not math.isfinite(quantity) or quantity <= 0:
             # The belt behind the gates: an infinite notional, a pathological
             # factor, anything that survives above must not become an order.
-            return self._zero_sizing(symbol, direction, lineage_id, "quantity:non_finite")
+            return self._with_vol(
+                self._zero_sizing(symbol, direction, lineage_id, "quantity:non_finite"),
+                vol_details,
+            )
 
         # ── Stop / TP ──────────────────────────────────────────────────────
-        spread = getattr(signal, "tick_spread", 1.0)
-        atr_proxy = max(spread * 10, mid_price * 0.005)
-        stop_loss_usd, take_profit_usd = self._compute_stop_take(direction, mid_price, atr_proxy)
-        risk_usd = quantity * atr_proxy
+        # The stop reported is the stop the size was computed against: the
+        # caller's, else the configured default (calculate_stop_loss). This used
+        # to be an ATR proxy, max(spread * 10, mid * 0.005) -- about 0.5% at
+        # 3,300 -- while the master loop attached 2%, so size and stop disagreed.
+        stop_loss_usd = _sl
+        stop_distance = abs(mid_price - stop_loss_usd)
+        caller_tp = self._numeric_or_none(getattr(signal, "take_profit_price", None))
+        if _caller_sl is not None and caller_tp is not None:
+            take_profit_usd = caller_tp
+        else:
+            # Target at the default payoff Kelly assumes, measured from this stop.
+            tp_dist = stop_distance * _DEFAULT_REWARD_RISK
+            take_profit_usd = mid_price + tp_dist if stop_loss_usd < mid_price else mid_price - tp_dist
+        risk_usd = quantity * stop_distance
 
         sized = PositionSizingResult(
             symbol=symbol,
@@ -1178,6 +1528,8 @@ class RiskManager:
             sentiment_f=round(sentiment_f, 4),
             impact_f=round(impact_f, 4),
             dd_f=round(dd_f, 4),
+            vol_f=vol_f,
+            vol_targeting=vol_details,
             stop_loss_usd=round(stop_loss_usd, 4),
             take_profit_usd=round(take_profit_usd, 4),
             risk_usd=round(risk_usd, 2),
@@ -1187,6 +1539,18 @@ class RiskManager:
             # any order lacking it (No Unauthorized Trade).
             risk_approval_token=f"rat-{lineage_id}",
         )
+
+        # Register what this token approves (RISK-AUD-04): symbol, side, quantity
+        # and issue time, checked by every enforce_order_authorization call.
+        from risk import approval_tokens
+
+        if not approval_tokens.issue(sized.risk_approval_token, symbol, direction, sized.quantity):
+            logger.error(
+                "size_order: could not bind approval token for %s %s qty=%s; the order will be refused in enforce mode",
+                direction,
+                symbol,
+                sized.quantity,
+            )
 
         self._sizing_history.append(
             {
@@ -1199,6 +1563,8 @@ class RiskManager:
                 "sentiment_f": sentiment_f,
                 "impact_f": impact_f,
                 "dd_f": dd_f,
+                "vol_f": vol_f,
+                "vol_state": vol_details.get("state"),
                 "kelly_f": kelly_f,
                 "timestamp": datetime.now(UTC).isoformat(),
             }
@@ -1207,7 +1573,8 @@ class RiskManager:
         self._write_sizing_lineage(sized)
 
         logger.info(
-            "SIZED %s %s qty=%.4f notional=$%.0f kelly=%.3f qual=%.3f sent=%.3f imp=%.3f dd=%.3f",
+            "SIZED %s %s qty=%.4f notional=$%.0f kelly=%.3f qual=%.3f sent=%.3f imp=%.3f dd=%.3f "
+            "vol=%.3f vol_state=%s vol_fc=%s vol_tgt=%s vol_age_d=%s",
             direction,
             symbol,
             sized.quantity,
@@ -1217,8 +1584,67 @@ class RiskManager:
             sentiment_f,
             impact_f,
             dd_f,
+            vol_f,
+            vol_details.get("state"),
+            vol_details.get("forecast_vol"),
+            vol_details.get("target_vol"),
+            vol_details.get("data_age_days"),
         )
         return sized
+
+    @staticmethod
+    def _with_vol(result: PositionSizingResult, vol_details: dict[str, Any]) -> PositionSizingResult:
+        """A refusal reached after the vol factor was computed carries what it was computed from."""
+        result.vol_targeting = vol_details
+        return result
+
+    def set_daily_bar_provider(self, provider: Any | None) -> None:
+        """Wire (or unwire) the daily-bar source volatility targeting reads."""
+        self._daily_bar_provider = provider
+
+    def _vol_target_factor(self, symbol: str) -> tuple[float, dict[str, Any]]:
+        """The volatility-targeting factor for ``symbol`` and what it was computed from.
+
+        Only called with RISK_VOL_TARGETING_ENABLED on, and outside ``_state_lock``
+        (the provider may do I/O). Never raises and never sizes up on a failure:
+        whatever cannot be computed (no provider, provider error, short, stale or
+        malformed history, a non-finite or out-of-range factor) gives 1.0 —
+        today's sizing — logs at ERROR with the reason, and puts the reason in
+        the result's ``vol_targeting["state"]``.
+        """
+        provider = self._daily_bar_provider
+        if provider is None:
+            decision = _vol_targeting.VolTargetDecision(state="fallback:no_provider")
+        else:
+            try:
+                bars = provider(symbol)
+            except Exception as exc:
+                decision = _vol_targeting.VolTargetDecision(state=f"fallback:provider_error:{type(exc).__name__}")
+            else:
+                try:
+                    decision = _vol_targeting.evaluate(bars, now=datetime.now(UTC).timestamp())
+                except Exception as exc:  # evaluate() promises not to raise; sizing does not rely on the promise
+                    decision = _vol_targeting.VolTargetDecision(state=f"fallback:error:{type(exc).__name__}")
+
+        details = decision.as_details()
+        state = str(decision.state)
+        factor = decision.factor
+        finite = isinstance(factor, (int, float)) and math.isfinite(factor)
+        if state == "active" and not (finite and 0.0 <= factor <= _vol_targeting.MAX_FACTOR):
+            state = f"fallback:factor_out_of_range:{factor!r}"
+        if state != "active":
+            if not state.startswith("fallback:"):
+                state = f"fallback:{state}"
+            # Owner decision: a fallback is today's sizing. Never above 1.0.
+            factor = 1.0
+            logger.error(
+                "size_order: volatility targeting is ON but unavailable for %s — %s; vol factor 1.0 (no size-up)",
+                symbol,
+                state,
+            )
+        details["state"] = state
+        details["factor"] = float(factor)
+        return float(factor), details
 
     # ── Factor-aware position scaling ─────────────────────────────────────────
 
@@ -1403,7 +1829,10 @@ class RiskManager:
         take_profit_price: float | None = None,
         volatility: float = 0.0,
         data_quality: float | None = None,
-        **kwargs,
+        *,
+        price: float | None = None,
+        tick_ts: int | None = None,
+        existing_positions: list[Any] | None = None,
     ) -> PositionSizingResult:
         """
         Convenience wrapper around size_order() for callers that supply
@@ -1416,6 +1845,17 @@ class RiskManager:
         ``data_quality`` is the caller's own measurement of the market data
         behind this decision, if it has one. When omitted, sizing uses the
         orchestrator's tick confidence and refuses if that is unavailable.
+
+        ``price`` is accepted as an alias for ``entry_price`` (legacy
+        callers). ``tick_ts`` carries the age of the market data this
+        signal was derived from, so the pre-trade staleness invariant has
+        something to measure. ``existing_positions`` is accepted so
+        callers can supply portfolio context; it is recorded for
+        portfolio-level exposure checks.
+
+        The signature is explicit — no ``**kwargs`` — so a mis-named
+        argument raises ``TypeError`` instead of vanishing silently.
+        See docs/HARDENING_BACKLOG.md S1-08.
 
         Returns a PositionSizingResult with an additional .approved property
         and .recommended_size alias for downstream consumers.
@@ -1432,7 +1872,7 @@ class RiskManager:
         effective_confidence = float(signal_strength) if confidence == _DEFAULT_CONFIDENCE else float(confidence)
 
         # Accept ``price`` as an alias for ``entry_price`` (legacy callers)
-        effective_entry = float(entry_price) or float(kwargs.pop("price", 0.0))
+        effective_entry = float(entry_price) or float(price or 0.0)
 
         # tick_ts carries the age of the market data this signal was derived
         # from, so the pre-trade staleness invariant has something to measure.
@@ -1444,7 +1884,7 @@ class RiskManager:
             confidence=effective_confidence,
             probability=probability,
             tick_mid=effective_entry,
-            tick_ts=kwargs.pop("tick_ts", None),
+            tick_ts=tick_ts,
             stop_loss_price=stop_loss_price,
             take_profit_price=take_profit_price,
             # Callers that have measured their data quality (backtests,
@@ -1531,11 +1971,24 @@ class RiskManager:
             self._pnl_history.append(pnl)
 
     def update_equity(self, equity: float) -> None:
+        # Fail CLOSED on an equity reading that cannot be measured (RISKSTATE-001b).
+        # NaN defeats every `dd >= limit` comparison and max() would carry it into
+        # the peak, so it must never reach the state; it halts instead.
+        try:
+            valid = equity is not None and math.isfinite(float(equity)) and float(equity) > 0
+        except (TypeError, ValueError):
+            valid = False
+        if not valid:
+            logger.critical("RiskManager.update_equity: invalid equity=%r — halting.", equity)
+            self._halt_trading(f"invalid_equity:{equity!r}")
+            return
         with self._state_lock:
             self._state.update_equity(equity)
-        # Keep precise DrawdownTracker in sync (thread-safe internally)
+        # Keep precise DrawdownTracker in sync (thread-safe internally). Its result
+        # is read: a breach it reports halts trading here (only tightens).
+        dd_result = None
         if self._dd_tracker is not None:
-            self._dd_tracker.update(equity=equity)
+            dd_result = self._dd_tracker.update(equity=equity)
         # Auto-halt when drawdown limits are breached.
         if not self._halt:
             with self._state_lock:
@@ -1554,6 +2007,17 @@ class RiskManager:
                 # the 60%-of-limit warning had never fired outside a test.
                 # A warning only: it changes no state the gates read.
                 self._evaluate_amber(dd)
+        # The tracker's own breach verdict, read after the manager's checks so a
+        # more specific auto_halt reason is kept when both fire (only tightens).
+        if (
+            not self._halt
+            and dd_result is not None
+            and (getattr(dd_result, "total_breach", False) is True or getattr(dd_result, "daily_breach", False) is True)
+        ):
+            self._halt_trading(
+                "drawdown_tracker_breach:"
+                f"total={getattr(dd_result, 'total_breach', None)},daily={getattr(dd_result, 'daily_breach', None)}"
+            )
 
     @property
     def current_drawdown(self) -> float:
@@ -1594,13 +2058,32 @@ class RiskManager:
         account_balance: float,
         pip_value: float = 10.0,
     ) -> tuple:
-        """Validate a modify-order request against current risk limits.
+        """Validate a modify-order request against the ceiling sizing used.
 
-        Delegates to DrawdownTracker.check_modify when available, otherwise
-        performs a simple notional-risk check.
+        Both paths — the tracker's and this class's own — are handed the ONE number
+        `size_order` used, `effective_position_cap_pct()`: the environment limit, tightened by
+        config (a stored superadmin grant does not widen it; owner decision 2026-11-29). This
+        method used to delegate to
+        `DrawdownTracker.check_modify` and let that re-read `RISK_MAX_POSITION_SIZE_PCT`
+        for itself, so a deployment that configured its ceiling through `RiskConfig` (which is
+        how the app wires risk, and which is what `get_limits()` reports back) had a
+        modification measured against 5 % while the config said otherwise — and an override
+        that widened an open order did not widen a modification at all. The tracker branch is
+        the production branch: `__init__` builds a tracker unless that import raises, so
+        testing this method with `_dd_tracker = None` proves the fallback and nothing else.
 
         Returns (allowed: bool, reason: str).
         """
+        cap_pct, _override = self.effective_position_cap_pct()
+        if _override is not None:
+            # Said here as well as in `size_order`, because the operator on call reads whichever
+            # refusal comes back and needs to know a grant was in force when it was produced.
+            logger.warning(
+                "check_modify_order: superadmin risk override in force — ceiling %.2f%% (granted by %s, %.2f h left)",
+                cap_pct * 100,
+                _override.get("granted_by", "unknown"),
+                _override.get("hours_left", -1),
+            )
         if self._dd_tracker is not None:
             return self._dd_tracker.check_modify(
                 current_equity=current_equity,
@@ -1608,14 +2091,15 @@ class RiskManager:
                 lots=lots,
                 account_balance=account_balance,
                 pip_value=pip_value,
+                max_risk_pct=cap_pct,
             )
         # Fallback: simple notional risk check
         risk_usd = new_stop_loss_distance * lots * pip_value
         risk_pct = risk_usd / account_balance if account_balance > 0 else 0.0
-        if risk_pct > self._config.max_position_size_pct:
+        if risk_pct > cap_pct:
             return (
                 False,
-                f"risk {risk_pct * 100:.2f}% exceeds limit {self._config.max_position_size_pct * 100:.1f}%",
+                f"risk {risk_pct * 100:.2f}% exceeds limit {cap_pct * 100:.1f}%",
             )
         return (True, "OK")
 
@@ -1909,6 +2393,13 @@ class RiskManager:
                 "reason": reason,
             }
         )
+        if getattr(self, "_account_scope", None):
+            logger.critical(
+                "RiskManager: account %s halted (%s) -- scoped halt, global kill switch NOT activated",
+                self._account_scope,
+                reason,
+            )
+            return
         # Fire the app-level kill switch so all subsystems see the halt.
         try:
             from kill_switch import get_kill_switch
@@ -2003,8 +2494,7 @@ class RiskManager:
         outage.
         """
         try:
-            import asyncio
-
+            from core.task_handles import spawn
             from notifications import get_alert_engine
 
             engine = get_alert_engine()
@@ -2015,12 +2505,11 @@ class RiskManager:
             async def _send() -> None:
                 await engine.send_alert("warning", message)
 
-            # Post onto a running loop if one exists; otherwise fire sync.
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(_send())
-            except RuntimeError:
-                asyncio.run(_send())
+            # Post onto a running loop if one exists; otherwise run it now. `spawn` keeps
+            # a strong reference while the alert is in flight (the loop's own reference
+            # is weak, so a bare `create_task` could be collected before sending) and
+            # logs a failed send at ERROR, which the `except` below cannot see.
+            spawn(_send(), name="risk_telegram_alert")
         except Exception as exc:  # nosec B110 — notification must never crash risk
             logger.debug("Telegram alert suppressed: %s", exc)
 
@@ -2796,6 +3285,206 @@ class RiskManager:
             return f"kill_switch:unreadable:{exc}"
         return None
 
+    #: Drift states that mean "checked, and the model no longer matches".
+    _DRIFT_MEASURED_BAD = frozenset({"drift_detected"})
+
+    #: Drift states that mean "checked, and it matches".
+    _DRIFT_MEASURED_GOOD = frozenset({"stable"})
+
+    @staticmethod
+    def _is_live_routing() -> bool:
+        """Whether this process would route an order to a real-money venue.
+
+        Owner decision OD-04 (2026-11-14): the unmeasured-drift policy differs by
+        destination, so the refusal must know the destination. The test is about
+        *where an order would go*, not about which broker class is wired: a paper
+        account at a live venue is still paper money, and `FEATURE_LIVE_TRADING`
+        being absent for a real-money account is the configuration error
+        `core.live_trading_gate` already blocks earlier. So the only state that
+        permits the relaxed policy is one that positively says "paper".
+
+        Fails CLOSED: anything unreadable is treated as live.
+        """
+        try:
+            import os
+
+            if os.getenv("FEATURE_LIVE_TRADING", "false").strip().lower() == "true":
+                return True
+            broker = os.getenv("BROKER_TYPE", "paper").strip().lower()
+            if broker not in ("paper", ""):
+                return True
+            env_raw = os.getenv("OANDA_ENVIRONMENT", "").strip().lower()
+            if env_raw == "live":
+                return True
+            practice = os.getenv("OANDA_PRACTICE", "").strip().lower()
+            if practice in ("false", "0", "no", "off"):
+                return True
+            return os.getenv("TRADING_MODE", "").strip().lower() == "live"
+        except Exception:
+            return True
+
+    def _drift_refusal(self, symbol: str) -> str | None:
+        """A reason to refuse because the model behind *symbol* has drifted, or None.
+
+        Drift was measured and reported — `ml/drift_detector` tracks every
+        monitored model and `/superadmin` shows the states — and then nothing
+        consumed it. A model whose live output has measurably stopped matching
+        the distribution it was validated on kept producing signals at full size,
+        which is the case this gate exists for: the numbers were visible and the
+        trading did not change.
+
+        Policy (owner decision OD-04, 2026-11-14), which differs by destination
+        because "we could not check" and "we checked and it is broken" are
+        different facts and only the second is evidence of a problem:
+
+        * ``drift_detected`` -> refuse EVERYWHERE. The reference exists, the live
+          window is large enough to test, and the test says the model no longer
+          matches. Paper losses are how the next mistake gets paid for cheaply;
+          continuing to trade a model you know has broken spends that budget on
+          something you were already told about.
+        * unmeasured — ``warming_up`` / ``reference_insufficient`` /
+          ``not_monitored`` / ``unmeasured``, no source registered, the source
+          raising, the detector missing, the report unreadable, or a state this
+          code does not recognise -> **refuse for LIVE**, **allow for PAPER**
+          with an explicit warning. Live money must not be staked on a model
+          whose behaviour is currently unknown; paper is exactly where an
+          unmeasured model should be accumulating the window that will measure
+          it. The warning is not decoration: it is the only signal that a
+          strategy is running unverified.
+
+        This REPLACES the previous "allow on unknown everywhere" policy for the
+        live path. That policy was defensible while there was no live path; the
+        moment one exists, "unknown" and "verified fine" must not be the same
+        answer at the point of order.
+
+        An unrecognised *status string* is treated as unmeasured rather than as
+        stable. The previous code spelled out four statuses it considered fine
+        and let everything else through by falling off the end of the function —
+        so a detector that grew a fifth state would have had it silently treated
+        as healthy. Enumerating the safe cases and defaulting to refuse-on-live
+        inverts that.
+
+        A **read at decision time**, like the kill switch: no callback to
+        register, so no subscription that can be forgotten.
+        """
+        try:
+            live = self._is_live_routing()
+        except Exception as exc:
+            # Deciding whether an order is live must never be the thing that
+            # crashes the order path. Fail closed: treat it as live.
+            logger.error(
+                "RiskManager: could not determine whether this process routes live (%s); "
+                "treating it as live and refusing on unmeasured drift.",
+                exc,
+            )
+            live = True
+
+        def _unmeasured(detail: str) -> str | None:
+            """Why an unmeasured state does or does not refuse."""
+            if not live:
+                logger.warning(
+                    "RiskManager: %s for %s — PAPER trading continues on an UNMEASURED "
+                    "drift state. This is a missing measurement, not a detected "
+                    "problem, but it is not a clean bill of health either.",
+                    detail,
+                    symbol,
+                )
+                return None
+            logger.error(
+                "RiskManager: %s for %s — refusing the order because this process "
+                "could route to a real-money venue and the model's drift state is "
+                "UNMEASURED (OD-04: paper allowed, live blocked).",
+                detail,
+                symbol,
+            )
+            return f"model_drift_unmeasured:{symbol}"
+
+        source = _DRIFT_HOOKS.get("detector")
+        if source is None:
+            return _unmeasured("no drift source is registered (`core.startup_factories` registers it)")
+        try:
+            detector = source()
+        except Exception as exc:
+            return _unmeasured(f"the drift source raised ({exc})")
+        if detector is None:
+            return _unmeasured("the drift source produced no detector")
+
+        # Which tracker speaks for this symbol? The drift detector keys models,
+        # not instruments, so any monitored model that trades this symbol is
+        # taken to describe it. When none matches, there is nothing measured
+        # about this symbol and the answer is "no refusal", not "unknown symbol".
+        models: list[str] = []
+
+        def _canonical(value: str) -> str:
+            """Letters and digits only, upper-cased: `XAU_USD` -> `XAUUSD`."""
+            return "".join(c for c in str(value).upper() if c.isascii() and c.isalnum())
+
+        try:
+            report = detector.get_all_drift()
+            for row in report.get("drift_reports") or []:
+                name = str(row.get("model") or "")
+                if not name:
+                    continue
+                # `XAU_USD` vs `xgb_horizon5_v3`: the gold models are named
+                # after the task, not the pair, so a pure substring test
+                # would miss every one of them. Fall back to the registry to
+                # decide whether the model actually serves this symbol.
+                if (
+                    symbol
+                    and _canonical(symbol) not in _canonical(name)
+                    and not self._model_serves_symbol(name, symbol)
+                ):
+                    continue
+                models.append(name)
+        except Exception as exc:
+            return _unmeasured(f"the drift states could not be read ({exc})")
+
+        if not models:
+            # No tracker describes this symbol. That is an absent measurement, not
+            # a clean one: nothing about this symbol has been checked.
+            return _unmeasured("no drift report covers this symbol")
+
+        drifted: list[str] = []
+        unmeasured: list[str] = []
+        for name in models:
+            try:
+                row = detector.get_drift_report(name) or {}
+            except Exception as exc:
+                unmeasured.append(f"{name}:unreadable({exc})")
+                continue
+            status = str(row.get("status") or "").strip().lower()
+            if status in self._DRIFT_MEASURED_BAD:
+                drifted.append(name)
+            elif status not in self._DRIFT_MEASURED_GOOD:
+                # warming_up / reference_insufficient / not_monitored /
+                # unmeasured / an unrecognised string. Not evidence of health.
+                unmeasured.append(f"{name}:{status or 'no_status'}")
+
+        # A detected drift is a stronger statement than a missing measurement, so
+        # it wins when both are present: report the thing we actually know.
+        if drifted:
+            return f"model_drift:{','.join(sorted(drifted))}"
+        if unmeasured:
+            return _unmeasured(f"drift unmeasured for {','.join(sorted(unmeasured))}")
+        return None
+
+    @staticmethod
+    def _model_serves_symbol(model: str, symbol: str) -> bool:
+        """Whether the registry says *model* trades *symbol*.
+
+        Used only to attribute a drift verdict to an instrument. An unregistered
+        model (a tracker with no registry entry) is not attributed — it cannot be
+        tied to this order, and guessing would refuse trades for a model that has
+        nothing to do with them.
+        """
+        serves = _DRIFT_HOOKS.get("serves_symbol")
+        if serves is None:
+            return False
+        try:
+            return bool(serves(model, symbol))
+        except Exception:
+            return False
+
     def validate_trade(
         self,
         symbol: str,
@@ -2804,11 +3493,19 @@ class RiskManager:
         *,
         size: float | None = None,
         side: str | None = None,
+        price: float | None = None,
     ) -> tuple[bool, str]:
         """Return (allowed, reason) for a proposed trade.
 
         Accepts both ``quantity``/``direction`` and ``size``/``side`` kwargs
         for backwards compatibility.
+
+        ``price`` (keyword-only) is the entry or reference price the caller
+        already holds. The size limit is a DOLLAR limit, so it is compared with
+        the notional ``quantity * price``; it used to be compared with the unit
+        count, which let 8 units of XAU_USD (~26,400 notional) through a 5,000
+        limit. Without a finite positive price the trade is refused: an
+        unpriceable order is an unbounded one.
 
         Checks halt state, open-position count (including _open_positions_list),
         size limit, and daily loss limit.
@@ -2828,17 +3525,34 @@ class RiskManager:
         if self._halt or self._trading_halted:
             return False, f"halted:{self._halt_reason}"
 
+        # A model whose live distribution has measurably drifted stops being a
+        # source of sized orders. Read here, at the one choke point every order
+        # passes through, so no caller can bypass it.
+        drift_reason = self._drift_refusal(symbol)
+        if drift_reason:
+            return False, drift_reason
+
         n_open = len(self._open_positions_list) + self._state.open_positions
         if n_open >= self._config.max_open_positions:
             return False, f"max_positions:{self._config.max_open_positions}"
 
+        if isinstance(qty, bool) or not isinstance(qty, int | float) or not math.isfinite(qty):
+            return False, f"quantity_not_finite:{qty!r}"
+        if isinstance(price, bool) or not isinstance(price, int | float) or not math.isfinite(price) or price <= 0:
+            return False, f"no_price:{price!r} (the size limit is in dollars; an unpriced order cannot be bounded)"
+
         equity = self._state.account_equity
+        if not math.isfinite(equity):
+            return False, "equity_not_finite"
         max_size = equity * self._config.max_position_size_pct
-        if qty > max_size:
-            return False, f"size_too_large:{qty:.2f}>{max_size:.2f}"
+        notional = qty * price
+        if notional > max_size:
+            return False, f"size_too_large:notional {notional:.2f}>{max_size:.2f}"
 
         daily_loss_pct = abs(self._state.daily_pnl) / equity if equity > 0 else 0.0
-        if self._state.daily_pnl < 0 and daily_loss_pct > self._config.max_daily_loss_pct:
+        # ">=": a loss of exactly the limit is refused, as assess, size_order and
+        # update_equity already refuse/halt at it.
+        if self._state.daily_pnl < 0 and daily_loss_pct >= self._config.max_daily_loss_pct:
             return False, f"daily_loss_limit:{daily_loss_pct * 100:.2f}%"
 
         if qty <= 0:
@@ -2861,13 +3575,15 @@ class RiskManager:
         peak = self._state.peak_equity
         current = self._state.account_equity
         dd_pct = (peak - current) / peak if peak > 0 else 0.0
-        if dd_pct > cfg.max_drawdown_pct:
-            violations.append(f"drawdown {dd_pct * 100:.2f}% exceeds limit {cfg.max_drawdown_pct * 100:.1f}%")
+        # ">=": at exactly the limit is a violation, as in assess, size_order,
+        # update_equity and can_open_position.
+        if dd_pct >= cfg.max_drawdown_pct:
+            violations.append(f"drawdown {dd_pct * 100:.2f}% at or over limit {cfg.max_drawdown_pct * 100:.1f}%")
 
         daily_loss_pct = abs(state.daily_pnl) / state.account_equity if state.account_equity > 0 else 0.0
-        if state.daily_pnl < 0 and daily_loss_pct > cfg.max_daily_loss_pct:
+        if state.daily_pnl < 0 and daily_loss_pct >= cfg.max_daily_loss_pct:
             violations.append(
-                f"daily loss {daily_loss_pct * 100:.2f}% exceeds limit {cfg.max_daily_loss_pct * 100:.1f}%"
+                f"daily loss {daily_loss_pct * 100:.2f}% at or over limit {cfg.max_daily_loss_pct * 100:.1f}%"
             )
 
         n_open = len(self._open_positions_list) + state.open_positions
@@ -2894,7 +3610,7 @@ class RiskManager:
             return False, f"Size {size:.2f} exceeds maximum {max_size:.2f}"
 
         daily_loss_pct = abs(self._state.daily_pnl) / equity if equity > 0 else 0.0
-        if self._state.daily_pnl < 0 and daily_loss_pct > self._config.max_daily_loss_pct:
+        if self._state.daily_pnl < 0 and daily_loss_pct >= self._config.max_daily_loss_pct:
             return (
                 False,
                 f"Daily loss limit {self._config.max_daily_loss_pct * 100:.1f}% reached",
@@ -2978,8 +3694,17 @@ class RiskManager:
         }
 
     def get_status(self) -> dict[str, Any]:
-        """Return a full status dict including config and current state."""
-        return {
+        """Return a full status dict including config and current state.
+
+        `effective_position_size_pct` is the number the sizing code will use *now*: the env
+        ceiling tightened by `config.max_position_size_pct`. A stored superadmin grant does not
+        change it (owner decision 2026-11-29), so `risk_override` is None here; the grant's own
+        state is reported by `GET /nuclear/status`.
+        """
+        cap_pct, override = self.effective_position_cap_pct()
+        status = {
+            "effective_position_size_pct": cap_pct,
+            "risk_override": override,
             "config": {
                 "max_position_size_pct": self._config.max_position_size_pct,
                 "max_daily_loss_pct": self._config.max_daily_loss_pct,
@@ -2995,6 +3720,7 @@ class RiskManager:
             "halt": self._halt,
             "halt_reason": self._halt_reason,
         }
+        return status
 
 
 # ── Module-level singleton ────────────────────────────────────────────────────

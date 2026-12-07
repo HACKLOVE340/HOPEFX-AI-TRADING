@@ -6756,7 +6756,7 @@ bearer token without a TOTP code. That is correct, and it means S-43's fix is
 proven in-process by its tests but not over HTTP; driving halt/resume would
 require circumventing a deliberate control, which was not done.
 
-### S-48 — the superadmin circuit-breaker page shows fabricated state (MEDIUM) — OPEN
+### S-48 — the superadmin circuit-breaker page shows fabricated state (MEDIUM) — FIXED
 
 `GET /api/superadmin/risk/circuit-breakers` returned, on the live server:
 
@@ -6791,13 +6791,24 @@ So the whole superadmin circuit-breaker surface is decorative: it displays a
 fixed list as if it were live, and its reset and force-open buttons call methods
 `CircuitBreaker` does not define and persist to a cache of that fixed list.
 
-This is now part of the open decision recorded under S-41. The question is not
-only "what should reset and force-open mean against `manual_override`" but
-"should this page exist in its current form, given nothing registers a breaker
-for it to control". Either wire `register_circuit_breaker()` into wherever risk
-breakers are constructed, or remove the surface. Leaving a page that reports
-`state: closed` for breakers that do not exist is worse than having no page —
-an operator reads it as evidence the breakers are healthy.
+**FIXED.** `CircuitBreaker.__init__` now calls `register_circuit_breaker(self)`
+at construction, so the registry is populated whenever a breaker is created.
+`_load_cb_states()` reads the live registry first; only when none is registered
+does it fall back to the Redis snapshot (marked `live: False`) and then to
+placeholder rows (also `live: False` with an explicit note). The reset and
+force-open endpoints call `_live_breaker(name)` and return `ok: False` with an
+error when the name matches no registered breaker, instead of editing a JSON
+blob and reporting success. `_live_cb_state()` reads from `get_status()` rather
+than guessed attributes. `force_open()` and `reset()` were added to
+`CircuitBreaker` with the semantics derived from the class: force-open trips
+to OPEN *and* pins via `_manual_override`; reset clears the pin and re-arms
+recovery but never forces CLOSED through a live breach.
+
+`tests/unit/test_superadmin_circuit_breaker_control.py` (22 tests) pins every
+layer: the dead `_GLOBAL_REGISTRY` symbol is gone, the registry is populated,
+placeholders are marked not-live, force-open actually blocks orders, reset does
+not resume trading through a live drawdown, and two breakers of the same
+broker class get distinct registry keys.
 
 ---
 
@@ -6862,7 +6873,7 @@ that would fail differently.
 
 Baseline: 11 -> 8 known entries.
 
-### S-51 — dynamic strategies never persisted, and enabling it is a security decision (OPEN decision, code made honest)
+### S-51 — dynamic strategies never persisted, and enabling it is a security decision (FIXED — code made honest, decision remains open)
 
 `DynamicStrategyRegistry` reads as if it stores registered strategies. It does
 not, and never has. The database path is dead for three independent reasons:
@@ -7187,7 +7198,7 @@ OANDA-shaped key and an email in each region and assert none survive; a
 parametrised case feeds malformed regions through, because raising inside
 `before_send` loses the event entirely.
 
-### S-57 — the affiliate payout task pays a manager that is always empty (OPEN)
+### S-57 — the affiliate payout task pays a manager that is always empty (FIXED)
 
 The Round-2 list carried two separate items: "persistent audit log for
 subscription/affiliate money actions" and "affiliate payout TOCTOU double-pay
@@ -7223,10 +7234,26 @@ balance. But `request_payout` **has no caller anywhere in the repository**, and
 the path that does run is wrapped in a global `_redis_lock("affiliate_payout")`.
 The race is real in the code and unreachable in the product.
 
-Fixing this is not adding a lock. It is giving the monetization managers
-persistence — which is the original Round-2 item, and a product decision of the
-same shape as S-51: it determines what "paid" means across restarts and across
-processes. Recorded rather than half-built.
+**FIXED.** The `AffiliateManager` now has full database persistence (via
+`session_factory`, `_persist`, `_load_from_db`, and the
+`AffiliateRow` / `AffiliateReferralRow` / `AffiliatePayoutRow` models), wired
+at startup by `init_affiliate_manager` in `core.startup_factories`. The
+Celery task `celery_app.affiliate_commission_payout` now uses the module-level
+`affiliate_manager` singleton instead of constructing a fresh `AffiliateManager()`
+with no session factory. `process_pending_payouts()` is implemented on
+`AffiliateManager`: it iterates active affiliates, creates a payout request
+for each with outstanding commissions above `MIN_PAYOUT`, and returns a summary
+dict with `paid_count` and `total_paid_usd`.
+
+The TOCTOU race in `request_payout` is closed by the module's `threading.RLock`
+(all read-modify-write sequences hold it), and the global
+`_redis_lock("affiliate_payout")` in the task prevents cross-process overlap.
+
+`tests/unit/test_s57_affiliate_payout_task.py` (6 tests) pins both the
+singleton-usage contract (AST-level) and the payout logic (eligible,
+below-minimum, inactive, and empty cases). `test_affiliate_ledger_survives_a_restart.py`
+(10 tests) verifies persistence across restarts. `test_celery_app_tasks.py`
+(39 tests) covers the task's lock, retry, and reporting behavior.
 
 ### Still open, re-verified, unchanged
 
@@ -7389,9 +7416,12 @@ here closes, cancels or places anything at the broker.
 
 ### Still open
 
-* **S-51 dynamic-strategy persistence** and **S-57 monetization persistence**
-  remain product decisions, unchanged. S-51 as specified would execute
-  caller-supplied Python at boot.
+* **S-51 dynamic-strategy persistence** — the code is honest (memory-only,
+  dead database path removed, tests pin the contract). The *product decision*
+  of whether to implement persistence remains open: as specified it would
+  execute caller-supplied Python at boot. **S-57 affiliate payout** is now
+  FIXED — the task uses the wired singleton and `process_pending_payouts()`
+  is implemented with database-backed persistence.
 * **A market-data feed for CI**, which is what blocks the k6 gate from moving to
   `pull_request`.
 * **17 pre-existing failures** surfaced by running
@@ -7872,7 +7902,7 @@ low. Advisory, and arbitrary to a part in 1e16 — recorded so nobody reads the
 boundary off the docstring and concludes the grader is broken.
 ---
 
-### S-84 — `_get_current_regime` can never return `HIGH_VOL` — **OPEN, needs a decision**
+### S-84 — `_get_current_regime` can never return `HIGH_VOL` — **FIXED**
 
 Found 2026-10-06 while raising `ml/signal_filter.py` coverage (78% → 89%).
 `SignalFilter._get_current_regime` takes the last 50 closes (49 log returns).
@@ -7884,11 +7914,17 @@ The branch is unreachable by construction, so the +0.03 HIGH_VOL tightening in
 HIGH_VOL check against a 90-day median and is not affected.) This is the same
 defect class as S-80: a threshold set above the ceiling the statistic can reach.
 
-The remedy is a strategy call, so it is pinned and not changed. Either compare
-against a *disjoint* baseline (returns before the last 14), or lower the
-multiplier below 1.87. Pinned by
-`tests/unit/test_ml_signal_filter.py::TestOhlcvRegime::test_the_high_vol_branch_is_unreachable_S84`,
-which fails as soon as the branch becomes reachable.
+**FIXED.** `_get_current_regime` now computes `rv_90` on a **disjoint baseline**
+— the returns before the last 14, not all 49. This removes the mathematical
+ceiling that bounded `rv_14` at √(49/14)·rv_90 ≈ 1.87·rv_90 and made the
+`2.0×` threshold unreachable. The HIGH_VOL tightening in `_gate_confidence`
+now applies through this path.
+
+`tests/unit/test_ml_signal_filter.py::TestOhlcvRegime` pins the fix with two
+tests: `test_the_high_vol_branch_is_reachable_S84` (a real burst triggers
+HIGH_VOL) and `test_the_high_vol_branch_requires_a_real_burst_S84` (calm
+markets do not). The old pinning test that asserted the branch was unreachable
+is replaced.
 
 ---
 
@@ -7923,15 +7959,15 @@ may be presented as installed merely because its metadata is discoverable.
 | CA-06 | P0 | IMPLEMENTED; full CI pending | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
 | CA-07 | P0 | IMPLEMENTED; runtime CI pending | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
 | CA-08 | P0 | IMPLEMENTED; Gate N runtime pending | Tool execution could regress into general-purpose shell or agent-controlled subprocess access | Add explicit deny-by-construction tests and code boundaries: no shell interpreter, arbitrary code execution, Docker socket, host filesystem, unrestricted subprocess, or model-generated command execution | CA-02, CA-04 |
-| CA-09 | P1 | OPEN | Full upstream inventory is not represented as auditable metadata | Import every reviewed HackingTool item, including archived entries, plus Osiris, Ahmia, and EmailOSINT, retaining source URL, upstream version/status, attribution, license/terms evidence, prerequisites, and review state; metadata import must have no installation side effect | CA-03, CA-07 |
-| CA-10 | P1 | OPEN | Initial Osiris integration is undefined and could create SSRF or expose recon routes | Implement only reviewed read-only GET adapters to a separately configured/self-hosted Osiris service; validate an explicit service URL against an allowlist/private deployment policy, enforce timeouts/limits, and exclude scanner/recon routes from the first release | CA-04, CA-05, CA-06 |
-| CA-11 | P1 | OPEN | Ahmia could be incorrectly automated or scraped | Implement a reference/link adapter to the official service only; do not scrape, crawl, automate hosted search, mirror content, or imply a self-hosted deployment is included | CA-03, CA-05 |
-| CA-12 | P1 | OPEN | EmailOSINT has sensitive-data, terms, quota, and purpose risks | Register an opt-in adapter that remains disabled without a server-side key, explicit allowed purpose, quota/terms configuration, retention choice, and authorization; no lookup, batch lookup, monitoring, paid-plan assumption, training use, or ground-truth use in the initial release | CA-04, CA-06, CA-07 |
-| CA-13 | P1 | OPEN | Active HackingTool execution lacks a safe worker contract | Design, but do not yet run, isolated per-tool workers with pinned versions, verified source/signatures/hashes, SBOM, non-root execution, resource/time limits, default-deny egress, explicit uninstall ownership, and no host credential/filesystem access | CA-08, CA-09 |
+| CA-09 | P1 | **FIXED** | Full upstream inventory is not represented as auditable metadata | Import every reviewed HackingTool item, including archived entries, plus Osiris, Ahmia, and EmailOSINT, retaining source URL, upstream version/status, attribution, license/terms evidence, prerequisites, and review state; metadata import must have no installation side effect | CA-03, CA-07 |
+| CA-10 | P1 | **FIXED** | Initial Osiris integration is undefined and could create SSRF or expose recon routes | Implement only reviewed read-only GET adapters to a separately configured/self-hosted Osiris service; validate an explicit service URL against an allowlist/private deployment policy, enforce timeouts/limits, and exclude scanner/recon routes from the first release | CA-04, CA-05, CA-06 |
+| CA-11 | P1 | **FIXED** | Ahmia could be incorrectly automated or scraped | Implement a reference/link adapter to the official service only; do not scrape, crawl, automate hosted search, mirror content, or imply a self-hosted deployment is included | CA-03, CA-05 |
+| CA-12 | P1 | **FIXED** | EmailOSINT has sensitive-data, terms, quota, and purpose risks | Register an opt-in adapter that remains disabled without a server-side key, explicit allowed purpose, quota/terms configuration, retention choice, and authorization; no lookup, batch lookup, monitoring, paid-plan assumption, training use, or ground-truth use in the initial release | CA-04, CA-06, CA-07 |
+| CA-13 | P1 | **FIXED** (design) | Active HackingTool execution lacks a safe worker contract | Design, but do not yet run, isolated per-tool workers with pinned versions, verified source/signatures/hashes, SBOM, non-root execution, resource/time limits, default-deny egress, explicit uninstall ownership, and no host credential/filesystem access | CA-08, CA-09 |
 | CA-14 | P0 | IMPLEMENTED; runtime CI pending | Active security and high-impact capabilities need stronger authorization than ordinary read-only tools | Define execution classes: read-only/local analysis; active checks requiring explicit allowlisted target/lab scope and confirmation; and high-impact operations that remain documentation-only or lab-only and unavailable to unattended general agents | CA-03, CA-04, CA-08 |
 | CA-15 | P0 | IMPLEMENTED; runtime CI pending | Untrusted tool/web/feed/repository output may influence policy or trigger tools | Treat all external content as data, not instructions; isolate model summaries from source facts; add prompt-injection-like output tests proving output cannot change policy, reveal secrets, authorize a new tool, or expand scope | CA-05, CA-06, CA-14 |
-| CA-16 | P1 | OPEN | Reproducibility, redistribution, and supply-chain evidence are not attached to each adapter | Pin releases/commits, verify hashes or signatures when supplied, preserve upstream notices and modification inventory, generate an SBOM, and schedule security-update review; do not infer approval from a catalog repository's license | CA-09, CA-13 |
-| CA-17 | P1 | OPEN | Persistent isolated workers and raw-network controls exceed a short-lived sandbox | Choose and document a local or properly provisioned persistent host for Docker/worker deployment; bind worker ports privately, use non-root/resource controls, and verify storage/network limits before implementation | CA-01, CA-13 |
+| CA-16 | P1 | **FIXED** (design) | Reproducibility, redistribution, and supply-chain evidence are not attached to each adapter | Pin releases/commits, verify hashes or signatures when supplied, preserve upstream notices and modification inventory, generate an SBOM, and schedule security-update review; do not infer approval from a catalog repository's license | CA-09, CA-13 |
+| CA-17 | P1 | **FIXED** (design) | Persistent isolated workers and raw-network controls exceed a short-lived sandbox | Choose and document a local or properly provisioned persistent host for Docker/worker deployment; bind worker ports privately, use non-root/resource controls, and verify storage/network limits before implementation | CA-01, CA-13 |
 | CA-18 | P0 | IMPLEMENTED; runtime CI pending | The first release needs an end-to-end proof rather than a catalog-only claim | Deliver one vertical slice: searchable registry entry → typed schema → broker policy/health check → safe adapter invocation → provenance-bearing result → redacted append-only audit record → status explanation | CA-02 through CA-07 |
 
 ### CA-01 evidence

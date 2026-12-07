@@ -119,7 +119,7 @@ class _SGDAdapter:
 
     def _init_clf(self) -> None:
         try:
-            from sklearn.linear_model import SGDClassifier
+            from sklearn.linear_model import SGDClassifier  # type: ignore[import-untyped]
 
             # class_weight="balanced" is incompatible with partial_fit;
             # use equal weights and rely on balanced training data instead.
@@ -138,7 +138,7 @@ class _SGDAdapter:
             # at least _MIN_SAMPLES real updates have been applied.
             _primer_X = np.zeros((2, self._n))
             _primer_y = np.array([0, 1])
-            self._clf.partial_fit(_primer_X, _primer_y, classes=[0, 1])
+            self._clf.partial_fit(_primer_X, _primer_y, classes=[0, 1])  # type: ignore[attr-defined]
             logger.debug("SGD adapter initialised with %d features", self._n)
         except Exception as exc:
             logger.warning("SGD adapter init failed: %s", exc)
@@ -422,7 +422,7 @@ class AdvancedPredictor:
                 return False
 
             try:
-                import joblib
+                import joblib  # type: ignore[import-untyped]
 
                 payload = joblib.load(io.BytesIO(artifact_bytes))  # nosec B301 - digest verified above
                 self._model = payload
@@ -717,7 +717,7 @@ class AdvancedPredictor:
 
         # ── Base model probability ────────────────────────────────────────────
         try:
-            proba = self._model.predict_proba(X)
+            proba = self._model.predict_proba(X)  # type: ignore[union-attr]
             if proba.shape[1] > 1:
                 # Resolve the "buy/positive" class index from model.classes_ when available
                 classes = getattr(self._model, "classes_", None)
@@ -1004,7 +1004,7 @@ class HybridEnsemblePredictor:
             logger.warning("HybridEnsemble: xgboost not available")
 
         try:
-            import torch  # pylint: disable=unused-import  # noqa: F401
+            import torch  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
 
             self._has_lstm = True
         except ImportError:
@@ -1012,7 +1012,7 @@ class HybridEnsemblePredictor:
             logger.debug("HybridEnsemble: torch not available — LSTM disabled")
 
         try:
-            import stable_baselines3  # pylint: disable=unused-import  # noqa: F401
+            import stable_baselines3  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
 
             self._has_rl = True
         except ImportError:
@@ -1173,9 +1173,9 @@ class HybridEnsemblePredictor:
             blended = blended + (0.5 - blended) * _disagree_penalty
             return float(np.clip(blended, 0.0, 1.0))
         return self._blend_probabilities(
-            p_xgb,
-            p_lstm,
-            p_rl,
+            p_xgb,  # type: ignore[arg-type]
+            p_lstm,  # type: ignore[arg-type]
+            p_rl,  # type: ignore[arg-type]
             weights=(w_xgb, w_lstm, w_rl),
             penalty=_disagree_penalty,
         )
@@ -1265,7 +1265,7 @@ class HybridEnsemblePredictor:
         on a held-out validation set.
         """
         from sklearn.linear_model import Ridge
-        from sklearn.preprocessing import StandardScaler
+        from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
         X_meta = np.column_stack([p_xgb, p_lstm, p_rl])
         scaler = StandardScaler()

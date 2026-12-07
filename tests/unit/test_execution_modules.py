@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
+from execution.order_gate import AlwaysAllowGate
+
 UTC = timezone.utc
 
 
@@ -143,26 +145,26 @@ class TestFIXRouter:
     def test_init(self):
         from execution.fix_router import FIXRouter
 
-        r = FIXRouter()
+        r = FIXRouter(gate=AlwaysAllowGate())
         assert not r._running and not r._fix_available
 
     @pytest.mark.asyncio
     async def test_stop_not_running(self):
         from execution.fix_router import FIXRouter
 
-        await FIXRouter().stop()
+        await FIXRouter(gate=AlwaysAllowGate()).stop()
 
     def test_metrics(self):
         from execution.fix_router import FIXRouter
 
-        m = FIXRouter().metrics()
+        m = FIXRouter(gate=AlwaysAllowGate()).metrics()
         assert isinstance(m, dict)
 
     @pytest.mark.asyncio
     async def test_stop_sets_running_false(self):
         from execution.fix_router import FIXRouter
 
-        r = FIXRouter()
+        r = FIXRouter(gate=AlwaysAllowGate())
         r._running = True
         await r.stop()
         assert not r._running
@@ -171,7 +173,7 @@ class TestFIXRouter:
     async def test_breach_listener_exits_via_bus_mock(self):
         from execution.fix_router import FIXRouter
 
-        r = FIXRouter()
+        r = FIXRouter(gate=AlwaysAllowGate())
         r._running = True
 
         async def fake_subscribe(ch):

@@ -15,9 +15,9 @@
  * shown as a dash or an empty state with the reason.
  */
 
+import { useTradingMode } from '../hooks/useTradingMode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { Zap, TrendingUp, ArrowRight } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
 import { CandleChart, type OHLCBar } from '../components/CandleChart';
@@ -67,21 +67,6 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 // ── Trading mode: the same source the sidebar badge uses ─────────────────────
-
-function useTradingMode(): 'paper' | 'live' | null {
-  const { data } = useQuery({
-    queryKey: ['health-live'],
-    queryFn: async () => {
-      const res = await fetch('/api/health/live');
-      if (!res.ok) throw new Error(String(res.status));
-      return (await res.json()) as { trading_mode?: string };
-    },
-    staleTime: 60_000,
-    retry: 1,
-  });
-  if (!data) return null;
-  return data.trading_mode === 'live' ? 'live' : 'paper';
-}
 
 // ── Bars: accept unix seconds or ISO strings, drop anything unusable ─────────
 

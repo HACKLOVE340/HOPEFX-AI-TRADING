@@ -118,7 +118,7 @@
    "path": "/system-status",
    "label": "System Status",
    "group": "core",
-   "hub": "operations",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Live component status, as customers see it."
@@ -137,7 +137,7 @@
    "label": "Terminal",
    "group": "trading",
    "hub": "",
-   "plan": "starter",
+   "plan": "professional",
    "access": "user",
    "description": "The full trading terminal: chart, book, ticket and positions on one surface."
   },
@@ -227,7 +227,7 @@
    "label": "P&L Dashboard",
    "group": "analytics",
    "hub": "analytics",
-   "plan": "starter",
+   "plan": "free",
    "access": "user",
    "description": "Realised and unrealised profit, by day, instrument and strategy."
   },
@@ -391,7 +391,7 @@
    "hub": "community",
    "plan": "free",
    "access": "user",
-   "description": "Talk to other traders in real time."
+   "description": "Unified chat: AI assistant, community, and admin — all in one place."
   },
   {
    "path": "/profile",
@@ -554,6 +554,15 @@
    "plan": "",
    "access": "superadmin",
    "description": "Which model answered, what it cost, and what was refused."
+  },
+  {
+   "path": "/red-team",
+   "label": "Red Team",
+   "group": "admin",
+   "hub": "operations",
+   "plan": "",
+   "access": "admin",
+   "description": "Adversarial probes against the model chain and the risk gates, and what each one found."
   },
   {
    "path": "/support-console",

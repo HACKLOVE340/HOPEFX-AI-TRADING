@@ -19,9 +19,9 @@ import pathlib
 import threading
 
 try:
-    import torch
+    import torch  # type: ignore[import-not-found]
     from torch import nn
-    from torch.utils.data import DataLoader, TensorDataset
+    from torch.utils.data import DataLoader, TensorDataset  # type: ignore[import-not-found]
 
     HAS_TORCH = True
 except ImportError:
@@ -143,7 +143,7 @@ class OnlineLearner:
             self.ewc = EWCRegularizer(model)
         else:
             self.optimizer = None
-            self.ewc = None
+            self.ewc = None  # type: ignore[assignment]
 
         # Experience replay buffer
         self.replay_buffer: deque = deque(maxlen=10000)
@@ -161,8 +161,8 @@ class OnlineLearner:
             self.scheduler = None
 
         # Metrics
-        self.train_losses = []
-        self.validation_accuracies = []
+        self.train_losses = []  # type: ignore[var-annotated]
+        self.validation_accuracies = []  # type: ignore[var-annotated]
 
     def train_step(
         self,
@@ -297,7 +297,7 @@ class EnsemblePredictor:
                 predictions.append(pred.numpy())
 
         # Weighted average
-        predictions = np.array(predictions)
+        predictions = np.array(predictions)  # type: ignore[assignment]
         weighted_pred = np.average(predictions, axis=0, weights=self.weights)
 
         # Uncertainty = variance across models
@@ -395,8 +395,8 @@ class SklearnOnlineLearner:
         self._fitted = False
         self._update_count = 0
         self._reset_count = 0
-        self._model = None
-        self._scaler = None
+        self._model: Any = None
+        self._scaler: Any = None
 
         # EWC anchor: snapshot of model coef_ after stable training
         self._anchor_coef: np.ndarray | None = None
@@ -431,8 +431,8 @@ class SklearnOnlineLearner:
 
     def _init_model(self) -> None:
         try:
-            from sklearn.linear_model import SGDClassifier
-            from sklearn.preprocessing import StandardScaler as _SS
+            from sklearn.linear_model import SGDClassifier  # type: ignore[import-untyped]
+            from sklearn.preprocessing import StandardScaler as _SS  # type: ignore[import-untyped]
 
             self._model = SGDClassifier(
                 loss="log_loss",
@@ -464,7 +464,7 @@ class SklearnOnlineLearner:
             if "timestamp" in frame.columns:
                 timestamps = pd.to_datetime(frame.pop("timestamp"), utc=True, errors="coerce")
             elif isinstance(frame.index, pd.DatetimeIndex):
-                timestamps = pd.to_datetime(frame.index, utc=True, errors="coerce")
+                timestamps = pd.to_datetime(frame.index, utc=True, errors="coerce")  # type: ignore[assignment]
             else:
                 return None
             valid = ~pd.isna(timestamps)
@@ -474,7 +474,7 @@ class SklearnOnlineLearner:
             frame = frame.loc[~frame.index.duplicated(keep="last")]
             cutoff = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
             cutoff = cutoff.tz_localize("UTC") if cutoff.tzinfo is None else cutoff.tz_convert("UTC")
-            return frame.loc[frame.index + _ONLINE_BAR_INTERVAL <= cutoff]
+            return frame.loc[frame.index + _ONLINE_BAR_INTERVAL <= cutoff]  # type: ignore[type-var]
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.warning("SklearnOnlineLearner[%s]: invalid bar timestamps: %s", self.symbol, exc)
             return None
@@ -507,7 +507,9 @@ class SklearnOnlineLearner:
             # Log returns (last 20 bars)
             if "close" in bars.columns:
                 closes = window["close"].values.astype(float)
-                log_ret = np.nan_to_num(np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0)[
+                log_ret = np.nan_to_num(
+                    np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0
+                )[  # type: ignore[arg-type]
                     -20:
                 ]
                 vol = float(np.nan_to_num(np.std(log_ret), nan=0.0)) if len(log_ret) > 1 else 0.0
@@ -804,9 +806,9 @@ class SklearnOnlineLearner:
     def _save(self) -> None:
         import pathlib as _pl
 
-        import joblib as _jl
+        import joblib as _jl  # type: ignore[import-untyped]
 
-        _safe_path = _assert_safe_model_path(_pl.Path(self.persist_path))
+        _safe_path = _assert_safe_model_path(_pl.Path(self.persist_path))  # type: ignore[arg-type]
         _safe_path.parent.mkdir(parents=True, exist_ok=True)
         _jl.dump(self, _safe_path, compress=3)
         _write_model_signature(_safe_path)
@@ -1057,8 +1059,8 @@ class XGBoostOnlineModel:
         return meta
 
     def _fit_sync(self, X: np.ndarray, y: np.ndarray) -> ModelMetadata:
-        from sklearn.metrics import roc_auc_score
-        from sklearn.model_selection import train_test_split
+        from sklearn.metrics import roc_auc_score  # type: ignore[import-untyped]
+        from sklearn.model_selection import train_test_split  # type: ignore[import-untyped]
         from xgboost import XGBClassifier
 
         n_samples, n_features = X.shape

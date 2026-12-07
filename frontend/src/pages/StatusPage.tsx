@@ -13,6 +13,8 @@ import type { LucideIcon } from 'lucide-react';
 interface ComponentStatus {
   status: 'healthy' | 'degraded' | 'unhealthy' | 'unknown';
   message: string;
+  /** Exception TYPE (never its message) when a probe could not read its component. */
+  reason?: string;
   response_time_ms?: number | null;
 }
 
@@ -26,7 +28,8 @@ interface StatusData {
 
 interface HistoryDay {
   date: string;
-  uptime_pct: number;
+  /** null = no measurement recorded for that day ("no data"), never an implied 100. */
+  uptime_pct: number | null;
 }
 
 interface FeedOutageStatus {
@@ -143,6 +146,15 @@ const UptimeBar: React.FC<{ history: HistoryDay[] }> = ({ history }) => (
   <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-end', height: 32, marginTop: 'var(--space-12)' }}>
     {history.map((day) => {
       const pct = day.uptime_pct;
+      if (pct === null || pct === undefined || !Number.isFinite(pct)) {
+        return (
+          <div
+            key={day.date}
+            title={`${day.date}: no data`}
+            style={{ flex: 1, height: 4, background: 'var(--text-muted)', opacity: 0.4, borderRadius: 2, minWidth: 2 }}
+          />
+        );
+      }
       const h = Math.max(4, Math.round(32 * pct / 100));
       const bg = pct >= 99 ? 'var(--ok)' : pct >= 90 ? 'var(--warn)' : 'var(--failed)';
       return (
@@ -277,9 +289,13 @@ const StatusPage: React.FC = () => {
 
   // Compute 30-day uptime from history
   const last30 = history.slice(-30);
-  const avg30 = last30.length
-    ? last30.reduce((s, d) => s + d.uptime_pct, 0) / last30.length
-    : 100;
+  // Only measured days count: a day with no data is neither 100% nor 0%.
+  const measured30 = last30
+    .map((d) => d.uptime_pct)
+    .filter((p): p is number => typeof p === 'number' && Number.isFinite(p));
+  const avg30: number | null = measured30.length
+    ? measured30.reduce((s, p) => s + p, 0) / measured30.length
+    : null;
 
   return (
     <PageShell {...shell}>
@@ -533,7 +549,7 @@ const StatusPage: React.FC = () => {
       <div style={styles.uptimeCard}>
         <div style={{ display: 'flex', gap: 'var(--space-32)', marginBottom: 'var(--space-16)' }}>
           <div>
-            <div style={styles.uptimeValue}>{avg30.toFixed(2)}%</div>
+            <div style={styles.uptimeValue}>{avg30 === null ? 'No data' : `${avg30.toFixed(2)}%`}</div>
             <div style={styles.uptimeLabel}>30-day uptime</div>
           </div>
           <div>

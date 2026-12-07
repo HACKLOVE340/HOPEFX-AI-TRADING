@@ -28,6 +28,8 @@ see more than an operator can.
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import importlib
 import logging
 import time
@@ -521,6 +523,119 @@ def _watch_host_pressure() -> Observation | None:
     )
 
 
+def _watch_kill_switch_state() -> Observation | None:
+    """Spec §11 redteam: the trading halt is engaged and nobody has said why.
+
+    The kill switch is the highest-consequence piece of state in the platform:
+    while it is active nothing trades. That is the correct behaviour and not
+    itself a finding — an operator who pulled it deliberately should not be
+    nagged. What is worth noticing is a halt whose reason is empty, which is
+    what an unexplained or unknown trigger leaves behind, and which nobody is
+    then investigating.
+
+    A switch that cannot be read returns None. An unreadable switch is not an
+    active one, and reporting it as active would raise a security alarm on
+    every deployment where the module is absent.
+    """
+    try:
+        from kill_switch import get_kill_switch
+    except Exception:  # pragma: no cover - optional import
+        return None
+    try:
+        switch = get_kill_switch()
+        status = switch.status()
+    except Exception:
+        return None
+    if not isinstance(status, dict) or not status.get("active"):
+        return None
+    reason = str(status.get("reason") or "").strip()
+    if reason:
+        return None
+    return Observation(
+        department="redteam",
+        trigger="kill switch state",
+        severity="critical",
+        summary=(
+            "Trading is halted by the kill switch with no reason recorded. A halt "
+            "without a cause cannot be reviewed, so the question of whether it was "
+            "correct cannot be answered from the platform's own state."
+        ),
+        detail={
+            "activated_at": status.get("activated_at"),
+            "flag_file_exists": status.get("flag_file_exists"),
+        },
+    )
+
+
+def _failing_health_components() -> list[str] | None:
+    """Names of components reporting an unhealthy status, or None if unreadable.
+
+    The first version of this watcher imported `get_health_summary` from
+    `api.health`. No such function exists there, and the import sat inside a
+    `except Exception: return None`, so the watcher could never fire and never
+    said so — a detection gap monitor that was itself an undetected gap. The
+    name is real in spirit but the function is `_run_all_checks`, which is
+    async; this is called from sync watcher code, so the coroutine is driven
+    here.
+
+    Returns None — never an empty list — when the answer is genuinely unknown,
+    so the caller can stay silent rather than report "all healthy".
+    """
+    try:
+        from api.health import _run_all_checks
+    except Exception:  # pragma: no cover - import cycle guard
+        logger.debug("detection-gap watcher: api.health unavailable", exc_info=True)
+        return None
+
+    try:
+        coro = _run_all_checks()
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            components = asyncio.run(coro)
+        else:
+            # Already inside an event loop: we cannot block on our own loop, so
+            # run it on a private one rather than silently returning None.
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                components = pool.submit(asyncio.run, coro).result(timeout=15)
+    except Exception:
+        logger.debug("detection-gap watcher: health checks unreadable", exc_info=True)
+        return None
+
+    failing = [
+        str(getattr(c, "name", ""))
+        for c in components or ()
+        if str(getattr(c, "status", "")).lower() in {"down", "degraded", "failed", "unhealthy"}
+    ]
+    failing = [name for name in failing if name]
+    return sorted(failing) or None
+
+
+def _watch_detection_gaps() -> Observation | None:
+    """Spec §11 redteam: a component is failing health checks nobody has triaged.
+
+    A degraded or failed component is the closest thing this platform has to a
+    detection gap it can observe from inside: something is not working and, if
+    no observation has been raised for it, nothing is looking. Only a measured
+    unhealthy report fires; an unavailable health endpoint returns None.
+    """
+    summary = _failing_health_components()
+    if not summary:
+        return None
+    names = summary
+    return Observation(
+        department="redteam",
+        trigger="detection gaps",
+        severity="warning",
+        summary=(
+            f"{len(names)} component(s) are failing health checks: "
+            f"{', '.join(names[:5])}. A failing component that raises no finding "
+            "is a detection gap, not a resolved incident."
+        ),
+        detail={"failing_components": names},
+    )
+
+
 def _watch_camera_consent_withdrawn() -> Observation | None:
     """Spec §11 vision agent: vision is configured and consent is not held.
 
@@ -887,6 +1002,12 @@ def install_default_watchers() -> None:
     register("system_ops", "resource_pressure", _watch_host_pressure)
     register("vision_ops", "camera_consent_withdrawn", _watch_camera_consent_withdrawn)
     register("memory_ops", "memory_not_durable", _watch_memory_not_durable)
+    # Redteam's two live triggers (2026-11-14). The other two it declares --
+    # "threat intelligence" and "remediation status" -- have no telemetry in
+    # this repository and are named as prose exemptions rather than given
+    # watchers that would never fire.
+    register("redteam", "kill switch state", _watch_kill_switch_state)
+    register("redteam", "detection gaps", _watch_detection_gaps)
     # The chat assistant's tools (2026-10-02).
     register("assistant", "chat_lookups_refused", _watch_chat_lookups_refused)
 

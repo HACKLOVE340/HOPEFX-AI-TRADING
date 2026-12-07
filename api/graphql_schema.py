@@ -531,7 +531,7 @@ def _get_broker_state() -> Any | None:
         return None
 
 
-def _broker_or_none():
+def _broker_or_none() -> Any:
     """The attached broker, or None.
 
     ``hasattr(state, "broker")`` is not the same question as "is a broker
@@ -998,6 +998,10 @@ class Query:
 # ── Mutation ──────────────────────────────────────────────────────────────────
 
 
+# Same bound as REST's ``Idempotency-Key`` header (api/trading.py, Header(max_length=200)).
+_MAX_IDEMPOTENCY_KEY_LEN = 200
+
+
 def _as_graphql_error(exc: Exception) -> Exception:
     """Turn a REST-layer rejection into an error a GraphQL client can read.
 
@@ -1029,8 +1033,17 @@ class Mutation:
         order_type: str = "market",
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        idempotency_key: str | None = None,
     ) -> OrderResult:
         """Place an order through the same pipeline as ``POST /api/trading/order``.
+
+        ``idempotencyKey`` is the GraphQL form of REST's ``Idempotency-Key``
+        header and goes to the same ``core.idempotency`` store through
+        ``place_order_for_user``: claimed before the broker is asked, replayed on
+        a retry after success, released only when the failure proves nothing was
+        submitted, and held as UNKNOWN (retry refused) when the broker was asked
+        and the outcome is not known. Without it a retried mutation could place
+        a second order.
 
         This used to call ``state.broker.place_order(...)`` directly and then
         ``return OrderResult(placed=True, ...)`` unconditionally. Two problems,
@@ -1065,25 +1078,27 @@ class Mutation:
             raise ValueError(f"Invalid side: {side}")
         if lots <= 0 or lots > 100:
             raise ValueError(f"Invalid lot size: {lots}")
+        # The REST header is bounded at 200 characters (Header(max_length=200)).
+        if idempotency_key is not None and len(idempotency_key) > _MAX_IDEMPOTENCY_KEY_LEN:
+            raise ValueError(f"idempotencyKey must be at most {_MAX_IDEMPOTENCY_KEY_LEN} characters")
 
+        from api.auth import TokenPayload, _ROLE_RANK, require_kyc
         from api.trading import (
+            OrderOutcomeUnknown,
             OrderRequest,
-            _apply_risk_checks,
-            _check_kill_switch,
-            _check_live_deployment_gates,
-            _check_subscription_gate,
-            _check_trading_paused,
-            _log_compliance,
-            _record_fill,
-            _route_to_broker,
-            _validate_order,
+            _check_order_rate_limit,
+            place_order_for_user,
         )
 
         try:
-            _check_subscription_gate(user_id, str(user.get("role", "user")))
-            _check_kill_switch()  # hard block — must be first
-            _check_trading_paused()
-            _check_live_deployment_gates()
+            token_user = TokenPayload(**user)
+            # The REST route's Depends: role >= trader, KYC, order rate limit.
+            if _ROLE_RANK.get(token_user.role, -1) < _ROLE_RANK["trader"]:
+                raise PermissionError("Trader role required to place orders")
+            context = info.context
+            request = context.get("request") if isinstance(context, dict) else getattr(context, "request", None)
+            require_kyc(request, token_user)
+            _check_order_rate_limit(token_user.sub)
 
             order = OrderRequest(
                 symbol=symbol,
@@ -1097,12 +1112,20 @@ class Mutation:
                 trailing_distance=None,
                 comment=None,
             )
-
-            await _validate_order(order, user_id)
-            await _apply_risk_checks(order, user_id)
-            _log_compliance(order, user_id)
-            result = await _route_to_broker(order, user_id)
-            placed = await _record_fill(order, result, user_id)
+            # The same claim / release / mark-unknown machinery as REST's header.
+            placed = await place_order_for_user(
+                order,
+                token_user,
+                idempotency_key=idempotency_key,
+                source="api.graphql_schema.place_order",
+            )
+            if str(placed.get("status") or "") == "uncertain":
+                raise OrderOutcomeUnknown(
+                    detail=(
+                        "The order was sent but its fill could not be verified, so its outcome is "
+                        "unknown: do not place it again until the order has been checked."
+                    ),
+                )
         except Exception as exc:
             raise _as_graphql_error(exc) from None
 
@@ -1114,33 +1137,37 @@ class Mutation:
             lots,
             symbol,
         )
+        filled = placed.get("filled_quantity")
         return OrderResult(
             placed=True,
             order_id=str(placed.get("order_id", "")),
             symbol=symbol,
             side=side,
-            lots=float(placed.get("filled_quantity", lots) or lots),
+            lots=float(filled) if filled else 0.0,
             fill_price=float(placed.get("filled_price", 0) or 0),
-            message=f"Order placed: {side} {lots} lots of {symbol}",
+            message=f"Order {placed.get('status')}: {side} {filled} of {lots} lots of {symbol}",
         )
 
     @strawberry.mutation(description="Cancel a pending order")
-    def cancel_order(self, info: Info, order_id: str) -> CancelResult:
+    async def cancel_order(self, info: Info, order_id: str) -> CancelResult:
         """Report what actually happened.
 
         This returned ``cancelled=True`` whether or not the broker call
         succeeded, and even when no broker was attached — see ``place_order``
-        above for the same defect on the placement path.
+        above for the same defect on the placement path. It was also a plain
+        ``def`` that called the async broker method without awaiting it, so
+        against an async adapter nothing reached the venue (HFX-OMS-017). It now
+        delegates to the REST helper, which acts on the caller's own account,
+        awaits the broker, and reports a cancel only on broker confirmation.
         """
         user = _require_auth(info)
-        broker = _broker_or_none()
-        if broker is None:
-            raise ValueError("Broker unavailable — order not cancelled")
+
+        from api.trading import cancel_order_for_user
 
         try:
-            broker.cancel_order(order_id)
+            await cancel_order_for_user(order_id, str(user.get("sub", "")))
         except Exception as exc:
-            logger.warning("Broker cancel_order failed: %s", exc)
+            logger.warning("GraphQL cancelOrder not confirmed: %s", exc)
             raise _as_graphql_error(exc) from None
 
         logger.info("GraphQL cancelOrder user=%s: %s", user.get("sub", "?"), order_id)
@@ -1151,7 +1178,7 @@ class Mutation:
         )
 
     @strawberry.mutation(description="Modify stop-loss or take-profit on an open position")
-    def modify_order(
+    async def modify_order(
         self,
         info: Info,
         order_id: str,
@@ -1161,24 +1188,24 @@ class Mutation:
         """Report what actually happened — see ``cancel_order``.
 
         Moving a stop-loss is a risk decision: a client told the stop moved
-        when it did not is worse off than one told the call failed.
+        when it did not is worse off than one told the call failed. This was a
+        plain ``def`` that called the broker without awaiting it (an async
+        adapter received nothing), ignored its answer, skipped the kill switch
+        and acted on the process-wide broker (HFX-OMS-011/015). It now delegates
+        to the REST helper, which acts on the caller's own account and reports a
+        change only on broker confirmation.
         """
         user = _require_auth(info)
         if stop_loss is None and take_profit is None:
             raise ValueError("Provide at least one of stop_loss or take_profit")
 
-        broker = _broker_or_none()
-        if broker is None:
-            raise ValueError("Broker unavailable — order not modified")
+        from api.trading import ModifyOrderRequest, modify_order_for_user
 
         try:
-            broker.modify_order(
-                order_id,
-                stop_loss=stop_loss,
-                take_profit=take_profit,
-            )
+            changes = ModifyOrderRequest(stop_loss=stop_loss, take_profit=take_profit).model_dump()  # type: ignore[call-arg]
+            await modify_order_for_user(order_id, str(user.get("sub", "")), changes)
         except Exception as exc:
-            logger.warning("Broker modify_order failed: %s", exc)
+            logger.warning("GraphQL modifyOrder not confirmed: %s", exc)
             raise _as_graphql_error(exc) from None
 
         logger.info(

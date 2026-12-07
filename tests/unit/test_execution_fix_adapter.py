@@ -1666,8 +1666,8 @@ class TestSendingAnOrderAndAwaitingTheFill:
         assert report.exec_type is FIXExecType.FILL
         assert report.filled_qty == 2.0
 
-    def test_the_synthetic_fill_is_indistinguishable_from_a_real_one(self) -> None:
-        """A finding, pinned rather than fixed.
+    def test_the_synthetic_fill_is_labelled_simulated(self) -> None:
+        """A finding, pinned until the owner decided (2026-11-12) — now fixed.
 
         With no FIX library installed `_FIX_BACKEND` is "none" and every order
         resolves against `_simulate_fill` — a full fill, at the order's own
@@ -1681,10 +1681,16 @@ class TestSendingAnOrderAndAwaitingTheFill:
         this simulation, so the fix is to *mark* the report rather than to
         refuse it — a change to what a money-path report carries, which is the
         owner's call, not a coverage task's.
+
+        The owner decided: refuse in production/live (see
+        `test_fix_adapter_refuses_synthetic_fills.py`) and, in development and
+        test, label every simulated report. This assertion previously pinned
+        `report.text == ""` — the unlabelled state the decision removes.
         """
         adapter = FIXAdapter()
         report = asyncio.run(adapter.send_order(FIXOrder(symbol="XAUUSD", side=FIXSide.BUY, quantity=1.0)))
-        assert report.text == ""
+        assert report.simulated is True
+        assert "SIMULATED" in report.text
         assert report.avg_px == 1950.0
 
     def test_a_limit_order_simulates_at_its_own_price(self) -> None:
@@ -1991,7 +1997,16 @@ class TestTheRouterHook:
     def test_the_result_names_this_broker_and_the_ids(self, route) -> None:
         result = asyncio.run(route({"symbol": "XAUUSD", "side": "BUY", "quantity": 1.0}))
         assert result["broker"] == "fix"
-        assert set(result) == {"broker", "cl_ord_id", "order_id", "filled_qty", "avg_px", "latency_ms", "exec_type"}
+        assert set(result) == {
+            "broker",
+            "cl_ord_id",
+            "order_id",
+            "filled_qty",
+            "avg_px",
+            "latency_ms",
+            "exec_type",
+            "simulated",
+        }
 
     def test_the_exec_type_is_reported_by_name_not_wire_code(self, route) -> None:
         assert asyncio.run(route({"symbol": "XAUUSD", "side": "BUY", "quantity": 1.0}))["exec_type"] == "FILL"

@@ -220,7 +220,10 @@ class TestDisabling:
         _ok, _uri, secret = svc.setup_2fa(user)
         svc.confirm_2fa(user, pyotp.TOTP(secret).now())
 
-        ok, _msg = svc.disable_2fa(user, pyotp.TOTP(secret).now())
+        # confirm_2fa used this time step; a step is single-use (TRB-10).
+        import time
+
+        ok, _msg = svc.disable_2fa(user, pyotp.TOTP(secret).at(time.time() + 30))
 
         assert ok is True
         row = _row(session_factory)

@@ -15,6 +15,7 @@ Covers:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import timezone
 from unittest.mock import AsyncMock, patch
@@ -288,3 +289,85 @@ class TestGoldTradingSignal:
         with patch.object(provider, "get_current_events", new=AsyncMock(return_value=[])):
             result = await provider.get_gold_trading_signal()
         assert result["direction"] in ("BUY", "SELL", "HOLD")
+
+
+# ---------------------------------------------------------------------------
+# Moved verbatim from tests/unit/test_fixes.py (section 5)
+# ---------------------------------------------------------------------------
+
+
+class TestGeopoliticalSingleton:
+    def test_get_geopolitical_provider_returns_singleton(self):
+        """get_geopolitical_provider() must return the same instance every call."""
+        from news.geopolitical_risk import get_geopolitical_provider
+
+        p1 = get_geopolitical_provider()
+        p2 = get_geopolitical_provider()
+        assert p1 is p2, "get_geopolitical_provider() must return the same singleton"
+
+    def test_sentiment_engine_uses_singleton(self):
+        """NewsSentimentEngine must use the singleton, not a new instance."""
+        from news.geopolitical_risk import get_geopolitical_provider
+
+        singleton = get_geopolitical_provider()
+        # Mark the singleton's warned flag
+        singleton._all_sources_warned = False
+
+        # Import the engine — it should grab the same singleton
+        try:
+            from data_layer.sentiment.engine import NewsSentimentEngine
+
+            engine = NewsSentimentEngine.__new__(NewsSentimentEngine)
+            engine._tasks = []
+            engine._running = False
+            engine._redis = None
+            engine._lineage = None
+            engine._lock = asyncio.Lock()
+            engine._article_count = 0
+            engine._last_fetch_at = {}
+            engine._seen_urls = {}
+            engine._prom_sentiment = None
+            engine._prom_art_count = None
+            engine._prom_bull_ratio = None
+
+            from news.geopolitical_risk import get_geopolitical_provider as _get_geo
+
+            engine._geo_provider = _get_geo()
+
+            assert engine._geo_provider is singleton, "NewsSentimentEngine._geo_provider must be the singleton"
+        except ImportError:
+            pytest.skip("NewsSentimentEngine not importable in this environment")
+
+    def test_all_sources_warned_fires_once(self):
+        """_all_sources_warned flag prevents duplicate offline log messages."""
+        from news.geopolitical_risk import GeopoliticalRiskProvider
+
+        provider = GeopoliticalRiskProvider()
+        provider._all_sources_warned = False
+
+        log_count = 0
+        import logging
+
+        class _Counter(logging.Handler):
+            def emit(self, record):
+                nonlocal log_count
+                if "geopolitical data sources unavailable" in record.getMessage():
+                    log_count += 1
+
+        handler = _Counter()
+        geo_logger = logging.getLogger("news.geopolitical_risk")
+        geo_logger.addHandler(handler)
+        # Ensure the logger propagates at INFO level so our handler sees it
+        original_level = geo_logger.level
+        geo_logger.setLevel(logging.DEBUG)
+        try:
+            # Simulate the offline branch 3 times — should only log once
+            for _ in range(3):
+                if not provider._all_sources_warned:
+                    geo_logger.info("All geopolitical data sources unavailable and cache empty — returning no events.")
+                    provider._all_sources_warned = True
+        finally:
+            geo_logger.removeHandler(handler)
+            geo_logger.setLevel(original_level)
+
+        assert log_count == 1, f"Expected 1 log message, got {log_count}"

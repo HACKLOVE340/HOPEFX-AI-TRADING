@@ -34,6 +34,7 @@ from fastapi import HTTPException
 
 from api import backtesting as bt
 from api.auth import TokenPayload
+from tests.unit._local_market_data import requires_local_dukascopy
 
 REPO = Path(__file__).resolve().parents[2]
 USER = TokenPayload(sub="analyst-1", role="superadmin", exp=9_999_999_999)
@@ -211,6 +212,7 @@ def test_an_engine_fault_is_a_500_not_a_result(monkeypatch, persisted):
 # ── 4. and a run that can happen returns real numbers ─────────────────────────
 
 
+@requires_local_dukascopy
 def test_a_real_run_on_the_shipped_history_returns_trades():
     result = asyncio.run(bt.run_backtest(_request(strategy="bollinger"), USER))
     assert result.status == "completed", result.error
