@@ -1,0 +1,42 @@
+{
+ "date": "2026-11-30",
+ "positives": "gretelai/synthetic_pii_finance_multilingual@7b844d16 English test, seeded sample n=150",
+ "negatives": "ai/assistant/platform_facts.md paragraphs, n=22",
+ "incumbent_scan_output": {
+  "doc_recall": 0.007,
+  "fp_rate": 0.0
+ },
+ "gliner2_pii": {
+  "doc_recall": 0.827,
+  "fp_rate": 0.273,
+  "span_precision": 0.56,
+  "span_recall": 0.539,
+  "span_f1": 0.549,
+  "threshold": 0.5,
+  "labels": [
+   "person",
+   "email",
+   "phone_number",
+   "address",
+   "date_of_birth",
+   "government_id",
+   "bank_account",
+   "iban",
+   "card_number",
+   "account_number",
+   "ip_address",
+   "username",
+   "password",
+   "api_key"
+  ]
+ },
+ "cpu_seconds_per_doc": 2.826,
+ "rule": "adopt as an ADDITIONAL redaction step only if the\ncandidate's document recall beats the incumbent's by >= 0.20 AND its span F1 is\n>= 0.50 AND its false-positive rate on the negatives is <= 0.10.",
+ "adopt": false,
+ "note": "the incumbent is a credential scanner, not a PII detector; it is kept either way",
+ "diagnostic_after_verdict": {
+  "false_positive_spans_on_negatives": "all 'username' (Superadmin, Ollama, Admin, Audit, Observability, ML-Ops, llama3, llava) or 'api_key' (ai/gateway/chain.py, LOCAL_MODEL_AUTOSTART)",
+  "status": "diagnostic only; the verdict above is unchanged",
+  "proposal": "a separately pre-registered second trial without username/api_key labels (credentials stay with scan_output); it would be a second look at the same data and must be reported as such"
+ }
+}

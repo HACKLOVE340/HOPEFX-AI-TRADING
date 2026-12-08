@@ -87,6 +87,8 @@ class MessageView:
     tools: list[dict[str, Any]]
     created_at: str | None
     completed_at: str | None
+    #: Feedback names this; None on user rows and replies with no event.
+    experience_event_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -119,6 +121,7 @@ def _msg_view(row: Any) -> MessageView:
         tools=tools if isinstance(tools, list) else [],
         created_at=_iso(row.created_at),
         completed_at=_iso(row.completed_at),
+        experience_event_id=getattr(row, "experience_event_id", None),
     )
 
 
@@ -274,11 +277,57 @@ class ConversationStore:
                 status="pending",
                 created_at=now,
             )
+            # A conversation created without a title (New conversation, Clear)
+            # is named by its first prompt, as one opened by a first turn is.
+            if conv.title == _title("") and not self._has_messages(session, owner, conversation_id):
+                conv.title = _title(user_text)
             session.add(user_row)
             session.add(reply_row)
             conv.updated_at = now
             session.commit()
             return user_row.message_id, reply_row.message_id
+
+    @staticmethod
+    def _has_messages(session: Any, owner: str, conversation_id: str) -> bool:
+        from database.assistant_models import AssistantMessage
+
+        return (
+            session.query(AssistantMessage.id)
+            .filter(
+                AssistantMessage.conversation_id == conversation_id,
+                AssistantMessage.owner_sub == owner,
+            )
+            .first()
+            is not None
+        )
+
+    def attach_experience_event(self, owner: str, message_id: str, event_id: str) -> bool:
+        """Record the experience event of a finished reply, once.
+
+        The event is recorded after the reply is finished (the stream route
+        records it while sending the ``done`` frame), so it is attached here
+        rather than passed to ``finish_reply``. False for a pending reply,
+        another owner's, or one that already has an event.
+        """
+        from database.assistant_models import AssistantMessage
+
+        if not event_id:
+            return False
+        with self._session_factory() as session:
+            row = (
+                session.query(AssistantMessage)
+                .filter(
+                    AssistantMessage.message_id == message_id,
+                    AssistantMessage.owner_sub == owner,
+                    AssistantMessage.role == "assistant",
+                )
+                .one_or_none()
+            )
+            if row is None or row.status == "pending" or row.experience_event_id:
+                return False
+            row.experience_event_id = str(event_id)[:64]
+            session.commit()
+            return True
 
     def finish_reply(
         self,

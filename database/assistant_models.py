@@ -2,7 +2,7 @@
 
 A module of its own beside ``database/models.py`` and ``database/user_models.py``:
 same ``Base``, same session factory, same database. The schema comes from
-migration ``c8h9a0t1c2v3``; ``scripts/schema_migration_check.py`` reads this file.
+migrations ``c8h9a0t1c2v3`` and ``7f896d29f196``; ``scripts/schema_migration_check.py`` reads this file.
 """
 
 from __future__ import annotations
@@ -63,6 +63,10 @@ class AssistantMessage(Base):
     model = Column(String(128), nullable=True)
     notice = Column(Text, nullable=True)
     tools_json = Column(Text, nullable=True)
+    #: The component-experience event recorded for this reply; feedback
+    #: (POST /api/chat/feedback) names it, so a restored reply can be rated.
+    #: Migration ``7f896d29f196``.
+    experience_event_id = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=_utcnow, nullable=False)
     completed_at = Column(DateTime, nullable=True)
 

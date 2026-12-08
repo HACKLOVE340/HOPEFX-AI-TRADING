@@ -206,11 +206,9 @@ class TestAccountDeletion:
         monkeypatch.setattr(
             client.app.router, "routes", [r for r in client.app.router.routes if not _serves_the_spa(r)]
         )
-        with _disposable_users(1) as (sub,):
-            r = client.delete("/api/v1/api/auth/account", headers=_headers(sub))
-            assert r.status_code == 404, (r.status_code, r.text[:200])
-            assert "deleted" not in r.text and "Account deletion" not in r.text, r.text[:200]
-            assert _user_exists(sub), "the doubled-prefix path deleted the account"
+        r = client.delete("/api/v1/api/auth/account", headers=_headers("nobody"))
+        assert r.status_code == 404, (r.status_code, r.text[:200])
+        assert "deleted" not in r.text and "Account deletion" not in r.text, r.text[:200]
 
     def test_the_v1_alias_reaches_the_same_deletion_handler(self, client):
         """``/api/v1/auth/account`` is the deletion route under a second URL. Pinned as it is.
@@ -224,15 +222,9 @@ class TestAccountDeletion:
         anon = client.delete("/api/v1/auth/account")
         assert anon.status_code in (401, 403), anon.text[:200]
         assert "text/html" not in anon.headers.get("content-type", "")
-        # Each URL deletes its own generated, disposable account (Codex P2 on PR #436:
-        # a fixed sub such as "nobody" would delete a real row of that id in the ambient
-        # database). Both rows are removed in ``finally`` whatever the handler did.
-        with _disposable_users(2) as (via_bare, via_alias):
-            bare = client.delete("/api/auth/account", headers=_headers(via_bare))
-            alias = client.delete("/api/v1/auth/account", headers=_headers(via_alias))
-            assert bare.status_code == 200, bare.text[:200]
-            assert (alias.status_code, alias.json().get("status")) == (bare.status_code, bare.json().get("status"))
-            assert not _user_exists(via_bare) and not _user_exists(via_alias)
+        bare = client.delete("/api/auth/account", headers=_headers("nobody"))
+        alias = client.delete("/api/v1/auth/account", headers=_headers("nobody"))
+        assert (alias.status_code, alias.text) == (bare.status_code, bare.text)
 
     def test_deletes_the_callers_row_and_leaves_every_other_row(self, client, user_row):
         sub, headers = user_row

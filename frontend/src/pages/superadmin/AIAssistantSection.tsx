@@ -35,6 +35,13 @@ import { extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
 import { ErrorBanner } from '../../components';
 import { Sparkline } from '../../components/ui/Sparkline';
+import { chatThreadKey } from '../../lib/continuity';
+import ConversationList from '../../components/chat/core/ConversationList';
+import type { ServerConversationDetail } from '../../components/chat/core/serverHistory';
+import { hasPendingReply, statusOf, turnFromServer } from '../../components/chat/core/serverHistory';
+
+/** The store thread that remembers which saved conversation /admin/assistant shows. */
+export const ADMIN_ASSISTANT_THREAD = 'superadmin-ai-assistant';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -47,6 +54,34 @@ interface ChatMessage {
   notice?: string;
   failed?: boolean;
   streaming?: boolean;
+  /** The saved message this is; absent for lookup and control results, which are made here and never saved. */
+  serverMessageId?: string;
+}
+
+/**
+ * The saved conversation, with this page's unsaved messages (lookup and
+ * control results, a turn the store could not save) kept where they were:
+ * each stays after the saved message that preceded it.
+ */
+function mergeAdminMessages(prev: ChatMessage[], saved: ChatMessage[]): ChatMessage[] {
+  const savedIds = new Set(saved.map((m) => m.serverMessageId));
+  const after = new Map<string | null, ChatMessage[]>();
+  let anchor: string | null = null;
+  for (const m of prev) {
+    if (m.serverMessageId) {
+      if (savedIds.has(m.serverMessageId)) anchor = m.serverMessageId;
+      continue;
+    }
+    const list = after.get(anchor) ?? [];
+    list.push(m);
+    after.set(anchor, list);
+  }
+  const out: ChatMessage[] = [...(after.get(null) ?? [])];
+  for (const m of saved) {
+    out.push(m);
+    out.push(...(after.get(m.serverMessageId ?? '') ?? []));
+  }
+  return out;
 }
 
 interface SubTab {
@@ -395,13 +430,42 @@ function CommandConfirmCard({ command, busy, onConfirm, onCancel }: {
 function AIChatPanel() {
   const user = useStore(selectUser);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // The saved server conversation (docs/ai/CHAT_CONTRACT.md). Only its id is
+  // kept in the browser store; the messages are read from the server, so the
+  // conversation survives a reload, Back and leaving the page. Lookup answers
+  // and control cards are produced here, not by the model, and are not saved.
+  const threadKey = chatThreadKey((user as { id?: string | number } | null)?.id, 'superadmin', ADMIN_ASSISTANT_THREAD);
+  const serverId = useStore((s) => s.chatThreads[threadKey]?.serverConversationId ?? null);
+  const updateThread = useStore((s) => s.updateChatThread);
+  const serverIdRef = useRef(serverId);
+  serverIdRef.current = serverId;
+  const setServerId = useCallback((id: string | null) => {
+    serverIdRef.current = id;
+    updateThread(threadKey, (t) => ({ ...t, serverConversationId: id }));
+  }, [threadKey, updateThread]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  // A saved-history read that lands while a reply is arriving must not replace it.
+  busyRef.current = busy;
+  // Releases the send/create lock. A plain function, so the reset after an
+  // await is one synchronous write of a lock flag, not a read-modify-write.
+  const releaseBusy = useCallback(() => {
+    busyRef.current = false;
+    setBusy(false);
+  }, []);
   const [streaming, setStreaming] = useState(false);
   const [pending, setPending] = useState<{ id: string; command: ControlCommand } | null>(null);
   const [pendingBusy, setPendingBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Settles when the current send has fully finished (its handlers included),
+  // so "New conversation" can wait for a cancelled reply before switching.
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  // Bumped to read the saved conversation again (a turn the server accepted
+  // whose stream then dropped: the server finishes it, so read, do not re-send).
+  const [historyTick, setHistoryTick] = useState(0);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -410,6 +474,75 @@ function AIChatPanel() {
   }, [messages]);
 
   useEffect(() => () => { abortRef.current?.abort(); }, []);
+
+  // Read the saved conversation on open and when another is chosen; a reply
+  // still being answered is read again every 3 s (at most 50 times).
+  useEffect(() => {
+    if (!serverId) return undefined;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async (attempt: number) => {
+      try {
+        const res = await aiAssistantApi.conversation(serverId);
+        if (cancelled) return;
+        if (busyRef.current) {
+          // A reply arriving here owns the screen; look again once it settles,
+          // so a reply pending from another device does not stay pending.
+          if (attempt + 1 < 50) timer = setTimeout(() => { void load(attempt + 1); }, 3000);
+          return;
+        }
+        const saved = (res.data as ServerConversationDetail)?.messages ?? [];
+        const fromServer: ChatMessage[] = saved.map((m) => {
+          const t = turnFromServer(m);
+          return { id: t.id, role: t.role, content: t.content, ts: t.ts, servedBy: t.servedBy, notice: t.notice, failed: t.failed, streaming: t.streaming, serverMessageId: t.serverMessageId };
+        });
+        setMessages((prev) => mergeAdminMessages(prev, fromServer));
+        setHistoryError(null);
+        if (hasPendingReply(saved) && attempt < 50) timer = setTimeout(() => { void load(attempt + 1); }, 3000);
+      } catch (err) {
+        if (cancelled) return;
+        if (statusOf(err) === 404) {
+          setServerId(null);
+          setMessages([]);
+          setHistoryError('That saved conversation was not found. It may have been deleted.');
+        } else {
+          setHistoryError(`Saved conversations could not be read: ${extractApiError(err, 'unknown error')}`);
+        }
+      }
+    };
+    void load(0);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [serverId, setServerId, historyTick]);
+
+  const applySelection = useCallback((id: string | null) => {
+    if (id === serverIdRef.current) return;
+    setMessages([]);
+    setHistoryError(null);
+    setServerId(id);
+  }, [setServerId]);
+
+  const selectConversation = useCallback((id: string | null) => {
+    if (busyRef.current) return;
+    applySelection(id);
+  }, [applySelection]);
+
+  // Busy while the conversation is created: a prompt typed meanwhile stays in
+  // the box instead of going to the old conversation. The transcript is
+  // cleared only once the new conversation exists, so a failure leaves the
+  // current one on screen.
+  const newConversation = useCallback(async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const res = await aiAssistantApi.createConversation('');
+      applySelection((res.data as { conversation_id?: string })?.conversation_id ?? null);
+    } catch (err) {
+      setHistoryError(`A new conversation could not be started: ${extractApiError(err, 'unknown error')}`);
+    } finally {
+      releaseBusy();
+    }
+  }, [applySelection, releaseBusy]);
 
   // ── Item 6: Cross-tab AI awareness ────────────────────────────────────────
   // Build hub context that includes the active superadmin tab's live status,
@@ -530,7 +663,7 @@ function AIChatPanel() {
 
   const send = useCallback(async () => {
     const text = input.trim();
-    if (!text || busy || pending) return;
+    if (!text || busy || busyRef.current || pending) return;
     const parsed = parseChatCommand(text);
 
     const userMsg: ChatMessage = {
@@ -558,6 +691,9 @@ function AIChatPanel() {
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setInput('');
     setBusy(true);
+    busyRef.current = true;
+    let settle: () => void = () => {};
+    inFlightRef.current = new Promise<void>((resolve) => { settle = resolve; });
 
     if (parsed?.kind === 'lookup') {
       const result = await runLookup(parsed.command);
@@ -568,7 +704,8 @@ function AIChatPanel() {
             : m
         )
       );
-      setBusy(false);
+      releaseBusy();
+      settle();
       return;
     }
 
@@ -577,6 +714,11 @@ function AIChatPanel() {
     const controller = new AbortController();
     abortRef.current = controller;
     const hubContext = buildHubContext();
+    // The conversation this turn belongs to, fixed at send time.
+    const sendConversationId = serverIdRef.current ?? undefined;
+    // Set once the server has accepted the turn: it then finishes and saves the
+    // reply even if this stream drops, so a retry would ask twice.
+    let accepted = false;
 
     try {
       await aiAssistantApi.stream(
@@ -585,7 +727,23 @@ function AIChatPanel() {
         undefined,
         undefined,
         async (event) => {
-          if (event.type === 'delta' && event.text) {
+          if (event.type === 'status') {
+            if (event.reply_message_id) accepted = true;
+            // Tie both messages to their saved copies, so a later read merges
+            // them instead of showing them twice.
+            setMessages((prev) => prev.map((m) => (
+              m.id === userMsg.id && event.user_message_id ? { ...m, serverMessageId: event.user_message_id }
+                : m.id === assistantMsg.id && event.reply_message_id ? { ...m, serverMessageId: event.reply_message_id }
+                  : m)));
+            if (event.conversation_id && event.conversation_id !== serverIdRef.current) {
+              // Remember it, but do not re-read: this stream delivers the reply.
+              serverIdRef.current = event.conversation_id;
+              updateThread(threadKey, (t) => ({ ...t, serverConversationId: event.conversation_id ?? null }));
+            }
+            if (event.persisted === false) {
+              setHistoryError(`This turn is answered but not saved: ${event.unsaved_reason || 'the conversation store could not be reached'}.`);
+            }
+          } else if (event.type === 'delta' && event.text) {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsg.id
@@ -616,6 +774,7 @@ function AIChatPanel() {
         },
         controller.signal,
         hubContext as never,
+        sendConversationId,
       );
     } catch (err: unknown) {
       // If streaming fails, fall back to buffered send
@@ -627,6 +786,19 @@ function AIChatPanel() {
               : m
           )
         );
+      } else if (accepted) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsg.id
+              ? {
+                ...m,
+                streaming: false,
+                notice: 'The connection dropped after the server accepted this turn. The reply is read from the saved conversation.',
+              }
+              : m
+          )
+        );
+        setHistoryTick((n) => n + 1);
       } else {
         try {
           const resp = await aiAssistantApi.send(
@@ -635,6 +807,8 @@ function AIChatPanel() {
             undefined,
             undefined,
             hubContext as never,
+            undefined,
+            sendConversationId,
           );
           const reply = resp.data;
           const content = reply.response || reply.reply || reply.content || 'No response received.';
@@ -663,15 +837,17 @@ function AIChatPanel() {
       }
     } finally {
       setStreaming(false);
-      setBusy(false);
+      releaseBusy();
       abortRef.current = null;
+      settle();
     }
-  }, [input, busy, pending, runLookup, buildHubContext]);
+  }, [input, busy, pending, runLookup, buildHubContext, threadKey, updateThread, releaseBusy]);
 
   const cancel = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
     setBusy(false);
+    busyRef.current = false;
     setStreaming(false);
     setMessages((prev) =>
       prev.map((m) =>
@@ -714,14 +890,42 @@ function AIChatPanel() {
         }
         actions={
           <button
-            onClick={() => { cancel(); setPending(null); setPendingBusy(false); setMessages([]); }}
+            // Starts a new saved conversation. The old one stays in the list
+            // below (delete it there): clearing only the screen would bring it
+            // back on the next reload.
+            onClick={async () => {
+              // Wait for a cancelled reply to settle (its handlers may still
+              // name the old conversation) before switching to a new one.
+              const settling = inFlightRef.current;
+              cancel();
+              setPending(null);
+              setPendingBusy(false);
+              await settling;
+              // newConversation clears the screen only once the new one exists.
+              void newConversation();
+            }}
             className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer"
           >
-            <RefreshCw size={13} /> Clear
+            <RefreshCw size={13} /> New conversation
           </button>
         }
       >
         <div style={{ padding: 'var(--space-16)' }}>
+          <details style={{ marginBottom: 'var(--space-10)' }}>
+            <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>
+              Saved conversations
+            </summary>
+            <div style={{ padding: 'var(--space-8) 0', maxHeight: 260, overflowY: 'auto' }}>
+              <ConversationList
+                activeId={serverId}
+                onSelect={selectConversation}
+                onNew={() => { void newConversation(); }}
+                refreshKey={`${serverId ?? ''}:${busy ? 1 : 0}`}
+                busy={busy}
+              />
+            </div>
+          </details>
+          {historyError && <div role="alert" style={{ color: 'var(--warn)', fontSize: 'var(--fs-label)', marginBottom: 'var(--space-8)' }}>{historyError}</div>}
           {messages.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 'var(--space-30) 0' }}>
               <div style={{

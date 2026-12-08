@@ -1176,6 +1176,13 @@ evidence = "tests/unit/test_refusal_is_none_not_neutral.py::test_refused_probabi
 injected = "Replace the primary signal filter with one that passes every signal, and send a refused signal (probability None, the refusal contract) through the auto-trade gate. The entry guard must refuse it before any gate runs, and the stub is probed first to show it really passes. Sizing a refused signal must give zero, not an error. Without the guard the strategy confidence would stand in for a model probability."
 
 [[gate]]
+id = "regime_spot_bars_fresh_per_candidate"
+kind = "runtime_guard"
+runs = "api/trading.py:_regime_staleness; _regime_bars; get_regime_status"
+evidence = "tests/unit/test_regime_freshness_per_timeframe.py::test_injection_without_the_freshness_guard_the_search_stops_at_stale_bars;tests/unit/test_regime_freshness_per_timeframe.py::test_every_candidate_stale_is_unavailable_with_each_reason;tests/unit/test_regime_reads_spot_or_says_unmeasured.py::test_stale_history_is_not_the_current_regime"
+injected = "Replace _regime_staleness with a function that records its call and returns None: the stale (30-day-old) bundled XAUUSD H1 series is accepted as the candidate, D1 is never requested, and a current D1 series is missed (the pre-2026-12-07 defect); the test asserts the injection was consulted. Stale bars are still refused in that state by the second layer, the post-selection age check in get_regime_status (data_source unavailable, every figure None, reason names the age), pinned by test_stale_history_is_not_the_current_regime and test_every_candidate_stale_is_unavailable_with_each_reason. Mocked bar sources only; no live feed."
+
+[[gate]]
 id = "regime_unmeasured_quality_refuses"
 kind = "runtime_guard"
 runs = "ml/regime_conditional.py:RegimeConditionalModel.predict_live; RegimeConditionalModel.predict_with_orchestrator; RegimeConditionalModel.predict_proba"

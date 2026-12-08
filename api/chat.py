@@ -207,6 +207,15 @@ class _Turn:
             "unsaved_reason": self.unsaved_reason,
         }
 
+    async def attach_experience(self, owner: str, event_id: str | None) -> None:
+        """Save the reply's feedback id with it, so a restored reply can be rated. Never raises."""
+        if not self.saved or not event_id:
+            return
+        try:
+            await asyncio.to_thread(self.store.attach_experience_event, owner, self.reply_message_id, event_id)
+        except Exception as exc:
+            logger.error("chat: feedback id of reply %s was not saved (%s)", self.reply_message_id, type(exc).__name__)
+
     async def finish(self, owner: str, **fields: Any) -> None:
         """Finish the pending reply. Never raises: the answer still reaches the user."""
         if not self.saved:
@@ -368,6 +377,7 @@ async def ai_chat(
             )
             notice = status_now.get("detail") or routing.NO_MODEL_HELP
             await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
+            await turn.attach_experience(user.sub, experience_event_id)
             return ChatResponse(
                 response=offline_reply,
                 session_id=session_key,
@@ -428,6 +438,7 @@ async def ai_chat(
                 else "The AI model failed to answer; this is the platform's own reference."
             )
             await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
+            await turn.attach_experience(user.sub, experience_event_id)
             return ChatResponse(
                 response=offline_reply,
                 session_id=key,
@@ -470,6 +481,7 @@ async def ai_chat(
             notice=reply.notice,
             tools=list(reply.tools),
         )
+        await turn.attach_experience(user.sub, experience_event_id)
         return ChatResponse(
             response=reply.text,
             session_id=key,
@@ -627,6 +639,7 @@ async def ai_chat_stream(
                     source="api.chat:stream:offline",
                     channel="chat",
                 )
+                await turn.attach_experience(user.sub, experience_event_id)
                 yield encode({"type": "delta", "text": offline_reply})
                 yield encode(
                     {
@@ -770,6 +783,7 @@ async def ai_chat_stream(
                     source="api.chat:stream:offline",
                     channel="chat",
                 )
+                await turn.attach_experience(user.sub, experience_event_id)
                 yield encode({"type": "delta", "text": offline_reply})
                 yield encode(
                     {
@@ -823,6 +837,7 @@ async def ai_chat_stream(
                 )
             else:
                 experience_event_id = None
+            await turn.attach_experience(user.sub, experience_event_id)
 
             yield encode(
                 {

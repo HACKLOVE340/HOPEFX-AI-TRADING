@@ -1,0 +1,27 @@
+{
+ "date": "2026-11-30",
+ "class_names": "normalised by rtdetr.coco_name for both models and the ground truth",
+ "superseded_first_run": {
+  "yolox_nano_ap50": 0.36,
+  "rtdetr_r18_ap50": 0.612,
+  "defect": "class names not normalised: yolox 15 underscore names, RT-DETR 6 VOC names"
+ },
+ "images": 60,
+ "gt_boxes": 431,
+ "results": {
+  "yolox_nano": {
+   "ap50": 0.422,
+   "median_latency_s": 0.038
+  },
+  "rtdetr_r18": {
+   "ap50": 0.656,
+   "median_latency_s": 0.817
+  }
+ },
+ "note": "torch/OMP capped at 2 threads; CPU shared with another agent's eval; latency is an upper bound",
+ "rule": "register RT-DETR as an ADDITIONAL detection provider\nonly if its AP50 beats yolox_nano's by >= 0.05 AND its median latency is <= 1.0 s.\nyolox_nano stays registered either way.",
+ "adopt": true,
+ "metric": "pooled all-class AP@0.5 (ai.perception.rtdetr.ap50), all-point interpolation; not COCO mAP@[.5:.95]",
+ "licence": "images: Flickr licence ids 4/5/7 only (commercial use allowed); COCO annotations CC-BY-4.0; internal scoring",
+ "boxes": "RT-DETR boxes clipped to the frame with providers._clip_box, as yolox_nano's are"
+}

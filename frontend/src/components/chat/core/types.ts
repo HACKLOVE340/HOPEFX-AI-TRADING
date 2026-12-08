@@ -33,6 +33,8 @@ export interface ChatTurn {
   /** True while token chunks are still arriving. */
   streaming?: boolean;
   experienceEventId?: string;
+  /** The saved message this turn is (server `message_id`), when the server saved it. */
+  serverMessageId?: string;
   feedback?: FeedbackLabel;
   feedbackError?: string;
 }
