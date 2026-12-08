@@ -132,6 +132,24 @@ effective n of 6.8 instead of 15).
 
 No model has been run on v2. `pytest --noconftest tests/unit/test_model_eval_v2.py`
 
+## Re-freeze (2026-12-08): citation line numbers only
+
+Commit `855cb1bae` (volatility-targeted sizing) moved code in `risk/manager.py`, so
+18 item citations pointed at the wrong line (`ar07` 749 -> 772, `h2tu10` 2051 -> 2159,
+and 16 `ta*`/`h2ta*` items) and `test_every_citation_points_at_the_text_it_claims`
+failed on main. The line number is part of each item's content hash.
+
+The frozen files were **not** edited: `model_eval_set.py` still verifies
+`08146c0f…` and `model_eval_set_v2.py` still verifies `20e7d273…`.
+`ai/evals/model_eval_set_2026_12_08.py` builds the new active versions as an
+overlay — `1-2026-12-08` (`3c706027…`) and `2-2026-12-08` (`af8d4cbc…`) — with the
+same items in the same order and only `source.line` moved per its `LINE_MOVES`.
+`tests/unit/test_eval_suite_refreeze_2026_12_08.py` pins that exactly the 18
+listed ids changed and only in their line number, so the Qwen3-4B score (measured
+on `08146c0f…`, not re-run) is a score on the same questions. The citation tests
+and `scripts/run_tier_baseline.py` now use the re-frozen versions; the old ones
+are hash-checked only. A later move gets a new dated module, never an edit.
+
 ## No-model baseline: the keyless assistant's BM25 retrieval (2026-12-04)
 
 `ai/evals/retrieval_baseline.py`. `bm25_answerer` is
