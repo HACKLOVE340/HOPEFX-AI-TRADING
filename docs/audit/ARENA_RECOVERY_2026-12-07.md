@@ -475,3 +475,47 @@ has a test that failed on a `git archive` copy of 03e0729e1 and a row in
   `API_WORKERS>1` each process has its own `PositionManager`; the file was
   last-writer-wins. A write now merges per symbol under an inter-process `flock`
   on `<path>.lock` and touches only the symbols it changes.
+
+### Independent review of a3c3b502c: `supersedes` must be what Redis holds (blocker, fixed)
+
+* **B1 — regression.** `supersedes` came from the in-memory record, so when
+  memory and Redis already differed — a broker reconcile that adopted another
+  quantity without writing it back, a legacy `"long"` side in Redis, or a
+  successful write whose marker clear then failed — a closed position's entry
+  never matched Redis, and a restart with `broker=None`
+  (`core/startup_factories.py` passes `getattr(s, "broker", None)`) kept Redis's
+  stale open record. Now `PositionManager._redis_known` holds the last record
+  KNOWN to be in Redis — set from the restored records at restore (a marker or
+  broker-adopted symbol Redis lacks is known absent) and on every successful
+  `save_position`/`remove_position` (open, reduce, close, update, retry) — and
+  `supersedes` is `{"record": <that>}`; a failed clear refreshes it. Records are
+  compared normalised (`core.side` spelling, relative 1e-9 on quantity and entry
+  price, key order irrelevant).
+* **Old-format entries** (no `supersedes`, `null`, or a bare record from
+  a3c3b502c) are *unknown*: Redis is kept, the symbol stays unresolved (new risk
+  refused) until it is re-persisted or reconciled with the broker, and the next
+  failure records what Redis is known to hold, never `null`.
+* **Marker read errors.** Only a JSON or shape error is corruption and sets the
+  file aside, under `<path>.unreadable-<ns>-<pid>-<n>` created with `os.link`
+  (never overwrites). Any other `OSError` (EMFILE, EIO, EACCES) fails the write:
+  no file is moved and every in-memory symbol stays unresolved.
+* **Redis down at restart.** The marker is read first. If `load_state_on_boot`
+  fails, every symbol the marker names is unresolved (new risk refused), and the
+  reconcile tick re-runs the restore before any retry write — a retry never
+  writes the empty pre-restore memory over Redis.
+* **Gate probe:** a dust book (5e-10) against a flat venue was approved
+  `reduce_only` for 0.0; it is now assessed. A `Decimal` venue answer counts as a
+  number.
+* **Router (e).** A `MarginUnmeasured` / `ConversionRateUnavailable` refusal is
+  counted (`margin_unmeasured_refused_count`, `conversion_rate_refused_count` in
+  `metrics()`) and publishes `paper_order_refused_by_broker` ("refused by the
+  broker; nothing filled"), not `paper_quote_refused`; it halts nothing.
+* **Property test.** 200 seeded runs of 25 random steps over {open, reduce,
+  close, retry tick, restart without broker, restart with broker} with Redis and
+  marker writes each failing 40% of the time. Invariant: whenever the latest
+  change reached Redis or the marker, a restart without a broker restores
+  exactly the broker's state — a closed position is never restored as open — and
+  every unresolved symbol refuses new risk. When BOTH writes of the latest change
+  fail nothing durable records it, so no restore without the broker can know;
+  the test then resynchronises through a broker restart. 3 of the 200 seeds
+  failed on a3c3b502c.

@@ -130,3 +130,44 @@ def test_a_reader_answer_that_is_not_a_number_is_not_a_position(venue):
     decision = asyncio.run(gate.check({"symbol": "XAUUSD", "direction": "SELL", "units": 1.0}))
     assert decision.reason != "reduce_only"
     assert rm.assessed, "an unreadable venue answer must fall back to assess()"
+
+
+def test_a_reduce_capped_to_nothing_is_assessed_not_approved():
+    # Independent review of a3c3b502c (gate probe): a 5e-10 book against a flat
+    # venue matched within the absolute tolerance and was approved for 0.0.
+    gate, rm = _gate_holding(5e-10, 0.0)
+    decision = asyncio.run(gate.check({"symbol": "XAUUSD", "direction": "SELL", "units": 5.0}))
+    assert decision.reason != "reduce_only"
+    assert rm.assessed
+
+
+def test_a_decimal_venue_position_is_a_number():
+    from decimal import Decimal
+
+    gate, rm = _gate_holding(2.0, Decimal("2"))
+    decision = asyncio.run(gate.check({"symbol": "XAUUSD", "direction": "SELL", "units": 1.0}))
+    assert decision.reason == "reduce_only" and decision.quantity == 1.0
+
+
+def test_a_designed_refusal_is_counted_and_labelled_and_halts_nothing(monkeypatch):
+    # Independent review of a3c3b502c, (e): it counted nothing and published a
+    # breach labelled "quote evidence failed checks".
+    import execution.fix_router as fr
+
+    router, broker, fills = _paper_router(monkeypatch)
+    breaches: list[dict] = []
+
+    async def pub_breach(event):
+        breaches.append(event)
+
+    monkeypatch.setattr(fr.bus, "publish_breach", pub_breach)
+    asyncio.run(router._route(_order("BUY", 1.0)))
+    metrics = router.metrics()
+    assert metrics["margin_unmeasured_refused_count"] == 1
+    assert metrics.get("conversion_rate_refused_count") == 0
+    assert breaches and breaches[-1]["reason"] == "paper_order_refused_by_broker"
+    assert "quote" not in breaches[-1]["error"].lower()
+    assert breaches[-1]["reason"] not in fr._HALTING_BREACH_REASONS
+    assert router._halted is False
+    asyncio.run(router._route(_order("SELL", 2.0)))
+    assert len(fills) == 1

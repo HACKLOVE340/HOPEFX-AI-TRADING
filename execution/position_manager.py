@@ -74,11 +74,24 @@ def _load_marker_file(path: str) -> dict[str, dict[str, Any]]:
             data = json.load(fh)
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError) as exc:
+    except ValueError as exc:  # JSON decode error (UnicodeDecodeError included)
         raise ValueError(str(exc)) from exc
     if not isinstance(data, dict):
         raise ValueError("marker is not a JSON object")
     return {str(k): (v if isinstance(v, dict) else {"reason": str(v)}) for k, v in data.items()}
+
+
+def _set_aside(path: str) -> str:
+    """Move an unreadable marker to a name that never overwrites an earlier one."""
+    for n in range(1000):
+        aside = f"{path}.unreadable-{time.time_ns()}-{os.getpid()}-{n}"
+        try:
+            os.link(path, aside)  # fails if the name exists
+        except FileExistsError:
+            continue
+        os.unlink(path)
+        return aside
+    raise OSError(f"no free name to set {path} aside")
 
 
 def _fsync_directory(directory: str) -> None:
@@ -94,23 +107,25 @@ def _fsync_directory(directory: str) -> None:
         os.close(fd)
 
 
-def _record_fingerprint(record: Any) -> tuple | None:
-    """What identifies a persisted position record, for ``supersedes`` matching."""
-    if not isinstance(record, dict):
-        return None
-
-    def num(value: Any) -> float | None:
+def _records_match(a: Any, b: Any) -> bool:
+    """Same persisted position, compared normalised (side spelling, float tolerance, key order)."""
+    if a is None or b is None:
+        return a is None and b is None
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return False
+    if str(a.get("position_id")) != str(b.get("position_id")):
+        return False
+    side_a, side_b = _canonical_side(a.get("side")), _canonical_side(b.get("side"))
+    if side_a is None or side_a != side_b:
+        return False
+    for key in ("quantity", "entry_price"):
         try:
-            return round(float(value), 9)
+            x, y = float(a.get(key)), float(b.get(key))
         except (TypeError, ValueError):
-            return None
-
-    return (
-        str(record.get("position_id")),
-        str(record.get("side")),
-        num(record.get("quantity")),
-        num(record.get("entry_price")),
-    )
+            return False
+        if not (math.isfinite(x) and math.isfinite(y) and math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-12)):
+            return False
+    return True
 
 
 def _canonical_side(raw: Any) -> str | None:
@@ -393,6 +408,14 @@ class PositionManager:
         self._unresolved_snapshot: dict[str, dict[str, Any] | None] = {}
         #: symbol -> the Redis record the marker entry overrides (re-review item 1).
         self._unresolved_supersedes: dict[str, dict[str, Any] | None] = {}
+        #: symbol -> the last record KNOWN to be in Redis (None = known absent),
+        #: set from the restored records and on every successful save/remove.
+        #: A marker entry's ``supersedes`` is taken from here, never from memory.
+        self._redis_known: dict[str, dict[str, Any] | None] = {}
+        #: Redis could not be read at restore: marker symbols stay unresolved
+        #: and the reconcile tick retries the restore before anything else.
+        self._restore_incomplete = False
+        self._restore_broker: Any = None
         self._unresolved_marker_path = (
             unresolved_marker_path or os.environ.get(UNRESOLVED_MARKER_ENV) or _DEFAULT_UNRESOLVED_MARKER
         )
@@ -500,8 +523,9 @@ class PositionManager:
                 self._positions[symbol] = pos
 
                 if self._redis_store is not None:
+                    record = pos.to_dict()
                     try:
-                        await self._redis_store.save_position(pos.to_dict())
+                        await self._redis_store.save_position(record)
                     except (RuntimeError, OSError) as exc:
                         # Two-phase rollback: remove the in-memory record so
                         # state stays consistent if Redis is unavailable.
@@ -511,6 +535,7 @@ class PositionManager:
                             f"to Redis — rolling back in-memory state. "
                             f"Original error: {exc}"
                         ) from exc
+                    self._redis_known[symbol] = record
 
         _prom_positions_open_set(symbol, 1)
         _prom_mutation("open")
@@ -545,17 +570,17 @@ class PositionManager:
             if quantity >= pos.quantity - 1e-12:
                 raise ValueError(f"reduce of {quantity} is not below the tracked {pos.quantity}; close instead")
             before = pos.quantity
-            persisted_before = pos.to_dict()  # what Redis holds until this write lands
             pos.quantity = before - quantity
             if self._redis_store is not None:
+                record = pos.to_dict()
                 try:
-                    await self._redis_store.save_position(pos.to_dict())
+                    await self._redis_store.save_position(record)
                 except (RuntimeError, OSError) as exc:
                     # The broker already reduced it: keep the reduced quantity
                     # (restoring `before` would track exposure the broker no
                     # longer holds) and record the stale persisted state.
                     reason = f"broker reduced {symbol} by {quantity}; state write failed: {exc}"
-                    self._mark_unresolved(symbol, reason, pos, persisted_before)
+                    self._mark_unresolved(symbol, reason, pos)
                     logger.critical("PositionManager: %s -- reconcile", reason)
                     raise PositionStateUnresolved(
                         symbol,
@@ -564,6 +589,7 @@ class PositionManager:
                         "unresolved -- reconcile against the broker",
                         pos,
                     ) from exc
+                self._redis_known[symbol] = record
                 self._clear_unresolved(symbol)
             return pos
 
@@ -644,7 +670,7 @@ class PositionManager:
                         # monitor would close again); keep it closed and record
                         # that Redis may still hold it.
                         reason = f"broker closed {symbol}; state write failed: {exc}"
-                        self._mark_unresolved(symbol, reason, None, pos.to_dict())
+                        self._mark_unresolved(symbol, reason, None)
                         logger.critical("PositionManager: %s -- reconcile", reason)
                         raise PositionStateUnresolved(
                             symbol,
@@ -653,6 +679,7 @@ class PositionManager:
                             "against the broker",
                             result,
                         ) from exc
+                    self._redis_known[symbol] = None
                     self._clear_unresolved(symbol)
 
                 if hasattr(span, "set_attribute"):
@@ -735,12 +762,14 @@ class PositionManager:
                 pos.take_profit = take_profit
 
             if self._redis_store is not None:
+                record = pos.to_dict()
                 try:
-                    await self._redis_store.save_position(pos.to_dict())
+                    await self._redis_store.save_position(record)
                 except (RuntimeError, OSError) as exc:
                     logger.warning("PositionManager: Redis persist failed on update: %s", exc)
                 else:
                     # The current state is now what Redis holds.
+                    self._redis_known[symbol] = record
                     self._clear_unresolved(symbol)
 
         _prom_mutation("update")
@@ -763,17 +792,21 @@ class PositionManager:
         async with self._lock:
             if symbol not in self._unresolved_persistence:
                 return True
-            if self._redis_store is None:
+            if self._redis_store is None or self._restore_incomplete:
+                # Memory is not a restored state yet: writing it would erase
+                # what Redis holds. The restore is retried first (retry_all).
                 return False
             pos = self._positions.get(symbol)
+            record = pos.to_dict() if pos is not None else None
             try:
-                if pos is None:
+                if record is None:
                     await self._redis_store.remove_position(symbol)
                 else:
-                    await self._redis_store.save_position(pos.to_dict())
+                    await self._redis_store.save_position(record)
             except (RuntimeError, OSError) as exc:
                 logger.error("PositionManager: retry of %s persistence failed: %s", symbol, exc)
                 return False
+            self._redis_known[symbol] = record
             if not self._clear_unresolved(symbol):
                 return False
         logger.warning("PositionManager: %s persistence resolved by retry", symbol)
@@ -781,28 +814,33 @@ class PositionManager:
 
     async def retry_all_unresolved_persistence(self) -> dict[str, bool]:
         """Retry every unresolved symbol; called from the reconcile tick."""
+        if self._restore_incomplete:
+            await self.restore_from_redis(broker=self._restore_broker)
+            if self._restore_incomplete:
+                return dict.fromkeys(self._unresolved_persistence, False)
         return {
             symbol: await self.retry_unresolved_persistence(symbol) for symbol in list(self._unresolved_persistence)
         }
 
     # -- unresolved marker (caller holds self._lock) ------------------------------------
 
-    def _mark_unresolved(
-        self, symbol: str, reason: str, pos: Position | None, persisted: dict[str, Any] | None
-    ) -> None:
-        """Record that Redis is stale for ``symbol``; ``persisted`` is what Redis holds.
+    def _mark_unresolved(self, symbol: str, reason: str, pos: Position | None) -> None:
+        """Record that Redis is stale for ``symbol``.
 
-        The entry names the Redis record it overrides (``supersedes``). Once Redis
-        holds anything else, a later write landed and Redis is newer than this
-        entry, so a restart never lets an older snapshot win (re-review item 1).
+        ``supersedes`` is the record Redis is KNOWN to hold (``_redis_known``),
+        wrapped as ``{"record": ...}`` so "known absent" (``{"record": null}``)
+        differs from "unknown" (``null``). A restart applies the snapshot only
+        while Redis still holds exactly that record.
         """
-        prior = (
-            self._unresolved_supersedes.get(symbol, persisted) if symbol in self._unresolved_persistence else persisted
-        )
         self._unresolved_persistence[symbol] = reason
         self._unresolved_snapshot[symbol] = pos.to_dict() if pos is not None else None
-        self._unresolved_supersedes[symbol] = prior
+        self._unresolved_supersedes[symbol] = self._known_supersedes(symbol)
         self._write_unresolved_marker({symbol: self._marker_entry(symbol)})
+
+    def _known_supersedes(self, symbol: str) -> dict[str, Any] | None:
+        if symbol not in self._redis_known:
+            return None  # unknown: a restart keeps Redis and the symbol stays unresolved
+        return {"record": self._redis_known[symbol]}
 
     def _clear_unresolved(self, symbol: str) -> bool:
         """Drop ``symbol`` from the marker file, then from memory. False if the file kept it."""
@@ -815,6 +853,7 @@ class PositionManager:
             # Redis, so a restart ignores its snapshot.
             pos = self._positions.get(symbol)
             self._unresolved_snapshot[symbol] = pos.to_dict() if pos is not None else None
+            self._unresolved_supersedes[symbol] = self._known_supersedes(symbol)
             return False
         self._unresolved_persistence.pop(symbol, None)
         self._unresolved_snapshot.pop(symbol, None)
@@ -846,8 +885,9 @@ class PositionManager:
                 try:
                     current = _load_marker_file(path)
                 except ValueError as exc:
-                    aside = f"{path}.unreadable-{int(time.time())}"
-                    os.replace(path, aside)
+                    # Only a JSON or shape error is corruption; an OSError
+                    # (EMFILE, EIO, EACCES) propagates and fails this write.
+                    aside = _set_aside(path)
                     logger.critical(
                         "PositionManager: unresolved-state marker %s was unreadable (%s); moved to %s",
                         path,
@@ -971,12 +1011,47 @@ class PositionManager:
         """
         if self._redis_store is None:
             return 0
+        # The marker is read BEFORE Redis: it is the record that Redis is stale,
+        # and it matters most when Redis cannot be read.
+        marker_unreadable: str | None = None
+        try:
+            marker = self._read_unresolved_marker()
+        except (ValueError, OSError) as exc:
+            # Unreadable is unknown, not clean. Restore anyway, still reconcile
+            # with the broker, and treat every restored symbol as unresolved so
+            # new risk in it is refused until its state is re-persisted.
+            marker_unreadable = f"unresolved-state marker {self._unresolved_marker_path} unreadable ({exc})"
+            logger.critical(
+                "PositionManager: %s; every restored symbol is treated as unresolved. Operator: reconcile against "
+                "the broker; each symbol clears when the reconcile tick re-persists it, after which the file is "
+                "rewritten (a corrupt one is moved aside as <path>.unreadable-<ns>-<pid>-<n>).",
+                marker_unreadable,
+            )
+            marker = {}
         try:
             state = await self._redis_store.load_state_on_boot()
             records = state.get("positions", [])
         except (RuntimeError, OSError) as exc:
-            logger.warning("PositionManager: failed to restore from Redis: %s", exc)
+            # Redis down at restart: nothing is restored, so every symbol the
+            # marker names stays unresolved (new risk refused) and the reconcile
+            # tick retries this restore before any retry write.
+            self._restore_incomplete = True
+            self._restore_broker = broker
+            async with self._lock:
+                for symbol, entry in marker.items():
+                    self._unresolved_persistence[symbol] = (
+                        f"Redis unreadable at restore ({exc}); {entry.get('reason') or 'unresolved marker'}"
+                    )
+                    self._unresolved_snapshot[symbol] = entry.get("position")
+            logger.critical(
+                "PositionManager: failed to restore from Redis: %s; %s unresolved until a restore succeeds%s",
+                exc,
+                ", ".join(sorted(marker)) or "no marker symbol",
+                f" ({marker_unreadable})" if marker_unreadable else "",
+            )
             return 0
+        self._restore_incomplete = False
+        self._restore_broker = None
 
         # Parse the whole batch FIRST, per record, then swap in under the lock.
         # The loop used to mutate self._positions inside the try while catching
@@ -1007,28 +1082,21 @@ class PositionManager:
         redis_records = {
             str(r.get("symbol")): r for r in records if isinstance(r, dict) and r.get("symbol") is not None
         }
-        marker_unreadable: str | None = None
-        try:
-            marker = self._read_unresolved_marker()
-        except ValueError as exc:
-            # Unreadable is unknown, not clean. Restore anyway, still reconcile
-            # with the broker, and treat every restored symbol as unresolved so
-            # new risk in it is refused until its state is re-persisted.
-            marker_unreadable = f"unresolved-state marker {self._unresolved_marker_path} unreadable ({exc})"
-            logger.critical(
-                "PositionManager: %s; every restored symbol is treated as unresolved. Operator: reconcile against "
-                "the broker; each symbol clears when the reconcile tick re-persists it, after which the file is "
-                "rewritten (the unreadable one is moved aside as <path>.unreadable-<time>).",
-                marker_unreadable,
-            )
-            marker = {}
         for symbol, entry in marker.items():
             if broker is not None:
                 continue
-            if "supersedes" not in entry:
-                logger.critical("PositionManager: marker entry for %s names no superseded record; Redis kept", symbol)
+            supersedes = entry.get("supersedes")
+            if not (isinstance(supersedes, dict) and "record" in supersedes):
+                # Old format (no or null supersedes, or a bare record): what
+                # Redis held when it was written is unknown. Keep Redis, keep the
+                # symbol unresolved (new risk refused) and let the broker decide.
+                logger.critical(
+                    "PositionManager: marker entry for %s is old-format (superseded record unknown); Redis kept, "
+                    "symbol unresolved until re-persisted or reconciled against the broker",
+                    symbol,
+                )
                 continue
-            if _record_fingerprint(redis_records.get(symbol)) != _record_fingerprint(entry.get("supersedes")):
+            if not _records_match(redis_records.get(symbol), supersedes["record"]):
                 logger.warning(
                     "PositionManager: Redis changed since the %s marker entry was written; Redis is newer", symbol
                 )
@@ -1047,17 +1115,23 @@ class PositionManager:
             parsed = await self._reconcile_with_broker(parsed, broker)
 
         async with self._lock:
+            # What Redis holds now is known for every symbol it was read for;
+            # a marker symbol or a broker-adopted one it lacks is known absent.
+            self._redis_known = dict(redis_records)
+            for symbol in set(marker) | set(parsed):
+                self._redis_known.setdefault(symbol, None)
             for symbol, entry in marker.items():
                 # Still unresolved: Redis is stale until a write for it succeeds.
                 self._unresolved_persistence[symbol] = str(entry.get("reason") or "restored unresolved marker")
-                self._unresolved_snapshot[symbol] = entry.get("position")
-                self._unresolved_supersedes[symbol] = entry.get("supersedes")
+                pos = parsed.get(symbol)
+                self._unresolved_snapshot[symbol] = pos.to_dict() if pos is not None else None
+                self._unresolved_supersedes[symbol] = self._known_supersedes(symbol)
             if marker_unreadable is not None:
                 for symbol in set(parsed) | set(redis_records):
                     self._unresolved_persistence.setdefault(symbol, marker_unreadable)
                     pos = parsed.get(symbol)
                     self._unresolved_snapshot.setdefault(symbol, pos.to_dict() if pos is not None else None)
-                    self._unresolved_supersedes.setdefault(symbol, redis_records.get(symbol))
+                    self._unresolved_supersedes.setdefault(symbol, self._known_supersedes(symbol))
                 # Moves the unreadable file aside and records these symbols in a
                 # fresh one, so a second restart does not start from nothing.
                 self._write_unresolved_marker({sym: self._marker_entry(sym) for sym in self._unresolved_persistence})
