@@ -105,6 +105,22 @@ array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
 
+## Generative UI audit — 2026-12-07 (read-only)
+
+`docs/audit/plans/2026-12-07-generative-ui-audit.md` answers the specification's §20 first step from the
+code. Open work it names, none built:
+
+* A typed `ui/v1` descriptor, a component registry, a validator and renderer that refuse unknown or invalid
+  input with a text fallback; first slice StatusPanel, MetricCard and ChartPanel on existing tools, no
+  actions.
+* Two tool-protocol leaks in `ai/assistant/agentic.py`: an unclosed or fenced `<tool_call>` is treated as the
+  answer, and a call after prose streams its tag to the user and is saved.
+* Small-model tool-call reliability is UNMEASURED (no local model here); measure before relying on it.
+* Floating progress needs one durable job source; only the AI job runner with `REDIS_URL` is durable across
+  workers while a job runs.
+* PROPOSED ADR 0074 (owner's 2026-12-07 direction: chat AI may run code in the terminal sandbox) awaits the
+  owner's acceptance; it depends on ADR 0064 item 2 and terminal gates T-01..T-28, all unbuilt.
+
 ## Perception providers — 2026-11-09
 
 Real providers now back `ai/perception/` when optional packages and pinned weights are present (`ai/perception/providers.py`, `ai/perception/weights.py`, evidence `docs/audit/evidence/perception-providers-2026-11-09.json`). Crosswalk rows 3.8.11, 3.8.12, 3.8.16, 3.8.17, 3.8.18 and 3.10.15 updated. Still open:
@@ -3460,6 +3476,16 @@ or the frozen split is weakened by any item.
 11. **npm vulnerabilities in `dashboard/` and `mobile-app/`: upgrade them.** *Decided, not built.*
 12. **Market data:** wait for OANDA's written permission (directive 91); the owner sends the drafted request. No feed is
     purchased now. Intraday charts keep saying unavailable, with the reason. *Decided; waiting on OANDA.*
+13. **Community staff powers** (directives 106 to 108): (a) explicit grant only — admin and superadmin are not
+    moderators or support staff by role; every right is an explicit, audited grant; a superadmin grants but holds no
+    power until granted; (b) only a superadmin can mute or ban an admin or superadmin account, audited; self-sanction
+    stays refused; (c) a global ban removes public rooms and DMs but keeps the user's own support room.
+    *Decided and built 2026-12-07* on `claude/community-foundation` (see "Community foundation" above, including the
+    self-grant rule).
+14. **Community self-grant with a fresh 2FA step-up** (directive 109): a superadmin may grant itself the moderator or
+    support right only with a TOTP code verified at that moment; the grant and its audit entry carry `self_approved`
+    and are listable. *Decided and built 2026-12-07* on `claude/community-foundation`. This resolves the one-superadmin
+    bootstrap gap: a single superadmin can now moderate, and so sanction staff.
 
 Later the same day the owner also decided four trading items (nuclear snapshot gate kept at trader login; mobile v2
 order route accepted, paper only; the old `mobile/api.py` order route retired; paper margin and commission from OANDA's
@@ -3682,7 +3708,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 199 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 198 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for

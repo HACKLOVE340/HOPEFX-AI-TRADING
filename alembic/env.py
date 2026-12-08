@@ -34,6 +34,14 @@ except Exception as _exc:
     logger.debug("Suppressed exception: %s", _exc)
 
 try:
+    # Community rooms, messages and moderation (migration cm1a2b3c4d5e).
+    import database.community_models as _community_models
+
+    _ = _community_models
+except Exception as _exc:
+    logger.debug("Suppressed exception: %s", _exc)
+
+try:
     # Saved assistant conversations (migration c8h9a0t1c2v3) live in their own module.
     import database.assistant_models as _assistant_models
 

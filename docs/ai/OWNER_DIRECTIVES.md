@@ -532,9 +532,14 @@ MASTER_OUTSTANDING §A32.
 104. **Upgrade the npm dependencies with known vulnerabilities in `dashboard/` and `mobile-app/`** (decided, not built).
 105. **Market data: wait for OANDA's written permission** (directive 91); the owner sends the drafted request; no feed
      is bought now; intraday charts keep saying unavailable, with the reason.
-110. **Paper cross pairs need a live quote→USD rate (2026-12-07).** A paper order on a cross pair (quote currency
-     neither USD nor a USD-base row: EURGBP, EURJPY, GBPJPY) is REFUSED, before any fee, fill or state change, when no
-     live quote→USD rate exists; never a rate of 1.0. An open cross position whose rate later disappears has UNKNOWN
-     unrealized P&L (left out of equity, reported as unknown, not 0), and its close is refused until a rate is back
-     rather than booking an unconverted amount. MASTER_OUTSTANDING §A33.5 (scope: paper broker; built 2026-12-07 on
-     `claude/arena-followups`). Numbers 106–109 are taken on `claude/community-foundation`.
+106. **Community: explicit grant only.** Admin and superadmin accounts are NOT community moderators or support staff
+     by their role. Every moderator or support right is an explicit, audited grant. Bootstrap: a superadmin may grant
+     (audited) but holds no moderator power itself until granted (scope: Community; built 2026-12-07).
+107. **Community: only a superadmin can sanction staff.** A moderator cannot mute or ban an admin or superadmin account;
+     only a superadmin can, audited. Self-sanction stays refused (scope: Community; built 2026-12-07).
+108. **Community: a global ban keeps support open.** A globally banned user loses public rooms and DMs, and can still
+     read and post in their own support room with staff (scope: Community; built 2026-12-07).
+109. **Community: a superadmin may grant itself the moderator or support right, with a fresh 2FA step-up.** Only with
+     a TOTP code verified at that moment (ADR 0060 pattern: superadmin role + fresh TOTP at approval); without it the
+     self-grant is refused. The grant and its audit entry carry `self_approved`, and self-approved grants are listable
+     for the weekly review ADR 0060 describes. Granting others is unchanged (scope: Community; built 2026-12-07).

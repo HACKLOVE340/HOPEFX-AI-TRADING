@@ -267,8 +267,15 @@ class TestResearchNotebooksAreOwnerScoped:
 
 
 @pytest.fixture
-def chat_client():
+def chat_client(monkeypatch):
+    from api import community_chat as cc
     from api.community_chat import router
+    from tests.unit import _community
+
+    # Messages are in the database now: give each test its own store.
+    store, _engine = _community.make_store()
+    monkeypatch.setattr(cc, "_STORE", store)
+    monkeypatch.setattr(cc, "_redis", lambda: None)
 
     app = FastAPI()
     app.include_router(router)
@@ -298,11 +305,19 @@ class TestChatMessagesCanOnlyBeDeletedByTheirAuthor:
 
         assert chat_client.delete(f"/api/chat/rooms/{room_id}/messages/{message_id}", headers=alice).status_code == 200
 
-    def test_an_admin_can_moderate(self, chat_client, alice):
+    def test_an_admin_moderates_only_with_a_grant(self, chat_client, alice):
+        from api import community_chat as cc
+
         room_id, message_id = _post_message(chat_client, alice)
         admin = _headers("root", role="admin")
+        path = f"/api/chat/rooms/{room_id}/messages/{message_id}"
+        # Owner decision 2026-12-07: the admin role alone is not a moderator.
+        assert chat_client.delete(path + "?reason=spam+link", headers=admin).status_code == 404
+        cc._STORE.set_grant(cc.Caller("boss", "superadmin", "boss"), "root", "moderator", True, "staff rota")
 
-        assert chat_client.delete(f"/api/chat/rooms/{room_id}/messages/{message_id}", headers=admin).status_code == 200
+        # A moderator's delete must say why (it is audited); without a reason it is refused.
+        assert chat_client.delete(path, headers=admin).status_code == 422
+        assert chat_client.delete(path + "?reason=spam+link", headers=admin).status_code == 200
 
     def test_a_refusal_looks_like_a_missing_message(self, chat_client, alice, bob):
         room_id, message_id = _post_message(chat_client, alice)

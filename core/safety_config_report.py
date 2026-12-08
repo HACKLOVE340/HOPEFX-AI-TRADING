@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,13 +41,31 @@ class SafetyFlag:
     #: Value(s) that mean "this gate is NOT protecting you".
     unsafe_when: tuple[str, ...] = ()
     note: str = ""
+    #: When set, decides is_unsafe instead of `unsafe_when`: the gate's own parser,
+    #: so the report cannot disagree with what the gate does.
+    unsafe_check: Callable[[], bool] | None = None
 
     def resolved(self) -> str:
         return os.getenv(self.env_var, self.default)
 
     @property
     def is_unsafe(self) -> bool:
+        if self.unsafe_check is not None:
+            return self.unsafe_check()
         return self.resolved().strip().lower() in {v.lower() for v in self.unsafe_when}
+
+
+def _ws_auth_off() -> bool:
+    """WebSocket auth is off, as `api.ws_live.ws_auth_required` itself decides it.
+
+    The report kept its own list (false, 0), so off, no and ' Off ' turned auth
+    off while the report said it was on (fourth independent review of PR #438).
+    """
+    try:
+        from api.ws_live import ws_auth_required
+    except Exception:  # the module refuses to import in production with auth off
+        return True
+    return not ws_auth_required()
 
 
 # Ordered roughly by blast radius: what stops a bad trade, then what stops a
@@ -120,8 +139,8 @@ SAFETY_FLAGS: tuple[SafetyFlag, ...] = (
         "WS auth required",
         "WS_AUTH_REQUIRED",
         "true",
-        unsafe_when=("false", "0"),
-        note="false = unauthenticated WebSocket clients",
+        note="0/false/no/off = unauthenticated WebSocket clients",
+        unsafe_check=_ws_auth_off,
     ),
     SafetyFlag("WS send timeout (s)", "WS_SEND_TIMEOUT_S", "2.0"),
 )

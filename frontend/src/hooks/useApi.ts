@@ -1880,6 +1880,7 @@ export const chatApi = {
   removeReaction:   (roomId: string, msgId: string, emoji: string) =>
                       api.delete(`/chat/rooms/${roomId}/messages/${msgId}/reactions/${encodeURIComponent(emoji)}`),
   markRead:         (roomId: string)                          => api.post(`/chat/rooms/${roomId}/read`),
+  joinRoom:         (roomId: string)                          => api.post(`/chat/rooms/${roomId}/join`),
   directMessages:   (userId: string, params?: Record<string, unknown>) =>
                       api.get(`/chat/dm/${userId}`, { params }),
   sendDM:           (userId: string, text: string)            =>
