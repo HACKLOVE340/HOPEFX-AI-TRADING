@@ -1164,7 +1164,7 @@ async def delete_conversation(
 async def record_ui_event(request: Request, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     from pydantic import ValidationError
 
-    from ai.generative_ui.events import UIEvent, write
+    from ai.generative_ui.events import UIEvent, allow, write
 
     try:
         event = UIEvent.model_validate(await request.json())
@@ -1173,6 +1173,11 @@ async def record_ui_event(request: Request, user: TokenPayload = Depends(get_cur
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Refused: enumerated values and ids only."
         ) from exc
+    if not allow(user.sub):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many card events this minute; this one was not recorded.",
+        )
     return {"recorded": await asyncio.to_thread(write, user.sub, event)}
 
 

@@ -135,12 +135,18 @@ local profile (`ai/assistant/latency.py`).
 lookup protocol. It now also returns true whenever `intent.select` picks a card.
 Before this, 7 of the 44 frozen cases (c16, c18, c19, c23, c24, c26, c30) got a
 card while the model got no protocol, so the model answered with no data beside
-a card that had data. The 5 refusal and definition cases (c34-c37, c41) still get
-the protocol and no card. On a card turn the model also gets one line from
+a card that had data. Correction: 6 of those 7 actually get a card. c30 is a
+research question; it is selected, but research is not prefetched, so it gets the
+protocol and no card. The 5 refusal and definition cases (c34-c37, c41) still get
+the protocol and no card. On a turn whose card is actually prefetched (the same
+`retrieval.lookup_selection` the prefetch uses, so research questions such as
+c27, c29 and c30 get no note) the model also gets one line from
 `chat_cards.card_note`. That line names the card and tells the model not to
 contradict its figures or look them up again. It carries no figures, at most 180
 characters. Tests: `tests/unit/test_one_selector_decides_card_and_lookup.py`
-(16 of 22 red before the fix; the other 6 are preserved-behaviour controls).
+(16 of 22 red before the fix; the other 6 are preserved-behaviour controls; a
+23rd test, red on the first version of the note, pins the note to prefetched
+cards only).
 
 **Budget.** `tests/unit/test_cards_stay_inside_the_local_prompt_budget.py` runs
 the real route through the Ollama stub. It shows two things. First, the note is
@@ -175,8 +181,7 @@ figures. On every read, `GET /api/chat/workspace/pins` does three things:
 
 1. Rebuilds the card from the saved turn and re-validates it.
 2. Dates it to when that turn ran.
-3. Marks it `stale`, with the reason "Pinned reading from <time>. Re-read for
-   the current figures.", and sets `provenance.stale`.
+3. Marks it `stale`, with the reason "Pinned reading from <time>. Ask again for the current figures.", and sets `provenance.stale`.
 
 If the saved turn no longer builds a valid card, the pin is not returned.
 
@@ -222,9 +227,13 @@ Records go to the existing tamper-evident compliance chain as `AI_UI_EVENT`
 (`ComplianceManager.log_assistant_ui_event` → `_log_audit`), not to a new sink.
 Each record is marked `client_reported`, because the server did not see the
 click. If the chain cannot be written, the response is `{"recorded": false}` and
-an ERROR is logged. Tests:
-`tests/unit/test_card_ui_events_are_audited_without_content.py` (13 of 13 red
-before the change).
+an ERROR is logged. Each person may record at most 30 events a minute
+(`events.MAX_EVENTS_PER_MINUTE`). The 31st is refused with 429 and is not
+written, so a looping client cannot flood the compliance chain. The global
+limiter allows 120 requests a minute per token, which is too loose for this. The
+cap is per process: with N workers a person can record up to 30×N a minute.
+Tests: `tests/unit/test_card_ui_events_are_audited_without_content.py` (13 of 13
+red before the change, plus a flood test that was red before the cap).
 
 ## The SuperAdmin assistant draws the same cards
 

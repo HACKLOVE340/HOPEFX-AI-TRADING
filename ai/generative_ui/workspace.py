@@ -75,7 +75,7 @@ def _as_pinned(outcome: dict[str, Any], read_at: str | None) -> dict[str, Any] |
             when = datetime.fromisoformat(read_at).astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
         except ValueError:
             when = read_at[:40]
-    pinned_note = f"Pinned reading from {when}. Re-read for the current figures."
+    pinned_note = f"Pinned reading from {when}. Ask again for the current figures."
     if card.get("state") in ("ready", "stale"):
         card["state"] = "stale"
         card["state_reason"] = pinned_note

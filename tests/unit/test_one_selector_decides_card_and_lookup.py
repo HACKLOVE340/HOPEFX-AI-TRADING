@@ -6,7 +6,9 @@ the answer, for 7 questions that ``ai.assistant.latency.needs_lookup`` judged
 unable to use one. On a local model those turns went out with no tool protocol,
 so the model answered with no data beside a card that had data. Its text could
 contradict the card: c16, c18 (wallet/cash), c19, c23 (platform up/degraded),
-c24, c26 (outages), c30 (news).
+c24, c26 (outages). c30 (news) was also selected without the protocol, but research
+is not prefetched, so it had no card; it is kept here because the selector picks a
+lookup for it and the model should be able to run that lookup.
 """
 
 from __future__ import annotations
@@ -59,7 +61,7 @@ def test_small_talk_still_gets_neither():
 # ── the note the model is given on a card turn ──────────────────────────────
 
 
-@pytest.mark.parametrize("case_id", ["c01", "c16", "c19", "c24", "c30"])
+@pytest.mark.parametrize("case_id", ["c01", "c16", "c19", "c24", "c26"])
 def test_a_card_turn_tells_the_model_the_card_is_shown(case_id):
     from ai.generative_ui.chat_cards import NOTE_MAX_CHARS, card_note
 
@@ -70,6 +72,19 @@ def test_a_card_turn_tells_the_model_the_card_is_shown(case_id):
     assert latency.estimate_tokens(note) <= 60
     assert "contradict" in note and "again" in note
     assert any(ch.isdigit() for ch in note) is False, "the note carries no figures"
+
+
+def test_the_note_is_given_only_when_a_card_is_actually_prefetched():
+    """The note must never claim a card that is not shown. The prefetch runs only
+    the offline lookups (``retrieval.lookup_selection``); research (c27, c29, c30)
+    is selected but not prefetched, so it gets no card and no note."""
+    from ai.assistant.retrieval import lookup_selection
+    from ai.generative_ui.chat_cards import card_note
+
+    wrong = [
+        cid for cid, c in CASES.items() if bool(card_note(c["message"])) != (lookup_selection(c["message"]) is not None)
+    ]
+    assert wrong == []
 
 
 @pytest.mark.parametrize(

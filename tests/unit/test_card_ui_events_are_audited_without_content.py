@@ -32,8 +32,10 @@ class _Recorder:
 
 @pytest.fixture()
 def recorder(monkeypatch):
+    from ai.generative_ui import events
     from core.app_state import app_state
 
+    events.reset_caps()
     rec = _Recorder()
     monkeypatch.setattr(
         app_state,
@@ -118,3 +120,17 @@ def test_the_compliance_manager_writes_to_the_existing_chain(monkeypatch):
     monkeypatch.setattr(manager, "_log_audit", lambda *args: seen.append(args) or True, raising=False)
     assert manager.log_assistant_ui_event("alice", {"event": "copy_values"}) is True
     assert seen == [("AI_UI_EVENT", "alice", "copy_values", {"event": "copy_values"})]
+
+
+def test_one_user_cannot_flood_the_compliance_chain(recorder, monkeypatch):
+    """The chain's writer lock is shared with trading audit; the global limit
+    (120/min per token) is too loose for that, so this route has its own cap."""
+    from ai.generative_ui import events
+
+    events.reset_caps()
+    monkeypatch.setattr(events, "MAX_EVENTS_PER_MINUTE", 3)
+    client = _client("alice")
+    codes = [client.post("/api/chat/ui-events", json=EVENT).status_code for _ in range(5)]
+    assert codes == [202, 202, 202, 429, 429]
+    assert len(recorder.calls) == 3
+    assert _client("bob").post("/api/chat/ui-events", json=EVENT).status_code == 202, "the cap is per user"

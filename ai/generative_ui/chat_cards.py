@@ -71,10 +71,12 @@ def card_note(message: str) -> str:
     figure here would be a second, unvalidated copy). Tells the model not to
     contradict the card or look it up again.
     """
+    from ai.assistant.retrieval import lookup_selection
     from ai.generative_ui.builders import TOOLS
-    from ai.generative_ui.intent import select
 
-    tool = select(message or "").tool
+    # The same predicate as ``prefetch``: a note never claims a card that is not shown.
+    selection = lookup_selection(message or "")
+    tool = selection[0] if selection else None
     if tool is None or tool not in TOOLS:
         return ""
     note = (

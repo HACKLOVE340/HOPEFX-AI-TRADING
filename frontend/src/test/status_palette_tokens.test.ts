@@ -175,7 +175,10 @@ describe('the status palette is role tokens, not Tailwind-500 literals', () => {
     // import a canvas charting library today (measured). If this number GROWS, a
     // file started importing one and its colours need a human look -- the gate
     // must not silently widen to cover a new theme violation.
-    expect(canvasExempt).toBeLessThanOrEqual(16);
+    // 17th, reviewed 2026-12-08: components/chat/core/genui/ChartPanel.tsx (the
+    // assistant's chart card) -- every canvas colour is tokenColor('--gain' |
+    // '--loss' | '--border' | '--chat-*'), no literal of any kind.
+    expect(canvasExempt).toBeLessThanOrEqual(17);
   });
 
 

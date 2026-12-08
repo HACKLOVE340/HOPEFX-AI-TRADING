@@ -133,7 +133,7 @@ def test_a_pin_is_a_reference_and_reads_back_as_a_dated_stale_card(stores, engin
     assert ui["component"] == "status_panel"
     assert ui["state"] == "stale"
     assert "Pinned reading" in ui["state_reason"]
-    assert ui["state_reason"].endswith("UTC. Re-read for the current figures."), ui["state_reason"]
+    assert ui["state_reason"].endswith("UTC. Ask again for the current figures."), ui["state_reason"]
     assert ui["provenance"]["stale"] is True
     assert ui["provenance"]["tool"].endswith("platform_status")
     assert pin["read_at"] and ui["provenance"]["read_at"] == pin["read_at"]

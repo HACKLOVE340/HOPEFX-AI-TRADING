@@ -134,7 +134,8 @@ export function GenUICard({ card, nested = false, pinTarget, pinned }: {
         )}
       </header>
       {stateNote && <p role="status" style={{ margin: '0 0 var(--sp-2)', color: card.state === 'empty' ? 'var(--chat-meta)' : 'var(--warn)' }}>{stateNote}</p>}
-      <CardBoundary title={card.title}><Body card={card} /></CardBoundary>
+      {/* An empty card has nothing to draw; its reason (above) is the whole message, said once. */}
+      {card.state !== 'empty' && <CardBoundary title={card.title}><Body card={card} /></CardBoundary>}
       {!nested && (
         <footer style={{ marginTop: 'var(--sp-2)', display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', alignItems: 'center', justifyContent: 'space-between' }}>
           {p && (

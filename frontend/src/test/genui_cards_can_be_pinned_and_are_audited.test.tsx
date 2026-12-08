@@ -32,7 +32,7 @@ import PinnedWorkspace from '../components/chat/core/genui/PinnedWorkspace';
 const READ_AT = '2026-12-07T10:00:00+00:00';
 const card = (state = 'ready') => ({
   schema_version: '1.0', id: 'risk_status-0-a', component: 'metric_card', presentation: 'inline',
-  title: 'Account risk', state, state_reason: state === 'stale' ? 'Pinned reading from 2026-12-07. Re-read for the current figures.' : null,
+  title: 'Account risk', state, state_reason: state === 'stale' ? 'Pinned reading from 2026-12-07. Ask again for the current figures.' : null,
   provenance: { tool: 'assistant.risk_status', endpoint: '/api/trading/risk', status: 200, read_at: READ_AT, stale: state === 'stale' },
   props: { metrics: [{ key: 'equity', label: 'Equity', value: 990, format: 'currency', unit: 'USD', tone: 'neutral' }], note: null },
   actions: [
@@ -81,6 +81,21 @@ describe('pinning a card', () => {
     const sent = uiEvent.mock.calls[0]![0] as Record<string, unknown>;
     expect(Object.keys(sent).sort()).toEqual(['component', 'conversation_id', 'event', 'message_id', 'tool']);
     expect(JSON.stringify(sent)).not.toContain('990');
+  });
+});
+
+describe('an empty card', () => {
+  it('says its reason once, not again in the body', () => {
+    const empty = {
+      schema_version: '1.0', id: 'recent_incidents-0-a', component: 'data_table', presentation: 'inline',
+      title: 'Recent incidents', state: 'empty', state_reason: 'SYNTHETIC: no incidents among measured days.',
+      provenance: { tool: 'assistant.recent_incidents', endpoint: '/api/status/incidents', status: 200, read_at: READ_AT },
+      props: { columns: [{ key: 'title', label: 'What happened', format: 'text', sortable: false }], rows: [],
+        empty_text: 'SYNTHETIC: no incidents among measured days.', filterable: false },
+      actions: [], drilldown: null, permissions: { read_only: true, min_role: 'starter' },
+    };
+    render(<ChatToolResults tools={[{ tool: 'assistant.recent_incidents', ok: true, error: null, data: {}, ui: empty }]} />);
+    expect(screen.getAllByText('SYNTHETIC: no incidents among measured days.')).toHaveLength(1);
   });
 });
 

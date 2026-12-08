@@ -13,6 +13,9 @@ Records go to the existing tamper-evident compliance chain as ``AI_UI_EVENT``
 from __future__ import annotations
 
 import logging
+import threading
+import time
+from collections import deque
 from enum import StrEnum
 from typing import Any
 
@@ -24,6 +27,35 @@ from ai.generative_ui.schema import ComponentId
 logger = logging.getLogger(__name__)
 
 _ID = r"^[A-Za-z0-9_-]{1,40}$"
+
+#: Events one user may record per minute. The compliance chain's writer lock is
+#: shared with trading audit, and the global limit (120/min per token) is too
+#: loose for that. Per process: with several workers the cap is per worker.
+MAX_EVENTS_PER_MINUTE = 30
+_WINDOW_S = 60.0
+_MAX_TRACKED_USERS = 10_000
+_seen: dict[str, deque[float]] = {}
+_caps_lock = threading.Lock()
+
+
+def allow(actor: str) -> bool:
+    """Whether ``actor`` may record one more event now (and count it if so)."""
+    now = time.monotonic()
+    with _caps_lock:
+        if len(_seen) > _MAX_TRACKED_USERS:
+            _seen.clear()
+        stamps = _seen.setdefault(actor, deque())
+        while stamps and now - stamps[0] > _WINDOW_S:
+            stamps.popleft()
+        if len(stamps) >= MAX_EVENTS_PER_MINUTE:
+            return False
+        stamps.append(now)
+        return True
+
+
+def reset_caps() -> None:
+    with _caps_lock:
+        _seen.clear()
 
 
 class UIEventKind(StrEnum):
@@ -77,4 +109,4 @@ def write(actor: str, event: UIEvent) -> bool:
         return False
 
 
-__all__ = ["UIEvent", "UIEventKind", "write"]
+__all__ = ["MAX_EVENTS_PER_MINUTE", "UIEvent", "UIEventKind", "allow", "reset_caps", "write"]
