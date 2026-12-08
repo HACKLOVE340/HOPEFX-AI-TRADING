@@ -3567,6 +3567,12 @@ check is weakened by any item, and nothing here enables live trading.
      `canonical_symbol`).
    * **`place_market_order` maps an unreadable side to SELL.** Predates #439; the router no longer reaches it with an
      unreadable side.
+   * **The marker directory is not checked at startup.** If `HOPEFX_POSITION_UNRESOLVED_PATH`'s directory is not
+     writable, the first failure only logs CRITICAL when it happens. Proposal: probe it at startup, log CRITICAL and
+     keep refusing new risk until it is writable.
+   * **When Redis and the marker both fail for the same change, a restart without a broker cannot know it.** Nothing
+     durable recorded the change; only the broker reconcile at restart can. `core/startup_factories.py` passes the
+     broker when one is initialised.
 
 ## §B — Work, ranked
 
