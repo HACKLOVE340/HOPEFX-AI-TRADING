@@ -3553,6 +3553,19 @@ check is weakened by any item, and nothing here enables live trading.
      `/app/state/position_unresolved.json` (beside the operative-action journal). On k8s `/app/state` is `emptyDir`:
      it survives a container restart, not a pod replacement, so a fresh pod restoring without a broker can still
      reload a stale Redis record (a PVC is the owner's call, as for the journal).
+7. **Recorded, not changed — re-review of #439 at 03e0729e1 (2026-12-08, branch `claude/arena-followups-2`).**
+   Fixes for that re-review are in `docs/audit/ARENA_RECOVERY_2026-12-07.md`. Open:
+   * **The unresolved-position gate is process-wide, not per user.** `PositionManager` keys positions and the
+     unresolved marker by symbol only; it has no user or account key. Consequence: one account's failed state write
+     for XAUUSD makes `POST /api/trading/orders` answer 409 `position_state_unresolved` to every user's XAUUSD BUY, and
+     a SELL up to the tracked quantity is admitted as a "reduce" for any user, including one who holds nothing (that
+     user's order then goes to their own account and opens a short there, through the ordinary risk checks). Fixing it
+     needs an account key in `PositionManager`; not cheap, so recorded.
+   * **The paper broker keys positions by the raw symbol string.** A close sent as `XAU/USD` against a held `XAUUSD`
+     is refused as no position; today every caller canonicalises first (REST validation, the router's
+     `canonical_symbol`).
+   * **`place_market_order` maps an unreadable side to SELL.** Predates #439; the router no longer reaches it with an
+     unreadable side.
 
 ## §B — Work, ranked
 

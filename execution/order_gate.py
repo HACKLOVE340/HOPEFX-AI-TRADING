@@ -189,12 +189,11 @@ class RiskManagerGate:
         except Exception as exc:
             logger.warning("Risk gate: venue position for %s unreadable (%s); assessing", key, exc)
             return None
-        if venue is None:
+        # Only a real number is a position: True, "1" or b"1" would otherwise
+        # pass float() and be read as one unit held.
+        if isinstance(venue, bool) or not isinstance(venue, (int, float)):
             return None
-        try:
-            venue = float(venue)
-        except (TypeError, ValueError):
-            return None
+        venue = float(venue)
         if not math.isfinite(venue) or not math.isclose(venue, held, rel_tol=1e-9, abs_tol=1e-9):
             logger.warning(
                 "Risk gate: book for %s says %s but the venue holds %s; assessing, not reduce-only", key, held, venue
@@ -215,7 +214,9 @@ class RiskManagerGate:
             return None
         if not math.isfinite(requested_qty) or requested_qty <= 0:
             return None
-        return min(requested_qty, abs(held))
+        # The venue and the book agree only within a relative tolerance; at a
+        # large size that gap is real units. Never unwind more than either holds.
+        return min(requested_qty, abs(held), abs(venue))
 
     async def check(self, order_request: dict[str, Any]) -> GateDecision:
         symbol = order_request.get("symbol")

@@ -427,3 +427,24 @@ Recorded, not changed (MASTER_OUTSTANDING): legacy no-spec positions in a
 non-USD-quote pair book quote-currency P&L as dollars (USDMXN); XAUEUR marks
 enter equity without appearing in `pnl_unmeasured`; the gate's reduce check in
 `record_fill` uses a 1e-12 absolute tolerance where a relative one is needed.
+
+## Re-review of #439 at 03e0729e1 (branch `claude/arena-followups-2`)
+
+The re-review found #439 mergeable; these are its follow-up findings. Each fix
+has a test that failed on a `git archive` copy of 03e0729e1 and a row in
+`docs/GATE_EVIDENCE.toml`.
+
+* **(5) A margin refusal latched the paper router.** `MarginUnmeasured` (and
+  `ConversionRateUnavailable`) from `PaperTradingBroker.place_order` fell into
+  `FIXRouter._route`'s generic exception branch, which latches `_halted`; the
+  next order — a closing SELL that reduces risk — was dropped. Both are now
+  refused per order like a bad quote (`_is_designed_paper_refusal`), never
+  latched; a following close fills. Any other paper-broker exception still
+  latches.
+* **(6) Reduce-only is capped at the smaller of the venue's and the gate's
+  quantity.** The venue match is relative (1e-9), so at a large size the gate's
+  figure could exceed what the venue holds and the capped "reduce" could open a
+  real short.
+* **(7, the reader part)** The venue position reader's answer counts only if it
+  is an `int` or `float` and not a `bool`; `True`, `"2.0"` and `b"2"` fall back
+  to `assess()`.

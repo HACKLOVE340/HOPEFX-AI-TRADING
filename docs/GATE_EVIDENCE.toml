@@ -1931,3 +1931,10 @@ kind = "runtime_guard"
 runs = "execution/position_manager.py:PositionManager._mark_unresolved, _clear_unresolved, retry_all_unresolved_persistence, restore_from_redis (HOPEFX_POSITION_UNRESOLVED_PATH); core/position_reconciler.py:_retry_unresolved_persistence; api/trading.py:_check_position_state_resolved (gate position_state_resolved in _run_order_lifecycle)"
 evidence = "tests/unit/test_unresolved_position_state_is_cleared_persisted_and_gated.py"
 injected = "Independent review of f7794e728 (d): a store whose writes fail after a broker-proven close/reduce, then recover. Pre-fix a later successful close left the symbol unresolved, the reconcile tick never retried, restore_from_redis(broker=None) after a restart reloaded the closed XAUUSD and the stale 3.0 instead of 2.0, and REST had no pre-trade refusal (9 of 9 failed on f7794e728). Now a successful write clears the marker, the tick retries, the marker file restores the closed/reduced state and keeps the symbol unresolved, and REST refuses new risk 409 position_state_unresolved before the risk checks while admitting a reduce. No Redis server run."
+
+[[gate]]
+id = "paper_router_designed_refusals_do_not_latch_and_reduce_only_is_capped"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter._route (paper path, _is_designed_paper_refusal); execution/order_gate.py:RiskManagerGate._reduce_only_quantity (numeric reader answer, cap at min(requested, gate, venue))"
+evidence = "tests/unit/test_router_refuses_per_order_and_caps_reduce_only.py"
+injected = "Re-review of #439 at 03e0729e1, items 5-7. Pre-fix a MarginUnmeasured or ConversionRateUnavailable from the paper broker latched the router halt and the following closing SELL was dropped; a reduce-only at 1e12 units was capped at the gate's 1e12 while the venue held 1e12*(1-5e-10); a reader answer of True, '2.0' or b'2' was taken as a position (6 of 6 failed on 03e0729e1). Now the refusal is per order, the next close fills, the cap is the smaller of venue and gate, and a non-numeric answer falls back to assess(). No broker or venue run."

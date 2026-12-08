@@ -193,6 +193,18 @@ class PaperQuoteRefused(Exception):
         self.reason = reason
 
 
+def _is_designed_paper_refusal(exc: BaseException) -> bool:
+    """True for the paper broker's per-order refusals that prove nothing filled.
+
+    Imported lazily: ``brokers.paper_trading`` imports this module.
+    """
+    try:
+        from brokers.paper_trading import ConversionRateUnavailable, MarginUnmeasured
+    except ImportError:
+        return False
+    return isinstance(exc, (MarginUnmeasured, ConversionRateUnavailable))
+
+
 class MissingOrderGateError(RuntimeError):
     """A FIXRouter was constructed with no pre-trade gate.
 
@@ -699,6 +711,14 @@ class FIXRouter:
                 await self._refuse_paper_quote(symbol, direction, exc.reason)
                 return
             except Exception as exc:
+                if _is_designed_paper_refusal(exc):
+                    # The broker's designed refusal of THIS order (it adds risk
+                    # while margin is unmeasured, or a cross has no live USD
+                    # rate). Nothing was filled and the venue is fine: latching
+                    # the halt here dropped the next order, typically the close
+                    # that reduces the risk.
+                    await self._refuse_paper_quote(symbol, direction, type(exc).__name__)
+                    return
                 await self._refuse_paper_order(symbol, direction, type(exc).__name__)
                 return
             await self._on_fill(fill)
