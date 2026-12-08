@@ -60,7 +60,9 @@ def test_owner_rows_2026_11_30_crypto_and_silver():
     assert units_per_lot("BTCUSD") == 1
     assert units_per_lot("ETHUSD") == 1
     assert units_per_lot("XAGUSD") == 5_000
-    for s in ("BTCUSD", "ETHUSD", "XAGUSD", "XAUUSD"):
+    # XAUUSD left this list on 2026-12-07: its rate is OANDA's published 5.00%
+    # (test_xauusd_paper_margin_is_oandas_published_rate.py).
+    for s in ("BTCUSD", "ETHUSD", "XAGUSD"):
         assert str(contract_spec(s).paper_margin_rate) == "0.02"
         assert contract_spec(s).margin_rate_is_placeholder is True
 

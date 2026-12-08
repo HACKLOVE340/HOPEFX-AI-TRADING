@@ -234,7 +234,8 @@ None of these is **closed**: no runtime or practice-venue run was made.
 1. The mobile order route (96578a1df) is now usable with canonical access tokens.
    It is a new live order entry point, and it needs owner review.
 2. `core/contract_spec.py`: `paper_margin_rate` 0.02 is a placeholder, and the
-   commission and margin values need owner confirmation.
+   commission and margin values need owner confirmation. (XAUUSD's margin was later
+   set from OANDA's published rate; see Owner decisions below.)
 3. The hedge route still bypasses the order route's risk checks, ledger and Idempotency-Key.
 4. D4 is half done: a broker-proven partial reduce is tracked, the rest of D4 is not.
 5. Whether to schedule 340fc2bc (frontend, runner, kits, symbol universe) as its own
@@ -262,8 +263,11 @@ through the session. History was not rewritten.
 Recorded in `docs/ai/MASTER_OUTSTANDING.md` §A33: the nuclear snapshot gate is kept; the
 mobile v2 route is accepted for paper only; the old `mobile/api.py` order route is
 retired (above); paper XAUUSD margin and commission are to take OANDA's published
-values, which is **not applied** because `www.oanda.com` is not reachable from this
-environment, so the 0.02 placeholder stays labelled.
+values. On `claude/oanda-xauusd-contract-spec`, the XAUUSD margin is now OANDA's
+published UK retail gold rate: "Non-major forex & gold 20:1 5.00%", from
+https://www.oanda.com/uk-en/trading/spreads-margin/, retrieved 2026-12-07. The
+commission is unchanged, because no OANDA page states a gold CFD commission. Every
+other row keeps the labelled 0.02 placeholder. Details are in §A33.4.
 
 ## Codex re-review at 950cb99da (four P2 findings, fixed)
 

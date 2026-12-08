@@ -29,6 +29,8 @@ tests the API instead of a file that happens to contain a similar function.
 
 from __future__ import annotations
 
+import contextlib
+
 import os
 import time
 import uuid
@@ -112,6 +114,41 @@ def _delete_user(mgr, sub: str) -> None:
         if row is not None:
             ses.delete(row)
             ses.commit()
+    finally:
+        ses.close()
+
+
+@contextlib.contextmanager
+def _disposable_users(n: int):
+    """``n`` freshly generated ``users`` rows, removed afterwards whatever happened.
+
+    Destructive requests in this file must target an account the test created: the
+    database is the work tree's, and a fixed id could name a real account in it.
+    """
+    from database.connection import get_db_manager
+
+    mgr = get_db_manager()
+    if mgr is None:
+        pytest.skip("DatabaseManager not initialised")
+    subs = tuple(f"disposable-{uuid.uuid4().hex[:12]}" for _ in range(n))
+    for sub in subs:
+        assert not _user_exists(sub), f"generated id {sub} already exists"
+    try:
+        for sub in subs:
+            _insert_user(mgr, sub)
+        yield subs
+    finally:
+        for sub in subs:
+            _delete_user(mgr, sub)
+
+
+def _user_exists(sub: str) -> bool:
+    from database.connection import get_db_manager
+    from database.models import User
+
+    ses = get_db_manager().session().__enter__()
+    try:
+        return ses.query(User).filter_by(id=sub).first() is not None
     finally:
         ses.close()
 

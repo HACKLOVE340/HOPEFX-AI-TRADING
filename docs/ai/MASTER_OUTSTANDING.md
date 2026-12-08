@@ -3493,12 +3493,23 @@ check is weakened by any item, and nothing here enables live trading.
    `api/mobile.py` router, and the frontend calls neither. `tests/unit/test_the_old_mobile_order_route_is_retired.py`
    (4/4 failed on the pre-change tree) asserts the route and mount are gone and that `mobile/api_v2.py`'s route is the
    only mobile order entry. Decided and built.
-4. **Paper XAUUSD margin and commission take OANDA's published values.** Decided, **not built**: `www.oanda.com` is
-   not reachable from the agent's network (proxy 403, DNS refused for the fetch tool), so no figure was fetched and
-   none was invented. `core/contract_spec.py` keeps `paper_margin_rate` 0.02 labelled as a placeholder. To finish:
-   allow `www.oanda.com` in the session's network settings (or supply the page), then record the source URL, retrieval
-   date and exact figure next to the constant and in the docs; use the highest published retail margin if it differs
-   by jurisdiction and name the jurisdiction; set commission to 0 if the page says spot gold is spread-only.
+4. **Paper XAUUSD margin and commission take OANDA's published values.** Decided; **margin built 2026-12-07,
+   commission not changed.**
+   - **Margin.** `core/contract_spec.py` sets XAUUSD's `paper_margin_rate` to 0.05, from
+     https://www.oanda.com/uk-en/trading/spreads-margin/, retrieved 2026-12-07. The page's words are
+     "Non-major forex & gold 20:1 5.00%". It is OANDA (Europe) Limited's retail table, which the FCA governs.
+   - **Provenance.** The URL, date, quote and publisher are stored in `ContractSpec.margin_rate_source`, and the
+     row is no longer marked a placeholder. `CONTRACT_SPEC_VERSION` is now `2026-12-07.1`.
+   - **One jurisdiction only.** The UK page was the only OANDA page whose server-rendered text stated a gold
+     figure. The US, EU, AU, SG and CA spreads-margin pages render their tables in the browser and stated none.
+     So this is the UK figure, not "the highest across jurisdictions".
+   - **Commission not taken from OANDA.** No page fetched states a commission for gold CFDs. The UK metals page
+     says gold spreads "start from just 19 cents per troy ounce" and gives "zero commission" only for spread
+     betting. Nothing says spot gold CFDs are spread-only, so the commission is not set to 0. The paper gold fee
+     stays at the owner's 2026-11-30 figure of $3.50 per 100 oz lot.
+   - **Every other row** (XAGUSD, BTCUSD, ETHUSD, FX) keeps the labelled 0.02 placeholder.
+   - **Evidence:** `tests/unit/test_xauusd_paper_margin_is_oandas_published_rate.py`, which failed 4 of 4 on the
+     tree before the change.
 
 ## §B — Work, ranked
 

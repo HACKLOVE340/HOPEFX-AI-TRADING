@@ -26,6 +26,7 @@ __all__ = [
     "ACCOUNT_CURRENCY",
     "ContractSpec",
     "MarginConversionUnavailable",
+    "PublishedFigure",
     "UnknownInstrumentError",
     "contract_spec",
     "lots_to_units",
@@ -34,11 +35,21 @@ __all__ = [
     "units_to_lots",
 ]
 
-CONTRACT_SPEC_VERSION = "2026-11-30.1"  # .1: BTCUSD/ETHUSD/XAGUSD rows (owner decision)
+CONTRACT_SPEC_VERSION = "2026-12-07.1"  # XAUUSD paper margin = OANDA's published 5.00% (§A33.4)
 
 
 class UnknownInstrumentError(KeyError):
     """The contract spec has no row for this instrument; nothing is assumed."""
+
+
+@dataclass(frozen=True)
+class PublishedFigure:
+    """Where a rate in this spec came from: a page, the day it was read, its exact words."""
+
+    url: str
+    retrieved: str  # ISO date the page was fetched
+    quote: str  # the page's own words for the figure, verbatim
+    publisher: str
 
 
 @dataclass(frozen=True)
@@ -47,21 +58,44 @@ class ContractSpec:
     units_per_lot: int
     unit: str  # what one quantity unit is: "oz" or the FX base currency
     #: Initial margin as a fraction of notional for the PAPER account. 0.02 is
-    #: the platform's existing paper basis (it was a flat constant in
-    #: api/trading.py); now per instrument so the owner can set each.
+    #: the platform's earlier paper basis (it was a flat constant in
+    #: api/trading.py); it is per instrument so each can be set from a source.
     paper_margin_rate: Decimal = Decimal("0.02")
-    #: True while paper_margin_rate is the 0.02 placeholder and not a rate the
-    #: owner has set for this instrument (owner decision 2026-11-30).
-    #: Owner decision 2026-12-07 (MASTER_OUTSTANDING §A33.4): XAUUSD takes
-    #: OANDA's published margin and commission. Not applied yet: www.oanda.com
-    #: was unreachable from the agent's network, and no figure is invented.
+    #: True while paper_margin_rate is the 0.02 placeholder and not a rate taken
+    #: from a published source (owner decision 2026-11-30).
     margin_rate_is_placeholder: bool = True
+    #: The source of a non-placeholder rate. None while the rate is a placeholder.
+    margin_rate_source: PublishedFigure | None = None
+
+
+#: Owner decision 2026-12-07 (MASTER_OUTSTANDING §A33.4): XAUUSD takes OANDA's
+#: published retail gold margin. Read from OANDA (Europe) Limited's UK page, whose
+#: retail table the FCA governs. That page was the only OANDA page fetched that day
+#: whose server-rendered text stated a gold figure. The US, EU, AU, SG and CA pages
+#: render their tables in the browser and stated none, so this is the UK figure,
+#: not a comparison across jurisdictions. Commission is NOT taken from OANDA: no
+#: page fetched that day states one for gold CFDs. The metals page says spreads
+#: "start from just 19 cents per troy ounce" and gives "zero commission" only for
+#: spread betting. The paper gold fee stays the owner's 2026-11-30 $3.50 per lot.
+_OANDA_GOLD_MARGIN = PublishedFigure(
+    url="https://www.oanda.com/uk-en/trading/spreads-margin/",
+    retrieved="2026-12-07",
+    quote="Non-major forex & gold 20:1 5.00%",
+    publisher="OANDA (Europe) Limited, retail clients, margin governed by the FCA",
+)
 
 
 _FX = ("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "NZDUSD", "USDCAD", "EURGBP", "EURJPY", "GBPJPY")
 
 _SPECS: dict[str, ContractSpec] = {
-    "XAUUSD": ContractSpec("XAUUSD", 100, "oz"),
+    "XAUUSD": ContractSpec(
+        "XAUUSD",
+        100,
+        "oz",
+        paper_margin_rate=Decimal("0.05"),
+        margin_rate_is_placeholder=False,
+        margin_rate_source=_OANDA_GOLD_MARGIN,
+    ),
     # Owner decision 2026-11-30.
     "XAGUSD": ContractSpec("XAGUSD", 5_000, "oz"),
     "BTCUSD": ContractSpec("BTCUSD", 1, "BTC"),
