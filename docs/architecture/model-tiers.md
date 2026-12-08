@@ -69,7 +69,8 @@ Tests: `pytest --noconftest tests/unit/test_model_manifest_builder.py tests/unit
 ## Measured baselines
 
 Run `baseline-qwen3-4b-q4km-2026-12-03` (owner-approved single download, 2026-12-03). First real
-model measured on the frozen suite (`FROZEN_SUITE_SHA256` 08146c0f1957...). Evidence:
+model measured on the frozen suite (`FROZEN_SUITE_SHA256` 08146c0f1957..., v1; re-frozen 2026-12-08 as
+`1-2026-12-08` `3c706027...` with citation line numbers only — not re-run, see `model-eval.md`). Evidence:
 `docs/audit/evidence/tier-baseline-qwen3-4b-q4km-2026-12-03.json`.
 
 * **Model:** `Qwen/Qwen3-4B-GGUF` @ `bc640142c66e1fdd12af0bd68f40445458f3869b`, `Qwen3-4B-Q4_K_M.gguf`

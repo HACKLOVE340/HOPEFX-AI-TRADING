@@ -16,6 +16,7 @@ import pytest
 
 from ai.evals import model_eval as me
 from ai.evals import model_eval_set as ds
+from ai.evals import model_eval_set_2026_12_08 as refrozen
 from ai.gateway.tiers import CPU, ModelTier, TierModel, TierRegistry
 from ai.reasoning.arithmetic import evaluate
 
@@ -79,9 +80,11 @@ def test_name_and_version_are_in_the_hash(suite):
     assert me.EvalSuite(suite.name, "2", suite.items).manifest_sha256 != suite.manifest_sha256
 
 
-def test_every_citation_points_at_the_text_it_claims(suite):
+def test_every_citation_points_at_the_text_it_claims():
+    # The ACTIVE suite is the dated re-freeze; the frozen v1 file is hash-checked
+    # above and never edited, so its stale line numbers are a historical record.
     cache: dict[str, list[str]] = {}
-    for it in suite.items:
+    for it in refrozen.build_v1_suite().items:
         lines = cache.setdefault(it.source.path, (ROOT / it.source.path).read_text(encoding="utf-8").split("\n"))
         assert 1 <= it.source.line <= len(lines), it.id
         assert it.source.anchor in lines[it.source.line - 1], f"{it.id}: {it.source.path}:{it.source.line}"

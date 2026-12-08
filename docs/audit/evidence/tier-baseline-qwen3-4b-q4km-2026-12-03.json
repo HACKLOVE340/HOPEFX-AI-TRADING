@@ -542,6 +542,14 @@
   "split": "held_out",
   "suite_name": "hopefx-model-tiers",
   "suite_sha256": "08146c0f1957b21bdbe1b7b0ab2b49cc00142f6a2ed1ee6e6d8291eb07bcf9f6",
+  "suite_superseded_by": {
+    "added": "2026-12-08",
+    "module": "ai/evals/model_eval_set_2026_12_08.py",
+    "suite_sha256_prefix": "3c706027 (full value: V1_FROZEN_SUITE_SHA256 in the module)",
+    "suite_version": "1-2026-12-08",
+    "this_run": "NOT re-run. The scores above were measured on suite_sha256 08146c0f..., which still verifies from the unedited ai/evals/model_eval_set.py; suite_sha256 above is left as measured.",
+    "what_changed": "citation line numbers only (18 citations into risk/manager.py moved by commit 855cb1bae; ar07 749->772 among them); prompts, graders, anchors, references and splits are identical, pinned by tests/unit/test_eval_suite_refreeze_2026_12_08.py"
+  },
   "tokens_per_second": 7.467492721587869,
   "wall_seconds": 274.83719394800005
 }
