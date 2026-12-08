@@ -36,6 +36,18 @@ from typing import Any, Protocol, runtime_checkable
 logger = logging.getLogger(__name__)
 
 
+def canonical_symbol(symbol: Any) -> str:
+    """The one key a router and its gate use for an instrument.
+
+    Upper case with ``/``, ``_``, ``-`` and spaces removed, so ``XAU/USD``,
+    ``xau_usd`` and ``XAUUSD`` are one book. The router used to strip only
+    ``/`` for the paper venue while the gate stripped ``/`` and ``_``: an order
+    the gate booked as a reduce of XAUUSD opened a second position under
+    ``xau_usd`` (independent review of #439, B1).
+    """
+    return "".join(ch for ch in str(symbol or "").upper() if ch not in "/_- ")
+
+
 @dataclass(frozen=True)
 class GateDecision:
     """The gate's answer about one order.
@@ -72,10 +84,22 @@ class RiskManagerGate:
         #: fills (+ BUY, - SELL). The open-position count changes only when a
         #: symbol goes 0 -> non-zero (opened) or non-zero -> 0 (closed).
         self._net: dict[str, float] = {}
+        #: ``(canonical_symbol) -> signed venue position, or None if unreadable``.
+        #: The reduce-only shortcut needs the venue to confirm this gate's book.
+        self._position_reader: Any = None
+
+    def set_position_reader(self, reader: Any) -> None:
+        """Give the gate a way to read the venue's signed position per symbol.
+
+        Without one, every order is assessed: the gate's own book is built only
+        from the fills it saw, and a stop-out, margin close-out or manual close
+        at the venue leaves it stale.
+        """
+        self._position_reader = reader
 
     @staticmethod
     def _key(symbol: Any) -> str:
-        return str(symbol or "").upper().replace("/", "").replace("_", "")
+        return canonical_symbol(symbol)
 
     @staticmethod
     def _signed_units(direction: Any, units: Any) -> float:
@@ -138,8 +162,9 @@ class RiskManagerGate:
         """The size an order may unwind, when it only reduces this gate's net position.
 
         ``None`` when the order would open, add or reverse, when its side or
-        size cannot be read, or when the risk manager's position state is
-        unknown -- an unknown book is no proof that the order reduces anything.
+        size cannot be read, when the risk manager's position state is unknown,
+        or when the venue's position cannot be read or does not match this
+        gate's book -- none of those proves that the order reduces anything.
         """
         state = getattr(self._rm, "position_state_unknown", None)
         if callable(state):
@@ -149,8 +174,31 @@ class RiskManagerGate:
                 return None
             if unknown:
                 return None
-        held = self._net.get(self._key(order_request.get("symbol")), 0.0)
+        key = self._key(order_request.get("symbol"))
+        held = self._net.get(key, 0.0)
         if held == 0.0:
+            return None
+        # Skipping assess() is safe only if the venue still holds what this gate
+        # thinks it holds. A stale book (flattened at the venue outside this
+        # router) would otherwise approve a fresh, unassessed position.
+        reader = self._position_reader
+        if not callable(reader):
+            return None
+        try:
+            venue = reader(key)
+        except Exception as exc:
+            logger.warning("Risk gate: venue position for %s unreadable (%s); assessing", key, exc)
+            return None
+        if venue is None:
+            return None
+        try:
+            venue = float(venue)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(venue) or not math.isclose(venue, held, rel_tol=1e-9, abs_tol=1e-9):
+            logger.warning(
+                "Risk gate: book for %s says %s but the venue holds %s; assessing, not reduce-only", key, held, venue
+            )
             return None
         try:
             from core.side import normalise_side

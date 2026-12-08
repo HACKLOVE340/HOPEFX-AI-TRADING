@@ -128,3 +128,20 @@ def test_the_router_exec_id_set_is_bounded(monkeypatch):
     asyncio.run(go())
     assert applied == [f"E{i}" for i in range(12)]
     assert len(router._seen_exec_ids) <= 5
+
+
+@pytest.mark.asyncio
+async def test_a_reject_after_a_held_partial_is_outcome_unknown_not_a_clean_reject(monkeypatch):
+    """A zero-quantity REJECTED after a partial must not discard the partial."""
+    from execution.fix_adapter import FIXExecType, FIXOrderOutcomeUnknown, FIXOrderRejected
+
+    adapter = _adapter(
+        monkeypatch,
+        [
+            lambda c: _report(c, FIXExecType.PARTIAL_FILL, cum=1.0, last=1.0, px=1950.0, leaves=2.0, ord_status="1"),
+            lambda c: _report(c, FIXExecType.REJECTED, cum=0.0, last=0.0, px=0.0, leaves=0.0, ord_status="8"),
+        ],
+    )
+    with pytest.raises(FIXOrderOutcomeUnknown, match="cum_qty=1.0") as exc:
+        await adapter.send_order(_order("co-part-rej"))
+    assert not isinstance(exc.value, FIXOrderRejected)

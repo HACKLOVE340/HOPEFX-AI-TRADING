@@ -3520,6 +3520,28 @@ check is weakened by any item, and nothing here enables live trading.
    **Still open:** REST readers in `api/trading.py` (positions list, account summary, risk snapshot) coerce a `None`
    mark to 0 (`or 0`), so the unknown is not yet shown as unknown there; the REST order allow-list has no cross pair,
    so only direct broker callers reach the open refusal; an instrument with no spec row keeps its P&L unconverted.
+6. **Recorded, not changed — from the independent review of f7794e728 (2026-12-07, branch `claude/arena-followups`).**
+   Fixes for that review's blocker and items (a)–(d) are in `docs/audit/ARENA_RECOVERY_2026-12-07.md`. Open:
+   * **No-spec positions in a non-USD-quote pair book quote-currency P&L as dollars.** A legacy position with no
+     `core/contract_spec.py` row (e.g. USDMXN) keeps `pnl_to_usd`'s no-spec path, so a MXN P&L is added to the USD
+     balance unconverted. Proposal: treat a no-spec instrument whose quote is not USD like an unmeasured cross —
+     `unrealized_pnl = None`, named in `pnl_unmeasured_symbols`, close not booked until a rate exists.
+   * **XAUEUR marks enter equity without appearing in `pnl_unmeasured`.** Proposal: refuse to value them (list them in
+     `AccountInfo.pnl_unmeasured_symbols` and leave them out of equity) until their EUR→USD conversion is measured.
+   * **The gate's reduce check uses a 1e-12 absolute tolerance** (`RiskManagerGate.record_fill` / the reduce cap);
+     it should be relative to the held size, as the new venue-confirmation check is (1e-9 relative).
+   * **The unmeasured-margin refusal does not cover non-paper engine or algo opens.** It is enforced in
+     `PaperTradingBroker.place_order` (REST paper accounts, mobile via REST, the router's paper path) and
+     `ExecutionEngine._check_margin`. On a real venue the venue's own margin check is the refusal; no repository code
+     refuses there first.
+   * **FIX/OANDA router reduces are always assessed.** The router binds a venue position reader only for its paper
+     broker, so on FIX/OANDA every reduce goes through `assess()` (fail-closed; at default config refused by
+     `data_quality:unmeasured`).
+   * **The unresolved-position marker file is per pod.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
+     a `position_unresolved.json` file under `data/`; the API service in both compose files and both k8s manifests now sets
+     `/app/state/position_unresolved.json` (beside the operative-action journal). On k8s `/app/state` is `emptyDir`:
+     it survives a container restart, not a pod replacement, so a fresh pod restoring without a broker can still
+     reload a stale Redis record (a PVC is the owner's call, as for the journal).
 
 ## §B — Work, ranked
 

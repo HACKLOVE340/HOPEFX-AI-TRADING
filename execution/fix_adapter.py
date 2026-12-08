@@ -1503,8 +1503,8 @@ class FIXAdapter:
                 )
                 return
             future = self._pending.pop(report.cl_ord_id, None)
-            had_partial = self._pending_partial.pop(report.cl_ord_id, None) is not None
-            if had_partial and report.exec_type in (FIXExecType.FILL, FIXExecType.TRADE):
+            held_partial = self._pending_partial.pop(report.cl_ord_id, None)
+            if held_partial is not None and report.exec_type in (FIXExecType.FILL, FIXExecType.TRADE):
                 # The order's total, not this report's last execution.
                 report = dataclasses.replace(report, filled_qty=report.cum_qty)
 
@@ -1527,7 +1527,15 @@ class FIXAdapter:
                         FIXOrderOutcomeUnknown(report.cl_ord_id, "unrecognised ExecType in the execution report"),
                     )
                 elif report.exec_type == FIXExecType.REJECTED:
-                    if report.raw is None:
+                    if held_partial is not None:
+                        # Part of the order already filled; a zero-quantity
+                        # reject of the rest is not a clean refusal.
+                        exc = FIXOrderOutcomeUnknown(
+                            report.cl_ord_id,
+                            f"rejected after a partial fill (cum_qty={held_partial.cum_qty} "
+                            f"at avg_px={held_partial.avg_px})",
+                        )
+                    elif report.raw is None:
                         exc = FIXOrderOutcomeUnknown(
                             report.cl_ord_id,
                             "rejection report was not a parsed venue response",

@@ -1678,8 +1678,18 @@ _StalePriceError = _stale_price_error()
 
 
 def _price_refusal_code(exc: BaseException) -> str:
-    """``conversion_rate_unavailable`` for a cross pair with no live USD rate, else ``stale_price``."""
-    return "conversion_rate_unavailable" if type(exc).__name__ == "ConversionRateUnavailable" else "stale_price"
+    """The refusal code for a not-executed paper refusal (a ``StalePriceError``).
+
+    ``conversion_rate_unavailable`` for a cross pair with no live USD rate,
+    ``margin_unmeasured`` for new risk while a held position's margin is
+    unmeasured, else ``stale_price``.
+    """
+    name = type(exc).__name__
+    if name == "ConversionRateUnavailable":
+        return "conversion_rate_unavailable"
+    if name == "MarginUnmeasured":
+        return "margin_unmeasured"
+    return "stale_price"
 
 
 class OrderOutcomeUnknown(HTTPException):
@@ -1788,6 +1798,16 @@ async def _route_to_broker(order: "OrderRequest", user_id: str, *, client_order_
                 detail={"error": "no_contract_spec", "message": str(exc), "symbol": order.symbol},
             ) from None
         logger.warning("Order refused: %s for %s (user=%s)", _price_refusal_code(exc), order.symbol, user_id)
+        if _price_refusal_code(exc) == "margin_unmeasured":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "margin_unmeasured",
+                    "message": str(exc),
+                    "symbol": order.symbol,
+                    "remedy": ["Close or reduce the positions named, then resubmit; nothing was filled."],
+                },
+            ) from None
         if _price_refusal_code(exc) == "conversion_rate_unavailable":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -2857,6 +2877,41 @@ async def place_order_for_user(
     )
 
 
+async def _check_position_state_resolved(order: "OrderRequest") -> str:
+    """Refuse new risk in a symbol whose persisted position state is stale.
+
+    ``PositionManager`` marks a symbol unresolved when a broker-proven close or
+    reduce could not be written to Redis. Its own refusal is in ``open_position``,
+    which runs after the broker fill, so it refused tracking, not risk. This runs
+    before the broker. A reduce of the tracked position is still admitted, since
+    it lowers exposure.
+    """
+    from execution.order_gate import canonical_symbol
+    from execution.position_manager import position_manager as _pm
+
+    key = canonical_symbol(order.symbol)
+    unresolved = {s: why for s, why in _pm.unresolved_persistence().items() if canonical_symbol(s) == key}
+    if not unresolved:
+        return "no unresolved position state"
+    side = order.side.upper()
+    for symbol in unresolved:
+        pos = _pm.get_position(symbol)
+        if pos is not None and pos.side != side and order.quantity <= float(pos.quantity) * (1 + 1e-9):
+            return f"reduces the tracked {symbol} position"
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "error": "position_state_unresolved",
+            "symbol": order.symbol,
+            "reason": "; ".join(unresolved.values()),
+            "remedy": [
+                "The broker changed this position but the change was not persisted. "
+                "It is retried on every reconcile tick; new risk in this symbol is refused until it succeeds.",
+            ],
+        },
+    )
+
+
 async def _run_order_lifecycle(
     order: "OrderRequest",
     user: TokenPayload,
@@ -2925,6 +2980,7 @@ async def _run_order_lifecycle(
     try:
         await _run_gate_async(gates, "safety_kernel", lambda: _admit_order_safety(order, user.sub, idempotency_key))
         await _run_gate_async(gates, "order_validation", lambda: _validate_order(order, user.sub))
+        await _run_gate_async(gates, "position_state_resolved", lambda: _check_position_state_resolved(order))
         await _apply_risk_checks(order, user.sub, gates=gates)
     except HTTPException as refuse:
         # Release rather than cache the failure: a rejected order must remain

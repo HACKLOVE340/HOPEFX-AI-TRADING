@@ -52,6 +52,7 @@ from execution.fix_adapter import (
     FIXSide,
     report_is_terminal,
 )
+from execution.order_gate import canonical_symbol
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from execution.order_gate import OrderGate
@@ -131,7 +132,8 @@ class _OandaFallback:
             raise ValueError(
                 f"_OandaFallback: order size {units} rounds to 0 units — rejected (below OANDA's 1-unit minimum)"
             )
-        instrument = symbol.replace("/", "_")
+        key = canonical_symbol(symbol)
+        instrument = f"{key[:3]}_{key[3:]}" if len(key) == 6 else symbol.replace("/", "_")
         url = f"{self._base_url}/v3/accounts/{self._account_id}/orders"
         headers = {
             "Authorization": f"Bearer {self._api_key}",
@@ -244,6 +246,14 @@ class FIXRouter:
         #: ``_reject_count``, which counts rejections that came back from a
         #: broker — these never reached one.
         self._gate_refused_count: int = 0
+        #: Orders refused because their side was not a readable BUY/SELL.
+        self._side_refused_count: int = 0
+        # The gate may skip assess() for a reduce only when the venue confirms
+        # the position its book holds; this router is the one place that can
+        # read the venue (independent review of #439, B1).
+        binder = getattr(gate, "set_position_reader", None)
+        if callable(binder):
+            binder(self._venue_net_position)
         #: Orders refused because the kill switch was active or unreadable.
         self._kill_switch_refused_count: int = 0
         self._adapter: FIXAdapter | None = None
@@ -578,6 +588,26 @@ class FIXRouter:
                 type(exc).__name__,
             )
 
+    def _venue_net_position(self, key: str) -> float | None:
+        """The venue's signed position for ``key`` (a canonical symbol), or None.
+
+        Only the paper venue can be read synchronously here; on the FIX/REST
+        path this answers None, so the gate assesses every order.
+        """
+        if not _PAPER_MODE or self._paper_broker is None:
+            return None
+        try:
+            from core.side import normalise_side
+
+            pos = self._paper_broker.positions.get(key)
+            if pos is None:
+                return 0.0
+            qty = float(pos.quantity)
+            return qty if normalise_side(pos.side) == "BUY" else -qty
+        except Exception as exc:
+            logger.warning("FIXRouter: venue position for %s unreadable: %s", key, exc)
+            return None
+
     async def _route(self, order_request: dict[str, Any]) -> None:
         """
         Route a single order_request.
@@ -601,6 +631,23 @@ class FIXRouter:
             )
             return
 
+        # One reading of the side for the gate and every venue. Anything but an
+        # exact "BUY" used to be sent as a SELL while the gate read "LONG" as a
+        # buy; a side that cannot be read is refused, never defaulted.
+        from core.side import UnknownSideError, normalise_side
+
+        try:
+            side_text = normalise_side(order_request.get("direction"))
+        except UnknownSideError:
+            self._side_refused_count += 1
+            logger.error(
+                "FIXRouter: order REFUSED — unreadable side %r for %s",
+                order_request.get("direction"),
+                order_request.get("symbol"),
+            )
+            return
+        order_request = {**order_request, "direction": side_text}
+
         # The halt above is a kill switch, not a risk assessment. Everything
         # below it used to run with no gate of any kind: no RiskManager, no
         # position sizing, no stop-loss, no drawdown, exposure or correlation
@@ -621,7 +668,7 @@ class FIXRouter:
             order_request = {**order_request, "units": decision.quantity}
 
         symbol = order_request.get("symbol", "XAU/USD")
-        direction = order_request.get("direction", "BUY").upper()
+        direction = order_request["direction"]  # normalised above
         units = float(order_request.get("units", DEFAULT_UNITS))
         self._order_count += 1
 
@@ -738,7 +785,7 @@ class FIXRouter:
         side = FIXSide.BUY if direction == "BUY" else FIXSide.SELL
 
         # Map symbol to FIX instrument format (XAU/USD → XAUUSD)
-        fix_symbol = symbol.replace("/", "")
+        fix_symbol = canonical_symbol(symbol)
 
         client_order_id = order_request.get("client_order_id")
         if not isinstance(client_order_id, str) or not client_order_id.strip():
@@ -943,7 +990,7 @@ class FIXRouter:
             raise RuntimeError("PaperTradingBroker not initialised")
 
         # Normalise symbol: XAU/USD → XAUUSD for the paper broker's price table
-        paper_symbol = symbol.replace("/", "")
+        paper_symbol = canonical_symbol(symbol)
 
         # Quote evidence, judged at the door. Mid-only requests — the old
         # shape — carry no bid/ask and are refused: a single number cannot
@@ -1030,15 +1077,19 @@ class FIXRouter:
         """Apply a FIX fill once per ExecID (FIX-002).
 
         A fill without an ExecID is applied (nothing to dedupe on); a repeated
-        ExecID is logged and dropped, never booked twice.
+        (ClOrdID, ExecID) is logged and dropped, never booked twice. The key
+        includes the order: FIX makes an ExecID unique only per trading day,
+        and a global key silently dropped the fill of a later order that reused
+        one (independent review of #439).
         """
         exec_id = str(fill.get("exec_id") or "")
         if exec_id:
             seen = self.__dict__.setdefault("_seen_exec_ids", {})
-            if exec_id in seen:
-                logger.warning("FIXRouter: duplicate ExecID %s ignored (already applied)", exec_id)
+            key = (str(fill.get("cl_ord_id") or ""), exec_id)
+            if key in seen:
+                logger.warning("FIXRouter: duplicate ExecID %s on %s ignored (already applied)", exec_id, key[0])
                 return
-            seen[exec_id] = None
+            seen[key] = None
             # Bounded, oldest first (a dict keeps insertion order): it grew by one
             # entry per fill for the life of the process. A redelivery comes in
             # the same session soon after; an evicted ExecID belongs to an order

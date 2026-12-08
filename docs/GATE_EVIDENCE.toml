@@ -1903,3 +1903,31 @@ kind = "runtime_guard"
 runs = "brokers/paper_trading.py:PaperTradingBroker.place_order (spec_missing reduce path), _margin_measurement, _get_account_info_sync (margin_unmeasured_symbols)"
 evidence = "tests/unit/test_reduce_contract_and_mobile_type_refusals.py"
 injected = "Independent review of ab440644e: a restored XPTUSD BUY 1.0 (no contract-spec row). Pre-fix, close_position, a 0.4 SELL reduce and a stop hit through update_market_price all raised ContractSpecMissing and left the position open, and the account reported margin_used == equity (4 of 6 tests failed). Now the reduce/close fills with no fee charged and fee_unmeasured marked, the stop fires, and margin_used excludes the position, which is named in margin_unmeasured_symbols, with margin_available 0.0 as a refusal. Controls passing before and after: a same-side add and a reversal are still refused with ContractSpecMissing. No broker run."
+
+[[gate]]
+id = "router_and_risk_gate_agree_on_side_symbol_and_book"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter._route (normalise_side, canonical_symbol, _venue_net_position); execution/order_gate.py:canonical_symbol, RiskManagerGate.set_position_reader, _key, _reduce_only_quantity"
+evidence = "tests/unit/test_router_and_gate_agree_on_side_symbol_and_book.py"
+injected = "Independent review of f7794e728 (B1): the real FIXRouter in paper mode with a real PaperTradingBroker. Pre-fix a LONG after a short was sold, 'XAU/USD' and 'xau_usd' opened two positions, a reduce after the venue went flat opened a fresh short without assess, an unreadable side ('sideways', '', None, 'B') was routed as SELL, and with no position reader a reduce skipped assess (8 of 9 failed on f7794e728). Now the router normalises the side once and refuses an unreadable one, both sides key on canonical_symbol, and reduce_only is taken only when the venue confirms the gate's net. Control passing before and after: a confirmed reduce is approved reduce_only. No FIX or OANDA venue run."
+
+[[gate]]
+id = "unmeasured_margin_refuses_opens_not_closes"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker.place_order (MarginUnmeasured); api/trading.py:_price_refusal_code (409 margin_unmeasured); execution/engine.py:ExecutionEngine._check_margin, _reduces_held_position"
+evidence = "tests/unit/test_unmeasured_margin_refuses_opens_not_closes.py"
+injected = "Independent review of f7794e728 (a): a held XPTUSD position (no spec, margin unmeasured). Pre-fix margin_available=0.0 was read only by ExecutionEngine: the paper broker filled a new XAUUSD, REST answered 200, the router's paper path filled, and the engine refused a close at zero free margin (4 of 8 failed). Now the paper broker raises MarginUnmeasured before the fill for an order adding risk, REST answers 409 margin_unmeasured, the router's paper path fills nothing, and the engine exempts a broker-proven reduce/close while still refusing an open, a reversal and an unreadable book. Not covered: engine/algo opens on a non-paper broker. No broker run."
+
+[[gate]]
+id = "fix_exec_id_dedupe_and_reject_after_partial"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter._apply_fill ((cl_ord_id, ExecID) seen-set, bounded); execution/fix_adapter.py:FIXAdapter._dispatch_exec_report (REJECTED after a held partial)"
+evidence = "tests/unit/test_fix_exec_id_dedupe_is_per_order.py; tests/unit/test_fix_send_order_waits_past_partial_fills.py"
+injected = "Independent review of f7794e728 (b, c). Pre-fix a fill whose ExecID another order had used was dropped as a duplicate, and a zero-quantity REJECTED after a held PARTIAL raised FIXOrderRejected ('nothing filled'). Now the seen-set is keyed (cl_ord_id, ExecID) and the reject raises FIXOrderOutcomeUnknown naming cum_qty and avg_px (2 of 3 failed on f7794e728). Control passing before and after: a replay of an evicted ExecID does not double-book. No quickfix session or venue run."
+
+[[gate]]
+id = "unresolved_position_state_clears_survives_restart_and_gates_risk"
+kind = "runtime_guard"
+runs = "execution/position_manager.py:PositionManager._mark_unresolved, _clear_unresolved, retry_all_unresolved_persistence, restore_from_redis (HOPEFX_POSITION_UNRESOLVED_PATH); core/position_reconciler.py:_retry_unresolved_persistence; api/trading.py:_check_position_state_resolved (gate position_state_resolved in _run_order_lifecycle)"
+evidence = "tests/unit/test_unresolved_position_state_is_cleared_persisted_and_gated.py"
+injected = "Independent review of f7794e728 (d): a store whose writes fail after a broker-proven close/reduce, then recover. Pre-fix a later successful close left the symbol unresolved, the reconcile tick never retried, restore_from_redis(broker=None) after a restart reloaded the closed XAUUSD and the stale 3.0 instead of 2.0, and REST had no pre-trade refusal (9 of 9 failed on f7794e728). Now a successful write clears the marker, the tick retries, the marker file restores the closed/reduced state and keeps the symbol unresolved, and REST refuses new risk 409 position_state_unresolved before the risk checks while admitting a reduce. No Redis server run."

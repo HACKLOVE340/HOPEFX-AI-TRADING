@@ -90,6 +90,28 @@ def _unadopted_broker_positions() -> tuple[list, str | None]:
         return [], f"cannot read unadopted broker positions: {type(exc).__name__}"
 
 
+async def _retry_unresolved_persistence() -> None:
+    """Re-persist positions whose broker-proven close/reduce never reached Redis.
+
+    Until a write succeeds the symbol stays unresolved and new risk in it is
+    refused; nothing else in production retried it, so one Redis blip refused
+    opens in that symbol until restart.
+    """
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        retry = getattr(_pm, "retry_all_unresolved_persistence", None)
+        if not callable(retry):
+            return
+        outcome = await retry()
+    except Exception as exc:
+        logger.error("Reconciler: unresolved position-state retry failed: %s", exc)
+        return
+    still = sorted(symbol for symbol, ok in outcome.items() if not ok)
+    if still:
+        logger.error("Reconciler: position state still unresolved for %s", ", ".join(still))
+
+
 def _symbol_key(symbol: Any) -> str:
     try:
         from utils.symbol import canonical
@@ -179,6 +201,7 @@ class PositionReconciler:
 
     async def _reconcile_once(self) -> None:
         self._cycles += 1
+        await _retry_unresolved_persistence()
         try:
             from database.models import Position as DBPosition
         except ImportError:

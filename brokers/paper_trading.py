@@ -135,6 +135,18 @@ class ContractSpecMissing(StalePriceError):
     """
 
 
+class MarginUnmeasured(StalePriceError):
+    """An order that would add risk, refused while a held position's margin is unmeasured.
+
+    A position the contract spec cannot price (no row, or a cross with no live
+    USD rate) leaves free margin unknown. Only ``ExecutionEngine`` read the
+    resulting ``margin_available = 0.0``; REST, mobile and the paper router
+    filled new positions regardless (independent review of #439). Raised in
+    ``place_order`` -- the one place every paper venue order passes -- before
+    any fee or fill. Reduces and closes are not refused.
+    """
+
+
 class ConversionRateUnavailable(StalePriceError):
     """A cross-pair order refused: no live quote->USD rate (owner decision 2026-12-07).
 
@@ -1197,6 +1209,18 @@ class PaperTradingBroker(BrokerConnector):
                     existing.status,
                 )
                 return existing
+
+        # New risk needs measurable free margin. A reduce or close of a held
+        # position always passes: refusing it would strand the exposure.
+        held = self.positions.get(symbol)
+        adds_risk = held is None or held.side == side or quantity > float(held.quantity) + 1e-12
+        if adds_risk and self.positions:
+            unmeasured = self._margin_measurement(list(self.positions.values()), 0.0)[2]
+            if unmeasured:
+                raise MarginUnmeasured(
+                    f"margin of held {', '.join(unmeasured)} is unmeasured, so free margin is unknown; "
+                    f"{symbol} not filled (reduce or close those positions, or give them a price basis)"
+                )
 
         # Generate order ID
         order_id = str(uuid.uuid4())

@@ -6,8 +6,9 @@ opening, so after the open-position limit the gate refused everything,
 unwinds included. The gate now keeps a NET position per symbol from each fill's
 direction and units: a position opens on 0 -> non-zero, closes on non-zero -> 0,
 a reversal is a close plus an open, and adds/partial reduces change no count.
-An order that only reduces the net position is approved reduce-only (capped at
-the held size) without the open-position limit; anything else is assessed.
+An order that only reduces the net position -- and whose position the venue
+confirms -- is approved reduce-only (capped at the held size) without the
+open-position limit; anything else is assessed.
 """
 
 from __future__ import annotations
@@ -103,6 +104,10 @@ def test_an_unwind_is_approved_reduce_only_even_at_the_open_position_limit():
     for sym in ("XAU/USD", "EUR/USD", "GBP/USD"):
         gate.record_fill(_fill("BUY", 2.0, sym))
     assert rm.open_count == 3
+    # The venue confirms what the gate holds; without that, it assesses
+    # (test_router_and_gate_agree_on_side_symbol_and_book.py).
+    venue = {"XAUUSD": 2.0, "EURUSD": 2.0, "GBPUSD": 2.0}
+    gate.set_position_reader(lambda key: venue.get(key, 0.0))
     assert not asyncio.run(gate.check({"symbol": "USD/JPY", "direction": "BUY", "units": 1.0})).allowed
     decision = asyncio.run(gate.check({"symbol": "XAU/USD", "direction": "SELL", "units": 5.0}))
     assert decision.allowed and decision.quantity == pytest.approx(2.0)  # capped at the held size
