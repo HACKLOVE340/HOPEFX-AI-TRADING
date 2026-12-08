@@ -128,6 +128,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         notices={chat.notices}
         onDismissNotice={(id) => { void chat.dismissNotice(id); }}
         sending={chat.sending}
+        waitingS={chat.waitingS}
         intro={intro}
         suggestions={suggestions}
         onSuggestion={(s) => { if (chat.send(s, attachments.items)) attachments.reset(); }}

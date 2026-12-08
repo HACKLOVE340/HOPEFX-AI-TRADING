@@ -36,6 +36,7 @@ import { ActionBanner } from '../../components/ActionBanner';
 import { ErrorBanner } from '../../components';
 import { Sparkline } from '../../components/ui/Sparkline';
 import { chatThreadKey } from '../../lib/continuity';
+import { describeTiming, waitingText, type TurnTiming } from '../../lib/chatLatency';
 import ConversationList from '../../components/chat/core/ConversationList';
 import type { ServerConversationDetail } from '../../components/chat/core/serverHistory';
 import { hasPendingReply, statusOf, turnFromServer } from '../../components/chat/core/serverHistory';
@@ -54,6 +55,8 @@ interface ChatMessage {
   notice?: string;
   failed?: boolean;
   streaming?: boolean;
+  /** Seconds the server reports the model has been silent; shown in place of "Thinking" until the first word. */
+  waitingS?: number;
   /** The saved message this is; absent for lookup and control results, which are made here and never saved. */
   serverMessageId?: string;
 }
@@ -740,6 +743,10 @@ function AIChatPanel() {
               serverIdRef.current = event.conversation_id;
               updateThread(threadKey, (t) => ({ ...t, serverConversationId: event.conversation_id ?? null }));
             }
+            if (event.state === 'waiting') {
+              const elapsed = typeof event.elapsed_s === 'number' ? event.elapsed_s : undefined;
+              setMessages((prev) => prev.map((m) => (m.id === assistantMsg.id && !m.content ? { ...m, waitingS: elapsed } : m)));
+            }
             if (event.persisted === false) {
               setHistoryError(`This turn is answered but not saved: ${event.unsaved_reason || 'the conversation store could not be reached'}.`);
             }
@@ -753,11 +760,13 @@ function AIChatPanel() {
             );
           } else if (event.type === 'done') {
             const fullText = event.response || event.text || '';
-            const provider = event.provider ? `${event.provider}${event.model ? ` · ${event.model}` : ''}` : undefined;
+            const leg = event.provider ? `${event.provider}${event.model ? ` · ${event.model}` : ''}` : undefined;
+            const measured = describeTiming(event.timing as TurnTiming | undefined);
+            const provider = [leg, measured].filter(Boolean).join(' · ') || undefined;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsg.id
-                  ? { ...m, content: fullText || m.content, servedBy: provider, streaming: false }
+                  ? { ...m, content: fullText || m.content, servedBy: provider, streaming: false, waitingS: undefined }
                   : m
               )
             );
@@ -766,7 +775,11 @@ function AIChatPanel() {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsg.id
-                  ? { ...m, content: msg, failed: true, streaming: false }
+                  // A partial error keeps the words already received: replacing
+                  // them with the error discarded a half-written answer.
+                  ? (event.partial && m.content
+                    ? { ...m, notice: msg, streaming: false, waitingS: undefined }
+                    : { ...m, content: msg, failed: true, streaming: false, waitingS: undefined })
                   : m
               )
             );
@@ -1061,7 +1074,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
             </span>
           </div>
         )}
-        <span>{message.content || (message.streaming ? 'Thinking…' : '')}</span>
+        <span>{message.content || (message.streaming ? waitingText(message.waitingS) : '')}</span>
         {!isUser && message.servedBy && !message.streaming && (
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-6)' }}>
             {message.servedBy}

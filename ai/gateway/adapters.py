@@ -880,6 +880,20 @@ OLLAMA_VISION_FAMILIES: Final[frozenset[str]] = frozenset(
 )
 
 
+#: Same context window on every call: Ollama reloads the model, and drops its KV
+#: cache, when num_ctx changes between requests (measured effect: see
+#: ``ai/assistant/latency.py``). ``OLLAMA_NUM_CTX`` overrides it.
+_DEFAULT_NUM_CTX = 4096
+#: Longest streamed answer by default, so a slow CPU host finishes inside the
+#: chat deadline. ``OLLAMA_NUM_PREDICT`` overrides it; ``0`` removes the cap.
+_DEFAULT_STREAM_NUM_PREDICT = 400
+_DEFAULT_KEEP_ALIVE = "30m"
+
+
+def _local_default_num_ctx() -> int:
+    return _DEFAULT_NUM_CTX
+
+
 def _ollama_base() -> str:
     return os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
 
@@ -1000,6 +1014,7 @@ class OllamaAdapter(_HttpAdapter):
         stream: bool,
         images: tuple[Any, ...],
         sampling: dict[str, Any] | None = None,
+        default_num_predict: int | None = None,
     ) -> dict[str, Any]:
         body: dict[str, Any] = {"model": model, "prompt": prompt, "stream": stream}
         # CPU-only Ollama can generate only a few tokens per second in this
@@ -1022,6 +1037,12 @@ class OllamaAdapter(_HttpAdapter):
         # except that `max_tokens` (Ollama's `num_predict`) may only LOWER an
         # OLLAMA_NUM_PREDICT the operator set: that ceiling exists so a slow CPU
         # host finishes inside the chat route's deadline.
+        # The same num_ctx on every call (Ollama reloads the model and drops its
+        # KV cache when it changes between requests), and a default output cap
+        # for the streaming chat path only; both are overridden by the env.
+        options.setdefault("num_ctx", _local_default_num_ctx())
+        if default_num_predict and "num_predict" not in options and not (os.getenv("OLLAMA_NUM_PREDICT") or "").strip():
+            options["num_predict"] = default_num_predict
         if sampling and sampling.get("max_tokens") is not None:
             ceiling = options.get("num_predict")
             wanted = int(sampling["max_tokens"])
@@ -1035,9 +1056,11 @@ class OllamaAdapter(_HttpAdapter):
                 options[option_name] = sampling[field_name]
         if options:
             body["options"] = options
-        keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "").strip()
-        if keep_alive:
-            body["keep_alive"] = keep_alive
+        # Ollama unloads a model 5 minutes after its last call; the next chat
+        # then pays a cold load and a cold prefill. Keep it resident by default.
+        keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "").strip() or _DEFAULT_KEEP_ALIVE
+        if keep_alive.lower() not in ("default", "none"):
+            body["keep_alive"] = int(keep_alive) if keep_alive.lstrip("-").isdigit() else keep_alive
         if images:
             # Ollama takes raw base64 strings, no data-URL prefix and no media
             # type. The server sniffs the format itself.
@@ -1067,7 +1090,7 @@ class OllamaAdapter(_HttpAdapter):
         lines = self._stream_lines(
             f"{base}/api/generate",
             headers={"content-type": "application/json"},
-            json=self._body(model, prompt, stream=True, images=images),
+            json=self._body(model, prompt, stream=True, images=images, default_num_predict=_DEFAULT_STREAM_NUM_PREDICT),
             timeout_s=timeout_s,
             model=model,
         )

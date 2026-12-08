@@ -1123,6 +1123,10 @@ class LLMAgent:
         # change between turns, and a stale copy in history would contradict
         # the fresh one.
         platform_context = self._platform_context_for(message)
+        # The rules open every brief byte-for-byte; sent right after the system
+        # prompt, ahead of the growing history, they extend the prefix a local
+        # model's KV cache can reuse (see `_split_static_rules`).
+        static_rules, platform_context = self._split_static_rules(platform_context)
 
         # Build ephemeral system additions (not persisted in history)
         ephemeral_parts: list[str] = []
@@ -1143,8 +1147,8 @@ class LLMAgent:
         # tokens on every message, and the platform promises frames are not kept.
         remembered = message if not images else f"{message}\n[attached {len(images)} image(s)]"
 
-        if ephemeral_parts or images or scratch or not persist:
-            messages_with_context = [*list(self._history)]
+        if ephemeral_parts or static_rules or images or scratch or not persist:
+            messages_with_context = self._history_with_rules(static_rules)
             if ephemeral_parts:
                 messages_with_context.append({"role": "system", "content": "\n\n".join(ephemeral_parts)})
             messages_with_context.append({"role": "user", "content": message})
@@ -1212,6 +1216,7 @@ class LLMAgent:
         live_context = self._build_live_context()
         rag_context = await self._fetch_rag_context()
         platform_context = self._platform_context_for(message)
+        static_rules, platform_context = self._split_static_rules(platform_context)
 
         ephemeral_parts: list[str] = []
         if platform_context:
@@ -1223,7 +1228,7 @@ class LLMAgent:
         if extra_context:
             ephemeral_parts.append(extra_context)
 
-        messages = [*list(self._history)]
+        messages = self._history_with_rules(static_rules)
         if ephemeral_parts:
             messages.append({"role": "system", "content": "\n\n".join(ephemeral_parts)})
         messages.append({"role": "user", "content": message})
@@ -1247,6 +1252,37 @@ class LLMAgent:
         if persist:
             self._history.append({"role": "user", "content": remembered})
             self._history.append({"role": "assistant", "content": answer})
+
+    @staticmethod
+    def _split_static_rules(platform_context: str) -> tuple[str, str]:
+        """(rules, rest): the brief's fixed opening, separated from what varies per question.
+
+        Every brief opens with ``ai.assistant.knowledge.rules_block()`` verbatim.
+        A model's KV cache is reused only for a byte-identical PREFIX, and the
+        history grows between the system prompt and the per-question reference,
+        so the reference being after the history made every turn re-evaluate it.
+        Anything that does not start with the rules is returned unsplit.
+        """
+        if not platform_context:
+            return "", ""
+        try:
+            from ai.assistant.knowledge import rules_block
+
+            rules = rules_block()
+        except Exception:
+            return "", platform_context
+        if platform_context.startswith(rules):
+            return rules, platform_context[len(rules) :].lstrip("\n")
+        return "", platform_context
+
+    def _history_with_rules(self, static_rules: str) -> list[dict[str, str]]:
+        """The history with the static rules directly after the pinned system prompt."""
+        history = [*list(self._history)]
+        if static_rules and history and history[0].get("role") == "system":
+            history.insert(1, {"role": "system", "content": static_rules})
+        elif static_rules:
+            history.insert(0, {"role": "system", "content": static_rules})
+        return history
 
     def _platform_context_for(self, message: str) -> str:
         """The platform reference for this question, or "" — never raises."""

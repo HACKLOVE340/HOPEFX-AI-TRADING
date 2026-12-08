@@ -44,8 +44,14 @@ async def prefetch(message: str, caller: Any) -> dict[str, Any] | None:
     return outcome
 
 
-async def settle(task: asyncio.Task[Any] | None, timeout_s: float = 2.0) -> dict[str, Any] | None:
-    """The prefetch result if it finishes within ``timeout_s``; never raises, never cancels a done task."""
+async def settle(task: asyncio.Task[Any] | None, timeout_s: float = PREFETCH_TIMEOUT_S + 1.0) -> dict[str, Any] | None:
+    """The prefetch result if it finishes within ``timeout_s``; never raises, never cancels a done task.
+
+    The default outlasts the lookup's own bound (``PREFETCH_TIMEOUT_S``), so a
+    model that answers faster than the lookup does not cost the turn its card.
+    The prefetch started with the turn, so this adds at most the lookup's
+    remaining time, and only to the ``done`` frame: the text has already streamed.
+    """
     if task is None:
         return None
     try:

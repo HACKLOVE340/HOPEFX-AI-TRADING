@@ -229,6 +229,20 @@ def test_settle_waits_a_bounded_time_and_never_raises():
     asyncio.run(scenario())
 
 
+def test_a_fast_model_does_not_cost_the_turn_its_card():
+    """Measured 2026-12-07: GET /api/status took >2 s in-process, the stub model
+    answered first, and a 2 s settle dropped the card from the done frame. The
+    lookup is already bounded by PREFETCH_TIMEOUT_S; settling waits that long."""
+    from ai.generative_ui.chat_cards import PREFETCH_TIMEOUT_S, settle
+
+    async def scenario():
+        late = asyncio.create_task(asyncio.sleep(2.3, result={"tool": "late"}))
+        return await settle(late)
+
+    assert PREFETCH_TIMEOUT_S > 2.3
+    assert asyncio.run(scenario()) == {"tool": "late"}
+
+
 def test_merge_keeps_unrecognised_entries_and_puts_the_selector_card_first():
     from ai.generative_ui.chat_cards import merge
 

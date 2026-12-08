@@ -32,6 +32,8 @@ export interface ChatTurn {
   tools?: ChatToolOutcome[];
   /** True while token chunks are still arriving. */
   streaming?: boolean;
+  /** What the server measured for this answer ("first words 12 s · 1,050 prompt tokens"); absent when it measured nothing. */
+  timingText?: string;
   experienceEventId?: string;
   /** The saved message this turn is (server `message_id`), when the server saved it. */
   serverMessageId?: string;

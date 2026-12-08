@@ -126,6 +126,22 @@ Runtime honesty: the model runs here use llama-cpp-python 0.3.38 behind an Ollam
 shim on 4 shared CPU threads. That is **not** Ollama and **not** the owner's 6-core box,
 so the latency numbers do not transfer.
 
+## The local prompt budget (built on `claude/chat-latency`)
+
+This branch carries `claude/chat-latency` merged in, so cards sit on the compact
+local profile (`ai/assistant/latency.py`). A card costs the model's prompt
+nothing: the lookup runs beside the model and its result travels only in the
+`card` frame and the saved turn, never in what the model is sent.
+`tests/unit/test_cards_stay_inside_the_local_prompt_budget.py` proves both
+halves through the real route and the Ollama stub: each card question stays
+under the 1,600-token local ceiling, and the first model call's prompt is the
+same size with the card path switched off.
+
+Found while writing it: a model that answered before the lookup cost the turn
+its card. `GET /api/status` took over 2 s in-process, and `settle` gave up at
+2 s. `settle` now waits up to the lookup's own bound (`PREFETCH_TIMEOUT_S`, plus
+1 s). That delays only the `done` frame; the text has already streamed.
+
 ## Leaks the protocol had (fixed, test-first)
 
 `tests/unit/test_tool_protocol_never_leaks.py` covers these. Six of its seven tests

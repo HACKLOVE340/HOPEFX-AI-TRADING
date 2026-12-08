@@ -1901,9 +1901,13 @@ export interface ChatImagePayload {
 export interface AIChatStreamEvent {
   /** `status` is the first frame: the saved conversation and message ids. */
   type: 'status' | 'delta' | 'card' | 'done' | 'error';
-  state?: 'accepted' | 'working' | string;
+  state?: 'accepted' | 'working' | 'waiting' | string;
   /** `card`: one read-only lookup outcome carrying its ui/1.0 card, sent before the model answers. */
   tool?: unknown;
+  /** On a `waiting` frame: seconds since the turn started with no word from the model yet. */
+  elapsed_s?: number;
+  /** On `done` and a partial `error`: what the server measured for this turn (`lib/chatLatency.ts`). */
+  timing?: import('../lib/chatLatency').TurnTiming;
   conversation_id?: string | null;
   user_message_id?: string | null;
   reply_message_id?: string | null;

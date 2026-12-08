@@ -26,6 +26,7 @@ import type { ProactiveNotice } from '../../ai/proactiveNotices';
 import { AI_NOTICE_EVENT } from '../../ai/proactiveNotices';
 import type { ChatProfile, ChatReply, ChatToolOutcome, ChatTurn, FeedbackLabel } from './types';
 import type { ServerConversationDetail } from './serverHistory';
+import { describeTiming, type TurnTiming } from '../../../lib/chatLatency';
 import { hasPendingReply, mergeServerTurns, servedByOf as savedServedBy, statusOf } from './serverHistory';
 
 export interface ChatStreamOptions {
@@ -49,6 +50,8 @@ export interface ChatStreamOptions {
 
 export interface ChatStream {
   turns: ChatTurn[];
+  /** Seconds the model has been silent, from the server's `waiting` frames; undefined once a word arrives. */
+  waitingS: number | undefined;
   /** Starts a turn. Returns false, and does nothing, when there is nothing to
    *  send or another send or clear is running, so the caller keeps its draft. */
   send: (text: string, images?: ChatAttachment[]) => boolean;
@@ -149,6 +152,8 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
   }, [threadKey, updateThread]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  /** Seconds the model has been silent, from the server's `waiting` frames; cleared at the first word. */
+  const [waitingS, setWaitingS] = useState<number | undefined>(undefined);
   // Bumped to read the saved conversation again: a stream that drops after the
   // server accepted its turn leaves the reply to be read back, not re-sent.
   const [historyTick, setHistoryTick] = useState(0);
@@ -277,7 +282,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     let accepted = false;
     const sendConversationId = serverHistory ? serverIdRef.current ?? undefined : undefined;
 
-    const finishStream = (data: ChatReply, failed = false) => {
+    const finishStream = (data: ChatReply, failed = false, timing?: TurnTiming) => {
       const servedBy = servedByOf(data);
       setTurns(prev => {
         const index = prev.findIndex(t => t.id === assistantId);
@@ -294,6 +299,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           experienceEventId: data.experience_event_id ?? undefined,
           failed: failed || data.mode === 'partial',
           streaming: false,
+          timingText: describeTiming(timing),
           ...(replyMessageId ? { serverMessageId: replyMessageId } : {}),
         };
         if (index < 0) return [...prev, completed];
@@ -315,6 +321,8 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           generationId,
           (event) => {
             if (event.type === 'status') {
+              // The model has not produced a word yet; the server says for how long.
+              if (event.state === 'waiting' && typeof event.elapsed_s === 'number') setWaitingS(event.elapsed_s);
               if (serverHistory && event.conversation_id && event.conversation_id !== serverIdRef.current) {
                 serverIdRef.current = event.conversation_id;
                 setServerId(event.conversation_id);
@@ -334,6 +342,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
               }
             } else if (event.type === 'delta' && event.text) {
               receivedStreamText = true;
+              setWaitingS(undefined);
               setTurns(prev => {
                 const index = prev.findIndex(t => t.id === assistantId);
                 if (index < 0) {
@@ -377,13 +386,15 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
                 images_seen: event.images_seen,
                 tools: event.tools as ChatToolOutcome[] | undefined,
                 experience_event_id: event.experience_event_id,
-              });
+              }, false, event.timing);
+              setWaitingS(undefined);
             } else if (event.type === 'error') {
               finishStream({
                 response: receivedStreamText ? undefined : event.message,
                 mode: 'partial',
                 notice: event.message || 'The response stream ended early.',
-              }, true);
+              }, true, event.timing);
+              setWaitingS(undefined);
             }
           },
           controller.signal,
@@ -562,7 +573,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
   const stop = useCallback(() => { IN_FLIGHT.get(threadKey)?.abort(); }, [threadKey]);
 
   return {
-    turns, send, stop, clear, feedback, sending, canCancel, clearing, clearError,
+    turns, send, stop, clear, feedback, sending, canCancel, clearing, clearError, waitingS,
     feedbackPending, notices, dismissNotice,
     serverConversationId: serverId, selectConversation, newConversation, historyError, historyLoading, creating,
   };
