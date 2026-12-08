@@ -30,7 +30,7 @@ import { ArrowRight, CreditCard, Search as SearchIcon, Star, StarOff } from 'luc
 import { useStore, type UserRole } from '../store';
 import { isAdmin, isSuperAdmin } from '../lib/subscription';
 import { NAV_ITEMS, NAV_GROUPS, type NavItem } from './sidebar/navConfig';
-import { LANE_GAP_PX, TALL_FRACTION, isRailLane, readLanes, subscribeLanes } from '../hub/floatingLanes';
+import { LANE_GAP_PX, PALETTE_HINT_LANE, TALL_FRACTION, isRailLane, readLanes, releaseFootprint, reserveFootprint, subscribeLanes } from '../hub/floatingLanes';
 import type { Rect } from '../hub/spatial';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -329,6 +329,7 @@ export const CommandPalette: React.FC = () => {
         if (hit.height >= TALL_FRACTION * vh) {
           setHintHidden(true);
           setHintBottom(HINT_BASE);
+          releaseFootprint(PALETTE_HINT_LANE);
           return;
         }
         const next = vh - hit.y + LANE_GAP_PX;
@@ -337,9 +338,17 @@ export const CommandPalette: React.FC = () => {
       }
       setHintHidden(false);
       setHintBottom(bottom);
+      // Record the corner it settled in as a footprint (not a lane: nothing
+      // should dodge the hint), so the shell keeps page content scrollable
+      // clear of it (components/system/FloatingClearance.tsx).
+      reserveFootprint(PALETTE_HINT_LANE, { x: rect.x, y: vh - bottom - rect.height, width: rect.width, height: rect.height });
     };
     settle();
-    return subscribeLanes(settle);
+    const unsubscribe = subscribeLanes(settle);
+    return () => {
+      unsubscribe();
+      releaseFootprint(PALETTE_HINT_LANE);
+    };
   }, []);
 
   // Arrow key navigation

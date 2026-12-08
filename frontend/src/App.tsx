@@ -51,6 +51,7 @@ import { isChunkLoadError, tryChunkReload } from './lib/chunkReload';
 
 // ── Public / auth pages ───────────────────────────────────────────────────────
 import { PageSurface } from './components/system/PageSurface';
+import { FloatingClearance } from './components/system/FloatingClearance';
 import { AlertTriangle } from 'lucide-react';
 
 const LandingPage             = React.lazy(() => import('./pages/LandingPage'));
@@ -793,6 +794,7 @@ const AppShell: React.FC = () => {
             />
           </Routes>
         </Suspense>
+        <FloatingClearance />
         </div>
       </main>
       </div>
