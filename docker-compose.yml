@@ -64,6 +64,8 @@ services:
       # the journal never installs and every device action is refused.
       HOPEFX_OPERATIVE_ACTION_JOURNAL: /app/state/operative_actions.sqlite3
       HOPEFX_CONSENT_STORE: /app/state/privacy_consent.sqlite3
+      # Record that a broker-proven close/reduce never reached Redis (cannot live in Redis).
+      HOPEFX_POSITION_UNRESOLVED_PATH: /app/state/position_unresolved.json
       # Admin job run records (api/admin_jobs.py) beside the journal: the repo root is read-only.
       HOPEFX_ADMIN_JOBS_STORE: /app/state/admin_jobs.sqlite3
       API_PORT: "8000"

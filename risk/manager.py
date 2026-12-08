@@ -666,6 +666,69 @@ _FX_PAIR_CORRELATIONS: _CorrelationDict = _CorrelationDict()
 # ── RiskManager ───────────────────────────────────────────────────────────────
 
 
+class _MappingOrder:
+    """A dict order read by key (K2), so ``getattr`` callers see its real fields."""
+
+    _KEYS = {
+        "confidence": ("confidence",),
+        "probability": ("probability",),
+        "stop_loss_price": ("stop_loss_price", "stop_loss"),
+        "take_profit_price": ("take_profit_price", "take_profit"),
+        "quantity": ("quantity", "units", "size"),
+    }
+    # Deliberately NOT copied from a dict order: data_quality, features and any
+    # tick/price (tick_mid, tick_spread, tick_ts, mid_price, price, spread). A
+    # dict arrives on the unauthenticated hopefx:order channel; letting its
+    # publisher assert its own data quality or quote would loosen the
+    # data-quality gate (it stays "unmeasured" with no orchestrator).
+
+    def __init__(self, order: Any, symbol: str, direction: str) -> None:
+        self.symbol = symbol
+        self.direction = direction
+        for attr, keys in self._KEYS.items():
+            for key in keys:
+                if order.get(key) is not None:
+                    setattr(self, attr, order[key])
+                    break
+
+
+def _read_order(signal: Any) -> tuple[Any, str | None]:
+    """Return (signal, None) for an object; a key-reading view of a Mapping, or a refusal.
+
+    K2: a dict has no attributes, so ``getattr(dict, "direction", "long")`` sized
+    every dict order as XAU_USD/long. A Mapping must name its symbol and one side
+    (``direction``/``side``/``action``, through core.side.normalise_side); a
+    missing, unknown or conflicting value is refused, never defaulted.
+    """
+    from collections.abc import Mapping
+
+    if not isinstance(signal, Mapping):
+        return signal, None
+    symbol = str(signal.get("symbol") or "").strip()
+    sides: set[str] = set()
+    bad: str | None = None
+    from core.side import UnknownSideError, normalise_side
+
+    for key in ("direction", "side", "action"):
+        if signal.get(key) is None:
+            continue
+        try:
+            sides.add(normalise_side(signal[key]))
+        except UnknownSideError:
+            bad = f"unrecognised {key}={signal[key]!r}"
+    placeholder = _MappingOrder(signal, symbol, "")
+    if not symbol:
+        return placeholder, "no symbol"
+    if bad:
+        return placeholder, bad
+    if not sides:
+        return placeholder, "no side (direction/side/action)"
+    if len(sides) > 1:
+        return placeholder, f"conflicting sides {sorted(sides)}"
+    direction = "long" if sides.pop() == "BUY" else "short"
+    return _MappingOrder(signal, symbol, direction), None
+
+
 class RiskManager:
     """
     Orchestrator-integrated risk manager.
@@ -822,6 +885,11 @@ class RiskManager:
         Returns RiskAssessment with approved=True/False and full context.
         Consumed by Gatekeeper and execution pipeline.
         """
+        signal, unreadable = _read_order(signal)
+        if unreadable is not None:
+            return self._rejected_assessment(
+                signal, reason=f"order_unreadable:{unreadable}", risk_level=RiskLevel.CRITICAL
+            )
         # The *measured* value, not the reported one. This read
         # _get_data_quality(), whose 1.0 fallback made the gate below unable to
         # fire on an unmeasured feed — the same defect §E12 closed in
@@ -1267,8 +1335,11 @@ class RiskManager:
         caused a TOCTOU race where the temporary equity could be read or
         clobbered by a concurrent update_equity/on_close.
         """
+        signal, unreadable = _read_order(signal)
         symbol = getattr(signal, "symbol", "XAU_USD")
         direction = getattr(signal, "direction", "long")
+        if unreadable is not None:
+            return self._zero_sizing(symbol, direction, str(uuid.uuid4()), f"order_unreadable:{unreadable}")
         conf = getattr(signal, "confidence", 0.0)
         prob = getattr(signal, "probability", 0.5)
         order_id = str(uuid.uuid4())

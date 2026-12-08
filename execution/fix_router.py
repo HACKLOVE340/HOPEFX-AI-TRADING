@@ -50,7 +50,9 @@ from execution.fix_adapter import (
     FIXOrder,
     FIXOrdType,
     FIXSide,
+    report_is_terminal,
 )
+from execution.order_gate import canonical_symbol
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from execution.order_gate import OrderGate
@@ -67,6 +69,12 @@ FIX_USERNAME: str = os.environ.get("FIX_USERNAME", "")
 FIX_PASSWORD: str = os.environ.get("FIX_PASSWORD", "")
 DEFAULT_UNITS: float = float(os.environ.get("FIX_DEFAULT_UNITS", "1000"))
 LATENCY_WARN_MS: float = float(os.environ.get("FIX_LATENCY_WARN_MS", "50"))
+#: How many applied ExecIDs FIXRouter remembers for redelivery dedupe (FIX-002).
+SEEN_EXEC_IDS_MAX: int = int(os.environ.get("FIX_SEEN_EXEC_IDS_MAX", "100000"))
+#: How long a sent FIX market order may stay non-terminal before its outcome is
+#: treated as unknown (halt, no resend). The adapter's single-report wait is 30 s.
+FIX_ORDER_DEADLINE_S: float = float(os.environ.get("FIX_ORDER_DEADLINE_S", "30"))
+_QTY_EPS = 1e-9
 
 # Paper trading mode: when PAPER_TRADING=true, route all orders through
 # PaperTradingBroker instead of FIX/OANDA. This is the required first step
@@ -124,7 +132,8 @@ class _OandaFallback:
             raise ValueError(
                 f"_OandaFallback: order size {units} rounds to 0 units — rejected (below OANDA's 1-unit minimum)"
             )
-        instrument = symbol.replace("/", "_")
+        key = canonical_symbol(symbol)
+        instrument = f"{key[:3]}_{key[3:]}" if len(key) == 6 else symbol.replace("/", "_")
         url = f"{self._base_url}/v3/accounts/{self._account_id}/orders"
         headers = {
             "Authorization": f"Bearer {self._api_key}",
@@ -237,6 +246,14 @@ class FIXRouter:
         #: ``_reject_count``, which counts rejections that came back from a
         #: broker — these never reached one.
         self._gate_refused_count: int = 0
+        #: Orders refused because their side was not a readable BUY/SELL.
+        self._side_refused_count: int = 0
+        # The gate may skip assess() for a reduce only when the venue confirms
+        # the position its book holds; this router is the one place that can
+        # read the venue (independent review of #439, B1).
+        binder = getattr(gate, "set_position_reader", None)
+        if callable(binder):
+            binder(self._venue_net_position)
         #: Orders refused because the kill switch was active or unreadable.
         self._kill_switch_refused_count: int = 0
         self._adapter: FIXAdapter | None = None
@@ -571,6 +588,26 @@ class FIXRouter:
                 type(exc).__name__,
             )
 
+    def _venue_net_position(self, key: str) -> float | None:
+        """The venue's signed position for ``key`` (a canonical symbol), or None.
+
+        Only the paper venue can be read synchronously here; on the FIX/REST
+        path this answers None, so the gate assesses every order.
+        """
+        if not _PAPER_MODE or self._paper_broker is None:
+            return None
+        try:
+            from core.side import normalise_side
+
+            pos = self._paper_broker.positions.get(key)
+            if pos is None:
+                return 0.0
+            qty = float(pos.quantity)
+            return qty if normalise_side(pos.side) == "BUY" else -qty
+        except Exception as exc:
+            logger.warning("FIXRouter: venue position for %s unreadable: %s", key, exc)
+            return None
+
     async def _route(self, order_request: dict[str, Any]) -> None:
         """
         Route a single order_request.
@@ -594,6 +631,23 @@ class FIXRouter:
             )
             return
 
+        # One reading of the side for the gate and every venue. Anything but an
+        # exact "BUY" used to be sent as a SELL while the gate read "LONG" as a
+        # buy; a side that cannot be read is refused, never defaulted.
+        from core.side import UnknownSideError, normalise_side
+
+        try:
+            side_text = normalise_side(order_request.get("direction"))
+        except UnknownSideError:
+            self._side_refused_count += 1
+            logger.error(
+                "FIXRouter: order REFUSED — unreadable side %r for %s",
+                order_request.get("direction"),
+                order_request.get("symbol"),
+            )
+            return
+        order_request = {**order_request, "direction": side_text}
+
         # The halt above is a kill switch, not a risk assessment. Everything
         # below it used to run with no gate of any kind: no RiskManager, no
         # position sizing, no stop-loss, no drawdown, exposure or correlation
@@ -614,7 +668,7 @@ class FIXRouter:
             order_request = {**order_request, "units": decision.quantity}
 
         symbol = order_request.get("symbol", "XAU/USD")
-        direction = order_request.get("direction", "BUY").upper()
+        direction = order_request["direction"]  # normalised above
         units = float(order_request.get("units", DEFAULT_UNITS))
         self._order_count += 1
 
@@ -656,7 +710,11 @@ class FIXRouter:
             if not cb.is_open:
                 try:
                     fill = await self._send_fix(symbol, direction, units, order_request)
-                    await self._on_fill(fill)
+                    # A tracked order's fills were booked one by one inside
+                    # _send_fix, as they arrived; only a single-report answer
+                    # is applied here.
+                    if not fill.get("_applied"):
+                        await self._apply_fill(fill)
                     return
                 except FIXOrderOutcomeUnknown as exc:
                     await self._latch_unknown_fix_outcome(
@@ -727,7 +785,7 @@ class FIXRouter:
         side = FIXSide.BUY if direction == "BUY" else FIXSide.SELL
 
         # Map symbol to FIX instrument format (XAU/USD → XAUUSD)
-        fix_symbol = symbol.replace("/", "")
+        fix_symbol = canonical_symbol(symbol)
 
         client_order_id = order_request.get("client_order_id")
         if not isinstance(client_order_id, str) or not client_order_id.strip():
@@ -745,6 +803,8 @@ class FIXRouter:
 
         if self._adapter is None:
             raise FIXOrderNotSent(fix_order.cl_ord_id, "FIXAdapter not initialised")
+        if getattr(self._adapter, "streams_reports", False) is True:
+            return await self._send_fix_tracked(fix_order, symbol, direction, order_request, t0)
         # FIXAdapter.send_order is async-compatible (returns a coroutine or future)
         report: FIXFillReport = await self._adapter.send_order(fix_order)
 
@@ -759,9 +819,28 @@ class FIXRouter:
         # Log fill details
         self._log_fill(report, latency_ms, order_request)
 
+        # WP-E (FIX-001): only an execution that proves a fill becomes a
+        # fill_confirmation. A NEW ack, a cancel, or a report without a positive
+        # cumulative quantity and price is not evidence of exposure either way.
+        _good = (
+            report.exec_type in (FIXExecType.FILL, FIXExecType.PARTIAL_FILL, FIXExecType.TRADE)
+            and math.isfinite(float(report.cum_qty or 0.0))
+            and float(report.cum_qty or 0.0) > 0
+            and math.isfinite(float(report.avg_px or 0.0))
+            and float(report.avg_px or 0.0) > 0
+        )
+        if not _good:
+            raise FIXOrderOutcomeUnknown(
+                report.cl_ord_id,
+                f"report {report.exec_type.name} cum_qty={report.cum_qty} avg_px={report.avg_px} is not a fill",
+            )
+
         simulated = bool(getattr(report, "simulated", False))
         return {
             "type": "fill_confirmation",
+            "partial": report.exec_type == FIXExecType.PARTIAL_FILL or float(report.leaves_qty or 0.0) > 0,
+            "exec_id": getattr(report, "exec_id", "") or "",
+            "exec_ref_id": getattr(report, "exec_ref_id", "") or "",
             # A development-only simulated report must never read as a venue
             # fill downstream (ledger, positions, learner).
             "source": "fix_simulated" if simulated else "fix",
@@ -774,6 +853,118 @@ class FIXRouter:
             "price": report.avg_px,
             "exec_type": report.exec_type.name,
             "latency_ms": round(latency_ms, 2),
+            "timestamp": datetime.now(UTC).isoformat(),
+        }
+
+    async def _send_fix_tracked(
+        self,
+        fix_order: FIXOrder,
+        symbol: str,
+        direction: str,
+        order_request: dict[str, Any],
+        t0: float,
+    ) -> dict[str, Any]:
+        """Send, then follow the order report by report until it is terminal.
+
+        A partial fill used to resolve the adapter's one future; every later
+        report for the order was dropped as unsolicited, so the rest of the fill
+        was never booked. Each report now books the CumQty DELTA since the last
+        booked one, priced at LastPx (or at the price AvgPx implies for the
+        delta), through ``_apply_fill``, as it arrives. A redelivery books
+        nothing. Anything that does not reconcile -- CumQty falling, LastQty not
+        equal to the delta, quantity on a non-execution report, an unreadable
+        ExecType, no terminal report by the deadline -- raises
+        ``FIXOrderOutcomeUnknown`` after booking only what was proven; the
+        router then halts and never resends.
+        """
+        cl = fix_order.cl_ord_id
+        adapter = self._adapter
+        queue = await adapter.open_order_stream(fix_order)  # type: ignore[union-attr]
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + FIX_ORDER_DEADLINE_S
+        booked_cum = 0.0
+        booked_notional = 0.0
+        last_fill: dict[str, Any] | None = None
+        try:
+            while True:
+                remaining = deadline - loop.time()
+                try:
+                    report: FIXFillReport = await asyncio.wait_for(queue.get(), timeout=max(remaining, 0.001))
+                except TimeoutError:
+                    raise FIXOrderOutcomeUnknown(
+                        cl, f"order not terminal within {FIX_ORDER_DEADLINE_S:g}s (booked CumQty {booked_cum:g})"
+                    ) from None
+                if not getattr(report, "exec_type_recognised", True):
+                    raise FIXOrderOutcomeUnknown(cl, "unrecognised ExecType in the execution report")
+                if report.exec_type == FIXExecType.REJECTED:
+                    zero = all(float(v or 0.0) == 0.0 for v in (report.filled_qty, report.cum_qty, report.leaves_qty))
+                    if report.raw is not None and zero and booked_cum == 0.0:
+                        raise FIXOrderRejected(cl, report.text, 0.0)
+                    raise FIXOrderOutcomeUnknown(cl, "rejection after fills, or not a parsed venue response")
+
+                cum = float(report.cum_qty or 0.0)
+                if not math.isfinite(cum) or cum < 0.0 or cum < booked_cum - _QTY_EPS:
+                    raise FIXOrderOutcomeUnknown(cl, f"CumQty {cum} below the {booked_cum} already booked")
+                delta = cum - booked_cum
+                if delta > _QTY_EPS:
+                    fill = self._fill_from_delta(report, delta, cum, booked_notional, symbol, direction, t0)
+                    booked_cum = cum
+                    booked_notional += delta * fill["price"]
+                    self._log_fill(report, fill["latency_ms"], order_request)
+                    await self._apply_fill(fill)
+                    last_fill = fill
+
+                if report_is_terminal(report):
+                    if last_fill is None:
+                        raise FIXOrderOutcomeUnknown(
+                            cl, f"terminal report {report.exec_type.name} with nothing filled is not a fill"
+                        )
+                    return {**last_fill, "_applied": True, "cum_qty": booked_cum, "partial": False}
+        finally:
+            adapter.close_order_stream(cl)  # type: ignore[union-attr]
+
+    def _fill_from_delta(
+        self,
+        report: FIXFillReport,
+        delta: float,
+        cum: float,
+        booked_notional: float,
+        symbol: str,
+        direction: str,
+        t0: float,
+    ) -> dict[str, Any]:
+        cl = report.cl_ord_id
+        if report.exec_type not in (FIXExecType.FILL, FIXExecType.PARTIAL_FILL, FIXExecType.TRADE):
+            raise FIXOrderOutcomeUnknown(cl, f"quantity {delta:g} on a {report.exec_type.name} report")
+        last_qty = float(report.filled_qty or 0.0)
+        if last_qty > 0.0 and abs(last_qty - delta) > _QTY_EPS:
+            raise FIXOrderOutcomeUnknown(cl, f"LastQty {last_qty:g} does not equal the CumQty delta {delta:g}")
+        last_px = float(getattr(report, "last_px", 0.0) or 0.0)
+        if math.isfinite(last_px) and last_px > 0.0:
+            price = last_px
+        else:
+            avg = float(report.avg_px or 0.0)
+            price = (cum * avg - booked_notional) / delta if math.isfinite(avg) and avg > 0.0 else 0.0
+        if not math.isfinite(price) or price <= 0.0:
+            raise FIXOrderOutcomeUnknown(cl, "execution report carries no usable price")
+        return {
+            "type": "fill_confirmation",
+            "partial": not report_is_terminal(report),
+            "exec_id": getattr(report, "exec_id", "") or "",
+            "exec_ref_id": getattr(report, "exec_ref_id", "") or "",
+            "source": "fix",
+            "simulated": False,
+            "cl_ord_id": cl,
+            "order_id": report.order_id,
+            "symbol": symbol,
+            "direction": direction,
+            # The quantity THIS report added, never the cumulative total, so
+            # booking every report sums to CumQty exactly once.
+            "units": delta,
+            "cum_qty": cum,
+            "price": price,
+            "exec_type": report.exec_type.name,
+            "latency_ms": round((time.monotonic() - t0) * 1000, 2),
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
@@ -799,7 +990,7 @@ class FIXRouter:
             raise RuntimeError("PaperTradingBroker not initialised")
 
         # Normalise symbol: XAU/USD → XAUUSD for the paper broker's price table
-        paper_symbol = symbol.replace("/", "")
+        paper_symbol = canonical_symbol(symbol)
 
         # Quote evidence, judged at the door. Mid-only requests — the old
         # shape — carry no bid/ask and are refused: a single number cannot
@@ -882,6 +1073,32 @@ class FIXRouter:
 
     # ── fill handler ──────────────────────────────────────────────────────────
 
+    async def _apply_fill(self, fill: dict[str, Any]) -> None:
+        """Apply a FIX fill once per ExecID (FIX-002).
+
+        A fill without an ExecID is applied (nothing to dedupe on); a repeated
+        (ClOrdID, ExecID) is logged and dropped, never booked twice. The key
+        includes the order: FIX makes an ExecID unique only per trading day,
+        and a global key silently dropped the fill of a later order that reused
+        one (independent review of #439).
+        """
+        exec_id = str(fill.get("exec_id") or "")
+        if exec_id:
+            seen = self.__dict__.setdefault("_seen_exec_ids", {})
+            key = (str(fill.get("cl_ord_id") or ""), exec_id)
+            if key in seen:
+                logger.warning("FIXRouter: duplicate ExecID %s on %s ignored (already applied)", exec_id, key[0])
+                return
+            seen[key] = None
+            # Bounded, oldest first (a dict keeps insertion order): it grew by one
+            # entry per fill for the life of the process. A redelivery comes in
+            # the same session soon after; an evicted ExecID belongs to an order
+            # whose stream has closed, whose late reports the adapter already
+            # drops as unsolicited.
+            while len(seen) > SEEN_EXEC_IDS_MAX:
+                seen.pop(next(iter(seen)))
+        await self._on_fill(fill)
+
     async def _on_fill(self, fill: dict[str, Any]) -> None:
         """Publish fill confirmation back to hopefx:order."""
         self._fill_count += 1
@@ -894,6 +1111,13 @@ class FIXRouter:
             fill.get("units", 0),
             fill.get("source"),
         )
+
+        # D5: the gate's risk manager learns of the fill, so open-position,
+        # exposure and drawdown limits can bind. A gate with no record_fill
+        # (a stub, AlwaysAllowGate) has nothing to update.
+        record = getattr(getattr(self, "_gate", None), "record_fill", None)
+        if callable(record):
+            record(fill)
 
         # One delivery path only. EventBus.publish() already falls back to the
         # in-process bus when Redis is unavailable/uninitialised. Publishing

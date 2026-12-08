@@ -3653,16 +3653,19 @@ async def init_telegram_bot(s: Any) -> Any:
 
 
 async def init_mobile(s: Any, app: Any) -> Any:
-    from mobile.api import MobileAPIServer
+    """Start mobile push notifications.
+
+    This factory used to mount ``mobile/api.py::MobileAPIServer`` at
+    ``/api/mobile``. That server's order route called ``broker.place_order``
+    around every gate and was retired by the owner on 2026-12-07; the mount
+    went with it. Mobile REST lives on the ``api/mobile.py`` router and on
+    ``mobile/api_v2.py`` at ``/mobile`` (core/router_registry.py), whose
+    ``POST /mobile/api/v2/orders`` is the one mobile order entry.
+    """
     from mobile.push_notifications import PushNotificationManager
 
-    mob = MobileAPIServer()
-    if hasattr(mob, "router"):
-        app.include_router(mob.router, prefix="/api/mobile", tags=["Mobile"])
-    elif hasattr(mob, "app"):
-        app.mount("/api/mobile", mob.app)
     s.push_notifications = PushNotificationManager()
-    return mob
+    return s.push_notifications
 
 
 async def init_hyperopt(s: Any, app: Any) -> bool:

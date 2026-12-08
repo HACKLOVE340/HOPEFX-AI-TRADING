@@ -287,6 +287,9 @@ async def test_failed_unknown_outcome_alert_does_not_enable_fallback(monkeypatch
         raise ConnectionError("event bus unavailable")
 
     adapter.send_order = _unknown_send
+    # With a real backend the router follows the order through open_order_stream;
+    # inject the same uncertain result there.
+    adapter.open_order_stream = _unknown_send
     monkeypatch.setattr(router._fallback, "send", _rest_send)
     monkeypatch.setattr(fix_router_module.bus, "publish_breach", _alert_fails)
 

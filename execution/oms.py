@@ -443,6 +443,10 @@ class OrderLifecycleManager:
                 {
                     "symbol": order.symbol,
                     "side": order.side.value if hasattr(order.side, "value") else str(order.side),
+                    # WP-J: also the names OANDABroker/SmartRouter read (None for a
+                    # side core.side cannot read -- the broker then refuses).
+                    "direction": _direction_of(order.side),
+                    "order_id": order.client_order_id,
                     "quantity": float(order.quantity),
                     "order_type": order.order_type.value
                     if hasattr(order.order_type, "value")
@@ -830,3 +834,13 @@ class ComplexOrderManager:
 # Public alias — the Order Management System entry point is the order lifecycle
 # manager. Code such as hopefx_engine imports `OMS` from this module.
 OMS = OrderLifecycleManager
+
+
+def _direction_of(side: Any) -> str | None:
+    """ "long"/"short" for a side core.side.normalise_side can read, else None."""
+    from core.side import UnknownSideError, normalise_side
+
+    try:
+        return "long" if normalise_side(side) == "BUY" else "short"
+    except UnknownSideError:
+        return None

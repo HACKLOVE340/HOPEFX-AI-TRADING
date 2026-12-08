@@ -51,12 +51,16 @@ def always_long(frame: pd.DataFrame, horizon: int, cost_bps_per_side: float) -> 
     forward = (close.shift(-horizon) / close - 1.0).dropna()
     net = forward - (cost_bps_per_side / 10_000.0) * 2.0
     n = len(net)
+    if n < 2:
+        # Mean/std/win rate of fewer than two returns are NaN, and `NaN > 0` would
+        # report Sharpe 0.0 -- a measured-looking result from no data.
+        raise ValueError(f"no forward return to measure: {n} entries for horizon {horizon}")
     mean = float(net.mean())
     std = float(net.std())
     return {
         "n_entries": n,
         "mean_net_return": mean,
-        "win_rate": float((net > 0).mean()),
+        "win_rate": float((net > 0).mean()),  # healer: ignore -- n >= 2 checked above
         "std_net_return": std,
         # Same annualisation the gate uses (factor 10 for a 5-bar horizon), so
         # the two Sharpe figures are comparable at all.

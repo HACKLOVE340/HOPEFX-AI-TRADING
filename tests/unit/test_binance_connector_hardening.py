@@ -104,8 +104,12 @@ def test_place_order_success_signed_shape_and_utc():
 def test_place_order_duplicate_is_idempotent():
     c = _conn()
     c.session.post_response = FakeResponse({"code": -2010, "msg": "duplicate"}, status_code=400)
-    out = c.place_order("BTC/USDT", OrderSide.BUY, quantity=0.5, client_order_id="dedupe-1")
-    assert out is None  # already submitted — not resubmitted, no second fill
+    # Re-pinned (WP-D): -2010 is looked up by client id; this fake session has no
+    # GET, so the outcome is UNKNOWN (raised) -- and it is still not resubmitted.
+    from brokers.base import OrderOutcomeUnknownError
+
+    with pytest.raises(OrderOutcomeUnknownError):
+        c.place_order("BTC/USDT", OrderSide.BUY, quantity=0.5, client_order_id="dedupe-1")
 
 
 def test_place_order_not_connected_returns_none():
@@ -114,10 +118,14 @@ def test_place_order_not_connected_returns_none():
     assert c.place_order("BTC/USDT", OrderSide.BUY, quantity=0.5) is None
 
 
-def test_place_order_network_error_returns_none():
+def test_place_order_network_error_is_outcome_unknown():
+    # Re-pinned (WP-D): a failure of the POST may follow acceptance; None meant "refused".
+    from brokers.base import OrderOutcomeUnknownError
+
     c = _conn()
     c.session.raise_on_post = requests.ConnectionError("boom")
-    assert c.place_order("BTC/USDT", OrderSide.BUY, quantity=0.5) is None
+    with pytest.raises(OrderOutcomeUnknownError):
+        c.place_order("BTC/USDT", OrderSide.BUY, quantity=0.5)
 
 
 def test_place_market_order_adapter_normalises():

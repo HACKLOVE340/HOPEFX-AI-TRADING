@@ -97,17 +97,6 @@ class QuoteData(BaseModel):
     ask_volume: float = 0.0
 
 
-class PlaceOrderRequest(BaseModel):
-    symbol: str
-    side: str = Field(..., pattern="^(BUY|SELL)$")
-    order_type: str = Field(..., pattern="^(MARKET|LIMIT|STOP)$")
-    quantity: float = Field(..., gt=0)
-    price: float | None = None
-    stop_loss: float | None = None
-    take_profit: float | None = None
-    comment: str = ""
-
-
 class TradeData(BaseModel):
     trade_id: str
     symbol: str
@@ -442,74 +431,10 @@ class MobileAPIServer:
                 logger.exception("Failed to fetch quote for %s", symbol)
                 raise HTTPException(status_code=500, detail="Failed to fetch quote") from None
 
-        @self.app.post("/api/v2/orders", response_model=dict[str, Any], tags=["Trading"])
-        async def place_order(
-            order: PlaceOrderRequest,
-            background_tasks: BackgroundTasks,
-            user_id: str = Depends(self._verify_token),
-        ):
-            try:
-                if not self.broker:
-                    raise HTTPException(status_code=503, detail="Broker offline")
-
-                if order.order_type in ("LIMIT", "STOP") and order.price is None:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"price required for {order.order_type} orders",
-                    )
-
-                # Risk gate — BLOCK on exception; never allow-on-error.
-                if hasattr(self.broker, "check_risk"):
-                    try:
-                        is_ok, reason = await self.broker.check_risk(user_id, order)
-                    except Exception as risk_exc:
-                        logger.error(
-                            "Risk check raised exception for %s/%s: %s",
-                            user_id,
-                            order.symbol,
-                            risk_exc,
-                            exc_info=True,
-                        )
-                        raise HTTPException(
-                            status_code=503,
-                            detail="Risk service unavailable — order blocked",
-                        ) from risk_exc
-                    if not is_ok:
-                        raise HTTPException(status_code=400, detail=f"Risk check failed: {reason}")
-
-                result = await self.broker.place_order(
-                    user_id=user_id,
-                    symbol=order.symbol,
-                    side=order.side,
-                    order_type=order.order_type,
-                    quantity=order.quantity,
-                    price=order.price,
-                    stop_loss=order.stop_loss,
-                    take_profit=order.take_profit,
-                    comment=order.comment,
-                )
-
-                if self.notification_service:
-                    background_tasks.add_task(
-                        self.notification_service.send,
-                        user_id=user_id,
-                        title="Order Placed",
-                        body=f"{order.side} {order.quantity} {order.symbol}",
-                    )
-
-                logger.info("Order placed by %s: %s", user_id, order.symbol)
-                return {
-                    "order_id": result.get("order_id", str(uuid.uuid4())),
-                    "status": result.get("status", "pending"),
-                    "entry_price": order.price or result.get("entry_price", 0),
-                    "quantity": order.quantity,
-                    "timestamp": datetime.now(UTC).isoformat(),
-                }
-            except HTTPException:
-                raise
-            except Exception:
-                logger.exception("Order placement failed for %s", user_id)
-                raise HTTPException(status_code=500, detail="Order placement failed") from None
+        # POST /api/v2/orders was retired 2026-12-07 (owner decision): it called
+        # broker.place_order directly, around the kill switch and every pre-trade
+        # gate. The one mobile order entry is POST /mobile/api/v2/orders
+        # (mobile/api_v2.py), which goes through the REST order path (D1).
 
         @self.app.get("/api/v2/trades", response_model=list[TradeData], tags=["Trading"])
         async def get_open_trades(user_id: str = Depends(self._verify_token)):

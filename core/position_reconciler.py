@@ -77,6 +77,73 @@ _APPROVED_VAR_USD = float(os.getenv("RISK_APPROVED_VAR_USD", "0"))
 _HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
+def _unadopted_broker_positions() -> tuple[list, str | None]:
+    """The process PositionManager's unadopted broker positions, or why they cannot be read."""
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        reader = getattr(_pm, "unadopted_broker_positions", None)
+        if not callable(reader):
+            return [], None
+        return list(reader()), None
+    except Exception as exc:
+        return [], f"cannot read unadopted broker positions: {type(exc).__name__}"
+
+
+async def _retry_unresolved_persistence() -> None:
+    """Re-persist positions whose broker-proven close/reduce never reached Redis.
+
+    Until a write succeeds the symbol stays unresolved and new risk in it is
+    refused; nothing else in production retried it, so one Redis blip refused
+    opens in that symbol until restart.
+    """
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        retry = getattr(_pm, "retry_all_unresolved_persistence", None)
+        if not callable(retry):
+            return
+        outcome = await retry()
+    except Exception as exc:
+        logger.error("Reconciler: unresolved position-state retry failed: %s", exc)
+        return
+    still = sorted(symbol for symbol, ok in outcome.items() if not ok)
+    if still:
+        logger.error("Reconciler: position state still unresolved for %s", ", ".join(still))
+
+
+def _symbol_key(symbol: Any) -> str:
+    try:
+        from utils.symbol import canonical
+
+        return str(canonical(str(symbol).strip())).upper()
+    except Exception:
+        return str(symbol).strip().upper().replace("_", "").replace("/", "")
+
+
+def _still_held(unadopted: list, raw_positions: list) -> list:
+    """Unadopted entries whose exposure the live broker snapshot still shows.
+
+    Conservative by construction: only an entry with a usable symbol that is
+    absent from every record of the snapshot is dropped. Anything else -- a
+    non-dict entry, a missing or blank symbol, a snapshot record without a
+    readable symbol -- keeps the entry, so the latch is never cleared while
+    exposure may exist.
+    """
+    held: set[str] = set()
+    for position in raw_positions:
+        sym = position.get("symbol") if isinstance(position, dict) else getattr(position, "symbol", None)
+        if not sym or not str(sym).strip():
+            return list(unadopted)  # an unreadable record could be the exposure
+        held.add(_symbol_key(sym))
+    kept = []
+    for entry in unadopted:
+        sym = entry.get("symbol") if isinstance(entry, dict) else None
+        if not sym or not str(sym).strip() or _symbol_key(sym) in held:
+            kept.append(entry)
+    return kept
+
+
 class PositionReconciler:
     """
     Lightweight reconciler that keeps the DB positions table in sync with
@@ -134,6 +201,7 @@ class PositionReconciler:
 
     async def _reconcile_once(self) -> None:
         self._cycles += 1
+        await _retry_unresolved_persistence()
         try:
             from database.models import Position as DBPosition
         except ImportError:
@@ -161,7 +229,24 @@ class PositionReconciler:
                         broker_positions[str(symbol)] = position
                 broker_snapshot_available = True
                 if self._risk_manager is not None:
-                    self._risk_manager.clear_position_state_unknown(raw_positions)
+                    # K5: exposure the PositionManager could not adopt is real and
+                    # untracked; it keeps the latch set instead of being cleared.
+                    unadopted, why = _unadopted_broker_positions()
+                    # The list is written at startup restore only. An entry
+                    # whose instrument this live snapshot no longer holds (the
+                    # operator closed it) is stale; one still held in any
+                    # spelling, or with no usable symbol, keeps the latch.
+                    unadopted = _still_held(unadopted, raw_positions)
+                    if why is not None:
+                        self._risk_manager.mark_position_state_unknown(why)
+                    elif unadopted:
+                        symbols = sorted({str(u.get("symbol", "?")) for u in unadopted if isinstance(u, dict)})
+                        self._risk_manager.mark_position_state_unknown(
+                            f"broker holds {len(unadopted)} position(s) the position manager could not adopt: "
+                            f"{', '.join(symbols) or '?'}",
+                        )
+                    else:
+                        self._risk_manager.clear_position_state_unknown(raw_positions)
             except Exception as exc:
                 logger.warning("Could not fetch broker positions: %s", exc)
                 if self._risk_manager is not None:

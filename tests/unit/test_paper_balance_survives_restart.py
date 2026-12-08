@@ -348,7 +348,7 @@ def test_commission_is_persisted_when_charged():
     redis = _FakeRedis()
     broker = _broker("user:dave", redis)
     broker._commission_per_lot = 7.0
-    charged = broker._deduct_commission(broker._standard_lot_units)
+    charged = broker._deduct_commission(100.0, "XAUUSD")  # D6/D7: XAUUSD lot = 100 oz (core.contract_spec)
     assert charged == pytest.approx(7.0)
 
     restored = _broker("user:dave", redis)

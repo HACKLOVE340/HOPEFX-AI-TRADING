@@ -52,7 +52,7 @@ def _broker():
     from brokers.base import OrderSide, OrderType
     from brokers.paper_trading import PaperTradingBroker
 
-    broker = PaperTradingBroker(initial_balance=100_000.0, commission_per_lot=700_000.0, slippage_model="zero")
+    broker = PaperTradingBroker(initial_balance=100_000.0, commission_per_lot=700.0, slippage_model="zero")
     broker.connected = True
     broker.update_market_price("XAUUSD", 2000.0)
     broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2.0)
@@ -215,7 +215,7 @@ async def test_the_close_matches_the_order_ref_the_open_was_posted_under(monkeyp
 
     broker_module = __import__("brokers.paper_trading", fromlist=["PaperTradingBroker"])
     broker = broker_module.PaperTradingBroker(
-        initial_balance=100_000.0, commission_per_lot=700_000.0, slippage_model="zero"
+        initial_balance=100_000.0, commission_per_lot=700.0, slippage_model="zero"
     )
     broker.connected = True
     broker.update_market_price("XAUUSD", 2000.0)

@@ -12,6 +12,7 @@ import importlib
 import logging
 import os
 import tempfile
+import uuid
 
 # git exports GIT_DIR / GIT_INDEX_FILE (and friends) to a hook, and `scripts/pre_commit_coverage.py`
 # starts pytest from one. GIT_DIR wins over `cwd`, so a test that runs `git init` / `git add -A` /
@@ -54,6 +55,10 @@ os.environ.setdefault("CONFIG_SALT", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 # not blocked by the per-IP concurrent/rate caps.
 os.environ.setdefault("WS_MAX_CONNECTIONS_PER_IP", "200")
 os.environ.setdefault("WS_MAX_CONNECTIONS_PER_MINUTE", "500")
+# The PositionManager's unresolved-state marker is a file (it records that Redis
+# is stale, so it cannot live in Redis). Keep test runs out of the tree's data/.
+_UNRESOLVED_MARKER_DIR = tempfile.mkdtemp(prefix="hopefx-test-unresolved-")
+os.environ.setdefault("HOPEFX_POSITION_UNRESOLVED_PATH", os.path.join(_UNRESOLVED_MARKER_DIR, "session.json"))
 
 from datetime import datetime, timezone
 
@@ -124,6 +129,9 @@ def _restore_env():
     # A valid JWT secret must be present going in: several modules read it at
     # import time and a short one fails validation rather than defaulting.
     os.environ.setdefault("SECURITY_JWT_SECRET", _CANONICAL_JWT_SECRET)
+    # A fresh marker path per test, so one test's unresolved position state is
+    # never restored by another's PositionManager.
+    os.environ["HOPEFX_POSITION_UNRESOLVED_PATH"] = os.path.join(_UNRESOLVED_MARKER_DIR, f"{uuid.uuid4().hex}.json")
     try:
         yield
     finally:

@@ -1141,9 +1141,6 @@ async def get_risk_limits(user: TokenPayload = Depends(get_current_user)) -> dic
             "note": note,
         }
 
-    # Paper margin requirement — the same constant the /account handler uses.
-    _MARGIN_RATE = 0.02
-
     limits: list[dict[str, Any]] = []
     used: dict[str, Any] = {}
 
@@ -1343,9 +1340,10 @@ async def get_risk_limits(user: TokenPayload = Depends(get_current_user)) -> dic
 
     # Display basis, not a new enforcement policy: paper margin here matches
     # /account. Missing inputs never produce zero; a confirmed empty list does.
-    used["margin_used"] = round(gross * _MARGIN_RATE, 2) if gross is not None else None
-    used["margin_rate"] = _MARGIN_RATE
-    used["margin_basis"] = "2% of open notional — same basis as GET /api/trading/account"
+    _bm_used, _ = await _broker_margin(user.sub)
+    used["margin_used"] = round(_bm_used, 2) if _bm_used is not None else None
+    used["margin_rate"] = None
+    used["margin_basis"] = "as reported by the account's broker (paper: core.contract_spec) — unknown if not reported"
     risk_pct = _equity_pct(gross)
     used["open_risk_pct"] = round(risk_pct, 2) if risk_pct is not None else None
     used["open_risk_basis"] = "gross notional / equity — same basis as GET /api/trading/account"
@@ -1679,6 +1677,21 @@ def _stale_price_error() -> type[BaseException]:
 _StalePriceError = _stale_price_error()
 
 
+def _price_refusal_code(exc: BaseException) -> str:
+    """The refusal code for a not-executed paper refusal (a ``StalePriceError``).
+
+    ``conversion_rate_unavailable`` for a cross pair with no live USD rate,
+    ``margin_unmeasured`` for new risk while a held position's margin is
+    unmeasured, else ``stale_price``.
+    """
+    name = type(exc).__name__
+    if name == "ConversionRateUnavailable":
+        return "conversion_rate_unavailable"
+    if name == "MarginUnmeasured":
+        return "margin_unmeasured"
+    return "stale_price"
+
+
 class OrderOutcomeUnknown(HTTPException):
     """The broker was asked to place an order and we cannot say whether it exists.
 
@@ -1776,7 +1789,38 @@ async def _route_to_broker(order: "OrderRequest", user_id: str, *, client_order_
         # naming what would work); orders now match it. The generic handler keeps
         # the "check server logs" shape for genuinely unexpected faults, where
         # that is the truthful message.
-        logger.warning("Order refused: stale price for %s (user=%s)", order.symbol, user_id)
+        if type(exc).__name__ == "ContractSpecMissing":
+            # The instrument has no contract-spec row: no lot, fee or margin basis,
+            # so the paper broker refused before filling (Codex P2, PR #434).
+            logger.warning("Order refused: no contract spec for %s (user=%s)", order.symbol, user_id)
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"error": "no_contract_spec", "message": str(exc), "symbol": order.symbol},
+            ) from None
+        logger.warning("Order refused: %s for %s (user=%s)", _price_refusal_code(exc), order.symbol, user_id)
+        if _price_refusal_code(exc) == "margin_unmeasured":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "margin_unmeasured",
+                    "message": str(exc),
+                    "symbol": order.symbol,
+                    "remedy": ["Close or reduce the positions named, then resubmit; nothing was filled."],
+                },
+            ) from None
+        if _price_refusal_code(exc) == "conversion_rate_unavailable":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "conversion_rate_unavailable",
+                    "message": str(exc),
+                    "symbol": order.symbol,
+                    "remedy": [
+                        "Wait for a live quote on the USD pair of this cross's quote currency "
+                        "(e.g. USDJPY for EURJPY), then resubmit; nothing was filled.",
+                    ],
+                },
+            ) from None
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -1967,14 +2011,40 @@ async def _record_close_in_position_manager(
 
         held = _pm.get_position(symbol)
         if not full_close:
+            # D4: a proven reduce of the tracked entry lowers its quantity; any
+            # other shape is left untouched and reported, never guessed.
+            if held is not None and closed_position_id and str(held.position_id) == str(closed_position_id):
+                try:
+                    held_side = normalise_side(held.side)
+                except UnknownSideError:
+                    held_side = None
+                tracked_matches = pre_order_quantity is not None and math.isclose(
+                    float(held.quantity), float(pre_order_quantity), rel_tol=1e-9, abs_tol=1e-9
+                )
+                if held_side is not None and held_side == closed_side and not tracked_matches:
+                    # Codex P2 (PR #434): the manager must have tracked exactly what
+                    # the broker held before the order, or "tracked - fill" is not
+                    # the broker's remainder (tracked 10, broker 8, reduce 3: 7 vs 5).
+                    return (
+                        "unresolved",
+                        f"reduce of {filled_quantity} was posted, but the position manager tracked "
+                        f"{held.quantity} where the broker held {pre_order_quantity} before the order; "
+                        "nothing was changed — reconcile against the broker",
+                    )
+                if held_side is not None and held_side == closed_side:
+                    try:
+                        await _pm.reduce_position(symbol, filled_quantity, position_id=str(closed_position_id))
+                        return "reduced", None
+                    except (LookupError, ValueError) as exc:
+                        return "unresolved", f"reduce of {filled_quantity} not recorded: {exc} — reconcile"
             held_text = (
                 f"it holds {held.side} {held.quantity}" if held is not None else "it holds no position for this symbol"
             )
             return (
                 "unresolved",
-                f"reduce of {filled_quantity} by {closing_side} was posted, but the position manager cannot "
-                f"lower a position's quantity ({held_text}; the broker holds the remainder of "
-                f"{pre_order_quantity}) — reconcile against the broker",
+                f"reduce of {filled_quantity} by {closing_side} was posted, but the position manager's entry "
+                f"could not be proven to be the reduced position ({held_text}; the broker holds the remainder "
+                f"of {pre_order_quantity}) — reconcile against the broker",
             )
         if held is None:
             return "closed", None
@@ -1995,13 +2065,24 @@ async def _record_close_in_position_manager(
                 f"the broker closed a {closed_side} position but the position manager holds "
                 f"{held.side} {held.quantity}, which was left untouched — reconcile against the broker",
             )
-        await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
         import contextlib
 
+        from execution.position_manager import PositionStateUnresolved
+
+        try:
+            await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
+        except PositionStateUnresolved as exc:
+            # The manager keeps the broker's close; only its persistence failed.
+            unresolved: str | None = str(exc)
+        else:
+            unresolved = None
         with contextlib.suppress(Exception):
             _rm = getattr(_pm, "risk_manager", None)
             if _rm is not None:
                 _rm.notify_position_closed(symbol)
+        if unresolved is not None:
+            logger.error("REST path: close of %s recorded in memory but not persisted: %s", symbol, unresolved)
+            return "unresolved", unresolved
         return "closed", None
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
@@ -2654,6 +2735,89 @@ async def place_order(
     )
 
 
+async def place_mobile_order(
+    order: dict[str, Any], claims: dict[str, Any], idempotency_key: str | None
+) -> dict[str, Any]:
+    """The mobile v2 order route's handler (D1): the REST /orders path, nothing else.
+
+    Same checks as ``POST /orders``' dependencies -- role >= trader, KYC, the
+    order rate limit -- then ``place_order_for_user`` (kill switch, every
+    pre-trade gate, the per-user account, Idempotency-Key, ledger).
+    """
+    from api.auth import _ROLE_RANK, require_kyc
+
+    user = TokenPayload(**claims)
+    if _ROLE_RANK.get(user.role, -1) < _ROLE_RANK.get("trader", 999):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+    require_kyc(None, user)  # type: ignore[arg-type]
+    _check_order_rate_limit(user.sub)
+    request = OrderRequest(**{k: v for k, v in order.items() if v is not None})
+    return await place_order_for_user(
+        request, user, idempotency_key=idempotency_key, source="mobile.api_v2.place_order"
+    )
+
+
+async def close_mobile_trade(trade_id: str, claims: dict[str, Any]) -> dict[str, Any]:
+    """The mobile v2 trade-close route's handler: the REST ``DELETE /positions/{id}``.
+
+    Role >= trader, then ``close_position`` itself: ownership on a shared venue
+    (403 when it cannot be verified), the caller's own account, and the broker's
+    answer read by ``interpret_broker_ack`` -- 404 absent, 409 refused, 502
+    unknown. The mobile route used to close any id on the shared broker and say
+    "closed" whatever came back.
+    """
+    from api.auth import _ROLE_RANK
+
+    user = TokenPayload(**claims)
+    if _ROLE_RANK.get(user.role, -1) < _ROLE_RANK.get("trader", 999):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+    return await close_position(trade_id, user)
+
+
+async def _broker_margin(user_id: str) -> tuple[float | None, float | None]:
+    """(margin_used, margin_available) as the user's broker reports them, else unknown (WP-H).
+
+    Replaces a flat 2%-of-notional figure computed here for every instrument
+    and every broker. The paper broker now reports the margin its positions use
+    (core.contract_spec); a live broker reports its venue's. Anything missing
+    or non-finite is (None, None): unknown is shown as unknown, never as 0.
+    """
+    try:
+        info = await _user_broker_call(user_id, "get_account_info")
+    except Exception as exc:
+        logger.debug("Broker margin unavailable: %s", exc)
+        return None, None
+    if info is None:
+        return None, None
+    used = getattr(info, "margin_used", None)
+    avail = getattr(info, "margin_available", None)
+    if isinstance(info, dict):
+        used, avail = info.get("margin_used"), info.get("margin_available")
+    try:
+        used_f, avail_f = float(used), float(avail)
+    except (TypeError, ValueError):
+        return None, None
+    if not (math.isfinite(used_f) and math.isfinite(avail_f)):
+        return None, None
+    return used_f, avail_f
+
+
+def _register_mobile_order_handler() -> None:
+    """D1: the mobile v2 order route places orders through place_mobile_order only.
+
+    ``mobile`` may not import ``api``, so the handler is published in
+    ``core.order_handlers``; the mobile route reads it per request and refuses
+    while it is None.
+    """
+    # Through core.order_handlers, never by importing mobile.api_v2: that import
+    # built the mobile app before the JWT secret was loaded (a placeholder with
+    # no auth routes), because api/__init__.py imports this module.
+    import core.order_handlers as _order_handlers
+
+    _order_handlers.mobile_order_handler = place_mobile_order
+    _order_handlers.mobile_close_handler = close_mobile_trade
+
+
 async def place_order_for_user(
     order: "OrderRequest",
     user: TokenPayload,
@@ -2710,6 +2874,41 @@ async def place_order_for_user(
         source=source,
         response=response,
         gates=gates,
+    )
+
+
+async def _check_position_state_resolved(order: "OrderRequest") -> str:
+    """Refuse new risk in a symbol whose persisted position state is stale.
+
+    ``PositionManager`` marks a symbol unresolved when a broker-proven close or
+    reduce could not be written to Redis. Its own refusal is in ``open_position``,
+    which runs after the broker fill, so it refused tracking, not risk. This runs
+    before the broker. A reduce of the tracked position is still admitted, since
+    it lowers exposure.
+    """
+    from execution.order_gate import canonical_symbol
+    from execution.position_manager import position_manager as _pm
+
+    key = canonical_symbol(order.symbol)
+    unresolved = {s: why for s, why in _pm.unresolved_persistence().items() if canonical_symbol(s) == key}
+    if not unresolved:
+        return "no unresolved position state"
+    side = order.side.upper()
+    for symbol in unresolved:
+        pos = _pm.get_position(symbol)
+        if pos is not None and pos.side != side and order.quantity <= float(pos.quantity) * (1 + 1e-9):
+            return f"reduces the tracked {symbol} position"
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "error": "position_state_unresolved",
+            "symbol": order.symbol,
+            "reason": "; ".join(unresolved.values()),
+            "remedy": [
+                "The broker changed this position but the change was not persisted. "
+                "It is retried on every reconcile tick; new risk in this symbol is refused until it succeeds.",
+            ],
+        },
     )
 
 
@@ -2781,6 +2980,7 @@ async def _run_order_lifecycle(
     try:
         await _run_gate_async(gates, "safety_kernel", lambda: _admit_order_safety(order, user.sub, idempotency_key))
         await _run_gate_async(gates, "order_validation", lambda: _validate_order(order, user.sub))
+        await _run_gate_async(gates, "position_state_resolved", lambda: _check_position_state_resolved(order))
         await _apply_risk_checks(order, user.sub, gates=gates)
     except HTTPException as refuse:
         # Release rather than cache the failure: a rejected order must remain
@@ -3989,7 +4189,16 @@ async def close_position(
     # both. The pre-close record is the only place those figures exist.
     _pos_before_close = await _find_open_position(user.sub, position_id)
 
-    success = await _user_broker_call(user.sub, "close_position", position_id)
+    try:
+        success = await _user_broker_call(user.sub, "close_position", position_id)
+    except _StalePriceError as exc:
+        # The paper broker refused before booking anything: no current price, or
+        # a cross pair with no live quote->USD rate (owner decision 2026-12-07).
+        # Not a fault and not an unknown outcome -- the position is still open.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error": _price_refusal_code(exc), "message": str(exc), "position_id": position_id},
+        ) from None
     if success is False:
         # BaseBroker contract: False means there was no such position to close.
         raise HTTPException(
@@ -5937,8 +6146,10 @@ async def get_account(
         _dd_peak = 0.0
         _total_pnl: float | None = 0.0
         _open_trades: int | None = 0
-        _open_risk_pct: float | None = 0.0
-        _cvar_95: float | None = 0.0
+        # F-D17: None until measured. CVaR needs >= 10 closed returns; open
+        # risk needs a positive equity estimate (or no open positions = 0).
+        _open_risk_pct: float | None = None
+        _cvar_95: float | None = None
         _unrealized: float | None = 0.0
         _daily_pnl: float | None = 0.0
         _balance: float | None = starting
@@ -6023,7 +6234,9 @@ async def get_account(
                 _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in open_positions), 2)
 
                 # Open risk
-                if open_positions and _balance is not None and _unrealized is not None:
+                if not open_positions:
+                    _open_risk_pct = 0.0  # measured: nothing open
+                elif _balance is not None and _unrealized is not None:
                     equity_est = _balance + _unrealized
                     if equity_est > 0:
                         total_notional = sum(
@@ -6053,21 +6266,14 @@ async def get_account(
         # the DB), so open_trades / unrealized / margin must come from there to
         # match /positions. Without this the summary reported 0 open trades and
         # $0 margin while positions were actually open.
-        _margin_used: float | None = 0.0
-        _MARGIN_RATE = 0.02  # 2% paper margin requirement (matches PaperTradingBroker)
+        _margin_used: float | None = None
         try:
             _bpos = await _user_broker_call(user.sub, "get_positions")
             _open_trades = len(_bpos or [])
             _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in (_bpos or [])), 2)
-            _margin_used = round(
-                sum(
-                    abs(float(getattr(p, "quantity", 0) or 0.0))
-                    * float(getattr(p, "current_price", 0) or getattr(p, "entry_price", 0) or 0.0)
-                    * _MARGIN_RATE
-                    for p in (_bpos or [])
-                ),
-                2,
-            )
+            # WP-H: the broker's own margin figure, or unknown -- not 2% of notional.
+            _bm_used, _ = await _broker_margin(user.sub)
+            _margin_used = round(_bm_used, 2) if _bm_used is not None else None
         except Exception as _exc:
             logger.debug("Broker position reconciliation failed: %s", _exc)
             _degraded_reasons.append("positions_unavailable")
@@ -6260,7 +6466,6 @@ async def get_account(
     try:
         _bpos = await _user_broker_call(user.sub, "get_positions")
         if _bpos:
-            _MARGIN_RATE = 0.02  # matches PaperTradingBroker paper margin
             open_trades = len(_bpos)
             unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in _bpos), 2)
             _bnotional = sum(
@@ -6268,10 +6473,12 @@ async def get_account(
                 * float(getattr(p, "current_price", 0) or getattr(p, "entry_price", 0) or 0.0)
                 for p in _bpos
             )
-            margin_used = round(_bnotional * _MARGIN_RATE, 2)
             equity = round(balance + unrealized, 2)
-            margin_free = round(max(equity - margin_used, 0.0), 2)
-            margin_level = _margin_level(equity, margin_used)
+            # WP-H: the broker's margin, or unknown -- not a flat 2% of notional.
+            _bm_used, _bm_avail = await _broker_margin(user.sub)
+            margin_used = round(_bm_used, 2) if _bm_used is not None else None
+            margin_free = round(max(_bm_avail, 0.0), 2) if _bm_avail is not None else None
+            margin_level = _margin_level(equity, margin_used) if margin_used is not None else None
             open_risk_pct = round((_bnotional / equity * 100) if equity > 0 else 0.0, 2)
     except Exception as _exc:
         logger.debug("Broker position reconciliation (live branch) failed: %s", _exc)
@@ -6299,8 +6506,8 @@ async def get_account(
         "account_id": _s(raw, "account_id", "id", "accountId", default=user.sub),
         "balance": round(balance, 2),
         "equity": round(equity, 2),
-        "margin_used": round(margin_used, 2),
-        "margin_free": round(margin_free, 2),
+        "margin_used": round(margin_used, 2) if margin_used is not None else None,
+        "margin_free": round(margin_free, 2) if margin_free is not None else None,
         "margin_level": margin_level,
         "daily_pnl": round(daily_pnl, 2),
         "daily_pnl_pct": daily_pnl_pct,
@@ -8829,3 +9036,6 @@ async def get_microstructure_alias(
         "twap": 0,
         "marketImpact": 0,
     }
+
+
+_register_mobile_order_handler()

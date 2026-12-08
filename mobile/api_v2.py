@@ -31,6 +31,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     WebSocket,
     status,
 )
@@ -57,6 +58,12 @@ class MobileUserRegistration(BaseModel):
         if v.lower() not in ["ios", "android"]:
             raise ValueError("Platform must be ios or android")
         return v.lower()
+
+
+class MobileRefreshRequest(BaseModel):
+    """The platform refresh token to rotate (JSON body, never a query parameter)."""
+
+    refresh_token: str = Field(..., min_length=1, max_length=4096)
 
 
 class AuthToken(BaseModel):
@@ -158,6 +165,14 @@ class NotificationPreferences(BaseModel):
 
 
 # ============ MOBILE API APPLICATION ============
+
+
+#: An override for tests; production reads core.order_handlers.mobile_order_handler,
+#: which api/trading.py sets when it is imported -- the platform's order path
+#: (``api.trading.place_mobile_order`` -> ``place_order_for_user``: kill switch,
+#: pre-trade gates, per-user account, Idempotency-Key, ledger). ``mobile`` may
+#: not import ``api``, so it is injected. ``None`` means orders are refused.
+ORDER_HANDLER: Any = None
 
 
 class MobileAPIServer:
@@ -387,29 +402,54 @@ class MobileAPIServer:
                 raise HTTPException(status_code=500, detail="Login failed") from e
 
         @self.app.post("/api/v2/auth/refresh", response_model=AuthToken, tags=["Auth"])
-        async def refresh_token(refresh_token: str):
-            """Refresh access token"""
+        async def refresh_token(body: MobileRefreshRequest, request: Request):
+            """Rotate a platform refresh token through ``AuthService.refresh``.
 
+            This used to ``jwt.decode`` the presented string with the signing
+            secret and no ``type``/``iss``/``aud``/revocation check, then mint a
+            new 24 h access token and 7-day refresh token for its ``sub``: any
+            token signed with the secret -- a canonical access token, another
+            audience's token, forged claims -- became a fresh credential.
+
+            The platform's refresh token is an opaque string backed by a
+            ``UserSession`` row. The auth service checks that row (not revoked,
+            not expired, user active), revokes it and issues the next pair.
+            Anything it does not recognise is refused; with no auth service the
+            route refuses (503) instead of minting. The token is read from the
+            JSON body, never the query string, so the credential does not land
+            in access logs.
+            """
+            refresh_token = body.refresh_token
             try:
-                payload = jwt.decode(refresh_token, self.jwt_secret, algorithms=["HS256"])
-                # Accept "sub" (standard) or legacy "user_id" claim
-                user_id = payload.get("sub") or payload.get("user_id")
-                if not user_id:
-                    raise HTTPException(status_code=401, detail="Invalid refresh token: missing sub")
-
-                new_access_token = self._generate_token(user_id, expires_hours=24)
-                new_refresh_token = self._generate_token(user_id, expires_hours=7 * 24)
-
-                return AuthToken(
-                    access_token=new_access_token,
-                    refresh_token=new_refresh_token,
-                    expires_in=86400,
+                from auth.router import get_auth_service
+                from auth.service import TokenRevocationUnavailable
+            except Exception as exc:  # cannot verify -> refuse
+                logger.error("Mobile refresh unavailable: %s", type(exc).__name__)
+                raise HTTPException(status_code=503, detail="Auth unavailable") from exc
+            service = get_auth_service()
+            if service is None:
+                raise HTTPException(status_code=503, detail="Auth unavailable")
+            old_access = None
+            header = request.headers.get("Authorization", "")
+            if header.lower().startswith("bearer "):
+                old_access = header[7:].strip() or None
+            client_ip = request.client.host if request.client else "unknown"
+            try:
+                ok, _msg, tokens = await asyncio.to_thread(
+                    service.refresh, refresh_token, ip_address=client_ip, old_access_token=old_access
                 )
-
-            except jwt.ExpiredSignatureError:
-                raise HTTPException(status_code=401, detail="Refresh token expired") from None
-            except jwt.DecodeError:
-                raise HTTPException(status_code=401, detail="Invalid refresh token") from None
+            except TokenRevocationUnavailable as exc:
+                raise HTTPException(status_code=503, detail="Token revocation status unavailable") from exc
+            except Exception as exc:
+                logger.error("Mobile refresh failed: %s", type(exc).__name__)
+                raise HTTPException(status_code=503, detail="Refresh unavailable") from exc
+            if not ok or not tokens:
+                raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+            return AuthToken(
+                access_token=tokens["access_token"],
+                refresh_token=tokens["refresh_token"],
+                expires_in=int(tokens.get("expires_in", 0)),
+            )
 
     # ── Account ───────────────────────────────────────────────────────────────
 
@@ -521,73 +561,57 @@ class MobileAPIServer:
         async def place_order(
             order: PlaceOrderRequest,
             background_tasks: BackgroundTasks,
-            user_id: str = Depends(self._verify_token),
+            claims: dict[str, Any] = Depends(self._verify_trader_claims),
+            idempotency_key: str | None = Header(None, alias="Idempotency-Key", max_length=200),
         ):
-            """Place new order"""
+            """Place new order -- through the platform's REST order path (D1).
 
-            try:
-                broker = self._resolve_broker()
-                if not broker:
-                    raise HTTPException(status_code=503, detail="Broker offline")
-
-                # Validate order
-                if order.quantity <= 0:
-                    raise ValueError("Quantity must be positive")
-
-                if order.order_type == "LIMIT" and order.price is None:
-                    raise ValueError("Price required for LIMIT orders")
-
-                if order.order_type == "STOP" and order.price is None:
-                    raise ValueError("Price required for STOP orders")
-
-                # Check risk limits
-                if hasattr(broker, "check_risk"):
-                    is_ok, reason = await self._call_broker(broker.check_risk, user_id, order)
-                    if not is_ok:
-                        raise ValueError(f"Risk check failed: {reason}")
-
-                # Place order
-                result = await self._call_broker(
-                    broker.place_order,
-                    user_id=user_id,
-                    symbol=order.symbol,
-                    side=order.side,
-                    order_type=order.order_type,
-                    quantity=order.quantity,
-                    price=order.price,
-                    stop_loss=order.stop_loss,
-                    take_profit=order.take_profit,
-                    comment=order.comment,
+            No gate is re-implemented here and no broker is called from here:
+            the registered ORDER_HANDLER runs the kill switch, every pre-trade
+            gate, the per-user account and the Idempotency-Key. Without one the
+            order is refused.
+            """
+            user_id = str(claims["sub"])
+            if order.order_type != "MARKET":
+                # The REST order path this route delegates to is market-only by
+                # design and answers 422 for LIMIT/STOP after the gates ran. Say
+                # so here, before anything is sent (Codex P2, PR #434).
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"{order.order_type} orders are not available on mobile: orders are market-only. "
+                        "Order not sent."
+                    ),
                 )
+            handler = ORDER_HANDLER
+            if handler is None:
+                import core.order_handlers as _order_handlers
 
-                # Send notification async
-                if self.notification_service:
-                    background_tasks.add_task(
-                        self.notification_service.send,
-                        user_id=user_id,
-                        title="Order Placed",
-                        body=f"{order.side} {order.quantity} {order.symbol}",
-                    )
+                handler = _order_handlers.mobile_order_handler
+            if handler is None:
+                logger.error("Mobile order refused for %s: no platform order handler registered", user_id)
+                raise HTTPException(status_code=503, detail="Order path unavailable — order not sent")
+            payload = {
+                "symbol": order.symbol,
+                "side": order.side.lower(),
+                "order_type": order.order_type.lower(),
+                "quantity": order.quantity,
+                "price": order.price,
+                "stop_loss": order.stop_loss,
+                "take_profit": order.take_profit,
+                "comment": order.comment or None,
+            }
+            result = await handler(payload, claims, idempotency_key)
 
-                logger.info("Order placed by %s: %s", user_id, order.symbol)
-
-                return {
-                    "order_id": result.get("order_id", str(uuid.uuid4())),
-                    "status": result.get("status", "pending"),
-                    "entry_price": order.price or result.get("entry_price", 0),
-                    "quantity": order.quantity,
-                    "timestamp": datetime.now(UTC).isoformat(),
-                }
-
-            except ValueError as e:
-                logger.warning("Order validation failed for %s: %s", user_id, e)
-                raise HTTPException(status_code=400, detail="Invalid order parameters") from None
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.error("Order placement failed: %s", e)
-
-                raise HTTPException(status_code=500, detail="Order placement failed") from None
+            if self.notification_service:
+                background_tasks.add_task(
+                    self.notification_service.send,
+                    user_id=user_id,
+                    title="Order Placed",
+                    body=f"{order.side} {order.quantity} {order.symbol}",
+                )
+            logger.info("Order placed by %s: %s", user_id, order.symbol)
+            return dict(result)
 
         @self.app.get("/api/v2/trades", response_model=list[TradeData], tags=["Trading"])
         async def get_open_trades(user_id: str = Depends(self._verify_token)):
@@ -659,44 +683,42 @@ class MobileAPIServer:
         async def close_trade(
             trade_id: str,
             background_tasks: BackgroundTasks,
-            user_id: str = Depends(self._verify_token),
+            claims: dict[str, Any] = Depends(self._verify_trader_claims),
         ):
-            """Close specific trade"""
+            """Close a trade -- through the platform's REST close (``DELETE /positions/{id}``).
 
-            try:
-                broker = self._resolve_broker()
-                if not broker:
-                    raise HTTPException(status_code=503, detail="Broker offline")
+            This route used to call ``close_trade``/``close_position`` on the
+            SHARED broker for any trade id and any authenticated token, and
+            answered "closed" whatever the broker returned (False and None
+            included). It now calls no broker: the registered close handler runs
+            the REST close -- role >= trader, ownership on a shared venue, the
+            caller's own account, and the broker's answer read by
+            ``interpret_broker_ack`` (refused 409, unknown 502, absent 404).
+            Without a handler nothing is sent (503).
+            """
+            import core.order_handlers as _order_handlers
 
-                closer = getattr(broker, "close_trade", None) or getattr(broker, "close_position", None)
-                if closer is None:
-                    raise HTTPException(status_code=503, detail="Broker does not support trade close")
-                result = await self._call_broker(closer, trade_id)
-
-                if background_tasks and self.notification_service:
-                    result_dict = result if isinstance(result, dict) else {}
-                    background_tasks.add_task(
-                        self.notification_service.send,
-                        user_id=user_id,
-                        title="Trade Closed",
-                        body=f"Trade #{trade_id} closed with P&L: {result_dict.get('pnl', 0)}",
-                    )
-
-                result_dict = result if isinstance(result, dict) else {}
-                return {
-                    "trade_id": trade_id,
-                    "status": "closed",
-                    "close_price": result_dict.get("close_price", 0),
-                    "pnl": result_dict.get("pnl", 0),
-                    "timestamp": datetime.now(UTC).isoformat(),
-                }
-
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.error("Failed to close trade: %s", e)
-
-                raise HTTPException(status_code=500, detail="Failed to close trade") from e
+            user_id = str(claims["sub"])
+            handler = _order_handlers.mobile_close_handler
+            if handler is None:
+                logger.error("Mobile close refused for %s: no platform close handler registered", user_id)
+                raise HTTPException(status_code=503, detail="Close path unavailable — close not sent")
+            result = await handler(trade_id, claims)
+            result_dict = dict(result) if isinstance(result, dict) else {}
+            if background_tasks and self.notification_service:
+                background_tasks.add_task(
+                    self.notification_service.send,
+                    user_id=user_id,
+                    title="Trade Closed",
+                    body=f"Trade #{trade_id} closed",
+                )
+            return {
+                "trade_id": trade_id,
+                "status": "closed",
+                "accounting_state": result_dict.get("accounting_state"),
+                "accounting_error": result_dict.get("accounting_error"),
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
 
     # ── Performance ───────────────────────────────────────────────────────────
 
@@ -891,6 +913,43 @@ class MobileAPIServer:
         }
         return jwt.encode(payload, self.jwt_secret, algorithm="HS256")
 
+    async def _verify_claims(self, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """Verify a Bearer access token and return its claims.
+
+        D1: decoded by ``auth.jwt.decode_access_token`` -- signature, ``iss``,
+        ``aud``, ``jti``, ``type == "access"`` and the revocation list. An
+        unavailable revocation store refuses (503); it is never a pass.
+        """
+        parts = (authorization or "").split()
+        if len(parts) != 2 or parts[0].lower() != "bearer":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid auth scheme — expected 'Bearer <token>'",
+            )
+        try:
+            from auth.jwt import decode_access_token
+            from auth.service import TokenRevocationUnavailable
+        except Exception as exc:  # cannot verify -> refuse
+            logger.error("Token verification unavailable: %s", exc)
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Auth unavailable") from exc
+        try:
+            payload = decode_access_token(parts[1])
+        except TokenRevocationUnavailable as exc:
+            logger.error("Token revocation status unavailable; rejecting request: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Token revocation status unavailable"
+            ) from exc
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired") from None
+        except jwt.InvalidTokenError:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from None
+        except Exception as exc:
+            logger.error("Token verification failed: %s", exc)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication failed") from exc
+        if not payload.get("sub"):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing sub claim")
+        return payload
+
     async def _verify_token(self, authorization: str = Header(...)) -> str:
         """Verify JWT Bearer token and return the user id (sub claim)."""
         parts = authorization.split()
@@ -938,6 +997,16 @@ class MobileAPIServer:
                 logger.warning("Token blacklist check failed: %s", _exc)
 
         return str(user_id)
+
+    async def _verify_trader_claims(self, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """``_verify_claims`` plus role >= trader, the role ``POST /api/trading/orders`` requires.
+
+        The ranks mirror ``api.auth._ROLE_RANK`` (``mobile`` may not import ``api``).
+        """
+        claims = await self._verify_claims(authorization)
+        if claims.get("role") not in ("trader", "admin", "superadmin"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+        return claims
 
     def run(self, reload: bool = False):
         """Run the API server"""

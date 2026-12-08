@@ -189,25 +189,35 @@ def test_an_unmarked_position_is_counted_not_zeroed(monkeypatch: pytest.MonkeyPa
     assert used["open_risk_pct"] is None
 
 
-def test_margin_uses_the_account_surfaces_basis(monkeypatch: pytest.MonkeyPatch) -> None:
-    """2% of open notional — the same basis /api/trading/account reports, and it says so."""
+def test_margin_is_the_brokers_reported_figure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Re-pinned (WP-H): this asserted a flat 2% of notional for every instrument.
+
+    Margin is now what the account's broker reports (the paper broker from
+    core.contract_spec), and unknown when it reports none.
+    """
     positions = [_Position("XAUUSD", 0.5, 3300.0), _Position("EURUSD", 50.0, 1.08)]
     client = _client(
         monkeypatch,
         risk_manager=RiskManager(config=RiskConfig(), initial_balance=100_000.0),
         positions=positions,
+        account_info={"equity": 100_000.0, "balance": 100_000.0, "margin_used": 34.08, "margin_available": 99_965.92},
     )
 
     used = client.get("/api/trading/risk-limits").json()["used"]
     gross = 0.5 * 3300.0 + 50.0 * 1.08
 
     assert used["gross_notional"] == pytest.approx(gross)
-    assert used["margin_used"] == pytest.approx(round(gross * 0.02, 2))
-    assert used["margin_rate"] == pytest.approx(0.02)
-    assert "/api/trading/account" in used["margin_basis"]
+    assert used["margin_used"] == pytest.approx(34.08)
+    assert used["margin_rate"] is None
+    assert "broker" in used["margin_basis"]
     assert used["open_risk_pct"] == pytest.approx(round(gross / 100_000.0 * 100.0, 2))
     assert "/api/trading/account" in used["open_risk_basis"]
     assert used["largest_position_pct"] == pytest.approx(round(1650.0 / 100_000.0 * 100.0, 3))
+
+
+def test_margin_the_broker_does_not_report_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _client(monkeypatch, risk_manager=None, positions=[_Position("XAUUSD", 1.0, 3300.0)])
+    assert client.get("/api/trading/risk-limits").json()["used"]["margin_used"] is None
 
 
 def test_account_info_as_a_dataclass_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -288,7 +298,13 @@ def test_a_failed_account_read_does_not_discard_the_positions(monkeypatch) -> No
 
 
 def test_a_confirmed_empty_list_really_is_a_measured_zero(monkeypatch) -> None:
-    client = _client(monkeypatch, risk_manager=None, positions=[])
+    # Margin is the broker's figure (WP-H); an empty book reports 0.
+    client = _client(
+        monkeypatch,
+        risk_manager=None,
+        positions=[],
+        account_info={"equity": 100_000.0, "balance": 100_000.0, "margin_used": 0.0, "margin_available": 100_000.0},
+    )
     used = client.get("/api/trading/risk-limits").json()["used"]
     assert used["positions_known"] is True
     assert used["open_positions"] == 0

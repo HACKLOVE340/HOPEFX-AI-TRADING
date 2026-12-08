@@ -125,6 +125,37 @@ class StalePriceError(RuntimeError):
     """
 
 
+class ContractSpecMissing(StalePriceError):
+    """An order refused: the contract spec has no row for the instrument.
+
+    Raised before any fee, fill or state change. Without a row there is no lot,
+    commission or margin basis, so nothing is assumed (Codex P2, PR #434: with
+    ``commission_per_lot=0`` the spec was never read and XPTUSD filled). A
+    ``StalePriceError`` so callers treat it as a designed, not-executed refusal.
+    """
+
+
+class MarginUnmeasured(StalePriceError):
+    """An order that would add risk, refused while a held position's margin is unmeasured.
+
+    A position the contract spec cannot price (no row, or a cross with no live
+    USD rate) leaves free margin unknown. Only ``ExecutionEngine`` read the
+    resulting ``margin_available = 0.0``; REST, mobile and the paper router
+    filled new positions regardless (independent review of #439). Raised in
+    ``place_order`` -- the one place every paper venue order passes -- before
+    any fee or fill. Reduces and closes are not refused.
+    """
+
+
+class ConversionRateUnavailable(StalePriceError):
+    """A cross-pair order refused: no live quote->USD rate (owner decision 2026-12-07).
+
+    Raised before any fee, fill or state change, so the order was not executed.
+    A ``StalePriceError`` so every caller that already treats a missing price as
+    a designed, not-executed refusal does the same here.
+    """
+
+
 # ── Per-symbol spread table (bid-ask half-spread in price units) ──────────────
 # Sources: typical retail broker spreads during liquid hours.
 # Used as the base spread; actual slippage adds a random component on top.
@@ -436,7 +467,6 @@ class PaperTradingBroker(BrokerConnector):
         # Commission per standard lot (100 000 units).  Charged on open AND close.
         # Default 0.0 so existing callers that don't pass commission_per_lot are unaffected.
         self._commission_per_lot: float = float(config.get("commission_per_lot", 0.0))
-        self._standard_lot_units: float = 100_000.0  # 1 standard lot = 100 000 units
 
         self.orders: dict[str, Order] = {}
         self.positions: dict[str, Position] = {}
@@ -945,6 +975,10 @@ class PaperTradingBroker(BrokerConnector):
                     "entry_commission": pos_dict.get("entry_commission", 0),
                     "model_realized_pnl": pos_dict.get("model_realized_pnl", 0),
                 }
+                if measurements["unrealized_pnl"] is None:
+                    # An unknown mark (a cross with no live USD rate): recomputed
+                    # on every read, so it is restored as unknown, not refused.
+                    measurements.pop("unrealized_pnl")
                 if any(
                     isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
                     for value in measurements.values()
@@ -984,7 +1018,9 @@ class PaperTradingBroker(BrokerConnector):
                     quantity=qty,
                     entry_price=entry,
                     current_price=current if current > 0 else entry,
-                    unrealized_pnl=float(pos_dict.get("unrealized_pnl", 0)),
+                    unrealized_pnl=(
+                        None if pos_dict.get("unrealized_pnl", 0) is None else float(pos_dict.get("unrealized_pnl", 0))
+                    ),
                     realized_pnl=float(pos_dict.get("realized_pnl", 0)),
                     stop_loss=pos_dict.get("stop_loss"),
                     take_profit=pos_dict.get("take_profit"),
@@ -1123,6 +1159,26 @@ class PaperTradingBroker(BrokerConnector):
         for value in (price, stop_price, stop_loss, take_profit):
             if value is not None and (not math.isfinite(value) or value <= 0):
                 raise ValueError("Order prices must be finite and positive")
+        # Read the contract spec whatever the commission: an instrument with no
+        # row has no lot or margin basis, so an order that OPENS or INCREASES
+        # exposure in it is refused before anything fills. An order that only
+        # reduces or closes an existing position is let through -- refusing it
+        # would strand a restored position (and its stop) open forever. Its fee
+        # cannot be measured without a lot size, so none is charged and the
+        # order carries ``fee_unmeasured`` instead of a guessed one.
+        from core.contract_spec import UnknownInstrumentError, contract_spec
+
+        spec_missing = False
+        try:
+            contract_spec(symbol)
+        except UnknownInstrumentError as exc:
+            held = self.positions.get(symbol)
+            if held is None or held.side == side or quantity > float(held.quantity) + 1e-12:
+                raise ContractSpecMissing(
+                    f"{exc.args[0] if exc.args else exc}; not filled (only a reduce or close of an existing "
+                    "position is accepted for an instrument with no contract-spec row)"
+                ) from None
+            spec_missing = True
 
         # A RETRIED SUBMISSION MUST NOT EXECUTE TWICE.
         #
@@ -1153,6 +1209,18 @@ class PaperTradingBroker(BrokerConnector):
                     existing.status,
                 )
                 return existing
+
+        # New risk needs measurable free margin. A reduce or close of a held
+        # position always passes: refusing it would strand the exposure.
+        held = self.positions.get(symbol)
+        adds_risk = held is None or held.side == side or quantity > float(held.quantity) + 1e-12
+        if adds_risk and self.positions:
+            unmeasured = self._margin_measurement(list(self.positions.values()), 0.0)[2]
+            if unmeasured:
+                raise MarginUnmeasured(
+                    f"margin of held {', '.join(unmeasured)} is unmeasured, so free margin is unknown; "
+                    f"{symbol} not filled (reduce or close those positions, or give them a price basis)"
+                )
 
         # Generate order ID
         order_id = str(uuid.uuid4())
@@ -1238,6 +1306,13 @@ class PaperTradingBroker(BrokerConnector):
                 )
             logger.warning("%s Set PAPER_PRICE_STALE_SECONDS=0 to suppress in offline demo mode.", msg)
 
+        # A cross pair's P&L needs a live quote->USD rate (owner decision
+        # 2026-12-07, OWNER_DIRECTIVES 110). Without one, any order on it --
+        # open, add, reverse or close -- is refused here, before the fee and the
+        # fill, rather than booking yen or pounds as dollars. The rate read now
+        # is the one the fill books with, so it cannot vanish between the two.
+        usd_rate = self._frozen_usd_rate(symbol)
+
         # Create order
         order = Order(
             id=order_id,
@@ -1314,7 +1389,17 @@ class PaperTradingBroker(BrokerConnector):
             order.average_price = fill_price
 
             # Deduct opening commission
-            commission = self._deduct_commission(quantity)
+            if spec_missing:
+                # A reduce/close of a position with no contract-spec row: there is
+                # no lot size, so the fee is UNKNOWN -- not charged, and marked.
+                commission = 0.0
+                if self._commission_per_lot > 0:
+                    order.metadata = {**(order.metadata or {}), "fee_unmeasured": True}
+                    logger.warning(
+                        "Paper %s reduce of %s filled with fee UNMEASURED: no contract-spec row", symbol, quantity
+                    )
+            else:
+                commission = self._deduct_commission(quantity, symbol)
             # The fill reports the fee it was charged, so the open can post it as
             # its own ledger line. Without this the REST route read `commission`
             # from an object that had none and posted no fee at all.
@@ -1332,6 +1417,7 @@ class PaperTradingBroker(BrokerConnector):
                 model_version=model_version,
                 order_id=order_id,
                 reference_mid=current_price,
+                usd_rate=usd_rate,
             )
             order.brackets_requested = stop_loss is not None or take_profit is not None
             order.brackets_applied = True
@@ -1396,16 +1482,24 @@ class PaperTradingBroker(BrokerConnector):
             self._sync_model_outcomes()
         return order
 
-    def _deduct_commission(self, quantity: float) -> float:
+    def _deduct_commission(self, quantity: float, symbol: str) -> float:
         """
         Deduct commission for a fill and return the commission amount charged.
 
-        Commission is proportional to lot size:
-            commission = (quantity / standard_lot) * commission_per_lot
+        ``quantity`` is in instrument units (oz for XAUUSD); a lot is what the
+        versioned contract spec says it is for ``symbol`` (core.contract_spec,
+        D6/D7: XAUUSD 100 oz, FX 100,000). It used to be 100,000 for every
+        instrument, so gold commission was 1/1000th of the rate. An instrument
+        the spec does not list raises UnknownInstrumentError: no fee is guessed.
+
+            commission = (quantity / units_per_lot(symbol)) * commission_per_lot
         """
         if self._commission_per_lot <= 0:
             return 0.0
-        commission = (quantity / self._standard_lot_units) * self._commission_per_lot
+        from core.contract_spec import units_to_lots
+
+        lots = units_to_lots(symbol, quantity)
+        commission = lots * self._commission_per_lot
         self.balance -= commission
         self.equity = self.balance
         self._save_balance_to_redis()
@@ -1413,7 +1507,7 @@ class PaperTradingBroker(BrokerConnector):
             "Commission charged: $%.4f (qty=%.0f lots=%.4f rate=%.2f/lot)",
             commission,
             quantity,
-            quantity / self._standard_lot_units,
+            lots,
             self._commission_per_lot,
         )
         return commission
@@ -1569,7 +1663,16 @@ class PaperTradingBroker(BrokerConnector):
         stop_hit = sl is not None and (price <= sl if is_buy else price >= sl)
         profit_hit = tp is not None and (price >= tp if is_buy else price <= tp)
         if stop_hit or profit_hit:
-            self.close_position(symbol)
+            try:
+                self.close_position(symbol)
+            except ConversionRateUnavailable:
+                # Refused before anything was booked; the position stays open
+                # and the bracket is re-checked on the next mark.
+                logger.error(
+                    "Paper %s %s hit but not closed: no live USD rate for the cross",
+                    symbol,
+                    "stop-loss" if stop_hit else "take-profit",
+                )
 
     def _read_tick(self, symbol: str):
         tick = self._latest_ticks.get(symbol)
@@ -1716,6 +1819,10 @@ class PaperTradingBroker(BrokerConnector):
                 unrealized_pnl = (current_price - position.entry_price) * position.quantity
             else:
                 unrealized_pnl = (position.entry_price - current_price) * position.quantity
+            try:
+                unrealized_pnl = self._pnl_in_account_currency(position.symbol, unrealized_pnl, current_price)
+            except ConversionRateUnavailable:
+                unrealized_pnl = None  # unknown: never the quote amount, never 0
             position.current_price = current_price
             position.unrealized_pnl = unrealized_pnl
             if not hasattr(position, "id") or not position.id:
@@ -2017,19 +2124,125 @@ class PaperTradingBroker(BrokerConnector):
             )
             return False
 
+    def _live_usd_rate(self, pair: str) -> float | None:
+        """A conversion rate only from a source-backed, age-valid quote.
+
+        The seeded ``market_prices`` table is not market data (see
+        ``has_live_price``), so a pair without a live quote has no rate.
+        """
+        for alias in (pair, f"{pair[:3]}_{pair[3:]}"):
+            if self.has_live_price(alias):
+                return self.market_prices.get(alias)
+        return None
+
+    def _frozen_usd_rate(self, symbol: str):
+        """The live quote->USD rate a fill on ``symbol`` books with, read once.
+
+        ``None`` for a USD-quoted or USD-base row, which needs no other quote.
+        For a cross, a ``usd_rate`` callable holding the two live readings taken
+        now; :class:`ConversionRateUnavailable` when neither is usable.
+        """
+        from core.contract_spec import MarginConversionUnavailable, UnknownInstrumentError, usd_conversion_currency
+
+        try:
+            quote = usd_conversion_currency(symbol)
+        except UnknownInstrumentError:
+            return None  # no spec row: unchanged here; margin already reports no free margin
+        if quote is None:
+            return None
+        readings = {pair: self._live_usd_rate(pair) for pair in (f"{quote}USD", f"USD{quote}")}
+
+        def usd_rate(pair: str):
+            return readings.get(pair)
+
+        from core.contract_spec import pnl_to_usd
+
+        try:
+            pnl_to_usd(symbol, 1.0, 1.0, usd_rate=usd_rate)
+        except MarginConversionUnavailable:
+            raise ConversionRateUnavailable(
+                f"no live {quote}USD rate (nor USD{quote}); cross-pair paper positions need one -- "
+                f"{symbol} is not filled, so nothing is booked in {quote} as if it were USD"
+            ) from None
+        return usd_rate
+
+    def _pnl_in_account_currency(self, symbol: str, amount_quote: float, price: float, usd_rate=None) -> float:
+        """Quote-currency P&L in USD, by ``core.contract_spec.pnl_to_usd``.
+
+        (price difference) x units is in the QUOTE currency; it was added to the
+        USD balance and equity as if it were dollars (a 1.00 move on 100,000
+        USDJPY showed +$100,000 instead of +$662). ``usd_rate`` is the reading a
+        fill froze (``_frozen_usd_rate``); without it the live rate is read now.
+        A cross with no live quote->USD rate raises
+        :class:`ConversionRateUnavailable` -- never the quote amount as dollars
+        (owner decision 2026-12-07): a fill is refused, a mark is unknown.
+        """
+        from core.contract_spec import MarginConversionUnavailable, UnknownInstrumentError, pnl_to_usd
+
+        try:
+            return pnl_to_usd(symbol, amount_quote, price, usd_rate=usd_rate or self._live_usd_rate)
+        except UnknownInstrumentError:
+            # No spec row, so no quote currency is known: the amount is left as
+            # it was before this conversion existed. Such a position already
+            # reports no free margin (``_margin_snapshot``).
+            return amount_quote
+        except MarginConversionUnavailable as exc:
+            raise ConversionRateUnavailable(str(exc)) from None
+
+    def _margin_snapshot(self, positions: list, equity: float) -> tuple[float, float]:
+        """Margin the open positions use, from the contract spec (WP-H), in USD.
+
+        It was ``margin_used=0.0, margin_available=equity`` whatever was open.
+        A position the spec cannot price, or whose quote currency has no live
+        USD rate, leaves no free margin (fail closed): new risk is refused
+        until it is priced, rather than measured as free.
+        """
+        return self._margin_measurement(positions, equity)[:2]
+
+    def _margin_measurement(self, positions: list, equity: float) -> tuple[float, float, tuple[str, ...]]:
+        """``(used, available, unmeasured_symbols)``.
+
+        ``used`` sums only the positions the spec can price; a position it cannot
+        (no contract-spec row, no live USD rate) is named in
+        ``unmeasured_symbols`` rather than given an invented margin figure (it
+        used to report ``margin_used = equity``). While any is unmeasured,
+        ``available`` is 0.0: free margin cannot be proven, so new risk stays
+        refused (fail closed) -- that 0.0 is a refusal, not a measurement.
+        """
+        from core.contract_spec import UnknownInstrumentError, margin_required
+
+        used = 0.0
+        unmeasured: list[str] = []
+        for p in positions:
+            price = getattr(p, "current_price", None) or getattr(p, "entry_price", None)
+            try:
+                used += margin_required(p.symbol, float(p.quantity), float(price), usd_rate=self._live_usd_rate)
+            except (UnknownInstrumentError, TypeError, ValueError):
+                sym = str(getattr(p, "symbol", "?"))
+                logger.error("Paper margin: cannot price %s -- margin UNMEASURED, no free margin", sym)
+                unmeasured.append(sym)
+        if unmeasured:
+            return used, 0.0, tuple(unmeasured)
+        return used, equity - used, ()
+
     @_consistent_account
     def _get_account_info_sync(self) -> AccountInfo:
         """Sync helper — returns AccountInfo dataclass."""
-        total_unrealized = sum(p.unrealized_pnl for p in self._get_positions_sync())
+        positions = self._get_positions_sync()
+        unmeasured = tuple(p.symbol for p in positions if p.unrealized_pnl is None)
+        total_unrealized = sum(p.unrealized_pnl for p in positions if p.unrealized_pnl is not None)
         equity = self.balance + total_unrealized
+        margin_used, margin_available, margin_unmeasured = self._margin_measurement(positions, equity)
         return AccountInfo(
             balance=self.balance,
             equity=equity,
-            margin_used=0.0,
-            margin_available=equity,
+            margin_used=margin_used,
+            margin_available=margin_available,
+            margin_unmeasured_symbols=margin_unmeasured,
             positions_count=len(self.positions),
             account_id=self._user_id,
             unrealized_pnl=total_unrealized,
+            pnl_unmeasured_symbols=unmeasured,
             timestamp=datetime.now(UTC),
         )
 
@@ -2263,6 +2476,7 @@ class PaperTradingBroker(BrokerConnector):
         model_version: str | None = None,
         order_id: str | None = None,
         reference_mid: float | None = None,
+        usd_rate=None,
     ):
         """Update or create position.
 
@@ -2279,6 +2493,7 @@ class PaperTradingBroker(BrokerConnector):
             entry_fee = getattr(position, "entry_commission", 0.0) * closed_qty / position.quantity
             exit_fee = commission * closed_qty / quantity
             gross = (price - position.entry_price) * closed_qty * (1 if position.side == OrderSide.BUY else -1)
+            gross = self._pnl_in_account_currency(symbol, gross, price, usd_rate=usd_rate)
             closed = Position(
                 id=position.id,
                 symbol=symbol,

@@ -235,56 +235,102 @@ class BinanceConnector(BrokerConnector):
 
             # Sign request (adds timestamp + recvWindow + signature)
             params = self._sign(params)
-
-            # Send order
-            response = self.session.post(f"{self.base_url}/api/v3/order", params=params)  # type: ignore[union-attr]
-
-            try:
-                result = response.json()
-            except Exception:  # nosec B110 - non-JSON body handled by raise_for_status below
-                result = {}
-
-            # Binance returns HTTP 400 with code -2010 for a duplicate
-            # newClientOrderId. With idempotency the order was already accepted on
-            # a prior attempt — do NOT resubmit (that would defeat the purpose and
-            # risk a second fill); surface it as "already submitted".
-            if getattr(response, "status_code", 200) >= 400:
-                code = result.get("code") if isinstance(result, dict) else None
-                if code == -2010 and client_order_id:
-                    logger.warning(
-                        "Binance duplicate order clientOrderId=%s — already submitted, not resubmitting",
-                        client_order_id,
-                    )
-                    return None
-                response.raise_for_status()
-
-            # Parse response
-            order = Order(
-                id=str(result["orderId"]),
-                symbol=symbol,
-                side=side,
-                type=order_type,
-                quantity=float(result["origQty"]),
-                price=float(result.get("price", 0)) if result.get("price") else None,
-                status=self._parse_order_status(result["status"]),
-                filled_quantity=float(result.get("executedQty", 0)),
-                average_price=(
-                    float(result["cummulativeQuoteQty"]) / float(result["executedQty"])
-                    if float(result.get("executedQty") or 0) > 0
-                    else (float(result.get("price", 0)) if result.get("price") else None)
-                ),
-                timestamp=datetime.fromtimestamp(result["transactTime"] / 1000, tz=UTC),
-                metadata=result,
-            )
-
-            logger.info("Order placed: %s - %s %s %s", order.id, side.value, quantity, symbol)
-
-            return order
-
         except Exception as e:
-            logger.error("Failed to place order: %s", e)
-
+            # Nothing was sent: a definitive refusal.
+            logger.error("Binance order not sent (%s): %s", type(e).__name__, e)
             return None
+
+        from brokers.base import OrderOutcomeUnknownError
+
+        # WP-D: from the POST on, a failure we cannot classify is an UNKNOWN
+        # outcome (the order may exist), never None (a refusal).
+        try:
+            response = self.session.post(f"{self.base_url}/api/v3/order", params=params)  # type: ignore[union-attr]
+        except Exception as e:
+            logger.error("Binance order POST failed after send (%s) -- outcome UNKNOWN", type(e).__name__)
+            raise OrderOutcomeUnknownError(
+                f"binance POST failed: {type(e).__name__}; client id {client_order_id}"
+            ) from e
+
+        status_code = getattr(response, "status_code", 200)
+        try:
+            result = response.json()
+        except Exception:  # nosec B110 - an unreadable body is judged by its status below
+            result = {}
+
+        if status_code >= 500:
+            # Binance: 5xx means the execution status is unknown.
+            raise OrderOutcomeUnknownError(f"binance HTTP {status_code}; client id {client_order_id}")
+        if status_code >= 400:
+            code = result.get("code") if isinstance(result, dict) else None
+            if code == -2010 and client_order_id:
+                # -2010 is NEW_ORDER_REJECTED; one cause is a duplicate
+                # newClientOrderId (the order already exists). Ask Binance.
+                return self._order_by_client_id(binance_symbol, symbol, side, order_type, str(client_order_id)[:36])
+            logger.warning("Binance refused order: HTTP %s %s", status_code, result)
+            return None
+
+        try:
+            order = self._order_from_result(result, symbol, side, order_type)
+        except Exception as e:
+            raise OrderOutcomeUnknownError(
+                f"binance accepted the request but the answer is unreadable ({type(e).__name__}); "
+                f"client id {client_order_id}"
+            ) from e
+        logger.info("Order placed: %s - %s %s %s", order.id, side.value, quantity, symbol)
+        return order
+
+    def _order_from_result(self, result: dict, symbol: str, side: OrderSide, order_type: OrderType) -> Order:
+        return Order(
+            id=str(result["orderId"]),
+            symbol=symbol,
+            side=side,
+            type=order_type,
+            quantity=float(result["origQty"]),
+            price=float(result.get("price", 0)) if result.get("price") else None,
+            status=self._parse_order_status(result["status"]),
+            filled_quantity=float(result.get("executedQty", 0)),
+            average_price=(
+                float(result["cummulativeQuoteQty"]) / float(result["executedQty"])
+                if float(result.get("executedQty") or 0) > 0
+                else (float(result.get("price", 0)) if result.get("price") else None)
+            ),
+            timestamp=datetime.fromtimestamp(result["transactTime"] / 1000, tz=UTC)
+            if result.get("transactTime")
+            else datetime.now(UTC),
+            metadata=result,
+        )
+
+    def _order_by_client_id(
+        self, binance_symbol: str, symbol: str, side: OrderSide, order_type: OrderType, client_order_id: str
+    ) -> Order | None:
+        """Look an order up by origClientOrderId after a -2010 (WP-D).
+
+        Found -> that order (never a second submission). -2013 "does not exist"
+        -> None (the -2010 was a real refusal). Anything else -> unknown.
+        """
+        from brokers.base import OrderOutcomeUnknownError
+
+        try:
+            params = self._sign({"symbol": binance_symbol, "origClientOrderId": client_order_id})
+            response = self.session.get(f"{self.base_url}/api/v3/order", params=params)  # type: ignore[union-attr]
+            body = response.json()
+        except Exception as e:
+            raise OrderOutcomeUnknownError(f"binance lookup of {client_order_id} failed: {type(e).__name__}") from e
+        status_code = getattr(response, "status_code", 200)
+        if status_code >= 400:
+            if isinstance(body, dict) and body.get("code") == -2013:
+                logger.warning("Binance -2010 for %s and no such order: refused", client_order_id)
+                return None
+            raise OrderOutcomeUnknownError(f"binance lookup of {client_order_id}: HTTP {status_code}")
+        try:
+            order = self._order_from_result(body, symbol, side, order_type)
+        except Exception as e:
+            raise OrderOutcomeUnknownError(f"binance lookup of {client_order_id} unreadable") from e
+        logger.warning(
+            "Binance duplicate clientOrderId=%s -- returning the existing order %s", client_order_id, order.id
+        )
+        return order
 
     def cancel_order(self, order_id: str, symbol: str | None = None) -> bool:  # type: ignore[override]
         """

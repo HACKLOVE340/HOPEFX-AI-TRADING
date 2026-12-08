@@ -723,19 +723,19 @@ class TestCommission:
     def test_zero_commission_no_balance_change(self):
         broker = _make_broker(commission_per_lot=0.0)
         initial = broker.balance
-        broker._deduct_commission(100_000.0)
+        broker._deduct_commission(100.0, "XAUUSD")
         assert broker.balance == pytest.approx(initial)
 
     def test_commission_deducted_from_balance(self):
         broker = _make_broker(commission_per_lot=7.0)
         initial = broker.balance
-        broker._deduct_commission(100_000.0)  # 1 standard lot
+        broker._deduct_commission(100.0, "XAUUSD")  # 1 lot = 100 oz (D6/D7 contract spec)
         assert broker.balance == pytest.approx(initial - 7.0)
 
     def test_commission_proportional_to_quantity(self):
         broker = _make_broker(commission_per_lot=7.0)
         initial = broker.balance
-        broker._deduct_commission(200_000.0)  # 2 lots
+        broker._deduct_commission(200.0, "XAUUSD")  # 2 lots
         assert broker.balance == pytest.approx(initial - 14.0)
 
     def test_commission_charged_on_market_order(self):

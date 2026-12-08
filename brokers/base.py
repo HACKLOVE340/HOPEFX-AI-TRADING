@@ -29,6 +29,14 @@ logger = logging.getLogger(__name__)
 _F = TypeVar("_F", bound=Callable[..., Any])
 
 
+class OrderOutcomeUnknownError(RuntimeError):
+    """The order may have reached the venue and its outcome is not known.
+
+    Never a rejection: a caller must not resend or re-route it, only
+    reconcile it at the venue (by client order id where one was sent).
+    """
+
+
 class BrokerUnavailableError(RuntimeError):
     """The broker is disconnected or a broker request failed.
 
@@ -352,6 +360,14 @@ class AccountInfo:
     account_id: str = ""
     currency: str = "USD"
     unrealized_pnl: float = 0.0
+    #: Open positions whose unrealized P&L cannot be measured in ``currency``
+    #: (a paper cross pair with no live quote->USD rate). Their P&L is left
+    #: out of ``unrealized_pnl`` and ``equity``, which are then incomplete.
+    pnl_unmeasured_symbols: tuple[str, ...] = ()
+    # Positions whose margin could not be measured (no contract-spec row, or no
+    # live USD rate). ``margin_used`` excludes them rather than inventing a
+    # figure, and ``margin_available`` is then 0.0 as a refusal, not a measure.
+    margin_unmeasured_symbols: tuple[str, ...] = ()
 
     @property
     def nav(self) -> float:

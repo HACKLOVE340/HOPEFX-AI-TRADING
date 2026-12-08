@@ -168,7 +168,7 @@ WHITELIST: frozenset[str] = frozenset(
         # The two billing aliases of activate-free-tier were here too. That
         # route already required Depends(get_current_user); whitelisting it
         # only meant this file could not notice if someone removed it.
-        # ── Mobile auth (own JWT stack, public by design) ─────────────────────
+        # ── Mobile auth (public by design; refresh rotates through AuthService) ─
         "/mobile/api/v2/auth/register",
         "/mobile/api/v2/auth/login",
         "/mobile/api/v2/auth/refresh",

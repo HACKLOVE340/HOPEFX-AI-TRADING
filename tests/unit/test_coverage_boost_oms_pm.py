@@ -467,10 +467,15 @@ class TestPositionManagerRedis:
             quantity=1.0,
             entry_price=2000.0,
         )
-        with pytest.raises(RuntimeError, match="Redis"):
+        from execution.position_manager import PositionStateUnresolved
+
+        with pytest.raises(PositionStateUnresolved, match="Redis"):
             await pm.close_position("XAUUSD", 2100.0)
-        # Rollback: position must still be in memory
-        assert "XAUUSD" in pm._positions
+        # The broker already closed it: no rollback into a phantom open position;
+        # the stale persisted state is recorded instead
+        # (test_a_closed_position_is_not_resurrected_by_a_failed_write.py).
+        assert "XAUUSD" not in pm._positions
+        assert "XAUUSD" in pm.unresolved_persistence()
 
     @pytest.mark.asyncio
     async def test_restore_from_redis_with_store(self):
