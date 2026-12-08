@@ -46,6 +46,7 @@ TOOLS: dict[str, tuple[str, str, ComponentId]] = {
     "platform_status": ("Platform status", "/system-status", ComponentId.STATUS_PANEL),
     "recent_incidents": ("Recent incidents", "/system-status", ComponentId.DATA_TABLE),
     "internal_research": ("Research", "/research", ComponentId.REPORT_VIEWER),
+    "model_health": ("Prediction model", "/signals", ComponentId.STATUS_PANEL),
 }
 
 #: The timeframes ``assistant.market_chart`` accepts (``CHART_TIMEFRAMES``).
@@ -535,6 +536,115 @@ def _research(data: dict[str, Any], *, read_at: str, index: int) -> UIDescriptor
     )
 
 
+# ── model_health → StatusPanel ──────────────────────────────────────────────
+
+#: The serving pointer's state → a status-panel state. Anything not listed is "unknown".
+_POINTER_STATE = {
+    "promoted": "operational",
+    "active": "operational",
+    "serving": "operational",
+    "candidate": "degraded",
+    "shadow": "degraded",
+    "quarantined": "degraded",
+    "retired": "down",
+    "absent": "down",
+}
+
+
+def _model_health(data: dict[str, Any], *, read_at: str, index: int) -> UIDescriptor | None:
+    result = data.get("result") if isinstance(data.get("result"), dict) else {}
+    if not result:
+        return None
+    overall = _STATE.get(str(result.get("status") or "").lower(), "unknown")
+    model_id = str(result.get("model_id") or "")[:80] or None
+    loaded = result.get("model_loaded")
+    components: list[dict[str, Any]] = [
+        {
+            "name": "Inference engine",
+            "state": overall,
+            "detail": (
+                (f"Model {model_id} loaded" if loaded is True else "No model loaded")
+                if isinstance(loaded, bool)
+                else "Load state not reported"
+            ),
+            "latency_ms": None,
+        }
+    ]
+    serving = result.get("serving") if isinstance(result.get("serving"), dict) else {}
+    messages: list[str] = []
+    headline = f"Model {model_id}" if model_id else "No model is named"
+    if serving:
+        pointer = str(serving.get("pointer") or "")[:80] or None
+        pointer_state = str(serving.get("pointer_state") or "").lower() or None
+        components.append(
+            {
+                "name": "Serving pointer",
+                "state": _POINTER_STATE.get(pointer_state or "", "unknown"),
+                "detail": (
+                    f"{pointer or 'none'}: {pointer_state or 'state not reported'}. " + str(serving.get("reason") or "")
+                ).strip()[:300],
+                "latency_ms": None,
+            }
+        )
+        headline = f"Serving pointer {pointer or 'none'} is {pointer_state or 'in an unreported state'}"
+        paper = serving.get("paper") if isinstance(serving.get("paper"), dict) else {}
+        for key in ("label", "caveat"):
+            text = paper.get(key)
+            if isinstance(text, str) and text.strip():
+                messages.append(text.strip()[:300])
+        if serving.get("promoted") is None and "promoted" in serving:
+            messages.append("No model version is promoted.")
+    else:
+        messages.append("The route reported no serving state.")
+    metrics: list[Metric] = []
+    accuracy = _num(result.get("oos_accuracy"))
+    metrics.append(
+        Metric(
+            key="oos_accuracy",
+            label="Recorded out-of-sample accuracy",
+            value=None if accuracy is None else round(accuracy * 100, 4),
+            format="percent",
+            unavailable_reason=None if accuracy is not None else "not recorded for this model",
+        )
+    )
+    trained = result.get("last_trained_at")
+    metrics.append(
+        Metric(
+            key="last_trained_at",
+            label="Last trained",
+            text=str(trained)[:40] if isinstance(trained, str) and trained else None,
+            format="datetime",
+            unavailable_reason=None if isinstance(trained, str) and trained else "not recorded for this model",
+        )
+    )
+    for key, label, fmt in (
+        ("predict_count", "Predictions this process", "integer"),
+        ("fallback_count", "Fallbacks this process", "integer"),
+    ):
+        value = _num(result.get(key))
+        if value is not None:
+            metrics.append(Metric(key=key, label=label, value=value, format=fmt))
+    rate = _num(result.get("fallback_rate"))
+    if rate is not None:
+        metrics.append(Metric(key="fallback_rate", label="Fallback rate", value=round(rate * 100, 4), format="percent"))
+    checked = result.get("checked_at") if isinstance(result.get("checked_at"), str) else None
+    return UIDescriptor(
+        id=_id("model_health", index, read_at),
+        component=ComponentId.STATUS_PANEL,
+        title="Prediction model",
+        provenance=_provenance("model_health", data, read_at, as_of=checked),
+        props={
+            "overall": overall,
+            "headline": headline[:200],
+            "components": components,
+            "metrics": [m.model_dump(mode="json") for m in metrics[:12]],
+            "messages": messages[:20],
+        },
+        actions=_base_actions("model_health"),
+        drilldown=_drill("model_health"),
+    )
+
+
 _BUILDERS: dict[str, Callable[..., UIDescriptor | None]] = {
     "market_chart": _chart,
     "risk_status": _risk,
@@ -542,6 +652,7 @@ _BUILDERS: dict[str, Callable[..., UIDescriptor | None]] = {
     "platform_status": _status,
     "recent_incidents": _incidents,
     "internal_research": _research,
+    "model_health": _model_health,
 }
 
 

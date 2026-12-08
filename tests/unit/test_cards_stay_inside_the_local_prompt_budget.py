@@ -25,7 +25,12 @@ from tests.unit.test_chat_is_fast_on_a_slow_local_model import (
     _local_chat_env,  # noqa: F401  (autouse fixture, re-used)
 )
 
-CARD_QUESTIONS = ["is the platform up?", "show me the gold chart", "what is my drawdown?"]
+CARD_QUESTIONS = [
+    "is the platform up?",
+    "show me the gold chart",
+    "what is my drawdown?",
+    "is the prediction model healthy?",
+]
 
 
 def _turn(client, message: str, session: str) -> list[dict[str, Any]]:

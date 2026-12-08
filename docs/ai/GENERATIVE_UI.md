@@ -209,6 +209,48 @@ Routes:
 All are recorded in `docs/ROUTE_AUTH_MATRIX.json` (token, starter). Migration:
 `g3n0w5p1n001`. Tests: `tests/unit/test_workspace_pins_are_owner_scoped.py`.
 
+## Card-only lookups: the model is never offered them
+
+The local prompt has about 92 tokens of headroom below its 1,600-token ceiling,
+so new lookups are not added to the model's protocol. They live in
+`ai/assistant/agentic.py::CARD_TOOLS`. The deterministic selector
+(`ai/generative_ui/intent.py`) may pick them, and the card prefetch runs them
+through `run_loop` under the chat AgentSpec. `resolve()` refuses them if the
+model asks, and `protocol_text()` never lists them. The chat AgentSpec
+(`ai/agent/specs/chat.py`) covers `CHAT_TOOLS ∪ CARD_TOOLS` and moved to
+version 2. Its approver is the code-level governance identity, so this widening
+is an owner-visible decision, not an independent approval.
+
+The first card-only lookup is `model_health`, a StatusPanel. It reads
+`GET /api/ml/health` as the signed-in user (minimum role starter), and the
+route only reads. The card shows:
+
+* the engine state;
+* the serving pointer and its state (today `quarantined`, with the
+  promotion-gate reason);
+* the paper-serving label and caveat;
+* "No model version is promoted";
+* the recorded out-of-sample accuracy, or "not recorded for this model" when the
+  route has none;
+* the prediction and fallback counts.
+
+The route also returns `live_trade_count`, `live_win_rate` and
+`live_total_pnl`, computed over every user's closed trades. They are not the
+reader's own, so `assistant_ops.model_health` drops every `live_*` field before
+a card or a prompt sees it.
+
+"Retrain the model", "train a new model", "deploy/roll back the model" and
+"promote the model" select nothing. They are instructions, and no read-only card
+answers them. On this platform "model" alone also means the language model that
+answers ("what model are you?", "which model answered that?"), so the bare word
+never selects this card. It needs a prediction, ML, signal, trading or
+forecasting qualifier, or a word only the predictor's serving state uses
+(quarantined, serving pointer, promotion gate, stale, drift). Tests:
+`tests/unit/test_model_health_card_is_a_selector_only_lookup.py`, 18 tests. 9
+were red before the change. 4 assistant-model questions were red against the
+first version of the cues. The other 5 are refusal controls. The budget test now
+includes a model question.
+
 ## Card interactions are audited without content
 
 `POST /api/chat/ui-events` records what a person did with a card. The body
@@ -217,7 +259,7 @@ these fields:
 
 * `event`: one of 12 enumerated interactions;
 * `component`: one of the 15 catalogue ids;
-* `tool`: one of the 6 lookups;
+* `tool`: one of the 7 lookups (6 the model may call, plus the card-only `model_health`);
 * `conversation_id`, `message_id`, `pin_id`: ids matching `^[A-Za-z0-9_-]{1,40}$`.
 
 A value, a symbol, filter text, free text or an `owner_sub` is refused with 422.

@@ -625,6 +625,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             ),
             _action(
                 "assistant",
+                "model_health",
+                ToolRisk.READ_ONLY,
+                "The prediction model's health and serving state (GET /api/ml/health); card-only lookup.",
+                assistant_ops.model_health,
+            ),
+            _action(
+                "assistant",
                 "internal_research",
                 ToolRisk.READ_ONLY,
                 "Bounded internal research with source provenance, locators, retrieval time, and freshness.",

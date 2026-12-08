@@ -158,11 +158,13 @@ def test_no_card_is_built_for_an_order_request():
 
 
 def test_one_selector_serves_every_path():
-    from ai.assistant.agentic import CHAT_TOOLS
+    from ai.assistant.agentic import CARD_TOOLS, CHAT_TOOLS
     from ai.assistant.retrieval import lookup_intent
     from ai.generative_ui.intent import SELECTABLE_TOOLS, select
 
-    assert set(SELECTABLE_TOOLS) == set(CHAT_TOOLS)
+    # Selector-only card lookups are selectable too; the model is offered CHAT_TOOLS only.
+    assert set(SELECTABLE_TOOLS) == set(CHAT_TOOLS) | set(CARD_TOOLS)
+    assert not set(CHAT_TOOLS) & set(CARD_TOOLS)
     from pathlib import Path
 
     cases = json.loads(Path("ai/evals/cases/chat_tool_selection_v1.json").read_text(encoding="utf-8"))["cases"]

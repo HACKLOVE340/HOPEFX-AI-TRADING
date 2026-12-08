@@ -711,8 +711,29 @@ def _default_bus() -> Any:
     return build_tool_bus()
 
 
+#: Read-only lookups the deterministic card selector (``ai.generative_ui.intent``)
+#: may run, but the model is never offered: they are not in :func:`protocol_text`
+#: and :func:`resolve` refuses them. The compact local prompt has about 92 tokens
+#: of headroom below its ceiling, so a new tool cannot be added to the protocol.
+#: The chat AgentSpec covers these too (``ai/agent/specs/chat.py``), because the
+#: card prefetch runs through ``run_loop`` under that spec.
+CARD_TOOLS: dict[str, ChatTool] = {
+    "model_health": ChatTool(
+        action="assistant.model_health",
+        description="The prediction model's health and serving state from GET /api/ml/health.",
+    ),
+}
+
+
+def lookup_tool(name: str) -> ChatTool | None:
+    """A tool the card prefetch may run: a model-offered one or a card-only one."""
+    return CHAT_TOOLS.get(name) or CARD_TOOLS.get(name)
+
+
 __all__ = [
+    "CARD_TOOLS",
     "CHAT_TOOLS",
+    "lookup_tool",
     "MAX_TOOL_CALLS",
     "ChatTool",
     "ToolOutcome",

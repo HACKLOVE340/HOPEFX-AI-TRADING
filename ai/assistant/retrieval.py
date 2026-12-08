@@ -288,7 +288,9 @@ def _abstain(question: str) -> str:
 
 #: The tools the offline path may run. ``internal_research`` is left out: the
 #: retrieval answer above already searches the same platform sources.
-_OFFLINE_TOOLS = frozenset({"account_balance", "risk_status", "recent_incidents", "platform_status", "market_chart"})
+_OFFLINE_TOOLS = frozenset(
+    {"account_balance", "risk_status", "recent_incidents", "platform_status", "market_chart", "model_health"}
+)
 
 
 def lookup_selection(question: str) -> tuple[str, dict[str, Any]] | None:
@@ -342,9 +344,11 @@ async def lookup_outcome(
     tool_name, params = picked
     from ai.agent.loop import LoopBudget, Plan, run_loop
     from ai.assistant import caller as caller_mod
-    from ai.assistant.agentic import CHAT_TOOLS, _chat_agent_id, _default_bus
+    from ai.assistant.agentic import _chat_agent_id, _default_bus, lookup_tool
 
-    tool = CHAT_TOOLS[tool_name]
+    tool = lookup_tool(tool_name)
+    if tool is None:
+        return None
     asked = {"n": 0}
 
     def planner(ctx: Any) -> Plan:

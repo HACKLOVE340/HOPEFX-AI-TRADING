@@ -13,7 +13,7 @@ one agent that runs in production. The registry started empty by design.
 * an owner (``platform:assistant``) and an approver
   (``platform:agent-governance``) that differ, so the registry's
   separation-of-duties check is exercised rather than bypassed;
-* READ-ONLY tools only — exactly the `ai.assistant.agentic.CHAT_TOOLS`
+* READ-ONLY tools only — exactly the `ai.assistant.agentic.CHAT_TOOLS` and `CARD_TOOLS`
   actions. Registration refuses (and nothing is approved) if any of them is
   not READ_ONLY in the department action table, because the tier ceiling is
   READ_ONLY;
@@ -41,7 +41,10 @@ from core.ai_tool_permissions import ToolRisk
 logger = logging.getLogger(__name__)
 
 CHAT_AGENT_ID = "hopefx.assistant.chat"
-CHAT_AGENT_VERSION = "1"
+#: "2" (2026-12-08): widened with the card-only read lookups in
+#: ``agentic.CARD_TOOLS`` (model_health). Still READ_ONLY only. The approver is the
+#: code-level governance identity, so this widening is an owner-visible decision.
+CHAT_AGENT_VERSION = "2"
 CHAT_AGENT_OWNER = "platform:assistant"
 CHAT_AGENT_APPROVER = "platform:agent-governance"
 
@@ -49,9 +52,11 @@ _lock = threading.Lock()
 
 
 def chat_tools() -> frozenset[str]:
-    from ai.assistant.agentic import CHAT_TOOLS
+    from ai.assistant.agentic import CARD_TOOLS, CHAT_TOOLS
 
-    return frozenset(tool.action for tool in CHAT_TOOLS.values())
+    # The model is offered CHAT_TOOLS only; CARD_TOOLS are run by the card
+    # selector under this same spec and are never in the model's protocol.
+    return frozenset(tool.action for tool in (*CHAT_TOOLS.values(), *CARD_TOOLS.values()))
 
 
 def chat_agent_spec() -> AgentSpec:

@@ -92,11 +92,11 @@ class TestDepartmentWiring:
     def test_declared_action_count(self):
         """291 declared actions across 19 departments (including Red Team)."""
         declared = sum(len(dept.actions) for dept in DEPARTMENTS.values())
-        assert declared == 304
+        assert declared == 305  # +1 assistant.model_health (card-only lookup, 2026-12-08)
 
     def test_total_action_count_including_recall(self):
         """All actions (declared + recall_memory) total 310."""
-        assert len(all_actions()) == 323
+        assert len(all_actions()) == 324  # +1 assistant.model_health
 
     def test_department_count(self):
         """19 departments registered (including Red Team)."""
@@ -215,7 +215,7 @@ class TestToolBusBonding:
     def test_bus_registered_all_implemented_actions(self, bus):
         """The bus has a tool entry for every action with a handler."""
         implemented = list(implemented_actions())
-        assert len(implemented) == 298
+        assert len(implemented) == 299  # +1 assistant.model_health
         registered = set(bus._tools.keys())
         action_names = {a.name for a in implemented}
         missing = action_names - registered

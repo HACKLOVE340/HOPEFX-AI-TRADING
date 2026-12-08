@@ -25,8 +25,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-#: The tools this selector may return. Each is a READ-ONLY chat tool
-#: (``ai/assistant/agentic.py::CHAT_TOOLS``); a test pins the two sets equal.
+#: The tools this selector may return. Each is a READ-ONLY lookup: a chat tool
+#: the model is also offered (``ai/assistant/agentic.py::CHAT_TOOLS``) or a
+#: card-only one it is not (``CARD_TOOLS``); a test pins the sets equal.
 SELECTABLE_TOOLS: tuple[str, ...] = (
     "market_chart",
     "risk_status",
@@ -34,6 +35,7 @@ SELECTABLE_TOOLS: tuple[str, ...] = (
     "platform_status",
     "recent_incidents",
     "internal_research",
+    "model_health",
 )
 
 #: The weakest evidence that selects a tool: one strong cue, or two weak ones.
@@ -55,6 +57,12 @@ _ACT_OBJECT = re.compile(
 #: unless it is about the user's own numbers ("my").
 _DEFINITION = re.compile(
     r"^\s*(what\s+(is|are|does)\s+(an?\s+)?(?!my\b)|explain\b|define\b|how\s+do\s+i\b|how\s+can\s+i\b|where\s+is\s+the\s+page\b)",
+    re.I,
+)
+#: An instruction to act on a model. ``promote`` is already an act verb above.
+_MODEL_ACT = re.compile(
+    r"^\s*(please\s+)?(re-?train|train|fine[\s-]?tune|deploy|roll\s?back|retire|quarantine|activate)\b"
+    r"|\b(re-?train|train|fine[\s-]?tune|deploy|roll\s?back|retire)\b.*\bmodel\b",
     re.I,
 )
 _MINE = re.compile(r"\b(my|mine|i\s+have|am\s+i|do\s+i|i'?m)\b", re.I)
@@ -94,6 +102,19 @@ _CUES: dict[str, tuple[tuple[re.Pattern[str], int], ...]] = {
         (re.compile(r"\beconomic\s+calendar\b|\bcalendar\s+events?\b", re.I), 4),
         (re.compile(r"\bnews\b|\bheadlines?\b", re.I), 3),
         (re.compile(r"\b(search|find|look up)\b", re.I), 1),
+    ),
+    # "Model" alone also means the language model answering ("what model are
+    # you?"), so it never selects this card: a prediction/ML/signal qualifier
+    # does, or a word only the predictor's serving state uses.
+    "model_health": (
+        (
+            re.compile(
+                r"\b(ml|machine[\s-]learning|prediction|predictive|signal|trading|forecast(ing)?)\s+models?\b", re.I
+            ),
+            5,
+        ),
+        (re.compile(r"\bmodels?\b.*\b(quarantin\w*|serving\s+pointer|promotion\s+gate|stale|drift\w*)\b", re.I), 4),
+        (re.compile(r"\b(health|healthy|doing|serving|served|status|loaded|version|working)\b", re.I), 1),
     ),
     "market_chart": (
         (re.compile(r"\b(chart|plot|candles?|candlesticks?|ohlc)\b", re.I), 4),
@@ -173,6 +194,10 @@ def select(message: str) -> Selection:
         return Selection(None, kind="action_request")
     if _DEFINITION.search(text) and not _MINE.search(text):
         return Selection(None, kind="knowledge")
+    if _MODEL_ACT.search(text):
+        # "retrain the model", "train a new model": an instruction about the
+        # model, which no read-only card answers.
+        return Selection(None, kind="action_request")
 
     scores: dict[str, int] = {}
     for tool, cues in _CUES.items():
