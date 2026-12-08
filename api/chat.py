@@ -1153,6 +1153,29 @@ async def delete_conversation(
     return {"deleted": True, "conversation_id": conversation_id}
 
 
+# ── card interaction audit (ai/generative_ui/events.py) ──────────────────────
+
+
+@router.post(
+    "/ui-events",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Record what you did with a card (enumerated values and ids only)",
+)
+async def record_ui_event(request: Request, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    from pydantic import ValidationError
+
+    from ai.generative_ui.events import UIEvent, write
+
+    try:
+        event = UIEvent.model_validate(await request.json())
+    except (ValidationError, ValueError) as exc:
+        # The body names no field values back: a refused value may be what must not be stored.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Refused: enumerated values and ids only."
+        ) from exc
+    return {"recorded": await asyncio.to_thread(write, user.sub, event)}
+
+
 # ── pinned-card workspace (ai/generative_ui/workspace.py) ────────────────────
 
 _ID_PATTERN = r"^[A-Za-z0-9_-]{1,40}$"

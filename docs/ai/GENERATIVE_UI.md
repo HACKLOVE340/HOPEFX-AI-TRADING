@@ -196,6 +196,28 @@ Routes:
 All are recorded in `docs/ROUTE_AUTH_MATRIX.json` (token, starter). Migration:
 `g3n0w5p1n001`. Tests: `tests/unit/test_workspace_pins_are_owner_scoped.py`.
 
+## Card interactions are audited without content
+
+`POST /api/chat/ui-events` records what a person did with a card. The body
+(`ai/generative_ui/events.py::UIEvent`) has `extra="forbid"` and holds only
+these fields:
+
+* `event`: one of 12 enumerated interactions;
+* `component`: one of the 15 catalogue ids;
+* `tool`: one of the 6 lookups;
+* `conversation_id`, `message_id`, `pin_id`: ids matching `^[A-Za-z0-9_-]{1,40}$`.
+
+A value, a symbol, filter text, free text or an `owner_sub` is refused with 422.
+Unauthenticated calls are refused with 401. The actor is the token's `sub`.
+
+Records go to the existing tamper-evident compliance chain as `AI_UI_EVENT`
+(`ComplianceManager.log_assistant_ui_event` → `_log_audit`), not to a new sink.
+Each record is marked `client_reported`, because the server did not see the
+click. If the chain cannot be written, the response is `{"recorded": false}` and
+an ERROR is logged. Tests:
+`tests/unit/test_card_ui_events_are_audited_without_content.py` (13 of 13 red
+before the change).
+
 ## Leaks the protocol had (fixed, test-first)
 
 `tests/unit/test_tool_protocol_never_leaks.py` covers these. Six of its seven tests
@@ -220,7 +242,6 @@ failed on the pre-fix tree.
 ## Not built yet (tracked here until done)
 
 * The frontend for pinning (backend and routes are built; see "Pinned cards" above).
-* The UI-event audit.
 * Model-evaluation, backtest and equity cards.
 * The governed operations flow (ConfirmationCard / InteractiveForm under ADR 0059/0060
   and directives 15-16).
