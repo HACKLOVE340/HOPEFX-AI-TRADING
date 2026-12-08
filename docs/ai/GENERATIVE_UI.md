@@ -226,6 +226,22 @@ an ERROR is logged. Tests:
 `tests/unit/test_card_ui_events_are_audited_without_content.py` (13 of 13 red
 before the change).
 
+## The SuperAdmin assistant draws the same cards
+
+`/admin/assistant` (`frontend/src/pages/superadmin/AIAssistantSection.tsx`) is its
+own chat panel, not the shared chat core. Before this it rendered no cards: the
+server streamed a `card` frame and saved the card with the turn, and the page
+dropped both. It now does three things:
+
+* draws the `card` frame as it arrives;
+* replaces it with the saved list on `done`;
+* draws saved cards when the conversation is read back.
+
+A saved reply's cards offer Pin, through the same `ChatToolResults` / `GenUICard`
+as the user chat. Test: `frontend/src/test/admin_assistant_shows_genui_cards.test.tsx`
+(2 of 2 red on the pre-change panel). Not run live: the superadmin login needs
+a second factor that the seeded dev account was not set up with here.
+
 ## Leaks the protocol had (fixed, test-first)
 
 `tests/unit/test_tool_protocol_never_leaks.py` covers these. Six of its seven tests
