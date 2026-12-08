@@ -23,13 +23,20 @@ in this file is invented.
 | 13–15 | eval packs, smolagents bridge, Hub licence metadata | landed |
 | turn-taking | pipecat-ai smart-turn v3.2 | measured, in the browser plus a server fallback (commits de1eccc2c, b5f2a2ce0, 2f23c61a4) |
 
-Not on brave-hamilton, and not landed in this session: the xLAM eval (licence
-`needs-review` in the intake, so it stays off), the market_mood frontend,
-Florence-2 (lost on latency, stays off), the Qwen3Guard chat warning and the
-TimesFM vol peer. These sit on `claude/hf-adoption-2` (`/home/user/w-hf2`) and
-need their own landing pass with their tests rerun. TimesFM was last blocked by
-the coverage-gate timeout. The fix for that, a479a28b0, is on
-`claude/totp-single-use` and not on brave-hamilton.
+2026-12-07, `claude/hf-adoption-3` (from main, tests rerun with the model cache
+empty and nothing downloaded): the GLiNER2-PII filter (lost on false positives,
+off), RT-DETR r18 detection ahead of yolox_nano (registered only when its pinned
+files are cached; skipped with a reason otherwise), market_mood scored off the
+event loop and only for returned articles, the market_mood label on the news page,
+and Florence-2 OCR (lost on latency, off) are landed from `claude/hf-adoption-2`.
+
+Still not landed: the xLAM eval. `claude/hf-adoption-2` (2f00d568f) records the
+owner accepting xLAM's gated terms on 2026-11-30, but the intake on main
+(`licence-intake-2026-11-30.toml`) says `needs-review` / `unsuitable` and nothing
+on main records the acceptance, so it waits for the owner. The Qwen3Guard chat
+warning and the TimesFM vol peer were not on `claude/hf-adoption-2`'s unmerged
+commits either. TimesFM was last blocked by the coverage-gate timeout. The fix for
+that, a479a28b0, is on `claude/totp-single-use` and not on brave-hamilton.
 
 ## Remaining gaps: all UNMEASURED as of 2026-12-01
 

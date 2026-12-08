@@ -23,6 +23,10 @@
  * Shared by the full-page assistant (pages/AIAssistant.tsx), the floating
  * support widget, Ask AI and the Workbench; `sessionId` keeps their histories
  * isolated.
+ *
+ * `serverHistory` (the full-page assistant only): the conversation is read
+ * from and continued in the server's saved conversations, with a list to
+ * resume, rename or delete them (docs/ai/CHAT_CONTRACT.md).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -31,6 +35,7 @@ import type { HubChatContext } from '../../hub/chatContext';
 import { useVoice } from '../../hooks/useVoice';
 import ChatComposer, { useChatAttachments } from '../chat/core/ChatComposer';
 import ChatMessageList from '../chat/core/ChatMessageList';
+import ConversationList from '../chat/core/ConversationList';
 import { useChatStream } from '../chat/core/useChatStream';
 
 interface AIChatProps {
@@ -46,12 +51,16 @@ interface AIChatProps {
   suggestions?: string[];
   /** Compact mode for the floating widget (smaller fonts/padding). */
   compact?: boolean;
+  /** Read and continue the server's saved conversations, with a list to manage them. */
+  serverHistory?: boolean;
 }
 
-const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, intro, placeholder, suggestions, compact }) => {
+const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, intro, placeholder, suggestions, compact, serverHistory = false }) => {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const focusInput = useCallback(() => { inputRef.current?.focus(); }, []);
-  const chat = useChatStream({ profile: 'user', conversationId: sessionId, generationId, hubContext, onSettled: focusInput });
+  const chat = useChatStream({
+    profile: 'user', conversationId: sessionId, generationId, hubContext, onSettled: focusInput, serverHistory,
+  });
   const attachments = useChatAttachments();
   const [speakReplies, setSpeakReplies] = useState(false);
   const spokenRef = useRef<string | null>(null);
@@ -92,6 +101,26 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
       onDragOver={attachments.onDragOver}
       onDrop={attachments.onDrop}
     >
+      {serverHistory && (
+        <div style={{ padding: 'var(--space-8) var(--space-16) 0' }}>
+          <details>
+            <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>
+              Saved conversations
+            </summary>
+            <div style={{ padding: 'var(--space-8) 0', maxHeight: 260, overflowY: 'auto' }}>
+              <ConversationList
+                activeId={chat.serverConversationId}
+                onSelect={(id) => { chat.selectConversation(id); }}
+                onNew={() => { void chat.newConversation(); }}
+                refreshKey={`${chat.serverConversationId ?? ''}:${chat.sending ? 1 : 0}`}
+                busy={chat.sending || chat.creating}
+              />
+            </div>
+          </details>
+          {chat.historyLoading && <div role="status" style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>Loading the saved conversation…</div>}
+          {chat.historyError && <div role="alert" style={{ color: 'var(--warn)', fontSize: 'var(--fs-label)' }}>{chat.historyError}</div>}
+        </div>
+      )}
       <ChatMessageList
         turns={chat.turns}
         onFeedback={(turnId, eventId, label) => { void chat.feedback(turnId, eventId, label); }}
