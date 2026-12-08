@@ -3548,11 +3548,12 @@ check is weakened by any item, and nothing here enables live trading.
    * **FIX/OANDA router reduces are always assessed.** The router binds a venue position reader only for its paper
      broker, so on FIX/OANDA every reduce goes through `assess()` (fail-closed; at default config refused by
      `data_quality:unmeasured`).
-   * **The unresolved-position marker file is per pod.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
+   * **The unresolved-position marker file is per host path.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
      a `position_unresolved.json` file under `data/`; the API service in both compose files and both k8s manifests now sets
      `/app/state/position_unresolved.json` (beside the operative-action journal). On k8s `/app/state` is `emptyDir`:
      it survives a container restart, not a pod replacement, so a fresh pod restoring without a broker can still
-     reload a stale Redis record (a PVC is the owner's call, as for the journal).
+     reload a stale Redis record (a PVC is the owner's call, as for the journal). Every API worker process on the pod
+     shares the file; since 2026-12-08 writes merge per symbol under an inter-process lock (it was last-writer-wins).
 7. **Recorded, not changed — re-review of #439 at 03e0729e1 (2026-12-08, branch `claude/arena-followups-2`).**
    Fixes for that re-review are in `docs/audit/ARENA_RECOVERY_2026-12-07.md`. Open:
    * **The unresolved-position gate is process-wide, not per user.** `PositionManager` keys positions and the

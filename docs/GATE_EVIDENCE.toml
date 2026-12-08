@@ -1938,3 +1938,10 @@ kind = "runtime_guard"
 runs = "execution/fix_router.py:FIXRouter._route (paper path, _is_designed_paper_refusal); execution/order_gate.py:RiskManagerGate._reduce_only_quantity (numeric reader answer, cap at min(requested, gate, venue))"
 evidence = "tests/unit/test_router_refuses_per_order_and_caps_reduce_only.py"
 injected = "Re-review of #439 at 03e0729e1, items 5-7. Pre-fix a MarginUnmeasured or ConversionRateUnavailable from the paper broker latched the router halt and the following closing SELL was dropped; a reduce-only at 1e12 units was capped at the gate's 1e12 while the venue held 1e12*(1-5e-10); a reader answer of True, '2.0' or b'2' was taken as a position (6 of 6 failed on 03e0729e1). Now the refusal is per order, the next close fills, the cap is the smaller of venue and gate, and a non-numeric answer falls back to assess(). No broker or venue run."
+
+[[gate]]
+id = "unresolved_marker_cannot_resurrect_or_fail_open"
+kind = "runtime_guard"
+runs = "execution/position_manager.py:PositionManager._mark_unresolved (supersedes), _clear_unresolved (file first), _write_unresolved_marker (flock merge, mkstemp, fsync, rename), restore_from_redis (supersedes match; unreadable marker -> all restored symbols unresolved, broker reconcile still runs)"
+evidence = "tests/unit/test_unresolved_marker_cannot_resurrect_or_fail_open.py"
+injected = "Re-review of #439 at 03e0729e1, items 1-3. Pre-fix: reduce write fails, close succeeds, os.replace of the marker raises; a restart with broker=None restored the closed XAUUSD at 2.0 and the CRITICAL log named '-'; an empty, malformed or non-object marker made restore_from_redis raise (startup then ran with empty state); two managers on one path overwrote each other's entries (9 of 9 failed on 03e0729e1). Now Redis wins once it no longer holds the superseded record, the in-memory entry stays until the file write lands, an unreadable marker restores and reconciles with every restored symbol unresolved and the file moved aside, and writes merge per symbol under a lock. No Redis server run."
