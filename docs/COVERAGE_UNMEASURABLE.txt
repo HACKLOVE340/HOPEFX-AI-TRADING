@@ -260,7 +260,6 @@ api/brain.py
 api/broker.py
 api/calendar.py
 api/chaos.py
-api/community_chat.py
 api/copy_trading.py
 api/custom_indicators.py
 api/data_layer.py

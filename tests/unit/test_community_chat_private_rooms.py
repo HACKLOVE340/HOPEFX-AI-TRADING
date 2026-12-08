@@ -16,8 +16,9 @@ signed-in users before the fix: Bob, who had never been told the room existed,
 
 The data model has no membership list, join or invite. The rule enforced here is
 the smallest one that is certainly correct for that model: a private room
-belongs to its creator; admins and superadmins may moderate it (every such
-access is logged); everyone else gets the same 404 a missing room gives, so a
+belongs to its creator; a community moderator may read it (every such access is
+logged) — since 2026-12-07 only by an explicit, audited grant, never because the
+account is an admin or superadmin; everyone else gets the same 404 a missing room gives, so a
 refusal does not confirm that the room exists. Public rooms are unchanged.
 
 Every route reaches the rule through one helper, ``_room_for(user, room_id)``;
@@ -28,44 +29,42 @@ from __future__ import annotations
 
 import ast
 import inspect
-import time
 from pathlib import Path
 
-import jwt as pyjwt
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-_SECRET = "community-chat-private-tests-secret-min-32-chars"  # pragma: allowlist secret
 _ROOM_MARKER = "alice desk: moving 40 lots at the London fix"
 
 
 @pytest.fixture(autouse=True)
 def _isolated(monkeypatch):
-    monkeypatch.setenv("SECURITY_JWT_SECRET", _SECRET)
-    monkeypatch.setenv("APP_ENV", "test")
-    monkeypatch.setenv("WS_AUTH_REQUIRED", "true")
-    from api import community_chat as cc
+    # A private SQLite store and a fake user directory: no Redis, no app database,
+    # and nothing leaks between tests (tests/unit/_community.py).
+    from tests.unit import _community
 
-    # In-process storage only: no Redis here, and state must not leak between tests.
-    monkeypatch.setattr(cc, "_redis", lambda: None)
-    for store in (cc._MEM_ROOMS, cc._MEM_MSGS, cc._MEM_DMS, cc._MEM_REACTIONS, cc._MEM_READ, cc._CHAT_CONNECTIONS):
-        store.clear()
+    _community.install(monkeypatch)
     yield
-    for store in (cc._MEM_ROOMS, cc._MEM_MSGS, cc._MEM_DMS, cc._MEM_REACTIONS, cc._MEM_READ, cc._CHAT_CONNECTIONS):
-        store.clear()
 
 
 def _token(sub: str, role: str = "trader") -> str:
-    from auth.jwt import ALGORITHM, _get_secret
+    from tests.unit import _community
 
-    claims = {"sub": sub, "type": "access", "role": role, "exp": int(time.time()) + 600}
-    return pyjwt.encode(claims, _get_secret(), algorithm=ALGORITHM)
+    return _community.token(sub, role)
 
 
 def _h(sub: str, role: str = "trader") -> dict[str, str]:
     return {"Authorization": "Bearer " + _token(sub, role)}
+
+
+def _grant_moderator(sub: str) -> None:
+    """Owner decision 2026-12-07: moderating is an explicit grant by a superadmin."""
+    from api import community_chat as cc
+    from api.community_store import Caller
+
+    cc._STORE.set_grant(Caller("boss-x", "superadmin", "boss"), sub, "moderator", True, "staff rota")
 
 
 ALICE = "alice-0001"
@@ -133,20 +132,28 @@ class TestANonMemberCannotReachAPrivateRoom:
 
     def test_its_messages_cannot_be_reacted_to(self, client, private_room):
         room_id, msg_id = private_room
-        client.post(f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions", json={"emoji": "+1"}, headers=_h(ALICE))
-        r = client.post(f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions", json={"emoji": "+1"}, headers=_h(BOB))
+        client.post(
+            f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions", json={"emoji": "\U0001f44d"}, headers=_h(ALICE)
+        )
+        r = client.post(
+            f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions", json={"emoji": "\U0001f44d"}, headers=_h(BOB)
+        )
         assert r.status_code == 404, r.text
         assert ALICE not in r.text, "the reaction response disclosed who reacted"
-        r = client.delete(f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions/+1", headers=_h(BOB))
+        r = client.delete(f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions/%F0%9F%91%8D", headers=_h(BOB))
         assert r.status_code == 404, r.text
 
     def test_its_reactions_cannot_be_reached_through_a_public_room(self, client, private_room):
         """Reactions were keyed on the message id alone, whatever room the path named."""
         _, msg_id = private_room
         client.post(
-            f"/api/chat/rooms/{private_room[0]}/messages/{msg_id}/reactions", json={"emoji": "+1"}, headers=_h(ALICE)
+            f"/api/chat/rooms/{private_room[0]}/messages/{msg_id}/reactions",
+            json={"emoji": "\U0001f44d"},
+            headers=_h(ALICE),
         )
-        r = client.post(f"/api/chat/rooms/general/messages/{msg_id}/reactions", json={"emoji": "+1"}, headers=_h(BOB))
+        r = client.post(
+            f"/api/chat/rooms/general/messages/{msg_id}/reactions", json={"emoji": "\U0001f44d"}, headers=_h(BOB)
+        )
         assert r.status_code == 404, r.text
         assert ALICE not in r.text
 
@@ -188,7 +195,7 @@ class TestTheOwnerAndModeratorsStillReachIt:
         assert any(m["id"] == msg_id for m in msgs)
         assert client.post(f"/api/chat/rooms/{room_id}/read", headers=_h(ALICE)).status_code == 200
         r = client.post(
-            f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions", json={"emoji": "+1"}, headers=_h(ALICE)
+            f"/api/chat/rooms/{room_id}/messages/{msg_id}/reactions", json={"emoji": "\U0001f44d"}, headers=_h(ALICE)
         )
         assert r.status_code == 200 and r.json()["count"] == 1
 
@@ -204,6 +211,10 @@ class TestTheOwnerAndModeratorsStillReachIt:
     @pytest.mark.parametrize("role", ["admin", "superadmin"])
     def test_a_moderator_can_read_and_the_access_is_logged(self, client, private_room, role, caplog):
         room_id, msg_id = private_room
+        assert client.get(f"/api/chat/rooms/{room_id}/messages", headers=_h("mod-9", role)).status_code == 404, (
+            "the account role alone opened a private room"
+        )
+        _grant_moderator("mod-9")
         with caplog.at_level("WARNING", logger="api.community_chat"):
             r = client.get(f"/api/chat/rooms/{room_id}/messages", headers=_h("mod-9", role))
         assert r.status_code == 200
@@ -216,6 +227,7 @@ class TestTheOwnerAndModeratorsStillReachIt:
         """Decision pinned here: listing is not moderation. A moderator reaches a
         private room by id (logged); the sidebar does not list or poll it."""
         room_id, _ = private_room
+        _grant_moderator("mod-9")
         rooms = client.get("/api/chat/rooms", headers=_h("mod-9", "superadmin")).json()["rooms"]
         assert room_id not in {r["id"] for r in rooms}
 
@@ -227,6 +239,7 @@ class TestTheOwnerAndModeratorsStillReachIt:
 
         monkeypatch.setattr(shared, "_log_superadmin_action", _boom)
         room_id, _ = private_room
+        _grant_moderator("mod-9")
         assert client.get(f"/api/chat/rooms/{room_id}/messages", headers=_h("mod-9", "admin")).status_code == 200
 
     def test_an_anonymous_socket_never_reaches_a_private_room(self, client, private_room, monkeypatch):

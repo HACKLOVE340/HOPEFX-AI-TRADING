@@ -58,7 +58,12 @@ REPO = Path(__file__).resolve().parents[1]
 
 #: Where ORM tables are declared. `user_models.py` was the module the original
 #: probe did not know about.
-MODEL_FILES = ("database/models.py", "database/user_models.py", "database/assistant_models.py")
+MODEL_FILES = (
+    "database/models.py",
+    "database/user_models.py",
+    "database/assistant_models.py",
+    "database/community_models.py",
+)
 
 MIGRATIONS = "alembic/versions"
 

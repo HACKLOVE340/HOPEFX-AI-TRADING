@@ -3476,6 +3476,16 @@ or the frozen split is weakened by any item.
 11. **npm vulnerabilities in `dashboard/` and `mobile-app/`: upgrade them.** *Decided, not built.*
 12. **Market data:** wait for OANDA's written permission (directive 91); the owner sends the drafted request. No feed is
     purchased now. Intraday charts keep saying unavailable, with the reason. *Decided; waiting on OANDA.*
+13. **Community staff powers** (directives 106 to 108): (a) explicit grant only — admin and superadmin are not
+    moderators or support staff by role; every right is an explicit, audited grant; a superadmin grants but holds no
+    power until granted; (b) only a superadmin can mute or ban an admin or superadmin account, audited; self-sanction
+    stays refused; (c) a global ban removes public rooms and DMs but keeps the user's own support room.
+    *Decided and built 2026-12-07* on `claude/community-foundation` (see "Community foundation" above, including the
+    self-grant rule).
+14. **Community self-grant with a fresh 2FA step-up** (directive 109): a superadmin may grant itself the moderator or
+    support right only with a TOTP code verified at that moment; the grant and its audit entry carry `self_approved`
+    and are listable. *Decided and built 2026-12-07* on `claude/community-foundation`. This resolves the one-superadmin
+    bootstrap gap: a single superadmin can now moderate, and so sanction staff.
 
 Later the same day the owner also decided four trading items (nuclear snapshot gate kept at trader login; mobile v2
 order route accepted, paper only; the old `mobile/api.py` order route retired; paper margin and commission from OANDA's
@@ -3609,7 +3619,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 199 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 198 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
