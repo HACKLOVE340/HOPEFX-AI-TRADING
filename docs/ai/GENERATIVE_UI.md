@@ -251,6 +251,27 @@ were red before the change. 4 assistant-model questions were red against the
 first version of the cues. The other 5 are refusal controls. The budget test now
 includes a model question.
 
+### Trade history and equity curve
+
+Two more card-only lookups read the signed-in user's own records:
+
+* `trade_history` reads `GET /api/trading/history` with a limit of 20 (at most
+  50). It is a DataTable. The route sends `realized_pnl: 0.0` for a trade that
+  is still open; the card shows that as absent, not as a realised zero. With no
+  trades the card is `empty`: "No trades on record for this account."
+* `equity_curve` reads `GET /api/trading/equity-curve`. It is a ChartPanel with
+  a line series (`ChartPanel.tsx::LineCanvas`), with summary figures for the
+  latest and first equity, the number of readings, and the maximum drawdown
+  from the route's own `drawdown` field. With no readings it is `empty`, never a
+  flat line. With one reading it says "One reading only: there is no curve yet."
+
+"what's my equity and daily p&l" (frozen case c13) still selects
+`risk_status`; only "equity curve / chart / history / over time" selects the
+curve. Tests: `tests/unit/test_trades_and_equity_cards_are_selector_only_lookups.py`
+(14 tests: 11 red before, 3 controls) and
+`frontend/src/test/genui_chart_panel_draws_line_series.test.tsx` (the line
+test was red before).
+
 ## Card interactions are audited without content
 
 `POST /api/chat/ui-events` records what a person did with a card. The body
@@ -259,7 +280,7 @@ these fields:
 
 * `event`: one of 12 enumerated interactions;
 * `component`: one of the 15 catalogue ids;
-* `tool`: one of the 7 lookups (6 the model may call, plus the card-only `model_health`);
+* `tool`: one of the 9 lookups (6 the model may call, plus the card-only `model_health`, `trade_history` and `equity_curve`);
 * `conversation_id`, `message_id`, `pin_id`: ids matching `^[A-Za-z0-9_-]{1,40}$`.
 
 A value, a symbol, filter text, free text or an `owner_sub` is refused with 422.

@@ -289,7 +289,16 @@ def _abstain(question: str) -> str:
 #: The tools the offline path may run. ``internal_research`` is left out: the
 #: retrieval answer above already searches the same platform sources.
 _OFFLINE_TOOLS = frozenset(
-    {"account_balance", "risk_status", "recent_incidents", "platform_status", "market_chart", "model_health"}
+    {
+        "account_balance",
+        "risk_status",
+        "recent_incidents",
+        "platform_status",
+        "market_chart",
+        "model_health",
+        "trade_history",
+        "equity_curve",
+    }
 )
 
 

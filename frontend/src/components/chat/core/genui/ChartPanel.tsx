@@ -9,7 +9,7 @@
  * colours are read from the tokens at runtime: a canvas is not the cascade.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { CandlestickSeries, createChart, type IChartApi, type UTCTimestamp } from 'lightweight-charts';
+import { CandlestickSeries, LineSeries, createChart, type IChartApi, type UTCTimestamp } from 'lightweight-charts';
 import { tradingApi } from '../../../../hooks/useApi';
 import { assessBars, type RawBar } from '../../../../lib/barQuality';
 import { toUTCSeconds } from '../../../../lib/chartTime';
@@ -112,8 +112,64 @@ function ChartCanvas({ candles, label }: { candles: Candle[]; label: string }) {
   );
 }
 
+type LinePoint = { t: number; v: number };
+
+/** A line series (the equity curve): the server's points, drawn as sent. */
+function LineCanvas({ points, label }: { points: LinePoint[]; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const chart = createChart(el, {
+      layout: { background: { color: tokenColor('--chat-bubble-ai') }, textColor: tokenColor('--chat-meta') },
+      grid: { vertLines: { color: tokenColor('--border') }, horzLines: { color: tokenColor('--border') } },
+      rightPriceScale: { borderColor: tokenColor('--border') },
+      timeScale: { borderColor: tokenColor('--border') },
+      width: el.clientWidth || 320,
+      height: 200,
+    });
+    const series = chart.addSeries(LineSeries, { color: tokenColor('--chat-accent'), lineWidth: 2 });
+    series.setData(points.map(p => ({ time: p.t as UTCTimestamp, value: p.v })));
+    chart.timeScale().fitContent();
+    const ro = new ResizeObserver(() => { if (ref.current) chart.applyOptions({ width: ref.current.clientWidth }); });
+    ro.observe(el);
+    return () => { ro.disconnect(); chart.remove(); };
+  }, [points]);
+  const last = points[points.length - 1];
+  return (
+    <div
+      ref={ref}
+      role="img"
+      aria-label={`${label}: ${points.length} points${last ? `, last ${last.v}` : ''}`}
+      style={{ width: '100%', minHeight: 200 }}
+    />
+  );
+}
+
 export function ChartPanelBody({ id, props }: { id: string; props: Record<string, unknown> }) {
-  const series = (props.series as { candles?: Candle[]; label?: string }[]) ?? [];
+  const series = (props.series as { candles?: Candle[]; points?: LinePoint[]; label?: string; kind?: string }[]) ?? [];
+  const first = series[0];
+  if (first && first.kind !== 'candlestick' && Array.isArray(first.points)) {
+    return <LineBody points={first.points} label={first.label ?? 'Series'} props={props} />;
+  }
+  return <CandleBody id={id} props={props} series={series} />;
+}
+
+function LineBody({ points, label, props }: { points: LinePoint[]; label: string; props: Record<string, unknown> }) {
+  return (
+    <>
+      {points.length > 0 && <LineCanvas points={points} label={label} />}
+      {Array.isArray(props.summary) && (
+        <div style={{ marginTop: 'var(--sp-2)' }}><MetricGrid metrics={props.summary as Metric[]} /></div>
+      )}
+      {Array.isArray(props.warnings) && (props.warnings as string[]).map((w, i) => (
+        <p key={i} role="status" style={{ margin: 'var(--sp-1) 0 0', color: 'var(--warn)' }}>{w}</p>
+      ))}
+    </>
+  );
+}
+
+function CandleBody({ id, props, series }: { id: string; props: Record<string, unknown>; series: { candles?: Candle[] }[] }) {
   const controls = (props.controls as Controls | null) ?? null;
   const [view, setView] = useState<View>({
     candles: series[0]?.candles ?? [],

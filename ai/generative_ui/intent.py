@@ -36,6 +36,8 @@ SELECTABLE_TOOLS: tuple[str, ...] = (
     "recent_incidents",
     "internal_research",
     "model_health",
+    "trade_history",
+    "equity_curve",
 )
 
 #: The weakest evidence that selects a tool: one strong cue, or two weak ones.
@@ -115,6 +117,14 @@ _CUES: dict[str, tuple[tuple[re.Pattern[str], int], ...]] = {
         ),
         (re.compile(r"\bmodels?\b.*\b(quarantin\w*|serving\s+pointer|promotion\s+gate|stale|drift\w*)\b", re.I), 4),
         (re.compile(r"\b(health|healthy|doing|serving|served|status|loaded|version|working)\b", re.I), 1),
+    ),
+    "trade_history": (
+        (re.compile(r"\btrade\s+history\b|\btrading\s+history\b", re.I), 5),
+        (re.compile(r"\b(my|last|recent|closed|past|previous)\s+(\d+\s+)?trades\b", re.I), 5),
+    ),
+    "equity_curve": (
+        (re.compile(r"\bequity\s+(curve|chart|graph|history)\b", re.I), 6),
+        (re.compile(r"\bequity\b.*\b(over\s+time|changed|grown|history)\b", re.I), 6),
     ),
     "market_chart": (
         (re.compile(r"\b(chart|plot|candles?|candlesticks?|ohlc)\b", re.I), 4),

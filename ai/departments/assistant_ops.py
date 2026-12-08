@@ -99,6 +99,20 @@ def model_health(*, operator: str) -> dict[str, Any]:
     return out
 
 
+def trade_history(*, operator: str, limit: int = 20) -> dict[str, Any]:
+    """The signed-in user's own recent trades — ``GET /api/trading/history``."""
+    try:
+        limit = max(1, min(int(limit), 50))
+    except (TypeError, ValueError):
+        limit = 20
+    return _fetch(operator, "/api/trading/history", {"limit": limit})
+
+
+def equity_curve(*, operator: str) -> dict[str, Any]:
+    """The signed-in user's own equity curve — ``GET /api/trading/equity-curve``."""
+    return _fetch(operator, "/api/trading/equity-curve")
+
+
 def risk_status(*, operator: str) -> dict[str, Any]:
     """The user's risk snapshot — ``GET /api/trading/risk``, what the UI shows."""
     out = _fetch(operator, "/api/trading/risk")
@@ -250,6 +264,8 @@ __all__ = [
     "internal_research",
     "market_chart",
     "model_health",
+    "trade_history",
+    "equity_curve",
     "platform_status",
     "recent_incidents",
     "risk_status",

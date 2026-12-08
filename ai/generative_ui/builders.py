@@ -47,6 +47,8 @@ TOOLS: dict[str, tuple[str, str, ComponentId]] = {
     "recent_incidents": ("Recent incidents", "/system-status", ComponentId.DATA_TABLE),
     "internal_research": ("Research", "/research", ComponentId.REPORT_VIEWER),
     "model_health": ("Prediction model", "/signals", ComponentId.STATUS_PANEL),
+    "trade_history": ("Your recent trades", "/orders", ComponentId.DATA_TABLE),
+    "equity_curve": ("Your equity curve", "/performance", ComponentId.CHART_PANEL),
 }
 
 #: The timeframes ``assistant.market_chart`` accepts (``CHART_TIMEFRAMES``).
@@ -536,6 +538,135 @@ def _research(data: dict[str, Any], *, read_at: str, index: int) -> UIDescriptor
     )
 
 
+# ── trade_history → DataTable ───────────────────────────────────────────────
+
+
+def _trades(data: dict[str, Any], *, read_at: str, index: int) -> UIDescriptor | None:
+    result = data.get("result") if isinstance(data.get("result"), dict) else {}
+    raw = result.get("trades")
+    if not isinstance(raw, list):
+        return None
+    rows = []
+    for item in raw[:500]:
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status") or "").lower()[:20] or None
+        closed = status == "closed"
+        rows.append(
+            {
+                "trade_id": str(item.get("trade_id") or item.get("id") or "")[:60] or None,
+                "symbol": str(item.get("symbol") or "")[:20] or None,
+                "side": str(item.get("side") or "")[:10] or None,
+                "quantity": _num(item.get("quantity")),
+                "entry_price": _num(item.get("entry_price")),
+                "exit_price": _num(item.get("exit_price")),
+                # The route sends 0.0 for a trade that is still open; that is
+                # not a realised zero, so it is shown as absent.
+                "realized_pnl": _num(item.get("realized_pnl")) if closed else None,
+                "status": status,
+                "opened_at": str(item.get("entry_time") or item.get("opened_at") or "")[:40] or None,
+                "closed_at": (str(item.get("exit_time") or item.get("closed_at") or "")[:40] or None)
+                if closed
+                else None,
+            }
+        )
+    empty = "No trades on record for this account."
+    return UIDescriptor(
+        id=_id("trade_history", index, read_at),
+        component=ComponentId.DATA_TABLE,
+        title="Your recent trades",
+        state=CardState.READY if rows else CardState.EMPTY,
+        state_reason=None if rows else empty,
+        provenance=_provenance("trade_history", data, read_at),
+        props={
+            "columns": [
+                {"key": "trade_id", "label": "Trade", "format": "text", "sortable": False},
+                {"key": "symbol", "label": "Symbol", "format": "text"},
+                {"key": "side", "label": "Side", "format": "text"},
+                {"key": "quantity", "label": "Size", "format": "number"},
+                {"key": "entry_price", "label": "Entry", "format": "number"},
+                {"key": "exit_price", "label": "Exit", "format": "number"},
+                {"key": "realized_pnl", "label": "Realised P&L", "format": "currency"},
+                {"key": "status", "label": "Status", "format": "text"},
+                {"key": "opened_at", "label": "Opened", "format": "datetime"},
+                {"key": "closed_at", "label": "Closed", "format": "datetime"},
+            ],
+            "rows": rows,
+            "total": int(result["count"]) if isinstance(result.get("count"), int) else len(rows),
+            "empty_text": empty,
+        },
+        actions=_base_actions("trade_history"),
+        drilldown=_drill("trade_history"),
+    )
+
+
+# ── equity_curve → ChartPanel (line) ────────────────────────────────────────
+
+
+def _equity(data: dict[str, Any], *, read_at: str, index: int) -> UIDescriptor | None:
+    raw = data.get("result")
+    if not isinstance(raw, list):
+        return None
+    points: dict[int, float] = {}
+    drawdowns: list[float] = []
+    for item in raw[:5000]:
+        if not isinstance(item, dict):
+            continue
+        t, v = _epoch(item.get("timestamp")), _num(item.get("equity"))
+        if t is None or v is None:
+            continue
+        points[t] = float(v)  # the last reading in a second wins; times must be strictly increasing
+        dd = _num(item.get("drawdown"))
+        if dd is not None:
+            drawdowns.append(float(dd))
+    if not points:
+        why = "No equity readings on record for this account yet."
+        return UIDescriptor(
+            id=_id("equity_curve", index, read_at),
+            component=ComponentId.METRIC_CARD,
+            title="Your equity curve",
+            state=CardState.EMPTY,
+            state_reason=why,
+            provenance=_provenance("equity_curve", data, read_at),
+            props={"metrics": [{"key": "last_equity", "label": "Equity", "value": None, "unavailable_reason": why}]},
+            actions=_base_actions("equity_curve"),
+            drilldown=_drill("equity_curve"),
+        )
+    ordered = sorted(points.items())
+    last_t, last_v = ordered[-1]
+    summary = [
+        Metric(key="last_equity", label="Latest equity", value=last_v, format="currency", unit="USD"),
+        Metric(key="first_equity", label="First reading", value=ordered[0][1], format="currency", unit="USD"),
+        Metric(key="readings", label="Readings", value=len(ordered), format="integer"),
+    ]
+    if drawdowns:
+        summary.append(
+            Metric(
+                key="max_drawdown", label="Max drawdown", value=round(abs(min(drawdowns)) * 100, 4), format="percent"
+            )
+        )
+    warnings = []
+    if len(ordered) == 1:
+        warnings.append("One reading only: there is no curve yet.")
+    as_of = datetime.fromtimestamp(last_t, tz=UTC).isoformat()
+    return UIDescriptor(
+        id=_id("equity_curve", index, read_at),
+        component=ComponentId.CHART_PANEL,
+        title="Your equity curve",
+        provenance=_provenance("equity_curve", data, read_at, as_of=as_of),
+        props={
+            "series": [
+                {"id": "equity", "label": "Equity", "kind": "line", "points": [{"t": t, "v": v} for t, v in ordered]}
+            ],
+            "summary": [m.model_dump(mode="json") for m in summary],
+            "warnings": warnings,
+            "synthetic": False,
+        },
+        actions=_base_actions("equity_curve"),
+        drilldown=_drill("equity_curve"),
+    )
+
+
 # ── model_health → StatusPanel ──────────────────────────────────────────────
 
 #: The serving pointer's state → a status-panel state. Anything not listed is "unknown".
@@ -653,6 +784,8 @@ _BUILDERS: dict[str, Callable[..., UIDescriptor | None]] = {
     "recent_incidents": _incidents,
     "internal_research": _research,
     "model_health": _model_health,
+    "trade_history": _trades,
+    "equity_curve": _equity,
 }
 
 

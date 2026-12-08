@@ -722,6 +722,14 @@ CARD_TOOLS: dict[str, ChatTool] = {
         action="assistant.model_health",
         description="The prediction model's health and serving state from GET /api/ml/health.",
     ),
+    "trade_history": ChatTool(
+        action="assistant.trade_history",
+        description="The user's own recent trades from GET /api/trading/history.",
+    ),
+    "equity_curve": ChatTool(
+        action="assistant.equity_curve",
+        description="The user's own equity curve from GET /api/trading/equity-curve.",
+    ),
 }
 
 
