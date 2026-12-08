@@ -448,3 +448,30 @@ has a test that failed on a `git archive` copy of 03e0729e1 and a row in
 * **(7, the reader part)** The venue position reader's answer counts only if it
   is an `int` or `float` and not a `bool`; `True`, `"2.0"` and `b"2"` fall back
   to `assess()`.
+* **(1) A failed marker write could resurrect a closed position.** Reduce write
+  fails (marker snapshot 2.0), the close's Redis write succeeds, the marker file
+  write fails: the file kept 2.0, a restart with `broker=None` restored 2.0 and
+  the retry tick wrote it back to Redis. Each marker entry now also records the
+  Redis record it overrides (`supersedes`); on restore its snapshot is applied
+  only while Redis still holds exactly that record, so once a later write has
+  landed Redis wins. Clearing writes the file first and drops the in-memory
+  entry only after the write succeeds (new risk stays refused and the reconcile
+  tick retries); the CRITICAL log names the symbol (it printed `-`). An entry
+  with no `supersedes` (written by 03e0729e1) keeps Redis and stays unresolved.
+* **(2) An unreadable marker started the process with empty state.**
+  `restore_from_redis` raised and `core/startup_factories.py` caught it,
+  skipping the broker reconcile and marking nothing unresolved, on every
+  restart. Now an unreadable, empty or non-object file does not raise: the
+  restore and the broker reconcile run, every restored symbol is unresolved (new
+  risk refused), the file is moved aside as `<path>.unreadable-<time>` and a
+  fresh one records those symbols. Writes use a unique temporary file, fsync of
+  the file and of its directory, then an atomic rename. **Operator step:**
+  reconcile the positions against the broker (`/api/trading/positions` vs the
+  venue); each symbol clears by itself when the reconcile tick re-persists it to
+  Redis. Inspect the moved-aside file for what it held, then delete it. Do not
+  delete the live marker file to "unstick" trading: it is the record that Redis
+  is stale.
+* **(3) The marker is shared by the worker processes, not "per pod".** With
+  `API_WORKERS>1` each process has its own `PositionManager`; the file was
+  last-writer-wins. A write now merges per symbol under an inter-process `flock`
+  on `<path>.lock` and touches only the symbols it changes.
