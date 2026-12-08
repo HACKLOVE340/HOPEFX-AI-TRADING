@@ -1,8 +1,9 @@
-"""A ui/1.0 card costs the local model's prompt nothing.
+"""A ui/1.0 card costs the local model's prompt one short line, and no figures.
 
 The card path (ai/generative_ui/chat_cards.py) reads the user's own GET route
-beside the model and streams the result as a `card` frame. Nothing it reads may
-be added to what the model is sent: on the compact local profile
+beside the model and streams the result as a `card` frame. Nothing it reads is
+added to what the model is sent; the only addition is ``card_note``, one line
+naming the card and telling the model not to contradict or re-look-up it: on the compact local profile
 (ai/assistant/latency.py) the prompt budget is ~1,600 estimated tokens, and a
 CPU model prefills ~8-12 tokens/s. Real HTTP stub (tests/support/fake_ollama.py)
 behind the real route, gateway and adapter; only the model is replaced.
@@ -40,6 +41,7 @@ def _prompts(monkeypatch, message: str, *, cards: bool) -> tuple[list[dict[str, 
             return None
 
         monkeypatch.setattr("ai.generative_ui.chat_cards.prefetch", _no_card)
+        monkeypatch.setattr("ai.generative_ui.chat_cards.card_note", lambda _message: "")
     with FakeOllama(models=("llama3.2:1b",)) as server:
         monkeypatch.setenv("OLLAMA_BASE_URL", server.url)
         # A fresh session per turn: a reused one carries the earlier turn as history.
@@ -59,10 +61,28 @@ def test_a_card_question_stays_inside_the_local_budget_and_still_gets_its_card(m
 
 
 @pytest.mark.parametrize("message", CARD_QUESTIONS)
-def test_the_card_adds_no_tokens_to_what_the_model_is_sent(message, monkeypatch):
+def test_the_card_adds_only_its_one_line_note_to_what_the_model_is_sent(message, monkeypatch):
+    from ai.assistant.latency import estimate_tokens
+    from ai.generative_ui.chat_cards import card_note
+
+    note = card_note(message)
+    assert note
     _frames, with_card = _prompts(monkeypatch, message, cards=True)
     with pytest.MonkeyPatch.context() as mp:
         _frames, without_card = _prompts(mp, message, cards=False)
     a, b = without_card[0].prompt, with_card[0].prompt
+    assert note in b and note not in a
     diff = "\n".join(difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm="", n=0))
-    assert with_card[0].prompt_tokens == without_card[0].prompt_tokens, diff[:3000]
+    added = b.replace(note, "", 1)
+    assert len(added.replace("\n", "")) == len(a.replace("\n", "")), f"more than the note was added:\n{diff[:3000]}"
+    assert with_card[0].prompt_tokens - without_card[0].prompt_tokens <= estimate_tokens(note) + 1
+
+
+def test_a_status_question_gets_the_lookup_protocol_and_the_note(monkeypatch):
+    """c19 went out with no protocol beside a status card (2026-12-08)."""
+    from ai.generative_ui.chat_cards import card_note
+
+    _frames, calls = _prompts(monkeypatch, "Is the platform up?", cards=True)
+    assert "<tool_call>" in calls[0].prompt
+    assert card_note("Is the platform up?") in calls[0].prompt
+    assert max(c.prompt_tokens for c in calls) <= LOCAL_PROMPT_TOKEN_CEILING

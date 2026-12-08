@@ -128,8 +128,17 @@ def needs_lookup(message: str) -> bool:
 
     Deliberately generous: a false positive costs one tool protocol block on a
     local model; a false negative would withhold a lookup the user asked for.
+
+    Also true whenever the card selector (``ai.generative_ui.intent.select``)
+    picks a lookup, so the two can never disagree: a question that gets a card
+    is never answered by a model that was sent no lookup protocol (measured
+    2026-12-08: 7 of the 44 frozen cases did, e.g. "Is the platform up?").
     """
-    return bool(_LOOKUP.search(message or ""))
+    if _LOOKUP.search(message or ""):
+        return True
+    from ai.generative_ui.intent import select
+
+    return select(message or "").tool is not None
 
 
 @dataclass(frozen=True)

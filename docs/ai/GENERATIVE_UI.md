@@ -129,13 +129,38 @@ so the latency numbers do not transfer.
 ## The local prompt budget (built on `claude/chat-latency`)
 
 This branch carries `claude/chat-latency` merged in, so cards sit on the compact
-local profile (`ai/assistant/latency.py`). A card costs the model's prompt
-nothing: the lookup runs beside the model and its result travels only in the
-`card` frame and the saved turn, never in what the model is sent.
-`tests/unit/test_cards_stay_inside_the_local_prompt_budget.py` proves both
-halves through the real route and the Ollama stub: each card question stays
-under the 1,600-token local ceiling, and the first model call's prompt is the
-same size with the card path switched off.
+local profile (`ai/assistant/latency.py`).
+
+**One selector.** `latency.needs_lookup` decides whether a local model is sent the
+lookup protocol. It now also returns true whenever `intent.select` picks a card.
+Before this, 7 of the 44 frozen cases (c16, c18, c19, c23, c24, c26, c30) got a
+card while the model got no protocol, so the model answered with no data beside
+a card that had data. The 5 refusal and definition cases (c34-c37, c41) still get
+the protocol and no card. On a card turn the model also gets one line from
+`chat_cards.card_note`. That line names the card and tells the model not to
+contradict its figures or look them up again. It carries no figures, at most 180
+characters. Tests: `tests/unit/test_one_selector_decides_card_and_lookup.py`
+(16 of 22 red before the fix; the other 6 are preserved-behaviour controls).
+
+**Budget.** `tests/unit/test_cards_stay_inside_the_local_prompt_budget.py` runs
+the real route through the Ollama stub. It shows two things. First, the note is
+the only text the card path adds to the prompt. Second, every card question
+stays under the latency branch's 1,600-token local ceiling.
+
+Measured first-call prompts (estimate, chars/4), now that card questions carry
+the protocol:
+
+| Question | Prompt tokens |
+|---|---|
+| Is the platform up? | 1,508 |
+| How much money is in my wallet? | 1,398 |
+| Show me the gold chart | 1,376 |
+| What is my drawdown? | 1,376 |
+| Were there any outages recently? | 1,329 |
+| Search the latest market news about the Fed | 1,189 |
+
+These are above the brief's "under 1,000 tokens". Most of each prompt is the
+latency brief plus the ~400-token protocol. The card note is ~35 tokens.
 
 Found while writing it: a model that answered before the lookup cost the turn
 its card. `GET /api/status` took over 2 s in-process, and `settle` gave up at

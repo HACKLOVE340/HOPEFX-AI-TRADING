@@ -60,6 +60,30 @@ async def settle(task: asyncio.Task[Any] | None, timeout_s: float = PREFETCH_TIM
         return None
 
 
+#: Upper bound on the one-line card note (~45 tokens at chars/4).
+NOTE_MAX_CHARS = 180
+
+
+def card_note(message: str) -> str:
+    """One line for the model on a turn whose card is shown beside its answer; "" otherwise.
+
+    Names the card, never its figures (the model has not seen them, and a
+    figure here would be a second, unvalidated copy). Tells the model not to
+    contradict the card or look it up again.
+    """
+    from ai.generative_ui.builders import TOOLS
+    from ai.generative_ui.intent import select
+
+    tool = select(message or "").tool
+    if tool is None or tool not in TOOLS:
+        return ""
+    note = (
+        f"A live '{TOOLS[tool][0]}' card is already shown beside your reply. "
+        "Do not contradict its figures or look them up again; refer to the card."
+    )
+    return note[:NOTE_MAX_CHARS]
+
+
 def merge(model_tools: list[dict[str, Any]] | None, prefetched: dict[str, Any] | None) -> list[dict[str, Any]]:
     """The model's own tool outcomes, carded, plus the prefetched one unless the model ran the same tool."""
     # Non-dict entries (none come from the tool loop today) are passed through untouched.
@@ -71,4 +95,4 @@ def merge(model_tools: list[dict[str, Any]] | None, prefetched: dict[str, Any] |
     return tools
 
 
-__all__ = ["PREFETCH_TIMEOUT_S", "merge", "prefetch", "settle"]
+__all__ = ["NOTE_MAX_CHARS", "PREFETCH_TIMEOUT_S", "card_note", "merge", "prefetch", "settle"]

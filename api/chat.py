@@ -787,10 +787,14 @@ async def ai_chat_stream(
             # The card does not wait for the model (ai/generative_ui/chat_cards.py):
             # the deterministic selector's lookup runs beside it and is sent as a
             # `card` frame the moment it is read.
+            from ai.generative_ui.chat_cards import card_note
             from ai.generative_ui.chat_cards import merge as merge_cards
             from ai.generative_ui.chat_cards import prefetch as prefetch_card
             from ai.generative_ui.chat_cards import settle as settle_card
 
+            # One selector decides both the card and the note the model is given
+            # about it, so its text never argues with a card it cannot see.
+            turn_context = "\n\n".join(part for part in (card_note(body.message), hub_context) if part)
             card_task: asyncio.Task[Any] = asyncio.create_task(
                 prefetch_card(body.message, caller_mod.from_request(request, user.sub)),
                 name=f"chat-card:{user.sub}",
@@ -819,7 +823,7 @@ async def ai_chat_stream(
                                 agent,
                                 message,
                                 images,
-                                extra_context=hub_context,
+                                extra_context=turn_context,
                                 caller=caller_mod.from_request(request, user.sub),
                                 emit=emit,
                             ),
