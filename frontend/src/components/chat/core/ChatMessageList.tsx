@@ -29,6 +29,8 @@ export interface ChatMessageListProps {
   suggestions?: string[];
   onSuggestion?: (text: string) => void;
   compact?: boolean;
+  /** The saved conversation shown; with it, a finished reply's cards can be pinned. */
+  pinConversationId?: string | null;
 }
 
 const avatar: React.CSSProperties = {
@@ -38,7 +40,7 @@ const avatar: React.CSSProperties = {
 
 const ChatMessageList: React.FC<ChatMessageListProps> = ({
   turns, onFeedback, feedbackPending = null, notices = [], onDismissNotice,
-  sending = false, waitingS, intro, suggestions, onSuggestion, compact,
+  sending = false, waitingS, intro, suggestions, onSuggestion, compact, pinConversationId,
 }) => {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   // The thumbs disappear once feedback is recorded; keyboard focus would fall
@@ -129,7 +131,13 @@ const ChatMessageList: React.FC<ChatMessageListProps> = ({
                 </div>
               )}
               {renderText(t.content)}
-              {!own && <ChatToolResults tools={t.tools} />}
+              {!own && (
+                <ChatToolResults
+                  tools={t.tools}
+                  pin={pinConversationId && t.serverMessageId && !t.streaming
+                    ? { conversationId: pinConversationId, messageId: t.serverMessageId } : undefined}
+                />
+              )}
               {/* An offline turn's content already ends with the offline
                   caveat and its servedBy line names the source; rendering
                   the notice too printed the same guidance twice. */}

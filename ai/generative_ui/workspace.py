@@ -69,10 +69,19 @@ def _as_pinned(outcome: dict[str, Any], read_at: str | None) -> dict[str, Any] |
     if not isinstance(ui, dict):
         return None
     card = json.loads(json.dumps(ui))
-    when = read_at or "an earlier turn"
+    when = "an earlier turn"
+    if read_at:
+        try:
+            when = datetime.fromisoformat(read_at).astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        except ValueError:
+            when = read_at[:40]
+    pinned_note = f"Pinned reading from {when}. Re-read for the current figures."
     if card.get("state") in ("ready", "stale"):
         card["state"] = "stale"
-        card["state_reason"] = f"Pinned reading from {when}. Re-read for the current figures."
+        card["state_reason"] = pinned_note
+    else:  # empty / unavailable keep their own reason first; the pin's date follows it
+        reason = str(card.get("state_reason") or "").strip()
+        card["state_reason"] = (f"{reason} {pinned_note}" if reason else pinned_note)[:400]
     if isinstance(card.get("provenance"), dict):
         card["provenance"]["stale"] = True
     checked = validate(card)

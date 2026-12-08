@@ -133,10 +133,23 @@ def test_a_pin_is_a_reference_and_reads_back_as_a_dated_stale_card(stores, engin
     assert ui["component"] == "status_panel"
     assert ui["state"] == "stale"
     assert "Pinned reading" in ui["state_reason"]
+    assert ui["state_reason"].endswith("UTC. Re-read for the current figures."), ui["state_reason"]
     assert ui["provenance"]["stale"] is True
     assert ui["provenance"]["tool"].endswith("platform_status")
     assert pin["read_at"] and ui["provenance"]["read_at"] == pin["read_at"]
     assert (pin["conversation_id"], pin["message_id"], pin["tool_index"]) == (conv, msg, 0)
+
+
+def test_an_empty_or_unavailable_pinned_card_still_says_it_is_a_past_reading(stores):
+    conversations, _ = stores
+    failed = {"tool": "assistant.platform_status", "ok": False, "data": None, "error": "SYNTHETIC: route answered 503"}
+    conv, msg = _saved_turn(conversations, "alice", tools=(failed,))
+    assert _pin(_client("alice"), conv, msg).status_code == 201
+    (pin,) = _client("alice").get("/api/chat/workspace/pins").json()["pins"]
+    ui = pin["outcome"]["ui"]
+    assert ui["state"] == "unavailable"
+    assert "Pinned reading from" in ui["state_reason"]
+    assert ui["state_reason"].startswith("Unavailable"), "the original reason is kept first"
 
 
 def test_pinning_twice_is_one_pin(stores):

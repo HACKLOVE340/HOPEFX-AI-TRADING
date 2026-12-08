@@ -187,6 +187,14 @@ is refused with 422.
 The workspace holds 50 pins (409 beyond that). Deleting a conversation removes
 its pins.
 
+In the full-page assistant, a finished, saved reply's cards offer **Pin**.
+"Pinned cards" (`frontend/src/components/chat/core/genui/PinnedWorkspace.tsx`)
+reads the pins back from the server and can unpin. Pin, unpin, copy, full screen
+and drill-down each send one content-free audit event (`genui/uiEvents.ts`).
+Tested live on 2026-12-08 against the running dev app at DSF 2, at desktop and
+phone width: pin, then read back with the pinned-reading note, then unpin. Two
+`AI_UI_EVENT` rows were verified in `audit_log`.
+
 Routes:
 
 * `GET /api/chat/workspace/pins`
@@ -241,7 +249,6 @@ failed on the pre-fix tree.
 
 ## Not built yet (tracked here until done)
 
-* The frontend for pinning (backend and routes are built; see "Pinned cards" above).
 * Model-evaluation, backtest and equity cards.
 * The governed operations flow (ConfirmationCard / InteractiveForm under ADR 0059/0060
   and directives 15-16).

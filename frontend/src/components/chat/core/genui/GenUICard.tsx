@@ -8,11 +8,13 @@
  */
 import React, { useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import { Copy, ExternalLink, Maximize2, Minimize2 } from 'lucide-react';
+import { Copy, ExternalLink, Maximize2, Minimize2, Pin, PinOff } from 'lucide-react';
+import { aiAssistantApi } from '../../../../hooks/useApi';
 import { ChartPanelBody } from './ChartPanel';
 import { DataTableBody, MetricCardBody, ReportViewerBody, StatusPanelBody } from './cards';
 import { validateDescriptor, type Metric, type UIDescriptor } from './descriptor';
 import { metricText, shortTime } from './format';
+import { reportUIEvent, type UIEventRef } from './uiEvents';
 
 type Body = (p: { card: UIDescriptor }) => React.ReactElement | null;
 
@@ -43,7 +45,7 @@ class CardBoundary extends React.Component<{ title: string; children: React.Reac
   }
 }
 
-function Drill({ card }: { card: UIDescriptor }) {
+function Drill({ card, onOpen }: { card: UIDescriptor; onOpen: () => void }) {
   const inRouter = useInRouterContext();
   const dd = card.drilldown;
   if (!dd) return null;
@@ -51,8 +53,22 @@ function Drill({ card }: { card: UIDescriptor }) {
   const to = q ? `${dd.route}?${q}` : dd.route;
   const style: React.CSSProperties = { color: 'var(--chat-accent)', display: 'inline-flex', gap: 'var(--sp-1)', alignItems: 'center' };
   const body = <>{dd.label}<ExternalLink size="1em" aria-hidden="true" /></>;
-  return inRouter ? <Link to={to} style={style}>{body}</Link> : <a href={to} style={style}>{body}</a>;
+  return inRouter
+    ? <Link to={to} style={style} onClick={onOpen}>{body}</Link>
+    : <a href={to} style={style} onClick={onOpen}>{body}</a>;
 }
+
+/** Why a request was refused, in the server's words where it gave them. */
+function refusal(err: unknown): string {
+  const r = (err as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  if (typeof r?.data?.detail === 'string') return r.data.detail;
+  return r?.status ? `The server answered ${r.status}.` : 'The server could not be reached.';
+}
+
+/** A saved turn's card: where it can be pinned from. */
+export interface PinTarget { conversationId: string; messageId: string; toolIndex: number }
+/** A card shown from the pinned workspace. */
+export interface PinnedRef { pinId: string; onUnpin: () => void }
 
 function copyText(card: UIDescriptor): string {
   const metrics = [
@@ -70,9 +86,27 @@ const iconButton: React.CSSProperties = {
   padding: 'var(--sp-1)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 'var(--sp-1)', font: 'inherit',
 };
 
-export function GenUICard({ card, nested = false }: { card: UIDescriptor; nested?: boolean }) {
+export function GenUICard({ card, nested = false, pinTarget, pinned }: {
+  card: UIDescriptor; nested?: boolean; pinTarget?: PinTarget; pinned?: PinnedRef;
+}) {
   const [full, setFull] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [pinState, setPinState] = useState<{ status: 'idle' | 'busy' | 'pinned' | 'failed'; why?: string }>({ status: 'idle' });
+  const ref: UIEventRef = pinned
+    ? { pinId: pinned.pinId }
+    : { conversationId: pinTarget?.conversationId, messageId: pinTarget?.messageId };
+  const doPin = () => {
+    if (!pinTarget) return;
+    setPinState({ status: 'busy' });
+    reportUIEvent('pin_to_workspace', card, ref);
+    aiAssistantApi.pin(pinTarget.conversationId, pinTarget.messageId, pinTarget.toolIndex).then(
+      () => {
+        setPinState({ status: 'pinned' });
+        window.dispatchEvent(new CustomEvent('genui:pins-changed'));
+      },
+      (err: unknown) => setPinState({ status: 'failed', why: refusal(err) }),
+    );
+  };
   const Body = REGISTRY[card.component];
   if (!Body) return null;
   const has = (id: string) => card.actions.some(a => a.id === id);
@@ -111,20 +145,38 @@ export function GenUICard({ card, nested = false }: { card: UIDescriptor; nested
             </span>
           )}
           <span style={{ display: 'flex', gap: 'var(--sp-2)', alignItems: 'center' }}>
+            {pinState.status === 'failed' && (
+              <span role="alert" style={{ color: 'var(--warn)' }}>Not pinned. {pinState.why}</span>
+            )}
+            {has('pin_to_workspace') && pinTarget && !pinned && (
+              <button type="button" style={iconButton} aria-label={`Pin ${card.title} to your workspace`}
+                disabled={pinState.status === 'busy' || pinState.status === 'pinned'} onClick={doPin}>
+                <Pin size="1em" aria-hidden="true" />{pinState.status === 'pinned' ? 'Pinned' : 'Pin'}
+              </button>
+            )}
+            {pinned && (
+              <button type="button" style={iconButton} aria-label={`Unpin ${card.title}`}
+                onClick={() => { reportUIEvent('unpin', card, ref); pinned.onUnpin(); }}>
+                <PinOff size="1em" aria-hidden="true" />Unpin
+              </button>
+            )}
             {has('copy_values') && (
               <button type="button" style={iconButton} aria-label={`Copy ${card.title} values`}
-                onClick={() => { void navigator.clipboard?.writeText(copyText(card)).then(() => setCopied(true), () => setCopied(false)); }}>
+                onClick={() => {
+                  reportUIEvent('copy_values', card, ref);
+                  void navigator.clipboard?.writeText(copyText(card)).then(() => setCopied(true), () => setCopied(false));
+                }}>
                 <Copy size="1em" aria-hidden="true" />{copied ? 'Copied' : 'Copy'}
               </button>
             )}
             {has('open_fullscreen') && (
               <button type="button" style={iconButton} aria-label={full ? `Close full screen ${card.title}` : `Open ${card.title} full screen`}
-                aria-pressed={full} onClick={() => setFull(f => !f)}>
+                aria-pressed={full} onClick={() => { reportUIEvent(full ? 'close_fullscreen' : 'open_fullscreen', card, ref); setFull(f => !f); }}>
                 {full ? <Minimize2 size="1em" aria-hidden="true" /> : <Maximize2 size="1em" aria-hidden="true" />}
                 {full ? 'Close' : 'Full screen'}
               </button>
             )}
-            {has('open_drilldown') && <Drill card={card} />}
+            {has('open_drilldown') && <Drill card={card} onOpen={() => reportUIEvent('open_drilldown', card, ref)} />}
           </span>
         </footer>
       )}

@@ -2170,6 +2170,14 @@ export const aiAssistantApi = {
   /** Attach a bounded helpfulness label to one exact durable assistant output. */
   feedback:      (outputEventId: string, label: 'helpful' | 'needs_correction') =>
                     api.post('/chat/feedback', { output_event_id: outputEventId, label }),
+  /** Your pinned cards, each re-read from its saved turn (ai/generative_ui/workspace.py). */
+  pins:          () => api.get('/chat/workspace/pins'),
+  /** Pin one card of a saved turn by reference: (conversation, message, tool index). */
+  pin:           (conversationId: string, messageId: string, toolIndex: number) =>
+                    api.post('/chat/workspace/pins', { conversation_id: conversationId, message_id: messageId, tool_index: toolIndex }),
+  unpin:         (pinId: string) => api.delete(`/chat/workspace/pins/${encodeURIComponent(pinId)}`),
+  /** Audit one card interaction: enumerated values and ids only (ai/generative_ui/events.py). */
+  uiEvent:       (event: Record<string, string>) => api.post('/chat/ui-events', event),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────
