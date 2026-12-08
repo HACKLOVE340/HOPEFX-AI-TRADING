@@ -42,9 +42,9 @@ from api.auth import TokenPayload, get_current_user
 from core.ai_quota import ai_quota
 from ai.assistant import latency
 from ai.assistant.hub_context import HubChatContext
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # Registers the saved-conversation tables on Base.metadata (migration
 # c8h9a0t1c2v3), so a create_all() run after the routers load creates them too.
@@ -1146,7 +1146,75 @@ async def delete_conversation(
     key = f"{user.sub}:conv:{conversation_id}"
     _agents.pop(key, None)
     _agent_locks.pop(key, None)
+    try:  # the pins already read as absent once their turns are gone; this removes the rows
+        await asyncio.to_thread(_workspace().forget_conversation, user.sub, conversation_id)
+    except Exception as exc:
+        logger.warning("chat: pins of a deleted conversation were not removed (%s)", type(exc).__name__)
     return {"deleted": True, "conversation_id": conversation_id}
+
+
+# ── pinned-card workspace (ai/generative_ui/workspace.py) ────────────────────
+
+_ID_PATTERN = r"^[A-Za-z0-9_-]{1,40}$"
+
+
+def _workspace() -> Any:
+    """The pinned-card store. A function so tests can inject one."""
+    from ai.generative_ui.workspace import default_store
+
+    return default_store()
+
+
+class PinCreate(BaseModel):
+    """Which saved card to pin. The owner is the token's subject, never a field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str = Field(pattern=_ID_PATTERN)
+    message_id: str = Field(pattern=_ID_PATTERN)
+    tool_index: int = Field(ge=0, le=15)
+
+
+def _pin_not_found() -> HTTPException:
+    # Someone else's card and a missing one answer identically.
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such card to pin.")
+
+
+@router.get("/workspace/pins", summary="Your pinned cards, each re-read from its saved turn")
+async def list_pins(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    store = _workspace()
+    pins = await _store_call(store.list_for, user.sub)
+    return {"pins": [p.as_dict() for p in pins]}
+
+
+@router.post("/workspace/pins", status_code=status.HTTP_201_CREATED, summary="Pin a card from one of your saved turns")
+async def create_pin(body: PinCreate, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    from ai.generative_ui.workspace import PinLimitReached
+
+    store = _workspace()
+
+    def _pin() -> Any:
+        try:
+            return store.pin(
+                user.sub, conversation_id=body.conversation_id, message_id=body.message_id, tool_index=body.tool_index
+            )
+        except PinLimitReached as exc:  # a refusal, not an outage: raised as HTTP so _store_call passes it on
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+
+    pin = await _store_call(_pin)
+    if pin is None:
+        raise _pin_not_found()
+    return pin.as_dict()
+
+
+@router.delete(
+    "/workspace/pins/{pin_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Unpin one of your pinned cards"
+)
+async def delete_pin(pin_id: str, user: TokenPayload = Depends(get_current_user)) -> Response:
+    store = _workspace()
+    if not await _store_call(store.unpin, user.sub, pin_id[:40]):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pin not found.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/history", summary="Clear conversation history for a session")

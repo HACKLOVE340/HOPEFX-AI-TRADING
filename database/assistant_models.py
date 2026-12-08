@@ -2,12 +2,12 @@
 
 A module of its own beside ``database/models.py`` and ``database/user_models.py``:
 same ``Base``, same session factory, same database. The schema comes from
-migrations ``c8h9a0t1c2v3`` and ``7f896d29f196``; ``scripts/schema_migration_check.py`` reads this file.
+migrations ``c8h9a0t1c2v3``, ``7f896d29f196`` and ``g3n0w5p1n001``; ``scripts/schema_migration_check.py`` reads this file.
 """
 
 from __future__ import annotations
 
-from sqlalchemy import Column, DateTime, Index, String, Text
+from sqlalchemy import Column, DateTime, Index, Integer, String, Text, UniqueConstraint
 
 from database.models import Base, PKBigInt, _utcnow
 
@@ -73,4 +73,28 @@ class AssistantMessage(Base):
     __table_args__ = (Index("ix_assistant_thread", "conversation_id", "id"),)
 
 
-__all__ = ["AssistantConversation", "AssistantMessage"]
+class AssistantWorkspacePin(Base):
+    """One card a user pinned from a saved assistant turn (ai/generative_ui/workspace.py).
+
+    A reference, never a copy: (conversation, message, tool index). The card is
+    rebuilt from the saved turn and re-validated on every read, so a pin can
+    carry no figure the turn did not. ``owner_sub`` is the token's subject.
+    """
+
+    __tablename__ = "assistant_workspace_pins"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    pin_id = Column(String(40), unique=True, nullable=False, index=True)
+    owner_sub = Column(String(64), nullable=False, index=True)
+    conversation_id = Column(String(40), nullable=False, index=True)
+    message_id = Column(String(40), nullable=False)
+    tool_index = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("owner_sub", "message_id", "tool_index", name="uq_assistant_pin_owner_card"),
+        Index("ix_assistant_pin_owner", "owner_sub", "id"),
+    )
+
+
+__all__ = ["AssistantConversation", "AssistantMessage", "AssistantWorkspacePin"]

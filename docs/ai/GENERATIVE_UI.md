@@ -167,6 +167,35 @@ its card. `GET /api/status` took over 2 s in-process, and `settle` gave up at
 2 s. `settle` now waits up to the lookup's own bound (`PREFETCH_TIMEOUT_S`, plus
 1 s). That delays only the `done` frame; the text has already streamed.
 
+## Pinned cards (workspace)
+
+`ai/generative_ui/workspace.py` stores a pin as a reference: (conversation,
+message, tool index), owned by the token's `sub`. It holds no copy of the
+figures. On every read, `GET /api/chat/workspace/pins` does three things:
+
+1. Rebuilds the card from the saved turn and re-validates it.
+2. Dates it to when that turn ran.
+3. Marks it `stale`, with the reason "Pinned reading from <time>. Re-read for
+   the current figures.", and sets `provenance.stale`.
+
+If the saved turn no longer builds a valid card, the pin is not returned.
+
+Ownership works as for conversations. Someone else's pin, message or
+conversation answers 404, the same as a missing one. An `owner_sub` in the body
+is refused with 422.
+
+The workspace holds 50 pins (409 beyond that). Deleting a conversation removes
+its pins.
+
+Routes:
+
+* `GET /api/chat/workspace/pins`
+* `POST /api/chat/workspace/pins`
+* `DELETE /api/chat/workspace/pins/{pin_id}`
+
+All are recorded in `docs/ROUTE_AUTH_MATRIX.json` (token, starter). Migration:
+`g3n0w5p1n001`. Tests: `tests/unit/test_workspace_pins_are_owner_scoped.py`.
+
 ## Leaks the protocol had (fixed, test-first)
 
 `tests/unit/test_tool_protocol_never_leaks.py` covers these. Six of its seven tests
@@ -190,8 +219,7 @@ failed on the pre-fix tree.
 
 ## Not built yet (tracked here until done)
 
-* The frontend registry and the card components.
-* Workspace pinning.
+* The frontend for pinning (backend and routes are built; see "Pinned cards" above).
 * The UI-event audit.
 * Model-evaluation, backtest and equity cards.
 * The governed operations flow (ConfirmationCard / InteractiveForm under ADR 0059/0060
