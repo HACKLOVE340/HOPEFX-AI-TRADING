@@ -31,11 +31,13 @@ __all__ = [
     "contract_spec",
     "lots_to_units",
     "margin_required",
+    "pnl_to_usd",
     "units_per_lot",
     "units_to_lots",
+    "usd_conversion_currency",
 ]
 
-CONTRACT_SPEC_VERSION = "2026-12-07.1"  # XAUUSD paper margin = OANDA's published 5.00% (§A33.4)
+CONTRACT_SPEC_VERSION = "2026-12-07.2"  # .1: XAUUSD paper margin = OANDA's published 5.00% (§A33.4); .2: merged with margin and P&L in USD (2026-11-30.2)
 
 
 class UnknownInstrumentError(KeyError):
@@ -194,3 +196,49 @@ def margin_required(
     else:
         notional = qty * Decimal(repr(float(price))) * _usd_per_quote_unit(quote, usd_rate)
     return float(notional * spec.paper_margin_rate)
+
+
+def pnl_to_usd(
+    symbol: str,
+    amount_quote: float,
+    price: float,
+    *,
+    usd_rate: Callable[[str], object] | None = None,
+) -> float:
+    """A P&L amount in the instrument's QUOTE currency, in the account currency (USD).
+
+    (price difference) x units is in the quote currency: a USDJPY gain is yen.
+    The rule is :func:`margin_required`'s: USD-quoted rows are unchanged; a
+    USD-base row divides by ``price`` -- the pair's own rate at the moment the
+    amount is measured (the mark, or the exit price); any other quote currency
+    needs a live ``<Q>USD`` / ``USD<Q>`` rate from ``usd_rate`` and raises
+    :class:`MarginConversionUnavailable` without one -- never a rate of 1.0.
+    """
+    contract_spec(symbol)  # an unlisted instrument is refused, never sliced into currencies
+    key = _canonical(symbol)
+    amount = Decimal(repr(float(amount_quote)))
+    base, quote = key[:3], key[-3:]
+    if quote == ACCOUNT_CURRENCY:
+        return float(amount)
+    if base == ACCOUNT_CURRENCY:
+        rate = Decimal(repr(float(price)))
+        if not rate.is_finite() or rate <= 0:
+            raise MarginConversionUnavailable(f"no usable {key} price to convert {quote} P&L to {ACCOUNT_CURRENCY}")
+        return float(amount / rate)
+    return float(amount * _usd_per_quote_unit(quote, usd_rate))
+
+
+def usd_conversion_currency(symbol: str) -> str | None:
+    """The quote currency that needs a live ``<Q>USD`` rate, or ``None``.
+
+    ``None`` for a USD-quoted row (XAUUSD, EURUSD) and a USD-base row (USDJPY),
+    whose USD value needs no other quote. A cross (EURGBP, EURJPY, GBPJPY)
+    returns its quote currency. Read from the spec row, so an instrument the
+    spec does not list raises :class:`UnknownInstrumentError`.
+    """
+    contract_spec(symbol)
+    key = _canonical(symbol)
+    base, quote = key[:3], key[-3:]
+    if ACCOUNT_CURRENCY in (base, quote):
+        return None
+    return quote

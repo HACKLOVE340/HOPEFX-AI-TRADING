@@ -51,10 +51,13 @@ def test_an_opening_fill_counts_against_the_gate(monkeypatch):
 
 
 def test_an_unwind_fill_closes_against_the_gate(monkeypatch):
+    # The router's fills carry no is_unwind flag: the gate reads the unwind from
+    # the net position (a hand-built is_unwind used to be the only way to close).
     rm = _RM()
     router, _ = _router(rm, monkeypatch)
-    asyncio.run(router._on_fill({"symbol": "XAUUSD", "direction": "short", "units": 1.0, "is_unwind": True}))
-    assert rm.closed == ["XAUUSD"]
+    asyncio.run(router._on_fill({"symbol": "XAUUSD", "direction": "long", "units": 1.0}))
+    asyncio.run(router._on_fill({"symbol": "XAUUSD", "direction": "short", "units": 1.0}))
+    assert rm.opened == ["XAUUSD"] and rm.closed == ["XAUUSD"]
 
 
 def test_a_gate_that_cannot_record_the_fill_marks_the_book_unknown(monkeypatch):

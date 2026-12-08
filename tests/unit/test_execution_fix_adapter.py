@@ -615,9 +615,12 @@ class TestExtractingAnExecutionReport:
     def test_an_exec_type_the_enum_does_not_know_is_refused(self, app, captured) -> None:
         """FIX 4.4 defines more ExecTypes than this enum carries (Replaced,
         Suspended, Expired…). Guessing one would book a fill that never
-        happened; refusing it rejects the order and tells the caller."""
+        happened. It is passed on marked unrecognised -- never as a fill -- and
+        the dispatcher answers the caller with outcome-unknown at once
+        (tests/unit/test_fix_order_is_tracked_until_terminal.py)."""
         app._handle_exec_report(_exec_report_message(fields={150: "5"}))
-        assert captured[0].exec_type is FIXExecType.REJECTED
+        assert captured[0].exec_type_recognised is False
+        assert captured[0].exec_type not in (FIXExecType.FILL, FIXExecType.PARTIAL_FILL, FIXExecType.TRADE)
 
 
 class TestHandlingAFill:

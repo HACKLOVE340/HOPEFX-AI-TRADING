@@ -315,3 +315,115 @@ commission rate is configured). Margin for such a position is not invented:
 refusal of new risk, not a measurement. On ab440644e, 4 of the 6 new tests failed
 (close, partial reduce, stop, margin). The 2 that passed are the controls: adding
 to and reversing the position are still refused.
+
+## Independent review of ab440644e: follow-ups (claude/arena-followups, #439)
+
+Each fix has a test that failed on 00ce0144e and a row in `docs/GATE_EVIDENCE.toml`.
+
+* **Mobile trade close closed anyone's trade (security, pre-existing).**
+  `POST /api/v2/trades/{trade_id}/close` called `close_trade`/`close_position`
+  on the shared broker for any trade id and any token, and answered "closed"
+  whatever the broker returned. It now calls no broker: it requires role >= trader
+  (the same claims check as mobile orders) and delegates to
+  `api.trading.close_mobile_trade` -> `close_position`, the REST close, which
+  verifies ownership on a shared venue (403), uses the caller's own account and
+  reads the broker's answer with `interpret_broker_ack` (404/409/502). With no
+  registered handler (`core.order_handlers.mobile_close_handler`), it answers 503
+  and sends nothing. Pre-fix, with a legacy token: `False`, `None` and
+  `{"status": "rejected"}` all returned 200 "closed", and so did a viewer token.
+  Not changed: `GET /api/v2/trades` still lists the shared broker's positions to
+  any token (a read leak, not a mutation).
+* **The trading service's risk gate counted every fill as an opening.**
+  `RiskManagerGate.record_fill` closed a position only for a fill flagged
+  `is_unwind`, which no FIXRouter fill carries. It now keeps a net position per
+  symbol: 0 -> non-zero opens one, non-zero -> 0 closes one, a sign flip is both,
+  and an add or a partial reduce changes no count. An order that only reduces a
+  net position this gate saw filled is approved `reduce_only`, capped at the held
+  size and without the open-position limit (refused that way while the risk
+  manager's position state is unknown). Latent today: `data_quality:unmeasured`
+  still refuses every opening first.
+* **`FIXAdapter.send_order` returned the first partial fill.** Later reports were
+  dropped as unsolicited. A recognised non-terminal report that carries fills now
+  leaves the order pending; the terminal report resolves it with `filled_qty` set
+  to CumQty, and a partial followed by silence is `FIXOrderOutcomeUnknown` naming
+  the filled quantity. FIXRouter uses `open_order_stream` on a real backend
+  already; this is for `IBKRFIXBridge`, `CMEComexBroker` and `route_hook`. The
+  router's ExecID seen-set is bounded (`FIX_SEEN_EXEC_IDS_MAX`, default 100000,
+  oldest evicted). The router's `partial` field remains informational: the gate
+  now reads each fill's units, so it needs no consumer.
+* **A Redis failure after a broker close resurrected the position.** Since
+  `PositionStateWriteError` propagates, `PositionManager.close_position` and
+  `reduce_position` restored the pre-close state, although the broker had
+  already acted. They now keep the broker's change in memory, record the symbol in
+  `unresolved_persistence()`, raise `PositionStateUnresolved`, and refuse
+  `open_position` in that symbol until `retry_unresolved_persistence()` succeeds.
+  The REST close still tells the risk manager the position closed and answers
+  `unresolved`. Not changed: `open_position` still rolls back on a failed save,
+  and `update_position` (stop/target/mark) still only warns.
+
+## Independent review of f7794e728 (#439): blocker B1 and items (a)–(d)
+
+Each fix has a test that failed on a `git archive` copy of f7794e728 (23 of 29
+new cases failed there; the 6 that passed are controls) and a row in
+`docs/GATE_EVIDENCE.toml`.
+
+* **B1 — the router and the gate disagreed on side, symbol and book (blocker).**
+  `RiskManagerGate._reduce_only_quantity` read the side with `normalise_side`
+  and keyed its book on a symbol it normalised itself, while `FIXRouter._route`
+  sent SELL for any side except the exact string `"BUY"` and stripped only `/`.
+  Reproduced: a `"LONG"` after a short was routed as a SELL; `"XAU/USD"` and
+  `"xau_usd"` opened two positions; and once the venue was flat behind the
+  router's back, a "reduce" opened a fresh short with no assessment. Now the
+  router normalises the side once with `core.side.normalise_side` and refuses an
+  unreadable one (`side_refused_count`, never a default SELL); both use
+  `execution.order_gate.canonical_symbol` (upper-case, `/ _ -` and spaces
+  removed); and the reduce-only shortcut is taken only when a position reader —
+  the router binds its paper broker's book with `set_position_reader` — confirms
+  the gate's net (relative 1e-9). An unreadable, absent or disagreeing venue
+  falls back to `assess()`. Not done: on the FIX/OANDA paths the router has no
+  venue position reader, so every reduce there is assessed (fail-closed, and at
+  default config refused by `data_quality:unmeasured`).
+* **(a) `margin_available=0.0` was read only by `ExecutionEngine`.** The earlier
+  text implied the unmeasured-margin refusal covered every opening path; it
+  covered only `ExecutionEngine._check_margin`, which also had no reduce
+  exemption, so a close was refused while margin was unmeasured. The refusal is
+  now also in `PaperTradingBroker.place_order` — the one choke point for the REST
+  per-user paper accounts, mobile orders (which go through REST) and the
+  router's paper path: an order that adds risk while any held position's margin
+  is unmeasured raises `MarginUnmeasured` (a `StalePriceError`, so nothing is
+  filled) and REST answers 409 `margin_unmeasured`. A reduce or close of a held
+  position is admitted. `ExecutionEngine._check_margin` now exempts an order the
+  broker's own positions prove is a reduce or close (bracket exits included);
+  an unreadable book or a reversal is still checked. Not covered: engine or algo
+  opens on a non-paper broker (a real venue reports its own margin and refuses
+  on it) — recorded in MASTER_OUTSTANDING.
+* **(b) ExecID dedupe collided across orders.** `FIXRouter._apply_fill` keyed
+  its seen-set on ExecID alone, so a venue reusing an ExecID on another order
+  dropped a real fill. The key is now `(cl_ord_id, ExecID)`, still bounded by
+  `FIX_SEEN_EXEC_IDS_MAX`. A replay of an evicted id is still not double-booked
+  (test kept as a control: the router books the order's CumQty, not the delta).
+* **(c) A reject after a held partial read as a clean reject.** In
+  `FIXAdapter.send_order`, a zero-quantity REJECTED following a partial the
+  adapter was holding now raises `FIXOrderOutcomeUnknown` naming the held
+  `cum_qty` and `avg_px`, instead of `FIXOrderRejected` (which callers treat as
+  "nothing filled").
+* **(d) The unresolved position-state marker.** It was never cleared by a later
+  successful write, nothing in production retried it, it lived only in memory,
+  and its refusal ran in `open_position` after the broker fill. Now a successful
+  save/remove for the symbol (reduce, close, update, retry) clears it; the
+  position reconciler's tick calls `PositionManager.retry_all_unresolved_persistence()`;
+  the marker and the in-memory snapshot of the position are written to
+  `HOPEFX_POSITION_UNRESOLVED_PATH` (default a `position_unresolved.json` file under `data/`), and
+  `restore_from_redis(broker=None)` applies it — a closed symbol is not reloaded,
+  a reduced one is restored at the reduced quantity, and both stay unresolved;
+  an unreadable marker file refuses the restore. The REST order route runs a
+  `position_state_resolved` gate before the risk checks: 409
+  `position_state_unresolved` for new risk, a reduce of the tracked position
+  still admitted. A failed marker write is logged CRITICAL, not fatal. The API
+  service's compose and k8s environments set the path to
+  `/app/state/position_unresolved.json` (the read-only root cannot hold `data/`).
+
+Recorded, not changed (MASTER_OUTSTANDING): legacy no-spec positions in a
+non-USD-quote pair book quote-currency P&L as dollars (USDMXN); XAUEUR marks
+enter equity without appearing in `pnl_unmeasured`; the gate's reduce check in
+`record_fill` uses a 1e-12 absolute tolerance where a relative one is needed.

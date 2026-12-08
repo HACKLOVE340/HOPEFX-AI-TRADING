@@ -15,3 +15,8 @@ from typing import Any
 #: ``async (order: dict, claims: dict, idempotency_key: str | None) -> dict``,
 #: or None -- the mobile order route then refuses every order (503).
 mobile_order_handler: Any = None
+
+#: ``async (trade_id: str, claims: dict) -> dict`` -- the REST close for the
+#: caller (``api.trading.close_mobile_trade``), or None -- the mobile trade-close
+#: route then refuses every close (503) rather than calling a shared broker.
+mobile_close_handler: Any = None

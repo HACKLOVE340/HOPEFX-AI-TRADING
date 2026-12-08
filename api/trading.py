@@ -1677,6 +1677,21 @@ def _stale_price_error() -> type[BaseException]:
 _StalePriceError = _stale_price_error()
 
 
+def _price_refusal_code(exc: BaseException) -> str:
+    """The refusal code for a not-executed paper refusal (a ``StalePriceError``).
+
+    ``conversion_rate_unavailable`` for a cross pair with no live USD rate,
+    ``margin_unmeasured`` for new risk while a held position's margin is
+    unmeasured, else ``stale_price``.
+    """
+    name = type(exc).__name__
+    if name == "ConversionRateUnavailable":
+        return "conversion_rate_unavailable"
+    if name == "MarginUnmeasured":
+        return "margin_unmeasured"
+    return "stale_price"
+
+
 class OrderOutcomeUnknown(HTTPException):
     """The broker was asked to place an order and we cannot say whether it exists.
 
@@ -1782,7 +1797,30 @@ async def _route_to_broker(order: "OrderRequest", user_id: str, *, client_order_
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail={"error": "no_contract_spec", "message": str(exc), "symbol": order.symbol},
             ) from None
-        logger.warning("Order refused: stale price for %s (user=%s)", order.symbol, user_id)
+        logger.warning("Order refused: %s for %s (user=%s)", _price_refusal_code(exc), order.symbol, user_id)
+        if _price_refusal_code(exc) == "margin_unmeasured":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "margin_unmeasured",
+                    "message": str(exc),
+                    "symbol": order.symbol,
+                    "remedy": ["Close or reduce the positions named, then resubmit; nothing was filled."],
+                },
+            ) from None
+        if _price_refusal_code(exc) == "conversion_rate_unavailable":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "conversion_rate_unavailable",
+                    "message": str(exc),
+                    "symbol": order.symbol,
+                    "remedy": [
+                        "Wait for a live quote on the USD pair of this cross's quote currency "
+                        "(e.g. USDJPY for EURJPY), then resubmit; nothing was filled.",
+                    ],
+                },
+            ) from None
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -2027,13 +2065,24 @@ async def _record_close_in_position_manager(
                 f"the broker closed a {closed_side} position but the position manager holds "
                 f"{held.side} {held.quantity}, which was left untouched — reconcile against the broker",
             )
-        await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
         import contextlib
 
+        from execution.position_manager import PositionStateUnresolved
+
+        try:
+            await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
+        except PositionStateUnresolved as exc:
+            # The manager keeps the broker's close; only its persistence failed.
+            unresolved: str | None = str(exc)
+        else:
+            unresolved = None
         with contextlib.suppress(Exception):
             _rm = getattr(_pm, "risk_manager", None)
             if _rm is not None:
                 _rm.notify_position_closed(symbol)
+        if unresolved is not None:
+            logger.error("REST path: close of %s recorded in memory but not persisted: %s", symbol, unresolved)
+            return "unresolved", unresolved
         return "closed", None
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
@@ -2708,6 +2757,23 @@ async def place_mobile_order(
     )
 
 
+async def close_mobile_trade(trade_id: str, claims: dict[str, Any]) -> dict[str, Any]:
+    """The mobile v2 trade-close route's handler: the REST ``DELETE /positions/{id}``.
+
+    Role >= trader, then ``close_position`` itself: ownership on a shared venue
+    (403 when it cannot be verified), the caller's own account, and the broker's
+    answer read by ``interpret_broker_ack`` -- 404 absent, 409 refused, 502
+    unknown. The mobile route used to close any id on the shared broker and say
+    "closed" whatever came back.
+    """
+    from api.auth import _ROLE_RANK
+
+    user = TokenPayload(**claims)
+    if _ROLE_RANK.get(user.role, -1) < _ROLE_RANK.get("trader", 999):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+    return await close_position(trade_id, user)
+
+
 async def _broker_margin(user_id: str) -> tuple[float | None, float | None]:
     """(margin_used, margin_available) as the user's broker reports them, else unknown (WP-H).
 
@@ -2749,6 +2815,7 @@ def _register_mobile_order_handler() -> None:
     import core.order_handlers as _order_handlers
 
     _order_handlers.mobile_order_handler = place_mobile_order
+    _order_handlers.mobile_close_handler = close_mobile_trade
 
 
 async def place_order_for_user(
@@ -2807,6 +2874,41 @@ async def place_order_for_user(
         source=source,
         response=response,
         gates=gates,
+    )
+
+
+async def _check_position_state_resolved(order: "OrderRequest") -> str:
+    """Refuse new risk in a symbol whose persisted position state is stale.
+
+    ``PositionManager`` marks a symbol unresolved when a broker-proven close or
+    reduce could not be written to Redis. Its own refusal is in ``open_position``,
+    which runs after the broker fill, so it refused tracking, not risk. This runs
+    before the broker. A reduce of the tracked position is still admitted, since
+    it lowers exposure.
+    """
+    from execution.order_gate import canonical_symbol
+    from execution.position_manager import position_manager as _pm
+
+    key = canonical_symbol(order.symbol)
+    unresolved = {s: why for s, why in _pm.unresolved_persistence().items() if canonical_symbol(s) == key}
+    if not unresolved:
+        return "no unresolved position state"
+    side = order.side.upper()
+    for symbol in unresolved:
+        pos = _pm.get_position(symbol)
+        if pos is not None and pos.side != side and order.quantity <= float(pos.quantity) * (1 + 1e-9):
+            return f"reduces the tracked {symbol} position"
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "error": "position_state_unresolved",
+            "symbol": order.symbol,
+            "reason": "; ".join(unresolved.values()),
+            "remedy": [
+                "The broker changed this position but the change was not persisted. "
+                "It is retried on every reconcile tick; new risk in this symbol is refused until it succeeds.",
+            ],
+        },
     )
 
 
@@ -2878,6 +2980,7 @@ async def _run_order_lifecycle(
     try:
         await _run_gate_async(gates, "safety_kernel", lambda: _admit_order_safety(order, user.sub, idempotency_key))
         await _run_gate_async(gates, "order_validation", lambda: _validate_order(order, user.sub))
+        await _run_gate_async(gates, "position_state_resolved", lambda: _check_position_state_resolved(order))
         await _apply_risk_checks(order, user.sub, gates=gates)
     except HTTPException as refuse:
         # Release rather than cache the failure: a rejected order must remain
@@ -4086,7 +4189,16 @@ async def close_position(
     # both. The pre-close record is the only place those figures exist.
     _pos_before_close = await _find_open_position(user.sub, position_id)
 
-    success = await _user_broker_call(user.sub, "close_position", position_id)
+    try:
+        success = await _user_broker_call(user.sub, "close_position", position_id)
+    except _StalePriceError as exc:
+        # The paper broker refused before booking anything: no current price, or
+        # a cross pair with no live quote->USD rate (owner decision 2026-12-07).
+        # Not a fault and not an unknown outcome -- the position is still open.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error": _price_refusal_code(exc), "message": str(exc), "position_id": position_id},
+        ) from None
     if success is False:
         # BaseBroker contract: False means there was no such position to close.
         raise HTTPException(

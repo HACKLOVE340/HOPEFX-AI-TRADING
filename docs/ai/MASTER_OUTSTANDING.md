@@ -3483,8 +3483,13 @@ check is weakened by any item, and nothing here enables live trading.
    `type == "access"`, which those tokens never carried (on main too), and the mounted app has no `db`, so mobile
    register/login answer 503 and issue nothing. Orders use a canonical `/api/auth/login` token with the user's real
    role. **Owner decision if mobile-native login is wanted:** the mobile user store has no role, and minting `trader`
-   for a self-registered account is a privilege choice. Separately, `/api/v2/auth/refresh` decodes any HS256 token
-   signed with the secret, with no `type`/`iss`/`aud` check, and re-mints; not changed here.
+   for a self-registered account is a privilege choice. `/mobile/api/v2/auth/refresh` used to decode any HS256 token
+   signed with the secret, with no `type`/`iss`/`aud` check, and re-mint a 24 h access and 7-day refresh token for its
+   `sub`. It now hands the presented token (JSON body only) to `AuthService.refresh`, the same session-backed rotation
+   as `POST /api/auth/refresh`, and refuses anything else (2026-12-07, branch `claude/arena-followups`;
+   `tests/unit/test_mobile_refresh_accepts_only_a_real_refresh_token.py`). No mobile client called it: the mobile
+   app refreshes through `/api/auth/refresh`. The other authenticated mobile routes (`_verify_token`) stay CLOSED to
+   every token, canonical ones included (`docs/ROUTE_AUTH_MATRIX.json`); only the order route reads canonical tokens.
    `tests/unit/test_mobile_issued_tokens_cannot_place_orders.py` pins both facts.
 3. **The old direct-broker order route in `mobile/api.py` is retired.** Its `POST /api/v2/orders` called
    `broker.place_order` around every gate; `core/startup_factories.py::init_mobile` mounted that server at
@@ -3499,7 +3504,7 @@ check is weakened by any item, and nothing here enables live trading.
      https://www.oanda.com/uk-en/trading/spreads-margin/, retrieved 2026-12-07. The page's words are
      "Non-major forex & gold 20:1 5.00%". It is OANDA (Europe) Limited's retail table, which the FCA governs.
    - **Provenance.** The URL, date, quote and publisher are stored in `ContractSpec.margin_rate_source`, and the
-     row is no longer marked a placeholder. `CONTRACT_SPEC_VERSION` is now `2026-12-07.1`.
+     row is no longer marked a placeholder. `CONTRACT_SPEC_VERSION` was `2026-12-07.1` on that branch; merged with item 5 it is `2026-12-07.2`.
    - **One jurisdiction only.** The UK page was the only OANDA page whose server-rendered text stated a gold
      figure. The US, EU, AU, SG and CA spreads-margin pages render their tables in the browser and stated none.
      So this is the UK figure, not "the highest across jurisdictions".
@@ -3510,6 +3515,44 @@ check is weakened by any item, and nothing here enables live trading.
    - **Every other row** (XAGUSD, BTCUSD, ETHUSD, FX) keeps the labelled 0.02 placeholder.
    - **Evidence:** `tests/unit/test_xauusd_paper_margin_is_oandas_published_rate.py`, which failed 4 of 4 on the
      tree before the change.
+5. **Paper P&L is reported in USD; a cross pair needs a live rate (2026-12-07, branch `claude/arena-followups`).**
+   Defect found beside the margin fix: (price difference) x units is in the QUOTE currency, and the paper broker added
+   it to the USD balance and equity as dollars — a 1.00 move on 100,000 USDJPY showed +$100,000 of equity and credited
+   +$100,000 on close, where the gain is $662. `core.contract_spec.pnl_to_usd` applies `margin_required`'s rule
+   (USD-quoted unchanged, USD-base divided by the pair's own price, crosses by a live quote→USD rate, never 1.0) to
+   unrealized and realized P&L. `CONTRACT_SPEC_VERSION` was `2026-11-30.2`; merged with item 4 it is `2026-12-07.2`.
+   **Decided and built (owner, 2026-12-07, OWNER_DIRECTIVES 110):** a cross with no live quote→USD rate
+   (`core.contract_spec.usd_conversion_currency`) has every order on it refused in `PaperTradingBroker.place_order`
+   before the fee and the fill (`ConversionRateUnavailable`, a `StalePriceError`; REST answers 409
+   `conversion_rate_unavailable` on the order and close routes). The rate read there is the one the fill books with.
+   An open cross whose rate disappears has `unrealized_pnl = None`, is left out of equity and is named in
+   `AccountInfo.pnl_unmeasured_symbols`; free margin is 0. A stop or take-profit hit then is logged at ERROR and not
+   booked; the position stays open until the rate returns. `tests/unit/test_paper_pnl_is_in_the_account_currency.py`.
+   **Still open:** REST readers in `api/trading.py` (positions list, account summary, risk snapshot) coerce a `None`
+   mark to 0 (`or 0`), so the unknown is not yet shown as unknown there; the REST order allow-list has no cross pair,
+   so only direct broker callers reach the open refusal; an instrument with no spec row keeps its P&L unconverted.
+6. **Recorded, not changed — from the independent review of f7794e728 (2026-12-07, branch `claude/arena-followups`).**
+   Fixes for that review's blocker and items (a)–(d) are in `docs/audit/ARENA_RECOVERY_2026-12-07.md`. Open:
+   * **No-spec positions in a non-USD-quote pair book quote-currency P&L as dollars.** A legacy position with no
+     `core/contract_spec.py` row (e.g. USDMXN) keeps `pnl_to_usd`'s no-spec path, so a MXN P&L is added to the USD
+     balance unconverted. Proposal: treat a no-spec instrument whose quote is not USD like an unmeasured cross —
+     `unrealized_pnl = None`, named in `pnl_unmeasured_symbols`, close not booked until a rate exists.
+   * **XAUEUR marks enter equity without appearing in `pnl_unmeasured`.** Proposal: refuse to value them (list them in
+     `AccountInfo.pnl_unmeasured_symbols` and leave them out of equity) until their EUR→USD conversion is measured.
+   * **The gate's reduce check uses a 1e-12 absolute tolerance** (`RiskManagerGate.record_fill` / the reduce cap);
+     it should be relative to the held size, as the new venue-confirmation check is (1e-9 relative).
+   * **The unmeasured-margin refusal does not cover non-paper engine or algo opens.** It is enforced in
+     `PaperTradingBroker.place_order` (REST paper accounts, mobile via REST, the router's paper path) and
+     `ExecutionEngine._check_margin`. On a real venue the venue's own margin check is the refusal; no repository code
+     refuses there first.
+   * **FIX/OANDA router reduces are always assessed.** The router binds a venue position reader only for its paper
+     broker, so on FIX/OANDA every reduce goes through `assess()` (fail-closed; at default config refused by
+     `data_quality:unmeasured`).
+   * **The unresolved-position marker file is per pod.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
+     a `position_unresolved.json` file under `data/`; the API service in both compose files and both k8s manifests now sets
+     `/app/state/position_unresolved.json` (beside the operative-action journal). On k8s `/app/state` is `emptyDir`:
+     it survives a container restart, not a pod replacement, so a fresh pod restoring without a broker can still
+     reload a stale Redis record (a PVC is the owner's call, as for the journal).
 
 ## §B — Work, ranked
 

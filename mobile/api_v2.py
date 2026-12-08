@@ -31,6 +31,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     WebSocket,
     status,
 )
@@ -57,6 +58,12 @@ class MobileUserRegistration(BaseModel):
         if v.lower() not in ["ios", "android"]:
             raise ValueError("Platform must be ios or android")
         return v.lower()
+
+
+class MobileRefreshRequest(BaseModel):
+    """The platform refresh token to rotate (JSON body, never a query parameter)."""
+
+    refresh_token: str = Field(..., min_length=1, max_length=4096)
 
 
 class AuthToken(BaseModel):
@@ -395,29 +402,54 @@ class MobileAPIServer:
                 raise HTTPException(status_code=500, detail="Login failed") from e
 
         @self.app.post("/api/v2/auth/refresh", response_model=AuthToken, tags=["Auth"])
-        async def refresh_token(refresh_token: str):
-            """Refresh access token"""
+        async def refresh_token(body: MobileRefreshRequest, request: Request):
+            """Rotate a platform refresh token through ``AuthService.refresh``.
 
+            This used to ``jwt.decode`` the presented string with the signing
+            secret and no ``type``/``iss``/``aud``/revocation check, then mint a
+            new 24 h access token and 7-day refresh token for its ``sub``: any
+            token signed with the secret -- a canonical access token, another
+            audience's token, forged claims -- became a fresh credential.
+
+            The platform's refresh token is an opaque string backed by a
+            ``UserSession`` row. The auth service checks that row (not revoked,
+            not expired, user active), revokes it and issues the next pair.
+            Anything it does not recognise is refused; with no auth service the
+            route refuses (503) instead of minting. The token is read from the
+            JSON body, never the query string, so the credential does not land
+            in access logs.
+            """
+            refresh_token = body.refresh_token
             try:
-                payload = jwt.decode(refresh_token, self.jwt_secret, algorithms=["HS256"])
-                # Accept "sub" (standard) or legacy "user_id" claim
-                user_id = payload.get("sub") or payload.get("user_id")
-                if not user_id:
-                    raise HTTPException(status_code=401, detail="Invalid refresh token: missing sub")
-
-                new_access_token = self._generate_token(user_id, expires_hours=24)
-                new_refresh_token = self._generate_token(user_id, expires_hours=7 * 24)
-
-                return AuthToken(
-                    access_token=new_access_token,
-                    refresh_token=new_refresh_token,
-                    expires_in=86400,
+                from auth.router import get_auth_service
+                from auth.service import TokenRevocationUnavailable
+            except Exception as exc:  # cannot verify -> refuse
+                logger.error("Mobile refresh unavailable: %s", type(exc).__name__)
+                raise HTTPException(status_code=503, detail="Auth unavailable") from exc
+            service = get_auth_service()
+            if service is None:
+                raise HTTPException(status_code=503, detail="Auth unavailable")
+            old_access = None
+            header = request.headers.get("Authorization", "")
+            if header.lower().startswith("bearer "):
+                old_access = header[7:].strip() or None
+            client_ip = request.client.host if request.client else "unknown"
+            try:
+                ok, _msg, tokens = await asyncio.to_thread(
+                    service.refresh, refresh_token, ip_address=client_ip, old_access_token=old_access
                 )
-
-            except jwt.ExpiredSignatureError:
-                raise HTTPException(status_code=401, detail="Refresh token expired") from None
-            except jwt.DecodeError:
-                raise HTTPException(status_code=401, detail="Invalid refresh token") from None
+            except TokenRevocationUnavailable as exc:
+                raise HTTPException(status_code=503, detail="Token revocation status unavailable") from exc
+            except Exception as exc:
+                logger.error("Mobile refresh failed: %s", type(exc).__name__)
+                raise HTTPException(status_code=503, detail="Refresh unavailable") from exc
+            if not ok or not tokens:
+                raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+            return AuthToken(
+                access_token=tokens["access_token"],
+                refresh_token=tokens["refresh_token"],
+                expires_in=int(tokens.get("expires_in", 0)),
+            )
 
     # ── Account ───────────────────────────────────────────────────────────────
 
@@ -651,44 +683,42 @@ class MobileAPIServer:
         async def close_trade(
             trade_id: str,
             background_tasks: BackgroundTasks,
-            user_id: str = Depends(self._verify_token),
+            claims: dict[str, Any] = Depends(self._verify_trader_claims),
         ):
-            """Close specific trade"""
+            """Close a trade -- through the platform's REST close (``DELETE /positions/{id}``).
 
-            try:
-                broker = self._resolve_broker()
-                if not broker:
-                    raise HTTPException(status_code=503, detail="Broker offline")
+            This route used to call ``close_trade``/``close_position`` on the
+            SHARED broker for any trade id and any authenticated token, and
+            answered "closed" whatever the broker returned (False and None
+            included). It now calls no broker: the registered close handler runs
+            the REST close -- role >= trader, ownership on a shared venue, the
+            caller's own account, and the broker's answer read by
+            ``interpret_broker_ack`` (refused 409, unknown 502, absent 404).
+            Without a handler nothing is sent (503).
+            """
+            import core.order_handlers as _order_handlers
 
-                closer = getattr(broker, "close_trade", None) or getattr(broker, "close_position", None)
-                if closer is None:
-                    raise HTTPException(status_code=503, detail="Broker does not support trade close")
-                result = await self._call_broker(closer, trade_id)
-
-                if background_tasks and self.notification_service:
-                    result_dict = result if isinstance(result, dict) else {}
-                    background_tasks.add_task(
-                        self.notification_service.send,
-                        user_id=user_id,
-                        title="Trade Closed",
-                        body=f"Trade #{trade_id} closed with P&L: {result_dict.get('pnl', 0)}",
-                    )
-
-                result_dict = result if isinstance(result, dict) else {}
-                return {
-                    "trade_id": trade_id,
-                    "status": "closed",
-                    "close_price": result_dict.get("close_price", 0),
-                    "pnl": result_dict.get("pnl", 0),
-                    "timestamp": datetime.now(UTC).isoformat(),
-                }
-
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.error("Failed to close trade: %s", e)
-
-                raise HTTPException(status_code=500, detail="Failed to close trade") from e
+            user_id = str(claims["sub"])
+            handler = _order_handlers.mobile_close_handler
+            if handler is None:
+                logger.error("Mobile close refused for %s: no platform close handler registered", user_id)
+                raise HTTPException(status_code=503, detail="Close path unavailable — close not sent")
+            result = await handler(trade_id, claims)
+            result_dict = dict(result) if isinstance(result, dict) else {}
+            if background_tasks and self.notification_service:
+                background_tasks.add_task(
+                    self.notification_service.send,
+                    user_id=user_id,
+                    title="Trade Closed",
+                    body=f"Trade #{trade_id} closed",
+                )
+            return {
+                "trade_id": trade_id,
+                "status": "closed",
+                "accounting_state": result_dict.get("accounting_state"),
+                "accounting_error": result_dict.get("accounting_error"),
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
 
     # ── Performance ───────────────────────────────────────────────────────────
 

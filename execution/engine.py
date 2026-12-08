@@ -1087,6 +1087,34 @@ class ExecutionEngine:
             )
         return None
 
+    async def _reduces_held_position(self, request: ExecutionRequest) -> bool:
+        """True only when the broker confirms this order reduces or closes a held position.
+
+        The broker's own positions are read; an order on the opposite side of
+        the net held quantity, no larger than it, is a reduce. Anything that
+        cannot be read, or that would open, add or reverse, is not.
+        """
+        try:
+            from core.side import normalise_side
+            from execution.order_gate import canonical_symbol
+
+            positions = await call_broker(self._broker.get_positions)
+            key = canonical_symbol(request.symbol)
+            net = 0.0
+            for p in positions or []:
+                if canonical_symbol(getattr(p, "symbol", "")) != key:
+                    continue
+                qty = float(getattr(p, "quantity", 0) or 0)
+                net += qty if normalise_side(getattr(p, "side", None)) == "BUY" else -qty
+        except Exception as exc:
+            logger.warning(
+                "ExecutionEngine: held position for %s unreadable (%s); margin is checked", request.symbol, exc
+            )
+            return False
+        if net == 0.0 or (request.side == "BUY") == (net > 0):
+            return False
+        return float(request.quantity) <= abs(net) * (1 + 1e-9)
+
     async def _check_margin(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """
         Query broker account info and verify adequate margin before submission.
@@ -1105,6 +1133,12 @@ class ExecutionEngine:
             logger.error(msg)
             await self._inc_blocks()
             return self._blocked_report(request, msg, t0)
+        if await self._reduces_held_position(request):
+            # A reduce or close releases margin; refusing it for want of free
+            # margin strands the exposure (it refused a close of XAUUSD while
+            # an unpriced position held free margin at 0.0 -- independent review
+            # of #439). New risk is still measured below.
+            return None
         try:
             account = await call_broker(self._broker.get_account_info)
             if account is None:
