@@ -213,13 +213,24 @@ def _capture_post(monkeypatch, adapter, payload):
 _OPENAI_PAYLOAD = {"choices": [{"message": {"content": "hi"}}], "usage": {}}
 
 
-def test_ollama_body_without_sampling_is_unchanged(monkeypatch):
+def test_ollama_body_without_sampling_carries_only_the_stable_local_defaults(monkeypatch):
+    """No sampling field is invented. What every local call does carry is the same
+    num_ctx (Ollama reloads the model when it changes) and keep_alive (its own
+    default unloads after 5 minutes): see ai/assistant/latency.py."""
     from ai.gateway.adapters import OllamaAdapter
 
+    for name in ("OLLAMA_NUM_CTX", "OLLAMA_NUM_PREDICT", "OLLAMA_KEEP_ALIVE"):
+        monkeypatch.delenv(name, raising=False)
     a = OllamaAdapter()
     sent = _capture_post(monkeypatch, a, {"response": "hi"})
     a.complete(model="m", prompt="p", timeout_s=1.0)
-    assert sent["json"] == {"model": "m", "prompt": "p", "stream": False}
+    assert sent["json"] == {
+        "model": "m",
+        "prompt": "p",
+        "stream": False,
+        "options": {"num_ctx": 4096},
+        "keep_alive": "30m",
+    }
 
 
 def test_openai_body_without_sampling_is_unchanged(monkeypatch):
@@ -322,11 +333,13 @@ def test_ollama_max_tokens_only_lowers_the_operator_limit(monkeypatch, requested
     assert sent["json"]["options"]["num_predict"] == expected
 
 
-def test_ollama_max_tokens_without_an_operator_limit_is_sent_as_asked():
+def test_ollama_max_tokens_without_an_operator_limit_is_sent_as_asked(monkeypatch):
     from ai.gateway.adapters import OllamaAdapter
 
+    for name in ("OLLAMA_NUM_CTX", "OLLAMA_NUM_PREDICT"):
+        monkeypatch.delenv(name, raising=False)
     body = OllamaAdapter._body("m", "p", stream=False, images=(), sampling={"max_tokens": 300})
-    assert body["options"] == {"num_predict": 300}
+    assert body["options"] == {"num_ctx": 4096, "num_predict": 300}
 
 
 def test_openai_max_tokens_override_is_sent(monkeypatch):

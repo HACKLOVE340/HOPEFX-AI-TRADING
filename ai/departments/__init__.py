@@ -625,6 +625,27 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             ),
             _action(
                 "assistant",
+                "model_health",
+                ToolRisk.READ_ONLY,
+                "The prediction model's health and serving state (GET /api/ml/health); card-only lookup.",
+                assistant_ops.model_health,
+            ),
+            _action(
+                "assistant",
+                "trade_history",
+                ToolRisk.READ_ONLY,
+                "The signed-in user's own recent trades (GET /api/trading/history); card-only lookup.",
+                assistant_ops.trade_history,
+            ),
+            _action(
+                "assistant",
+                "equity_curve",
+                ToolRisk.READ_ONLY,
+                "The signed-in user's own equity curve (GET /api/trading/equity-curve); card-only lookup.",
+                assistant_ops.equity_curve,
+            ),
+            _action(
+                "assistant",
                 "internal_research",
                 ToolRisk.READ_ONLY,
                 "Bounded internal research with source provenance, locators, retrieval time, and freshness.",

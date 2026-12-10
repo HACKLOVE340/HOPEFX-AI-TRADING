@@ -36,6 +36,7 @@ import { useVoice } from '../../hooks/useVoice';
 import ChatComposer, { useChatAttachments } from '../chat/core/ChatComposer';
 import ChatMessageList from '../chat/core/ChatMessageList';
 import ConversationList from '../chat/core/ConversationList';
+import PinnedWorkspace from '../chat/core/genui/PinnedWorkspace';
 import { useChatStream } from '../chat/core/useChatStream';
 
 interface AIChatProps {
@@ -117,6 +118,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
               />
             </div>
           </details>
+          <details>
+            <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>
+              Pinned cards
+            </summary>
+            <div style={{ padding: 'var(--space-8) 0', maxHeight: 420, overflowY: 'auto' }}>
+              <PinnedWorkspace />
+            </div>
+          </details>
           {chat.historyLoading && <div role="status" style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>Loading the saved conversation…</div>}
           {chat.historyError && <div role="alert" style={{ color: 'var(--warn)', fontSize: 'var(--fs-label)' }}>{chat.historyError}</div>}
         </div>
@@ -128,10 +137,12 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         notices={chat.notices}
         onDismissNotice={(id) => { void chat.dismissNotice(id); }}
         sending={chat.sending}
+        waitingS={chat.waitingS}
         intro={intro}
         suggestions={suggestions}
         onSuggestion={(s) => { if (chat.send(s, attachments.items)) attachments.reset(); }}
         compact={compact}
+        pinConversationId={serverHistory ? chat.serverConversationId : null}
       />
       <ChatComposer
         onSend={chat.send}

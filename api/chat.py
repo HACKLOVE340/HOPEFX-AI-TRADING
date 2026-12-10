@@ -30,6 +30,7 @@ import contextlib
 import json
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from datetime import timezone
 from typing import Any, Literal
@@ -39,10 +40,11 @@ UTC = timezone.utc
 
 from api.auth import TokenPayload, get_current_user
 from core.ai_quota import ai_quota
+from ai.assistant import latency
 from ai.assistant.hub_context import HubChatContext
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # Registers the saved-conversation tables on Base.metadata (migration
 # c8h9a0t1c2v3), so a create_all() run after the routers load creates them too.
@@ -359,7 +361,7 @@ async def ai_chat(
         # request on this worker for the length of each probe.
         if not await asyncio.to_thread(routing.can_answer, "reasoning"):
             status_now = await asyncio.to_thread(routing.routing_status)
-            offline_reply = await _fallback_reply(body.message, request, user.sub)
+            offline_reply, offline_tools = await _fallback_turn(body.message, request, user.sub)
             experience_event_id = await asyncio.to_thread(
                 service.record_component_experience_output,
                 tenant_id=user.sub,
@@ -376,7 +378,9 @@ async def ai_chat(
                 channel="chat",
             )
             notice = status_now.get("detail") or routing.NO_MODEL_HELP
-            await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
+            await turn.finish(
+                user.sub, text=offline_reply, status="complete", mode="offline", notice=notice, tools=offline_tools
+            )
             await turn.attach_experience(user.sub, experience_event_id)
             return ChatResponse(
                 response=offline_reply,
@@ -385,6 +389,7 @@ async def ai_chat(
                 grounded=True,
                 notice=notice,
                 images_seen=False if images else None,
+                tools=offline_tools,
                 experience_event_id=experience_event_id,
                 **saved,
             )
@@ -416,7 +421,7 @@ async def ai_chat(
                 "LLM chat unavailable (%s) — using offline assistant",
                 type(exc).__name__,
             )
-            offline_reply = await _fallback_reply(body.message, request, user.sub)
+            offline_reply, offline_tools = await _fallback_turn(body.message, request, user.sub)
             experience_event_id = await asyncio.to_thread(
                 service.record_component_experience_output,
                 tenant_id=user.sub,
@@ -437,7 +442,9 @@ async def ai_chat(
                 if isinstance(exc, TimeoutError | asyncio.TimeoutError)
                 else "The AI model failed to answer; this is the platform's own reference."
             )
-            await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
+            await turn.finish(
+                user.sub, text=offline_reply, status="complete", mode="offline", notice=notice, tools=offline_tools
+            )
             await turn.attach_experience(user.sub, experience_event_id)
             return ChatResponse(
                 response=offline_reply,
@@ -446,6 +453,7 @@ async def ai_chat(
                 grounded=True,
                 notice=notice,
                 images_seen=False if images else None,
+                tools=offline_tools,
                 experience_event_id=experience_event_id,
                 **saved,
             )
@@ -471,6 +479,9 @@ async def ai_chat(
             if reply.mode != "partial"
             else None
         )
+        from ai.generative_ui.validator import attach as attach_cards
+
+        reply_tools = attach_cards([dict(t) if isinstance(t, dict) else t for t in reply.tools])
         await turn.finish(
             user.sub,
             text=reply.text,
@@ -479,7 +490,7 @@ async def ai_chat(
             provider=reply.provider,
             model=reply.model,
             notice=reply.notice,
-            tools=list(reply.tools),
+            tools=reply_tools,
         )
         await turn.attach_experience(user.sub, experience_event_id)
         return ChatResponse(
@@ -491,7 +502,7 @@ async def ai_chat(
             grounded=reply.grounded,
             notice=reply.notice,
             images_seen=reply.images_seen,
-            tools=list(reply.tools),
+            tools=reply_tools,
             experience_event_id=experience_event_id,
             **saved,
         )
@@ -507,25 +518,45 @@ async def ai_chat(
 
 
 async def _fallback_reply(message: str, request: Request | None, subject: str) -> str:
+    """No model answered: the offline text only (see ``_fallback_turn``)."""
+    text, _tools = await _fallback_turn(message, request, subject)
+    return text
+
+
+async def _fallback_turn(
+    message: str,
+    request: Request | None,
+    subject: str,
+    prefetched: dict[str, Any] | None = None,
+) -> tuple[str, list[dict[str, Any]]]:
     """No model answered: retrieval over the platform reference (WP-7), plus
     the one matching read-only lookup run as the signed-in user under the
-    approved chat AgentSpec. The reference text comes from
-    ``api.brain._keyless_chat_reply`` so there is one offline wording."""
+    approved chat AgentSpec, returned both as prose and as a tool outcome
+    carrying its card. The reference text comes from
+    ``api.brain._keyless_chat_reply`` so there is one offline wording.
+    ``prefetched`` is the card path's lookup for this message, reused rather
+    than run twice."""
     from api import brain
 
     # Off the event loop: retrieval builds its index on first use (seconds, cold).
     text = await asyncio.to_thread(brain._keyless_chat_reply, message)
+    tools: list[dict[str, Any]] = []
     try:
         from ai.assistant import caller as caller_mod
-        from ai.assistant.retrieval import lookup, lookup_intent
+        from ai.assistant.retrieval import lookup_intent, render_outcome
+        from ai.generative_ui.chat_cards import prefetch
 
-        if request is not None and lookup_intent(message):
-            looked = await lookup(message, caller_mod.from_request(request, subject))
+        outcome = prefetched
+        if outcome is None and request is not None and lookup_intent(message):
+            outcome = await prefetch(message, caller_mod.from_request(request, subject))
+        if outcome is not None:
+            looked = render_outcome(outcome)
             if looked:
                 text = f"{looked}\n\n{text}"
+            tools = [outcome]
     except Exception as exc:  # the offline path must always answer
         logger.warning("offline lookup skipped (%s)", type(exc).__name__)
-    return text
+    return text, tools
 
 
 @router.post("/feedback", summary="Attach explicit feedback to one assistant answer")
@@ -558,6 +589,97 @@ async def ai_chat_feedback(
 
     record_label(str(body.output_event_id), body.label)
     return {"recorded": True, "feedback_event_id": event_id}
+
+
+async def warm_chat_prefix() -> dict[str, Any]:
+    """Evaluate the fixed opening of every chat prompt once, so the first real turn reuses it.
+
+    The system prompt and the rules are byte-identical on every turn and open the
+    prompt, so Ollama's KV cache can serve them: ~724 estimated tokens, ~61 s of
+    prefill at the owner's measured 11.8 tokens/s that the first person otherwise
+    waits through. Runs through the gateway like any model call. Local first leg
+    only: otherwise it does nothing, so it can never spend on a hosted vendor.
+    Opt-in (``CHAT_WARM_PREFIX``); never raises.
+    """
+    if not latency.local_profile():
+        return {"warmed": False, "reason": "first leg is not local"}
+    started = time.monotonic()
+    try:
+        from ai.assistant.knowledge import rules_block
+        from brain.llm_agent import _CHAT_SYSTEM_PROMPT, make_chat_agent
+
+        agent = make_chat_agent(operator="platform:warmup")
+        messages = [
+            {"role": "system", "content": _CHAT_SYSTEM_PROMPT},
+            {"role": "system", "content": rules_block()},
+            {"role": "user", "content": "Reply with the single word ready."},
+        ]
+        _text, error = await agent._call_gateway(messages, update_history=False)
+    except Exception as exc:
+        return {"warmed": False, "reason": type(exc).__name__}
+    return {"warmed": error is None, "seconds": round(time.monotonic() - started, 2), "reason": error}
+
+
+_warm_task: asyncio.Task[Any] | None = None
+
+
+def _start_prefix_warm_once() -> None:
+    """With ``CHAT_WARM_PREFIX=true``, warm the prompt prefix once per process.
+
+    Started when the chat page first asks for status, so the model reads the
+    fixed opening of the prompt while the person is still typing. A hook in
+    ``app.py`` was avoided on purpose: that module's coverage run is the whole
+    suite. Never raises, never blocks the response.
+    """
+    global _warm_task
+    if _warm_task is not None or not latency.warm_enabled():
+        return
+    try:
+        _warm_task = asyncio.get_running_loop().create_task(warm_chat_prefix(), name="chat-warm-prefix")
+    except RuntimeError:
+        _warm_task = None
+
+
+def _turn_timing(agent: Any, *, started: float, first_delta: float | None, mode: str) -> dict[str, Any]:
+    """What this turn cost, for the ``done`` frame, the UI and ``GET /api/chat/status``.
+
+    ``first_token_ms`` is what the person waited (request to first text);
+    ``gateway_first_chunk_ms`` is the same measured at the model call, so the two
+    show how much of the wait was before the model was asked. ``prompt_tokens``
+    is the count the model server REPORTED, None when it did not.
+    """
+    from ai.assistant import latency
+
+    response = getattr(agent, "last_response", None)
+    now = time.monotonic()
+    timing = {
+        "first_token_ms": None if first_delta is None else round((first_delta - started) * 1000, 1),
+        "total_ms": round((now - started) * 1000, 1),
+        "gateway_first_chunk_ms": getattr(response, "time_to_first_chunk_ms", None),
+        "prompt_tokens": (getattr(response, "tokens_in", 0) or None) if response is not None else None,
+        "tokens_out": (getattr(response, "tokens_out", 0) or None) if response is not None else None,
+        "leg": (
+            {"provider": getattr(response, "provider", None), "model": getattr(response, "model", None)}
+            if response is not None
+            else None
+        ),
+        "profile": "local" if latency.local_profile() else "full",
+    }
+    try:
+        latency.record_turn(
+            provider=getattr(response, "provider", None),
+            model=getattr(response, "model", None),
+            local=getattr(response, "provider", None) == "ollama",
+            prompt_tokens=timing["prompt_tokens"],
+            first_token_ms=timing["first_token_ms"],
+            total_ms=timing["total_ms"],
+            tokens_out=timing["tokens_out"],
+            mode=mode,
+            profile=timing["profile"],
+        )
+    except Exception:  # a metric never fails a turn
+        logger.debug("chat latency record failed", exc_info=True)
+    return timing
 
 
 @router.post("/stream", summary="Stream a message from the AI assistant")
@@ -618,12 +740,16 @@ async def ai_chat_stream(
         # First frame, before any model work: where this turn is saved, so a
         # client that leaves can come back to it (GET /api/chat/conversations/{id}).
         yield encode({"type": "status", "state": "accepted", **turn.frame()})
+        started = time.monotonic()
+        first_delta: float | None = None
         try:
             if not await asyncio.to_thread(routing.can_answer, "reasoning"):
                 status_now = await asyncio.to_thread(routing.routing_status)
-                offline_reply = await _fallback_reply(body.message, request, user.sub)
+                offline_reply, offline_tools = await _fallback_turn(body.message, request, user.sub)
                 notice = status_now.get("detail") or routing.NO_MODEL_HELP
-                await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
+                await turn.finish(
+                    user.sub, text=offline_reply, status="complete", mode="offline", notice=notice, tools=offline_tools
+                )
                 experience_event_id = await asyncio.to_thread(
                     service.record_component_experience_output,
                     tenant_id=user.sub,
@@ -650,7 +776,7 @@ async def ai_chat_stream(
                         "grounded": True,
                         "notice": notice,
                         "images_seen": False if images else None,
-                        "tools": [],
+                        "tools": offline_tools,
                         "experience_event_id": experience_event_id,
                         **turn.frame(),
                     }
@@ -658,6 +784,22 @@ async def ai_chat_stream(
                 return
 
             yield encode({"type": "status", "state": "working"})
+            # The card does not wait for the model (ai/generative_ui/chat_cards.py):
+            # the deterministic selector's lookup runs beside it and is sent as a
+            # `card` frame the moment it is read.
+            from ai.generative_ui.chat_cards import card_note
+            from ai.generative_ui.chat_cards import merge as merge_cards
+            from ai.generative_ui.chat_cards import prefetch as prefetch_card
+            from ai.generative_ui.chat_cards import settle as settle_card
+
+            # One selector decides both the card and the note the model is given
+            # about it, so its text never argues with a card it cannot see.
+            turn_context = "\n\n".join(part for part in (card_note(body.message), hub_context) if part)
+            card_task: asyncio.Task[Any] = asyncio.create_task(
+                prefetch_card(body.message, caller_mod.from_request(request, user.sub)),
+                name=f"chat-card:{user.sub}",
+            )
+            card_pending: asyncio.Task[Any] | None = card_task  # cleared once its frame is sent
             agent, key = _agent_for_turn(turn, session_key)
             lock = _agent_locks.setdefault(key, asyncio.Lock())
             queue: asyncio.Queue[str] = asyncio.Queue()
@@ -681,7 +823,7 @@ async def ai_chat_stream(
                                 agent,
                                 message,
                                 images,
-                                extra_context=hub_context,
+                                extra_context=turn_context,
                                 caller=caller_mod.from_request(request, user.sub),
                                 emit=emit,
                             ),
@@ -698,15 +840,25 @@ async def ai_chat_stream(
                             notice="The model stream stopped before it completed.",
                         )
                         return "partial", exc
-                    offline_reply = await _fallback_reply(body.message, request, user.sub)
+                    offline_reply, offline_tools = await _fallback_turn(
+                        body.message, request, user.sub, prefetched=await settle_card(card_task)
+                    )
                     notice = timeout_notice(exc)
-                    await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
-                    return "offline", (offline_reply, notice)
+                    await turn.finish(
+                        user.sub,
+                        text=offline_reply,
+                        status="complete",
+                        mode="offline",
+                        notice=notice,
+                        tools=offline_tools,
+                    )
+                    return "offline", (offline_reply, notice, offline_tools)
                 if reply is None:
                     await turn.finish(
                         user.sub, text="", status="failed", notice="The model stream returned no response."
                     )
                 else:
+                    reply_tools = merge_cards(list(reply.tools), await settle_card(card_task))
                     await turn.finish(
                         user.sub,
                         text=reply.text,
@@ -715,36 +867,64 @@ async def ai_chat_stream(
                         provider=reply.provider,
                         model=reply.model,
                         notice=reply.notice,
-                        tools=list(reply.tools),
+                        tools=reply_tools,
                     )
-                return "model", reply
+                    return "model", (reply, reply_tools)
+                return "model", (reply, [])
 
             task = asyncio.create_task(invoke(), name=f"chat-stream:{user.sub}")
             # Kept until it finishes: if the client leaves, the turn still
             # completes and is saved (page audit C-02).
             _BACKGROUND_TURNS.add(task)
             task.add_done_callback(_BACKGROUND_TURNS.discard)
+            beat = latency.heartbeat_s()
             while not task.done() or not queue.empty():
+                if card_pending is not None and card_pending.done():
+                    early = None if card_pending.cancelled() or card_pending.exception() else card_pending.result()
+                    card_pending = None
+                    if early is not None and early.get("ui"):
+                        yield encode({"type": "card", "tool": early})
+                    continue
                 if not queue.empty():
                     piece = queue.get_nowait()
                     emitted.append(piece)
+                    first_delta = first_delta or time.monotonic()
                     yield encode({"type": "delta", "text": piece})
                     continue
 
                 next_piece = asyncio.create_task(queue.get())
+                waiting = {next_piece, task} | ({card_pending} if card_pending is not None else set())
                 try:
                     done, _pending = await asyncio.wait(
-                        {next_piece, task},
+                        waiting,
                         return_when=asyncio.FIRST_COMPLETED,
+                        # A slow local model is silent through its whole prefill
+                        # (measured: minutes). A frame every few seconds keeps the
+                        # connection and the person informed; it carries no text.
+                        timeout=beat if beat > 0 and first_delta is None else None,
                     )
                 except asyncio.CancelledError:
                     # The client left. The turn is NOT cancelled: it finishes
                     # and saves its answer for the client to fetch.
                     next_piece.cancel()
                     raise
+                if not done:
+                    next_piece.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await next_piece
+                    yield encode(
+                        {
+                            "type": "status",
+                            "state": "waiting",
+                            "elapsed_s": round(time.monotonic() - started, 1),
+                            "detail": "The model is reading the question; the first words have not arrived yet.",
+                        }
+                    )
+                    continue
                 if next_piece in done:
                     piece = next_piece.result()
                     emitted.append(piece)
+                    first_delta = first_delta or time.monotonic()
                     yield encode({"type": "delta", "text": piece})
                 else:
                     next_piece.cancel()
@@ -762,12 +942,13 @@ async def ai_chat_stream(
                             else "The model stream stopped before it completed."
                         ),
                         "partial": True,
+                        "timing": _turn_timing(agent, started=started, first_delta=first_delta, mode="partial"),
                         **turn.frame(),
                     }
                 )
                 return
             if outcome == "offline":
-                offline_reply, notice = value
+                offline_reply, notice, offline_tools = value
                 experience_event_id = await asyncio.to_thread(
                     service.record_component_experience_output,
                     tenant_id=user.sub,
@@ -794,14 +975,15 @@ async def ai_chat_stream(
                         "grounded": True,
                         "notice": notice,
                         "images_seen": False if images else None,
-                        "tools": [],
+                        "tools": offline_tools,
                         "experience_event_id": experience_event_id,
+                        "timing": _turn_timing(agent, started=started, first_delta=first_delta, mode="offline"),
                         **turn.frame(),
                     }
                 )
                 return
 
-            reply = value
+            reply, reply_tools = value
             if reply is None:
                 yield encode(
                     {
@@ -850,8 +1032,9 @@ async def ai_chat_stream(
                     "grounded": reply.grounded,
                     "notice": reply.notice,
                     "images_seen": reply.images_seen,
-                    "tools": list(reply.tools),
+                    "tools": reply_tools,
                     "experience_event_id": experience_event_id,
+                    "timing": _turn_timing(agent, started=started, first_delta=first_delta, mode=reply.mode),
                     **turn.frame(),
                 }
             )
@@ -963,7 +1146,103 @@ async def delete_conversation(
     key = f"{user.sub}:conv:{conversation_id}"
     _agents.pop(key, None)
     _agent_locks.pop(key, None)
+    try:  # the pins already read as absent once their turns are gone; this removes the rows
+        await asyncio.to_thread(_workspace().forget_conversation, user.sub, conversation_id)
+    except Exception as exc:
+        logger.warning("chat: pins of a deleted conversation were not removed (%s)", type(exc).__name__)
     return {"deleted": True, "conversation_id": conversation_id}
+
+
+# ── card interaction audit (ai/generative_ui/events.py) ──────────────────────
+
+
+@router.post(
+    "/ui-events",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Record what you did with a card (enumerated values and ids only)",
+)
+async def record_ui_event(request: Request, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    from pydantic import ValidationError
+
+    from ai.generative_ui.events import UIEvent, allow, write
+
+    try:
+        event = UIEvent.model_validate(await request.json())
+    except (ValidationError, ValueError) as exc:
+        # The body names no field values back: a refused value may be what must not be stored.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Refused: enumerated values and ids only."
+        ) from exc
+    if not allow(user.sub):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many card events this minute; this one was not recorded.",
+        )
+    return {"recorded": await asyncio.to_thread(write, user.sub, event)}
+
+
+# ── pinned-card workspace (ai/generative_ui/workspace.py) ────────────────────
+
+_ID_PATTERN = r"^[A-Za-z0-9_-]{1,40}$"
+
+
+def _workspace() -> Any:
+    """The pinned-card store. A function so tests can inject one."""
+    from ai.generative_ui.workspace import default_store
+
+    return default_store()
+
+
+class PinCreate(BaseModel):
+    """Which saved card to pin. The owner is the token's subject, never a field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str = Field(pattern=_ID_PATTERN)
+    message_id: str = Field(pattern=_ID_PATTERN)
+    tool_index: int = Field(ge=0, le=15)
+
+
+def _pin_not_found() -> HTTPException:
+    # Someone else's card and a missing one answer identically.
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such card to pin.")
+
+
+@router.get("/workspace/pins", summary="Your pinned cards, each re-read from its saved turn")
+async def list_pins(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    store = _workspace()
+    pins = await _store_call(store.list_for, user.sub)
+    return {"pins": [p.as_dict() for p in pins]}
+
+
+@router.post("/workspace/pins", status_code=status.HTTP_201_CREATED, summary="Pin a card from one of your saved turns")
+async def create_pin(body: PinCreate, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    from ai.generative_ui.workspace import PinLimitReached
+
+    store = _workspace()
+
+    def _pin() -> Any:
+        try:
+            return store.pin(
+                user.sub, conversation_id=body.conversation_id, message_id=body.message_id, tool_index=body.tool_index
+            )
+        except PinLimitReached as exc:  # a refusal, not an outage: raised as HTTP so _store_call passes it on
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+
+    pin = await _store_call(_pin)
+    if pin is None:
+        raise _pin_not_found()
+    return pin.as_dict()
+
+
+@router.delete(
+    "/workspace/pins/{pin_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Unpin one of your pinned cards"
+)
+async def delete_pin(pin_id: str, user: TokenPayload = Depends(get_current_user)) -> Response:
+    store = _workspace()
+    if not await _store_call(store.unpin, user.sub, pin_id[:40]):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pin not found.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/history", summary="Clear conversation history for a session")
@@ -1057,6 +1336,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
     llm_error = await asyncio.to_thread(_agent_importable)
     llm_available = llm_error is None
 
+    _start_prefix_warm_once()
     # Count active sessions for this user
     user_sessions = [k for k in _agents if k.startswith(f"{user.sub}:") or k == user.sub]
 
@@ -1079,6 +1359,9 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "streaming": True,
+        # Measured on this process: time to first token, prompt tokens and the
+        # answering leg of recent turns, and the prompt profile in force.
+        "latency": latency.snapshot(),
         "fallback": fallback,
         # The chat profile this caller gets, decided from the token's role
         # (ai/assistant/conversations.py::profile_for_role), never by the client.

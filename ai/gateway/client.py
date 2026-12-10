@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import os
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -305,11 +306,35 @@ def breaker_key(leg: ChainLeg) -> str:
     return f"{leg.provider}:{leg.model}" if leg.provider == LOCAL_PROVIDER else leg.provider
 
 
-def _leg_budget(request: ModelRequest, remaining: float, has_next: bool) -> float:
+#: Seconds a HOSTED leg may use while a later leg can still answer, for a
+#: request that set a per-leg cap (chat). A hosted API that is up answers in a
+#: few seconds; one that hangs (blackholed host, DNS stall) otherwise spends the
+#: whole per-leg cap -- 60 s, three hosted legs in a row -- before the local
+#: model is tried. ``CHAT_HOSTED_FIRST_BYTE_S`` overrides; 0 removes the cap.
+DEFAULT_HOSTED_LEG_CAP_S = 12.0
+
+
+def hosted_leg_cap_s() -> float | None:
+    raw = (os.getenv("CHAT_HOSTED_FIRST_BYTE_S", "") or "").strip()
+    if not raw:
+        return DEFAULT_HOSTED_LEG_CAP_S
+    try:
+        value = float(raw)
+    except ValueError:
+        return DEFAULT_HOSTED_LEG_CAP_S
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def _leg_budget(request: ModelRequest, remaining: float, has_next: bool, leg: ChainLeg | None = None) -> float:
     """Seconds this leg may use: the per-leg cap only while a later leg can answer."""
     if request.leg_timeout_s is None or not has_next:
         return remaining
-    return min(remaining, float(request.leg_timeout_s))
+    cap = float(request.leg_timeout_s)
+    if leg is not None and leg.provider != LOCAL_PROVIDER:
+        hosted = hosted_leg_cap_s()
+        if hosted is not None:
+            cap = min(cap, hosted)
+    return min(remaining, cap)
 
 
 def _leg_sees_images(provider: Any, model: str) -> bool:
@@ -507,7 +532,7 @@ class GatewayClient:
                 kwargs: dict[str, Any] = {
                     "model": leg.model,
                     "prompt": request.prompt,
-                    "timeout_s": max(0.001, _leg_budget(request, remaining, self._has_next(chain_legs, index))),
+                    "timeout_s": max(0.001, _leg_budget(request, remaining, self._has_next(chain_legs, index), leg)),
                 }
                 if request.images:
                     kwargs["images"] = request.images
@@ -895,7 +920,7 @@ class GatewayClient:
             # While a later leg can still answer, this one gets only its cap.
             # The adapter applies it as its read timeout, so it bounds the wait
             # for the first token; after that the no-splice rule below holds.
-            remaining = _leg_budget(request, remaining, has_next)
+            remaining = _leg_budget(request, remaining, has_next, leg)
 
             if getattr(provider, "supports_streaming", False):
                 kwargs: dict[str, Any] = {

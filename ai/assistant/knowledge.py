@@ -612,18 +612,63 @@ def brief_max_chars() -> int:
     return max(floor, min(MAX_BRIEF_CHARS, value))
 
 
+_ABOUT_MODELS = re.compile(r"\b(?:models?|providers?|routing|answering|llm|ollama|vision|gguf|chain)\b", re.IGNORECASE)
+
+
+def compact_brief(question: str, *, max_chars: int) -> str:
+    """The small brief a LOCAL model is sent: the rules, then what the question matches.
+
+    The full brief is ~14,000 characters (~3,500 tokens); at the 11.8 tokens/s
+    prefill measured on the owner's CPU sandbox that is ~5 minutes before the
+    first word. This one is the rules (verbatim, first, so the prefix is
+    byte-identical on every turn) plus up to three matching pages and as many
+    ranked facts as fit ``max_chars``. Nothing is cut mid-item; an item that does
+    not fit is dropped. It answers from what it holds or says it does not know,
+    which is what the rules already require.
+    """
+    out = [rules_block()]
+    used = len(out[0])
+    pages = pages_matching(question, limit=3)
+    if pages:
+        block = "## Relevant pages\n" + "\n".join(f"- {p['path']} — {p['label']}" for p in pages)
+        if used + 2 + len(block) <= max_chars:
+            out.append(block)
+            used += 2 + len(block)
+    # The live routing (~95 tokens) only for a question about the models: it is
+    # what "which model is answering me?" needs, and nothing else does.
+    if _ABOUT_MODELS.search(question or ""):
+        routing = routing_facts()
+        if routing and used + 2 + len(routing) <= max_chars:
+            out.append(routing)
+            used += 2 + len(routing)
+    facts = gated_facts()
+    for fact in rank(question, facts, limit=len(facts)) if question else []:
+        text = fact.text()
+        if used + 2 + len(text) > max_chars:
+            continue
+        out.append(text)
+        used += 2 + len(text)
+    return "\n\n".join(out)
+
+
 def chat_brief(question: str = "") -> str:
-    """The brief one chat turn is sent, sized to the turn.
+    """The brief one chat turn is sent, sized to the turn and to the model.
 
     Small talk ("hi", "thanks", "bye" — ``ai.assistant.turn_kind``) gets the
     rules only: the honesty rules still apply, the page list and facts would
-    cost thousands of prompt tokens to answer a greeting. Every other turn gets
-    ``platform_brief`` within ``CHAT_BRIEF_MAX_CHARS``.
+    cost thousands of prompt tokens to answer a greeting. When the first model
+    the chain would try is local (``ai.assistant.latency.local_profile``) every
+    other turn gets ``compact_brief``. Otherwise ``platform_brief`` within
+    ``CHAT_BRIEF_MAX_CHARS``.
     """
+    from ai.assistant import latency
     from ai.assistant.turn_kind import is_small_talk
 
     if is_small_talk(question):
         return rules_block()
+    if latency.local_profile():
+        floor = len(rules_block())
+        return compact_brief(question, max_chars=max(floor, min(brief_max_chars(), latency.local_brief_max_chars())))
     return platform_brief(question, max_chars=brief_max_chars())
 
 
@@ -648,6 +693,7 @@ def facts_matching(question: str, *, limit: int = 1) -> list[Section]:
 
 
 __all__ = [
+    "compact_brief",
     "BRIEF_MAX_CHARS_ENV",
     "DOC_SOURCES",
     "MAX_BRIEF_CHARS",

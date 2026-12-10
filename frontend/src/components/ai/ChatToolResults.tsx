@@ -11,12 +11,17 @@
  * bar and says when it is stale, because committed history is months old.
  */
 import React from 'react';
+import { GenUICard, cardFor } from '../chat/core/genui/GenUICard';
 
 export interface ChatToolOutcome {
   tool: string;
   ok: boolean;
   data?: Record<string, unknown> | null;
   error?: string | null;
+  /** The server-built ui/1.0 card (ai/generative_ui). Re-validated before it is drawn. */
+  ui?: unknown;
+  /** "selector" when the deterministic selector ran it before the model answered. */
+  source?: string;
 }
 
 const LABELS: Record<string, string> = {
@@ -139,11 +144,17 @@ function Body({ outcome }: { outcome: ChatToolOutcome }) {
   return null;
 }
 
-const ChatToolResults: React.FC<{ tools?: ChatToolOutcome[] }> = ({ tools }) => {
+/** The saved turn these outcomes belong to; with it, a card can be pinned. */
+export interface ChatToolPinContext { conversationId: string; messageId: string }
+
+const ChatToolResults: React.FC<{ tools?: ChatToolOutcome[]; pin?: ChatToolPinContext }> = ({ tools, pin }) => {
   if (!tools || tools.length === 0) return null;
   return (
     <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-2)' }}>
       {tools.map((t, i) => {
+        // A valid registered card replaces the plain summary; anything else keeps it.
+        const card = cardFor(t);
+        if (card) return <GenUICard key={`${card.id}-${i}`} card={card} pinTarget={pin ? { ...pin, toolIndex: i } : undefined} />;
         const label = LABELS[t.tool] ?? t.tool;
         const s = (t.data?.summary ?? {}) as Record<string, unknown>;
         const name = `Looked up: ${label}${s.symbol ? ` ${String(s.symbol)}` : ''}`;

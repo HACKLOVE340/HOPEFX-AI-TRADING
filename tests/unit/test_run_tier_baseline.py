@@ -8,7 +8,10 @@ import json
 import pytest
 
 from ai.evals import model_eval as me
-from ai.evals.model_eval_set import FROZEN_SUITE_SHA256, build_suite
+
+# The active suite is the 2026-12-08 re-freeze (citation lines only; see that module).
+from ai.evals.model_eval_set_2026_12_08 import V1_FROZEN_SUITE_SHA256 as FROZEN_SUITE_SHA256
+from ai.evals.model_eval_set_2026_12_08 import build_v1_suite as build_suite
 from ai.gateway.tiers import CPU, ModelState, ModelTier, TierModel, TierRegistry
 from scripts import run_tier_baseline as r
 

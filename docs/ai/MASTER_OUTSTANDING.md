@@ -105,6 +105,35 @@ array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
 
+## Generative UI slices 1–2 — 2026-12-08 (branch `claude/genui-charts`)
+
+Built on `claude/chat-latency` (merged in). Detail and measurements:
+`docs/ai/GENERATIVE_UI.md`. Status of the audit items below:
+
+* ~~Typed descriptor, registry, validator, renderer with text fallback~~ — built.
+  `ai/generative_ui/` (`ui/1.0`, 15 typed components) and `frontend/.../chat/core/genui/`.
+  The rendered components are MetricCard, StatusPanel, DataTable, ReportViewer,
+  ChartPanel and the carousel. The user chat and `/admin/assistant` both draw them.
+* ~~Two tool-protocol leaks~~ — fixed test-first (`test_tool_protocol_never_leaks.py`).
+* Small-model tool-call reliability: **still UNMEASURED**.
+  - The llama3.2:1b and qwen2.5-1.5B runs were OOM-killed on this box, and the
+    downloaded weights were lost.
+  - Selection is deterministic and measured instead: 43/44 on the frozen cases
+    and 8/10 on an independent holdout.
+  - One selector now decides both the card and the local model's lookup protocol.
+  - The card adds one ~35-token note to the prompt. Local card turns measure
+    1,189–1,508 estimated tokens, inside the latency branch's 1,600 ceiling but
+    above the brief's 1,000.
+* Built: the owner-scoped pinned-card workspace (references, re-validated and marked
+  stale on read) and the content-free `AI_UI_EVENT` audit. Both were verified
+  live.
+* Open: slices 3–5.
+  - model-evaluation, backtest and equity cards and their read-only tools;
+  - the floating panel bound to `api/admin_jobs.py`;
+  - the governed operations (ConfirmationCard / InteractiveForm under ADR 0059/0060);
+  - the §17 documents, the AC table and the §15 scenarios.
+* ADR 0074 (code-run) stays out of this work.
+
 ## Generative UI audit — 2026-12-07 (read-only)
 
 `docs/audit/plans/2026-12-07-generative-ui-audit.md` answers the specification's §20 first step from the

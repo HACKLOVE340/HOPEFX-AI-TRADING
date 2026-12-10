@@ -45,8 +45,11 @@ def test_parse_tool_call_flags_invalid_json_as_malformed():
 
 
 def test_parse_tool_call_does_not_treat_a_json_array_as_a_call():
-    # Only a `{...}` object is a tool call; anything else is ordinary model text.
-    assert agentic.parse_tool_call("<tool_call>[1, 2]</tool_call>") is None
+    # Only a `{...}` object is a tool call. A tag around anything else used to
+    # count as ordinary model text and was shown and saved verbatim (Generative
+    # UI audit §4); it is now malformed: refused, never shown, never run.
+    call = agentic.parse_tool_call("<tool_call>[1, 2]</tool_call>")
+    assert call is not None and call.get("malformed") is True and call["tool"] == ""
 
 
 def test_resolve_accepts_short_and_full_names_and_rejects_unknown():

@@ -145,9 +145,10 @@ Errors before the stream starts (plain JSON, not NDJSON):
 |---|---|---|
 | `status` | `state: "accepted"`, `conversation_id`, `user_message_id`, `reply_message_id`, `persisted`, `unsaved_reason` | First frame, sent before any model work. Show the user's message as saved; remember the ids. `persisted: false` means the conversation store could not be reached: the turn is still answered but will not be in the list (`unsaved_reason` says why). |
 | `status` | `state: "working"` | A model is being asked (not sent when no model is reachable). Show a working indicator. |
+| `status` | `state: "waiting"`, `elapsed_s`, `detail` | The model has produced no word yet; sent every `CHAT_HEARTBEAT_S` (default 5 s) until the first `delta`. Carries no text. A slow CPU model is silent through its whole prefill, so this is what tells the person (and a proxy) the stream is alive. Show `elapsed_s`. |
 | `delta` | `text` | Append to the answer. |
-| `done` | `response`, `mode`, `provider`, `model`, `grounded`, `notice`, `images_seen`, `tools`, `experience_event_id`, `session_id`, plus the `status` ids | The turn is finished. `response` is the whole answer. |
-| `error` | `message`, `partial: true`, plus the `status` ids | The model stopped after streaming part of an answer. What was streamed is saved with status `partial`. |
+| `done` | `response`, `mode`, `provider`, `model`, `grounded`, `notice`, `images_seen`, `tools`, `experience_event_id`, `session_id`, `timing`, plus the `status` ids | The turn is finished. `response` is the whole answer. `timing` is what the server measured: `first_token_ms` (request to first word, what the person waited), `total_ms`, `gateway_first_chunk_ms`, `prompt_tokens` (the count the model server reported, `null` if it did not), `tokens_out`, `leg` (`provider`/`model` that answered) and `profile` (`local` = the compact prompt was used). |
+| `error` | `message`, `partial: true`, `timing`, plus the `status` ids | The model stopped after streaming part of an answer. What was streamed is saved with status `partial`; a client keeps the words it already has and shows `message` beside them rather than replacing them. |
 
 `mode` says who answered and must be shown:
 
@@ -241,16 +242,104 @@ prefix caching on, as Ollama does.
 Generation ran at about 2.5 tokens/s on this box. The prompt, not the reply,
 is what made "hi" take minutes.
 
+### Local-model profile (2026-12-07, "model stream stopped before it completed within 90s")
+
+Reported on a 6-core box: llama3.2:1b, `num_ctx` 4096, prefill ~11.8 prompt
+tokens/s, decode ~8 tokens/s, one 6-word generate 7.97 s. The cause was the
+prompt, not the model: one grounded user turn was ~4,300 estimated tokens and a
+SuperAdmin turn ~4,600 (a modelled 366-390 s of prefill, and past `num_ctx`, so
+Ollama silently dropped the front of the prompt), against a 90 s deadline.
+
+The figures below are from a real-socket Ollama stub behind the real route,
+gateway and `OllamaAdapter` (`tests/support/fake_ollama.py`,
+`python scripts/measure_chat_latency.py`; raw numbers in
+`docs/audit/evidence/chat-latency-2026-12-07.json`). Tokens are chars/4
+estimates and seconds are arithmetic at the owner's 11.8 tokens/s. **They are not
+a measurement of any real machine**; confirm on the box with `timing` on the
+`done` frame, which is measured.
+
+Development-like regime (the full assistant corpus is admitted):
+
+| Turn | Prompt tokens before | after | Modelled cold prefill before | after | Modelled with the prefix cached before | after |
+|---|---|---|---|---|---|---|
+| Platform question (user) | 4,324 | 902 | 366 s | 76 s | 366 s | 76 s |
+| Same conversation, 2nd turn | 4,338 | 1,074 | 368 s | 91 s | 326 s | 30 s |
+| Lookup question (needs a tool) | 4,319 | 1,347 | 366 s | 114 s | 325 s | 53 s |
+| SuperAdmin question (hub context) | 4,596 | 1,174 | 390 s | 100 s | 250 s | 37 s |
+| SuperAdmin 2nd turn | 4,555 | 1,370 | 386 s | 116 s | 345 s | 55 s |
+| Greeting | 726 | 726 | 62 s | 62 s | 20 s | 0 s |
+
+Where the corpus is not admitted (production without an approver) the old prompt
+was already ~1,250-1,540 tokens (105-131 s cold) and is now 790-1,180 (67-100 s cold). A
+modelled cold prefill above 90 s is still a timeout on a first turn: the fixed
+opening of every prompt (system prompt 484 tokens, rules 240) is ~61 s of that
+on this box, which is what `CHAT_WARM_PREFIX` and Ollama's prefix cache remove
+for every turn after the first. **A cold first turn on this box is still over the 90 s deadline for
+questions that need the lookup tools and for a SuperAdmin turn with hub context
+(100-116 s modelled).** What brings those inside it is the prefix being warm
+(30-55 s) or a faster CPU / smaller system prompt, not more brief trimming.
+The 1,940-character chat system prompt (484 estimated tokens, ~41 s of every
+cold start) is pinned by `test_chat_system_prompt_is_never_evicted.py` and was
+not shortened: an owner decision (below).
+
+What changed, in the order it matters:
+
+1. **A local first leg gets a compact prompt** (`ai.assistant.latency.local_profile()`:
+   the first leg of the reasoning chain is `ollama`; `CHAT_LOCAL_PROFILE=0` forces
+   the old prompt, `=1` forces the new). The platform reference is the rules plus
+   up to three matching pages and the ranked facts that fit
+   `CHAT_LOCAL_BRIEF_MAX_CHARS` (default 2400) instead of ~14,000 characters. A
+   hosted first leg is unchanged.
+2. **Tools only on turns that can use them** on a local model: a question naming
+   a balance, risk, drawdown, position, price or chart, platform health or
+   incidents (`latency.needs_lookup`) gets them; others do not (a tool block is
+   ~390 estimated tokens, ~33 s of prefill). A shorter tool protocol would save
+   ~170 more tokens on lookup turns; it was written and not shipped, because
+   `ai/assistant/agentic.py` is paired in the pre-commit coverage gate with
+   `test_model_eval_v2.py`, which already fails on `origin/main` (frozen
+   citation `risk/manager.py:2051` no longer holds), and the frozen eval cites
+   line numbers in `agentic.py`.
+3. **A stable prefix.** The rules block, byte-identical every turn, is sent right
+   after the system prompt, ahead of the growing history, so it joins the prefix
+   Ollama's KV cache can reuse (before: only the 1,940-character system prompt
+   was shared between turns).
+4. **Ollama is asked the same thing every call**: `num_ctx` 4096 (changing it
+   between calls reloads the model and drops the cache), `keep_alive` 30m (its
+   own default unloads after 5 minutes) and, on the streaming chat path, a
+   `num_predict` of 400 (~50 s of decode at 8 tokens/s). `OLLAMA_NUM_CTX`,
+   `OLLAMA_KEEP_ALIVE` and `OLLAMA_NUM_PREDICT` override; `OLLAMA_NUM_PREDICT=0`
+   removes the cap. This is a fixed ceiling, not a deadline-aware one.
+5. **Heartbeats.** A `waiting` status frame every `CHAT_HEARTBEAT_S` until the first word.
+6. **A hosted leg that hangs is capped.** While a later leg can answer, a hosted
+   leg gets at most `CHAT_HOSTED_FIRST_BYTE_S` (default 12 s) instead of the whole
+   `CHAT_LEG_TIMEOUT_S` (60 s): three hung hosted legs used to spend 180 s of an
+   85 s turn before local was tried; now 36 s, leaving 49 s. An unusable hosted
+   leg (egress policy unsaved or `local_only`, or no key) was already skipped
+   instantly (0 s, measured) and is unchanged; hosted models stay blocked until a
+   superadmin saves the egress policy (MASTER_OUTSTANDING A22).
+7. **Measured, visible.** `done.timing` (above), the UI line "Answered by
+   ollama . llama3.2:1b . first words 12 s . 1,050 prompt tokens", the
+   "Still reading your question... N s" line while waiting, and a `latency` block
+   in `GET /api/chat/status` (last turn, median time to first token of the last 20
+   turns, the profile in force, `num_ctx`, heartbeat and hosted cap).
+8. **Opt-in `CHAT_WARM_PREFIX=true`**: the first `GET /api/chat/status` of a
+   process starts one one-word generate in the background that evaluates the
+   system prompt and rules, so the first person does not pay for them. Local first
+   leg only; it never calls a hosted vendor.
+
+The 90 s cap was not raised.
+
 ### Owner runbook: a CPU-only sandbox (Manus or similar) with Ollama
 
 ```env
 LOCAL_MODEL_AUTOSTART=true
 LOCAL_MODEL_NAMES=llama3.2:3b        # smallest model that answered usefully here; 1b/0.5b are faster and weaker
 OLLAMA_MODEL=llama3.2:3b
-OLLAMA_NUM_CTX=8192                  # the brief alone is ~3.5k tokens; Ollama's smaller default context can silently cut it
+OLLAMA_NUM_CTX=4096                  # default; the compact local prompt is ~1-1.4k tokens. Raise only with CHAT_LOCAL_PROFILE=0 and the full brief
 OLLAMA_NUM_PREDICT=256               # caps reply length so a slow CPU finishes inside the deadline
 OLLAMA_KEEP_ALIVE=30m                # keeps the model loaded between turns
-CHAT_BRIEF_MAX_CHARS=4000            # ~1k tokens of platform reference instead of ~3.5k
+CHAT_BRIEF_MAX_CHARS=4000            # full-prompt ceiling (hosted first leg, or CHAT_LOCAL_PROFILE=0); the local profile uses CHAT_LOCAL_BRIEF_MAX_CHARS
+CHAT_WARM_PREFIX=true                # evaluate the fixed prompt opening once at startup
 CHAT_TIMEOUT_S=120
 LOCAL_MODEL_PROBE_TTL_S=15
 ```

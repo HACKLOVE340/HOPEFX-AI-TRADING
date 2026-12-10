@@ -7921,10 +7921,13 @@ async def get_account_risk_snapshot(user: TokenPayload) -> dict[str, Any]:
     daily_pnl = float(getattr(account, "daily_pnl", 0.0) or 0.0)
 
     max_dd = 0.0
+    # 0.0 is also what an account with no equity curve reports; say which it is.
+    drawdown_measured = False
     history = broker.get_equity_history() if hasattr(broker, "get_equity_history") else []
     if history:
         values = [float(value) for _, value in history if value is not None]
         if len(values) >= 2:
+            drawdown_measured = True
             peak = values[0]
             for value in values:
                 peak = max(peak, value)
@@ -7943,6 +7946,7 @@ async def get_account_risk_snapshot(user: TokenPayload) -> dict[str, Any]:
         "daily_pnl": round(daily_pnl, 2),
         "daily_pnl_pct": round((daily_pnl / balance * 100) if balance > 0 else 0.0, 4),
         "max_drawdown": round(max_dd * 100, 3),
+        "drawdown_measured": drawdown_measured,
         "open_positions": open_count,
         "margin_used": round(margin_used, 2),
         "open_risk_pct": round((margin_used / equity * 100) if equity > 0 else 0.0, 3),

@@ -85,6 +85,34 @@ def recent_incidents(*, operator: str, limit: int = 10) -> dict[str, Any]:
     return _fetch(operator, "/api/status/incidents", {"limit": limit})
 
 
+def model_health(*, operator: str) -> dict[str, Any]:
+    """The prediction model's health and serving state from GET /api/ml/health.
+
+    The route also returns ``live_*`` figures computed over every user's closed
+    trades. They are not this user's, so they are removed before the result
+    reaches a card or a prompt.
+    """
+    out = _fetch(operator, "/api/ml/health")
+    result = out.get("result")
+    if isinstance(result, dict):
+        out["result"] = {k: v for k, v in result.items() if not str(k).startswith("live_")}
+    return out
+
+
+def trade_history(*, operator: str, limit: int = 20) -> dict[str, Any]:
+    """The signed-in user's own recent trades — ``GET /api/trading/history``."""
+    try:
+        limit = max(1, min(int(limit), 50))
+    except (TypeError, ValueError):
+        limit = 20
+    return _fetch(operator, "/api/trading/history", {"limit": limit})
+
+
+def equity_curve(*, operator: str) -> dict[str, Any]:
+    """The signed-in user's own equity curve — ``GET /api/trading/equity-curve``."""
+    return _fetch(operator, "/api/trading/equity-curve")
+
+
 def risk_status(*, operator: str) -> dict[str, Any]:
     """The user's risk snapshot — ``GET /api/trading/risk``, what the UI shows."""
     out = _fetch(operator, "/api/trading/risk")
@@ -235,6 +263,9 @@ __all__ = [
     "account_balance",
     "internal_research",
     "market_chart",
+    "model_health",
+    "trade_history",
+    "equity_curve",
     "platform_status",
     "recent_incidents",
     "risk_status",

@@ -207,6 +207,15 @@ class ComplianceManager:
         """
         self._log_audit("AI_STRATEGY", str(actor or "unknown"), "generate_strategy", data)
 
+    def log_assistant_ui_event(self, actor: str, data: dict[str, Any]) -> bool:
+        """Record one card interaction from the assistant chat (``ai/generative_ui/events.py``).
+
+        ``data`` holds enumerated values and ids only, never card content or
+        user text: the route's body model refuses anything else. Same writer and
+        chain as the other AI records.
+        """
+        return self._log_audit("AI_UI_EVENT", str(actor or "unknown"), str(data.get("event") or "ui_event"), data)
+
     # ── Audit log ─────────────────────────────────────────────────────────────
 
     def log_capability_invocation(self, entry: dict[str, Any]) -> bool:

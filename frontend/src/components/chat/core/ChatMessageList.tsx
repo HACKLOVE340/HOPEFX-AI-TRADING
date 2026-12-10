@@ -12,6 +12,7 @@ import ChatToolResults from '../../ai/ChatToolResults';
 import { NOTICE_SOURCES, type ProactiveNotice } from '../../ai/proactiveNotices';
 import { renderText } from './renderText';
 import type { ChatCard, ChatTurn, FeedbackLabel } from './types';
+import { waitingText } from '../../../lib/chatLatency';
 
 export interface ChatMessageListProps {
   turns: ChatTurn[];
@@ -22,10 +23,14 @@ export interface ChatMessageListProps {
   notices?: ProactiveNotice[];
   onDismissNotice?: (id: string) => void;
   sending?: boolean;
+  /** Seconds the model has been silent, when the server reports it (`waiting` frames). */
+  waitingS?: number;
   intro?: string;
   suggestions?: string[];
   onSuggestion?: (text: string) => void;
   compact?: boolean;
+  /** The saved conversation shown; with it, a finished reply's cards can be pinned. */
+  pinConversationId?: string | null;
 }
 
 const avatar: React.CSSProperties = {
@@ -35,7 +40,7 @@ const avatar: React.CSSProperties = {
 
 const ChatMessageList: React.FC<ChatMessageListProps> = ({
   turns, onFeedback, feedbackPending = null, notices = [], onDismissNotice,
-  sending = false, intro, suggestions, onSuggestion, compact,
+  sending = false, waitingS, intro, suggestions, onSuggestion, compact, pinConversationId,
 }) => {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   // The thumbs disappear once feedback is recorded; keyboard focus would fall
@@ -126,7 +131,13 @@ const ChatMessageList: React.FC<ChatMessageListProps> = ({
                 </div>
               )}
               {renderText(t.content)}
-              {!own && <ChatToolResults tools={t.tools} />}
+              {!own && (
+                <ChatToolResults
+                  tools={t.tools}
+                  pin={pinConversationId && t.serverMessageId && !t.streaming
+                    ? { conversationId: pinConversationId, messageId: t.serverMessageId } : undefined}
+                />
+              )}
               {/* An offline turn's content already ends with the offline
                   caveat and its servedBy line names the source; rendering
                   the notice too printed the same guidance twice. */}
@@ -137,7 +148,7 @@ const ChatMessageList: React.FC<ChatMessageListProps> = ({
               )}
               {!own && t.servedBy && (
                 <div style={{ marginTop: 'var(--sp-1)', fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
-                  Answered by {t.servedBy}
+                  Answered by {t.servedBy}{t.timingText ? ` · ${t.timingText}` : ''}
                 </div>
               )}
               {!own && t.experienceEventId && !t.failed && (
@@ -175,7 +186,7 @@ const ChatMessageList: React.FC<ChatMessageListProps> = ({
       {sending && (
         <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
           <div style={{ ...avatar, background: 'color-mix(in srgb, var(--info) 11%, var(--bg))' }}><Bot size="1em" aria-hidden /></div>
-          <span>Thinking…</span>
+          <span>{waitingText(waitingS)}</span>
         </div>
       )}
       <div ref={bottomRef} />

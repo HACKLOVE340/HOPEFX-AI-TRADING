@@ -100,6 +100,12 @@ export const SUPPORT_PANEL_LANE = 'support-panel';
  */
 export const MOBILE_NAV_LANE = 'ppic-mobile-nav';
 
+/** The ⌘K Search hint (`components/CommandPalette.tsx`), bottom-left. */
+export const PALETTE_HINT_LANE = 'palette-hint';
+
+/** A lane whose lower edge is within this distance of the viewport bottom is bottom-anchored. */
+export const BOTTOM_ANCHOR_PX = 96;
+
 /** The clearance a control keeps between itself and a lane it avoids, in px. */
 
 /**
@@ -126,6 +132,23 @@ export function isRailLane(lane: Rect, viewportHeight: number): boolean {
 }
 
 /** Claim a rectangle. Calling again with the same id replaces the claim. */
+/**
+ * How far up from the viewport bottom the bottom-anchored floating chrome
+ * reaches, plus the lane gap: the space a page needs at its end so its last
+ * line can be scrolled clear of the chrome. Rails (the sidebar) and tall
+ * panels (an opened task panel, dismissible) do not count; neither does a lane
+ * that does not sit at the bottom edge.
+ */
+export function scrollClearance(held: Rect[], viewportHeight: number): number {
+  let reach = 0;
+  for (const lane of held) {
+    if (isRailLane(lane, viewportHeight) || lane.height >= TALL_FRACTION * viewportHeight) continue;
+    if (viewportHeight - (lane.y + lane.height) > BOTTOM_ANCHOR_PX) continue;
+    reach = Math.max(reach, viewportHeight - lane.y);
+  }
+  return reach > 0 ? Math.ceil(reach + LANE_GAP_PX) : 0;
+}
+
 export function reserveLane(id: string, rect: Rect): void {
   const held = lanes.get(id);
   if (held && held.x === rect.x && held.y === rect.y && held.width === rect.width && held.height === rect.height) {
@@ -152,6 +175,28 @@ export function readLanes(excludeId?: string): Rect[] {
   return [...lanes.entries()].filter(([id]) => id !== excludeId).map(([, rect]) => rect);
 }
 
+/**
+ * Footprints: boxes a control occupies but asks nobody to avoid. The ⌘K hint
+ * yields to every lane, so if it also claimed one the pill and the hint would
+ * climb over each other. Only `scrollClearance` callers read footprints.
+ */
+const footprints = new Map<string, Rect>();
+
+export function reserveFootprint(id: string, rect: Rect): void {
+  const held = footprints.get(id);
+  if (held && held.x === rect.x && held.y === rect.y && held.width === rect.width && held.height === rect.height) return;
+  footprints.set(id, rect);
+  notify();
+}
+
+export function releaseFootprint(id: string): void {
+  if (footprints.delete(id)) notify();
+}
+
+export function readFootprints(): Rect[] {
+  return [...footprints.values()];
+}
+
 export function subscribeLanes(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
@@ -162,5 +207,6 @@ export function subscribeLanes(listener: Listener): () => void {
 /** Tests only: a module-level registry outlives a render, so it must be reset. */
 export function clearLanes(): void {
   lanes.clear();
+  footprints.clear();
   notify();
 }

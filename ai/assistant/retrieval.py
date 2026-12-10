@@ -286,20 +286,41 @@ def _abstain(question: str) -> str:
 
 # ── the five read-only lookups, governed ────────────────────────────────────
 
-_INTENTS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("account_balance", re.compile(r"\b(my\s+)?(balance|funds|cash)\b", re.I)),
-    ("risk_status", re.compile(r"\b(drawdown|equity|my risk|exposure|margin|open positions?|kill switch on)\b", re.I)),
-    ("recent_incidents", re.compile(r"\b(incidents?|outages?)\b", re.I)),
-    ("platform_status", re.compile(r"\b(platform (health|status)|is (the platform|it) (up|down)|uptime)\b", re.I)),
-    ("market_chart", re.compile(r"\b(price of|gold price|xauusd (price|chart|trend)|chart|candles?)\b", re.I)),
+#: The tools the offline path may run. ``internal_research`` is left out: the
+#: retrieval answer above already searches the same platform sources.
+_OFFLINE_TOOLS = frozenset(
+    {
+        "account_balance",
+        "risk_status",
+        "recent_incidents",
+        "platform_status",
+        "market_chart",
+        "model_health",
+        "trade_history",
+        "equity_curve",
+    }
 )
 
 
+def lookup_selection(question: str) -> tuple[str, dict[str, Any]] | None:
+    """The one read-only lookup this question asks for, with its parameters.
+
+    One selector for every path (``ai/generative_ui/intent.py``): the offline
+    reply, the card shown before the model answers, and the tool-call eval all
+    choose the same tool for the same words. An order, close, withdrawal or
+    limit change selects nothing.
+    """
+    from ai.generative_ui.intent import select
+
+    selection = select(question or "")
+    if selection.tool is None or selection.tool not in _OFFLINE_TOOLS:
+        return None
+    return selection.tool, dict(selection.params)
+
+
 def lookup_intent(question: str) -> str | None:
-    for tool, pattern in _INTENTS:
-        if pattern.search(question or ""):
-            return tool
-    return None
+    picked = lookup_selection(question)
+    return picked[0] if picked else None
 
 
 def _render(tool: str, value: Any) -> str:
@@ -317,23 +338,33 @@ def _render(tool: str, value: Any) -> str:
     )
 
 
-async def lookup(question: str, caller: Any, *, bus: Any = None, timeout_s: float = 10.0) -> str | None:
-    """Run the one matching read-only lookup through the governed loop."""
-    tool_name = lookup_intent(question)
-    if tool_name is None or caller is None:
+async def lookup_outcome(
+    question: str, caller: Any, *, bus: Any = None, timeout_s: float = 10.0
+) -> dict[str, Any] | None:
+    """Run the one matching read-only lookup through the governed loop; return its outcome.
+
+    The outcome has the shape ``agentic.ToolOutcome.as_dict()`` gives a tool the
+    model chose, so the same card builder draws it. ``None`` when the question
+    asks for no lookup, there is no signed-in caller, or the loop did not run.
+    """
+    picked = lookup_selection(question)
+    if picked is None or caller is None:
         return None
+    tool_name, params = picked
     from ai.agent.loop import LoopBudget, Plan, run_loop
     from ai.assistant import caller as caller_mod
-    from ai.assistant.agentic import CHAT_TOOLS, _chat_agent_id, _default_bus
+    from ai.assistant.agentic import _chat_agent_id, _default_bus, lookup_tool
 
-    tool = CHAT_TOOLS[tool_name]
+    tool = lookup_tool(tool_name)
+    if tool is None:
+        return None
     asked = {"n": 0}
 
     def planner(ctx: Any) -> Plan:
         if asked["n"] or ctx.observations:
             return Plan(action=None, rationale="lookup done")
         asked["n"] += 1
-        return Plan(action=tool.action, params={}, rationale=f"retrieval fallback: {tool.action}")
+        return Plan(action=tool.action, params=params, rationale=f"retrieval fallback: {tool.action}")
 
     def run() -> Any:
         with caller_mod.bound(caller):
@@ -353,8 +384,25 @@ async def lookup(question: str, caller: Any, *, bus: Any = None, timeout_s: floa
         logger.warning("retrieval lookup %s failed (%s)", tool_name, type(exc).__name__)
         return None
     if not result.observations:
-        return f"The {tool_name.replace('_', ' ')} lookup was refused ({result.stopped_reason})."
-    return _render(tool_name, result.observations[0].get("value"))
+        return {"tool": tool.action, "ok": False, "data": None, "error": f"refused ({result.stopped_reason})"}
+    value = result.observations[0].get("value")
+    ok = isinstance(value, dict) and value.get("available") is True
+    reason = None if ok else str(value.get("reason") if isinstance(value, dict) else "no result")
+    return {"tool": tool.action, "ok": ok, "data": value, "error": reason}
+
+
+def render_outcome(outcome: dict[str, Any]) -> str:
+    """The prose form of a lookup outcome (the offline reply's text)."""
+    name = str(outcome.get("tool", "")).rsplit(".", 1)[-1]
+    if outcome.get("data") is None and outcome.get("error"):
+        return f"The {name.replace('_', ' ')} lookup was {outcome['error']}."
+    return _render(name, outcome.get("data"))
+
+
+async def lookup(question: str, caller: Any, *, bus: Any = None, timeout_s: float = 10.0) -> str | None:
+    """Run the one matching read-only lookup through the governed loop; return prose."""
+    outcome = await lookup_outcome(question, caller, bus=bus, timeout_s=timeout_s)
+    return render_outcome(outcome) if outcome is not None else None
 
 
 __all__ = [
@@ -368,6 +416,9 @@ __all__ = [
     "corpus",
     "lookup",
     "lookup_intent",
+    "lookup_outcome",
+    "lookup_selection",
+    "render_outcome",
     "reset_caches",
     "retrieve",
     "ungated_corpus",
