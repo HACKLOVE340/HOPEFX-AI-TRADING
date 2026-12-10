@@ -28,7 +28,7 @@ describe('ChartPanel line series', () => {
     expect(img.getAttribute('aria-label')).toMatch(/Equity: 2 points, last 100250/);
     const api = chart.mock.results[0]?.value as { addSeries: ReturnType<typeof vi.fn> };
     expect(api.addSeries).toHaveBeenCalledWith(LineSeries, expect.anything());
-    const series = api.addSeries.mock.results[0].value as { setData: ReturnType<typeof vi.fn> };
+    const series = api.addSeries.mock.results[0]!.value as { setData: ReturnType<typeof vi.fn> };
     expect(series.setData).toHaveBeenCalledWith([
       { time: 1764547200, value: 100000 },
       { time: 1764633600, value: 100250 },
