@@ -90,6 +90,15 @@ REQUIREMENTS: tuple[Requirement, ...] = (
         optional=False,
     ),
     Requirement("redis", "redis", "cache and orchestrator probes", optional=True),
+    Requirement(
+        "fakeredis",
+        "fakeredis",
+        "the test suite's Redis double; its absence ERRORs whole test files at "
+        "collection, which reads as a failing suite rather than a missing package",
+    ),
+    Requirement("pytest_mock", "pytest-mock", "the mocker fixture used across unit tests"),
+    Requirement("freezegun", "freezegun", "clock-dependent freshness and model-age tests"),
+    Requirement("responses", "responses", "HTTP-level route tests"),
     Requirement("httpx", "httpx", "API route tests", optional=True),
     Requirement("structlog", "structlog", "structured logging import chain", optional=True),
 )

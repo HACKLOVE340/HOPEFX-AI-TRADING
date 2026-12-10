@@ -59,10 +59,17 @@ def test_it_probes_real_modules_not_a_requirements_file():
     assert "importlib.import_module" in source, (
         "the preflight does not import anything, so it cannot answer whether this machine can measure the repository"
     )
-    assert "requirements.txt" not in source, (
-        "parsing requirements.txt answers a different question than importing; the "
-        "file can list a package that is not installed and cannot detect a package "
-        "installed under a different import name (pyjwt -> jwt)"
+    # Match the OPERATION, not the filename appearing anywhere in the file. A
+    # Requirement's reason legitimately says "requirements.txt pins it", so the
+    # first version of this assertion failed on correct output — and so did the
+    # F281 probe, and so did the F280 probe. Four times. The question is whether
+    # the preflight PARSES that file, not whether it mentions it.
+    import re as _re
+
+    assert not _re.search(r"open\(\s*.requirements\.txt|read_text\(\s*.requirements", source), (
+        "the preflight reads requirements.txt instead of importing; that file can list a "
+        "package that is not installed and cannot detect one installed under a different "
+        "import name (pyjwt -> jwt)"
     )
 
 
