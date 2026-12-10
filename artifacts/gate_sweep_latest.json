@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-10T05:55:37.611395+00:00",
-  "git_head": "9187c2d87260d455ac002b161363c4ee3fbb4a3f",
+  "generated_at": "2026-12-10T06:39:30.067531+00:00",
+  "git_head": "9a4e86522e81fc80f729aa661e5a367090dc4438",
   "dirty": true,
   "dirty_paths": [
-    "CONSOLIDATION-AUDIT-tag-vs-main.md",
-    "HANDOVER-TO-NEXT-AGENT.md"
+    "docs/audit/CORRECTION_REGISTER.md",
+    "scripts/ci/env_preflight.py",
+    "scripts/correction_register.py"
   ],
   "gates_digest": "42a1cffe8529295a7e2e351ffb79e078495d4f578d314470bc7e80e219524a28",
   "total": 20,
-  "passed": 16,
+  "passed": 17,
   "failed": [
-    "gate_candidate_model",
-    "gate_d_model_accuracy",
-    "gate_m_ml_edge"
+    "gate_d_model_accuracy"
   ],
   "needs_args": [
+    "gate_candidate_model",
     "gate_dependency_audit_report"
   ],
   "results": [
@@ -44,9 +44,9 @@
     },
     {
       "gate": "gate_candidate_model",
-      "status": "failed",
-      "exit_code": 1,
-      "output_tail": "Traceback (most recent call last):\n  File \"/home/user/HOPEFX-AI-TRADING/scripts/ci/gate_candidate_model.py\", line 34, in <module>\n    from ml.oos_skill import skill_over_base_rate_check\n  File \"/home/user/HOPEFX-AI-TRADING/ml/__init__.py\", line 94, in <module>\n    from api.error_details import safe_error\n  File \"/home/user/HOPEFX-AI-TRADING/api/__init__.py\", line 26, in <module>\n    from . import admin, trading\n  File \"/home/user/HOPEFX-AI-TRADING/api/admin.py\", line 24, in <module>\n    from fastapi import APIRouter, Depends, HTTPException\nModuleNotFoundError: No module named 'fastapi'"
+      "status": "needs_args",
+      "exit_code": 2,
+      "output_tail": "ib_insync not installed. Install with: pip install ib_insync==0.9.86\nusage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
     },
     {
       "gate": "gate_capability_execution_boundary",
@@ -58,13 +58,13 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3645 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3647 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 189, in _run_module_as_main\n  File \"<frozen runpy>\", line 112, in _get_module_details\n  File \"/home/user/HOPEFX-AI-TRADING/ml/__init__.py\", line 94, in <module>\n    from api.error_details import safe_error\n  File \"/home/user/HOPEFX-AI-TRADING/api/__init__.py\", line 26, in <module>\n    from . import admin, trading\n  File \"/home/user/HOPEFX-AI-TRADING/api/admin.py\", line 24, in <module>\n    from fastapi import APIRouter, Depends, HTTPException\nModuleNotFoundError: No module named 'fastapi'"
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nib_insync not installed. Install with: pip install ib_insync==0.9.86\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -128,9 +128,9 @@
     },
     {
       "gate": "gate_m_ml_edge",
-      "status": "failed",
-      "exit_code": 1,
-      "output_tail": "Gate M FAILED \u2014 could not measure the ML edge: ML deps unavailable (No module named 'xgboost')\nThe dataset is committed to this repository, so its absence is a defect.\nSet AB_ALLOW_SKIP=1 only for a local run that deliberately lacks it."
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "odel currently passes it.\nib_insync not installed. Install with: pip install ib_insync==0.9.86\n2026-12-10 06:38:50,538 WARNING GoldSentimentScorer: vaderSentiment not installed \u2014 using keyword-only scoring. Install: pip install vaderSentiment\n2026-12-10 06:38:50,547 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-10 06:38:50,883 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-10 06:39:15,531 INFO Advanced features: 5773 bars \u00d7 100 features (filtered from 6571, horizon=5)\n2026-12-10 06:39:19,719 INFO \n================================================================\n2026-12-10 06:39:19,719 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-10 06:39:19,719 INFO ================================================================\n2026-12-10 06:39:19,719 INFO   baseline   acc=0.586  sharpe=2.57  (n=756)\n2026-12-10 06:39:19,719 INFO   ml         acc=0.581  sharpe=2.97  (n=756)\n2026-12-10 06:39:19,719 INFO   ml_filter  acc=0.652  sharpe=5.58  (n=414, agree=55%)\n2026-12-10 06:39:19,719 INFO   ML lift    -0.5pp\n2026-12-10 06:39:19,719 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-12-10 06:39:19,719 INFO ================================================================\n2026-12-10 06:39:19,719 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",

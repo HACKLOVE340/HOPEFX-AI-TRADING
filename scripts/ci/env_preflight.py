@@ -77,6 +77,18 @@ REQUIREMENTS: tuple[Requirement, ...] = (
     # `test_no_probe_reports_fixed_when_it_scanned_nothing` exists upstream.
     Requirement("bcrypt", "bcrypt", "auth.router; its absence cascades into every ML probe"),
     Requirement("aiohttp", "aiohttp", "the dataset audit and freeze probes"),
+    Requirement("alembic", "alembic", "the migration probe; must run as a module"),
+    Requirement("lightgbm", "lightgbm", "requirements.txt pins it; model probes"),
+    Requirement("statsmodels", "statsmodels", "statistical evidence and regime probes"),
+    Requirement("matplotlib", "matplotlib", "research scripts import it at module level"),
+    Requirement(
+        "torch",
+        "torch",
+        "the LSTM signal layer, the RL/PPO agent and the EWC online learner. Absent, "
+        "those import as stubs and report 'predictions may be degraded' — which is not "
+        "a repository defect and must not be read as one",
+        optional=False,
+    ),
     Requirement("redis", "redis", "cache and orchestrator probes", optional=True),
     Requirement("httpx", "httpx", "API route tests", optional=True),
     Requirement("structlog", "structlog", "structured logging import chain", optional=True),
