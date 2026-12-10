@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-11-28T03:16:46.515791+00:00",
-  "git_head": "d79605183c4a471a7f7da89bca42b87b7d19e991",
+  "generated_at": "2026-12-10T05:55:37.611395+00:00",
+  "git_head": "9187c2d87260d455ac002b161363c4ee3fbb4a3f",
   "dirty": true,
   "dirty_paths": [
-    "artifacts/gate_sweep_latest.json",
-    "data_layer/tick_bars.py",
-    "tests/unit/test_minute_candles_exist_and_move.py"
+    "CONSOLIDATION-AUDIT-tag-vs-main.md",
+    "HANDOVER-TO-NEXT-AGENT.md"
   ],
   "gates_digest": "42a1cffe8529295a7e2e351ffb79e078495d4f578d314470bc7e80e219524a28",
   "total": 20,
-  "passed": 17,
+  "passed": 16,
   "failed": [
-    "gate_d_model_accuracy"
+    "gate_candidate_model",
+    "gate_d_model_accuracy",
+    "gate_m_ml_edge"
   ],
   "needs_args": [
-    "gate_candidate_model",
     "gate_dependency_audit_report"
   ],
   "results": [
@@ -44,9 +44,9 @@
     },
     {
       "gate": "gate_candidate_model",
-      "status": "needs_args",
-      "exit_code": 2,
-      "output_tail": "ib_insync not installed. Install with: pip install ib_insync==0.9.86\nfix_adapter: no FIX library found. Install quickfix or pyfixmsg for live execution.\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nusage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
+      "status": "failed",
+      "exit_code": 1,
+      "output_tail": "Traceback (most recent call last):\n  File \"/home/user/HOPEFX-AI-TRADING/scripts/ci/gate_candidate_model.py\", line 34, in <module>\n    from ml.oos_skill import skill_over_base_rate_check\n  File \"/home/user/HOPEFX-AI-TRADING/ml/__init__.py\", line 94, in <module>\n    from api.error_details import safe_error\n  File \"/home/user/HOPEFX-AI-TRADING/api/__init__.py\", line 26, in <module>\n    from . import admin, trading\n  File \"/home/user/HOPEFX-AI-TRADING/api/admin.py\", line 24, in <module>\n    from fastapi import APIRouter, Depends, HTTPException\nModuleNotFoundError: No module named 'fastapi'"
     },
     {
       "gate": "gate_capability_execution_boundary",
@@ -64,7 +64,7 @@
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nfix_adapter: no FIX library found. Install quickfix or pyfixmsg for live execution.\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 189, in _run_module_as_main\n  File \"<frozen runpy>\", line 112, in _get_module_details\n  File \"/home/user/HOPEFX-AI-TRADING/ml/__init__.py\", line 94, in <module>\n    from api.error_details import safe_error\n  File \"/home/user/HOPEFX-AI-TRADING/api/__init__.py\", line 26, in <module>\n    from . import admin, trading\n  File \"/home/user/HOPEFX-AI-TRADING/api/admin.py\", line 24, in <module>\n    from fastapi import APIRouter, Depends, HTTPException\nModuleNotFoundError: No module named 'fastapi'"
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -128,9 +128,9 @@
     },
     {
       "gate": "gate_m_ml_edge",
-      "status": "passed",
-      "exit_code": 0,
-      "output_tail": "p install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n2026-11-28 03:16:10,181 INFO GoldSentimentScorer: VADER loaded\n2026-11-28 03:16:10,188 INFO feedparser unavailable \u2014 using built-in XML RSS parser\n2026-11-28 03:16:10,189 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-11-28 03:16:10,346 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-11-28 03:16:33,779 INFO Advanced features: 5773 bars \u00d7 100 features (filtered from 6571, horizon=5)\n2026-11-28 03:16:37,652 INFO \n================================================================\n2026-11-28 03:16:37,652 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-28 03:16:37,652 INFO ================================================================\n2026-11-28 03:16:37,652 INFO   baseline   acc=0.586  sharpe=2.57  (n=756)\n2026-11-28 03:16:37,652 INFO   ml         acc=0.581  sharpe=2.97  (n=756)\n2026-11-28 03:16:37,652 INFO   ml_filter  acc=0.652  sharpe=5.58  (n=414, agree=55%)\n2026-11-28 03:16:37,652 INFO   ML lift    -0.5pp\n2026-11-28 03:16:37,652 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-11-28 03:16:37,652 INFO ================================================================\n2026-11-28 03:16:37,652 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "status": "failed",
+      "exit_code": 1,
+      "output_tail": "Gate M FAILED \u2014 could not measure the ML edge: ML deps unavailable (No module named 'xgboost')\nThe dataset is committed to this repository, so its absence is a defect.\nSet AB_ALLOW_SKIP=1 only for a local run that deliberately lacks it."
     },
     {
       "gate": "gate_package_ownership",

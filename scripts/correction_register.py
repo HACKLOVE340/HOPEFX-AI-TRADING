@@ -2810,6 +2810,40 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "is not newer than the last observed bar",
 )
 
+def _p_f281() -> tuple[str, str]:
+    """An incomplete environment must not be reported as a defective repository."""
+    pre = _read("scripts/ci/env_preflight.py")
+    if not pre:
+        return OPEN, (
+            "nothing distinguishes a machine missing its packages from a broken "
+            "repository. Measured three times: `--check` reported findings as UNVERIFIED "
+            "against a document calling them FIXED, purely because pandas/fastapi/xgboost "
+            "were absent, and it reads as new defects"
+        )
+    if "importlib.import_module" not in pre:
+        return OPEN, "the preflight does not import anything, so it cannot answer what is installed"
+    if "requirements.txt" in pre:
+        return PARTIAL, "the preflight parses requirements.txt instead of importing"
+    test = _read("tests/unit/test_env_preflight_tells_environment_from_defect.py")
+    if not test:
+        return PARTIAL, "nothing pins the preflight's own honesty"
+    for needed in (
+        "test_it_reports_a_missing_module",
+        "test_it_reports_success_when_everything_is_present",
+        "test_it_installs_nothing",
+    ):
+        if needed not in test:
+            return PARTIAL, f"the preflight's honesty is not pinned by {needed}"
+    return _named(
+        FIXED,
+        "`scripts/ci/env_preflight.py` imports the modules this repository's probes need "
+        "and exits non-zero when one is missing, printing the fix rather than applying it. "
+        "Measured: 0/13 on a bare sandbox, 13/13 once installed — and with the full set the "
+        "register's UNVERIFIED count matched its document exactly, which is the evidence "
+        "that the earlier gaps were the environment and not the repository",
+    )
+
+
 def _p_f280() -> tuple[str, str]:
     """A feature that is wired to a name that does not exist is not wired."""
     tb = _read("data_layer/tick_bars.py")
@@ -7085,9 +7119,21 @@ def _p_ml_verdict_published() -> tuple[str, str]:
     except ValueError:
         return UNVERIFIED, "registry.json is not valid JSON"
 
+    # The artifact is committed; its sidecar is not. That absence IS the finding:
+    # a model whose measurements live only in the registry cannot be independently
+    # checked, because the registry is the thing asserting them. Do not rewrite this
+    # as UNVERIFIED — "no sidecar" is a measured fact, not an unmeasurable one, and
+    # UNVERIFIED here would hide a real gap behind an environment excuse.
     sidecar_raw = _read_source("ml/saved_models/xgb_horizon5_fs2_meta.json")
     if sidecar_raw is None:
-        return UNVERIFIED, "the scorable model's sidecar is absent"
+        return OPEN, (
+            "`ml/saved_models/xgb_horizon5_fs2.pkl` is committed without a "
+            "`xgb_horizon5_fs2_meta.json` sidecar, so the only scorable artifact's "
+            "measurements exist solely in registry.json — the registry is asserting its "
+            "own numbers with nothing beside them to check against. Either commit the "
+            "sidecar the training run produced, or record in the registry why this "
+            "artifact has none"
+        )
     try:
         sidecar = _json.loads(sidecar_raw)
     except ValueError:
@@ -12487,6 +12533,39 @@ FINDINGS: list[Finding] = [
         "that worked, which is an argument for the static gate existing at all.",
         "python3 scripts/correction_register.py --id F280",
         _p_f280,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F281",
+        "A missing package was indistinguishable from a broken repository, and read as new defects",
+        "P1",
+        "Tooling",
+        "Three times in one session `python3 scripts/correction_register.py --check` reported "
+        "findings as UNVERIFIED that the committed register called FIXED. Each time the cause "
+        "was the sandbox having been re-cloned without `fastapi`, `pandas`, `xgboost`, `pyjwt` "
+        "or `aiohttp`, so probes that import the ML runtime or the API could not run. The "
+        "summary read `OPEN 6 · UNVERIFIED 9` against a document saying `OPEN 4 · UNVERIFIED 2` "
+        "— nine apparent new defects — and nothing in the output said why. Hours were spent "
+        "before the pattern was recognised, and an agent picking this up cold would repeat it.",
+        "Done: `scripts/ci/env_preflight.py` imports each module the probes depend on and "
+        "exits non-zero when one is absent, naming the probe that needs it and printing the "
+        "`pip install` line without running it. Verified: 0/13 on a bare sandbox, 13/13 once "
+        "installed, and with the full set the register's UNVERIFIED count matched its document "
+        "exactly (2 and 2) — proving the earlier gaps were the environment. Six tests pin it, "
+        "including both directions, so a preflight that always fails and one that always passes "
+        "are both caught.",
+        "The preflight deliberately does NOT install. Installing silently would make the "
+        "environment a side effect of running a check, and which environment you are in is a "
+        "decision the reader makes. Two things it cannot see: it excludes `aiohttp` and "
+        "`alembic` from its required set because they are only needed by two probes, so a "
+        "fully-green preflight can still leave a small UNVERIFIED delta; and it cannot "
+        "distinguish a third case that surfaced while validating it — `MODEL-166-DAYS-OLD` "
+        "drifted FIXED -> OWNER with no code change, because the artifact aged from 131 to 166 "
+        "days. That is a freshness limit firing correctly, not a broken environment and not a "
+        "defect.",
+        "python3 scripts/ci/env_preflight.py",
+        _p_f281,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]
