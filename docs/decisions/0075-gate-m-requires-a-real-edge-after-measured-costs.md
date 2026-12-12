@@ -125,3 +125,15 @@ pass. A report without it fails closed.
   resolver refuses an override below the measurement.
 - The pre-change gate, run on two of those reports (scratch script, not
   committed): exit 0 on both, as described in Context.
+- The new gate logic on the committed data, 2026-12-12 (Python 3.13, xgboost
+  3.4.1, scikit-learn 1.9.1, scipy 1.18.1; window pinned at 2024-07-09,
+  development bars only; 756 OOS bars from 2021-03-02; trial ledger read from a
+  copy so the committed one was not appended). `ml.ab_baseline`'s dataset audit
+  was skipped because its import chain needs `aiohttp`, which was not installed;
+  the frozen file is the one the repo's own tests show passing that audit.
+  Result: **FAIL**, ten reasons. ML accuracy 0.4947 against always-up 0.5331,
+  always-down 0.4669 and the rule 0.5079, with paired lower bounds -0.099,
+  -0.064 and -0.093; AUC lower bound 0.4255; after 4.106 bps the ML's mean net
+  return is -0.000220 and Sharpe -0.169, against always-long +0.001919 / 1.486
+  and the rule +0.000494 / 0.380; PSR 0.429 and DSR 0.619 over N=69 trials;
+  the ADR 0058 coin floor also fails (0.495 < 0.52). Prediction health OK.
