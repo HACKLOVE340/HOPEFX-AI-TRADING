@@ -26,10 +26,8 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import os
 import sys
 from datetime import datetime, timedelta, timezone
-from enum import StrEnum
 from pathlib import Path
 
 import pytest

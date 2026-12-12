@@ -785,6 +785,30 @@ class TradeExecutor:
                     stop_loss=signal.get("stop_loss"),
                     take_profit=signal.get("take_profit"),
                 )
+            _account_id = str(getattr(self.broker, "account_id", None) or "default")
+            if _price_unconfirmed:
+                # Persist the recovery payload before handing control back to the
+                # caller. The in-memory tracker remains the immediate local guard.
+                try:
+                    from execution.unreconciled_fills import record_unreconciled_fill
+
+                    record_unreconciled_fill(
+                        account_id=_account_id,
+                        order_ref=order_ref,
+                        symbol=symbol,
+                        side=side,
+                        quantity=measured_quantity,
+                        commission=_commission,
+                    )
+                except Exception as _store_exc:
+                    logger.critical(
+                        "Durable unreconciled-fill record failed for %s; new shared-broker entries must remain blocked: %s",
+                        order_ref,
+                        _store_exc,
+                    )
+                    mark_unknown = getattr(self.risk_manager, "mark_position_state_unknown", None)
+                    if callable(mark_unknown):
+                        mark_unknown(f"UNRECONCILED_FILL {order_ref}: durable barrier write failed")
             await self.position_tracker.add_position(position)
 
             # The position is now tracked, so the crash window is closed and the
@@ -816,7 +840,6 @@ class TradeExecutor:
             # confirmed fill is posted as a balanced double-entry
             # transaction with a deterministic idempotency key, so a
             # replayed fill cannot produce a duplicate entry.
-            _account_id = getattr(self.broker, "account_id", None) or "default"
             _acct_state, _acct_error = self._post_trade_to_ledger(
                 order_ref=order_ref,
                 account_id=str(_account_id),
@@ -1205,8 +1228,60 @@ class TradeExecutor:
             logger.error("TradeExecutor: unreconciled-fill read failed (%s); refusing new orders on %s", exc, symbol)
             return [f"unreadable: {type(exc).__name__}"]
         if not isinstance(found, dict):
-            return []
-        return [str(i) for i in found.get(symbol, [])]
+            logger.error(
+                "TradeExecutor: unreconciled-fill read returned %s; refusing new orders on %s",
+                type(found).__name__,
+                symbol,
+            )
+            return ["unreadable: invalid tracker response"]
+        from risk.pre_trade_gate import _canonical_symbol
+
+        target = _canonical_symbol(symbol)
+        local_ids = {
+            str(fill_id)
+            for tracked_symbol, fill_ids in found.items()
+            if _canonical_symbol(tracked_symbol) == target
+            for fill_id in fill_ids
+        }
+        try:
+            from execution.unreconciled_fills import unreconciled_fill_ids
+
+            durable_ids = unreconciled_fill_ids(symbol)
+        except Exception as exc:
+            logger.error(
+                "TradeExecutor: durable unreconciled-fill read failed (%s); refusing new order on %s", exc, symbol
+            )
+            return [*sorted(local_ids), f"unreadable: {type(exc).__name__}"]
+        return sorted(local_ids | set(durable_ids))
+
+    async def restore_unreconciled_fills(self) -> None:
+        """Rehydrate unresolved fills from the shared store after process restart."""
+        from execution.position_tracker import Position
+        from execution.unreconciled_fills import unreconciled_fills
+
+        for row in unreconciled_fills():
+            if self.position_tracker.get_position(row["order_ref"]) is not None:
+                continue
+            try:
+                quantity = float(row["quantity"])
+                commission = None if row["commission"] is None else float(row["commission"])
+                if not math.isfinite(quantity) or quantity <= 0:
+                    raise ValueError("quantity must be finite and positive")
+                if commission is not None and not math.isfinite(commission):
+                    raise ValueError("commission must be finite")
+                if row["side"] not in {"buy", "sell"}:
+                    raise ValueError("side is invalid")
+                position = Position.with_unknown_price(
+                    id=row["order_ref"],
+                    symbol=row["symbol"],
+                    side="long" if row["side"] == "buy" else "short",
+                    quantity=quantity,
+                    commission=commission,
+                    commission_unconfirmed=commission is None,
+                )
+            except (KeyError, TypeError, ValueError, OverflowError) as exc:
+                raise RuntimeError(f"durable unreconciled fill {row.get('order_ref')} is invalid") from exc
+            await self.position_tracker.add_position(position)
 
     async def reconcile_unknown_fill(
         self,
@@ -1229,6 +1304,7 @@ class TradeExecutor:
             raise ValueError("reconcile requires the actor who confirmed the price")
         if not str(source or "").strip():
             raise ValueError("reconcile requires the broker source of the price")
+        await self.restore_unreconciled_fills()
         position = self.position_tracker.get_position(position_id)
         if position is None:
             raise UnknownFillNotFound(f"{position_id} is not a tracked fill with an unknown price")
@@ -1251,6 +1327,21 @@ class TradeExecutor:
             entry_type="trade_open",
         )
         if state is AccountingState.POSTED:
+            try:
+                from execution.unreconciled_fills import resolve_unreconciled_fill
+
+                resolve_unreconciled_fill(
+                    account_id=str(account_id),
+                    order_ref=position_id,
+                    actor=str(actor),
+                    source=str(source),
+                    confirmed_price=price,
+                )
+            except Exception as exc:
+                logger.error(
+                    "TradeExecutor: posted reconciled fill %s but durable block release failed: %s", position_id, exc
+                )
+                error = f"ledger posted but durable unreconciled-fill block remains: {type(exc).__name__}"
             # The priceless open left an unconfirmed-fill trace (finance.fill_posting
             # price guard). It is now booked, so the trace is resolved; otherwise
             # reconciliation keeps chasing a fill the books hold.

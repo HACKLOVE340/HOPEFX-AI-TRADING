@@ -17,7 +17,8 @@
  */
 
 import { HandDetector } from '../src/hub/handDetector';
-import { loadHandLandmarker, DEFAULT_MODEL_PATH } from '../src/hub/handRuntime';
+import { loadHandLandmarker } from '../src/hub/handRuntime';
+import { DEFAULT_MODEL_PATH } from '../src/hub/handModelConstants';
 import { pointingAt } from '../src/hub/gestures';
 import { SceneGraph } from '../src/hub/sceneGraph';
 import { trackFromHands, type HandFrame } from '../src/hub/landmarks';

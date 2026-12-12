@@ -65,6 +65,7 @@ def _figures(**balances):
 
 # ── the identities ────────────────────────────────────────────────────────────
 
+
 def test_a_funded_flat_account_has_equity_equal_to_its_capital():
     """Deposit 100,000, no trades: equity is 100,000 and all of it is free."""
     out, _ = _figures(deposits="100000")
@@ -139,6 +140,7 @@ def test_withdrawals_reduce_equity():
 
 # ── it must not swallow a broken ledger ──────────────────────────────────────
 
+
 def test_a_missing_ledger_account_raises_rather_than_defaulting_to_zero():
     """The failure mode that made the old balance query useless, refused here.
 
@@ -153,6 +155,7 @@ def test_a_missing_ledger_account_raises_rather_than_defaulting_to_zero():
 
 
 # ── the loop uses the ledger, and admits when it cannot ──────────────────────
+
 
 def test_run_forever_reads_the_durable_ledger():
     """Static assertion that the in-memory read is no longer the primary path."""
@@ -181,7 +184,7 @@ def test_the_fallback_is_announced_not_silent():
     # Stronger than a warning: a match computed from memory does not carry the
     # same status word as a ledger-backed match.
     assert "matched_unverified_source" in src, "a memory-backed match is not distinguished"
-    assert "not a\n                        \"ledger-backed match\"" in src or "ledger-backed match" in src
+    assert 'not a\n                        "ledger-backed match"' in src or "ledger-backed match" in src
 
 
 def test_the_result_can_report_a_discrepancy_the_memory_path_could_not_see():
@@ -211,11 +214,12 @@ def test_a_broken_ledger_makes_the_loop_fall_back_without_crashing():
     assert "except Exception as exc:" in src
     assert "logger.error(" in src
     # The fallback must not be reachable via a bare pass.
-    assert "ledger_source = \"risk_manager_memory\"" in src
+    assert 'ledger_source = "risk_manager_memory"' in src
     assert asyncio.iscoroutinefunction(reconciliation.run_forever)
 
 
 # ── missing measurements are UNMEASURED, not zero ────────────────────────────
+
 
 def test_an_absent_measurement_is_not_converted_to_zero():
     """A broker that omits its balance has told us nothing, not "flat"."""

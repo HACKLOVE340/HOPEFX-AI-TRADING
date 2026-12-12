@@ -39,7 +39,7 @@ def safe_paper(monkeypatch):
     return PaperTradingBroker(namespace="pytest:canonical-quotes")
 
 
-@pytest.mark.parametrize("source", ["yahoo", "yfinance", "yahoo_chart", "GC=F", "GLD"])
+@pytest.mark.parametrize("source", ["yahoo", "yfinance", "yahoo_chart", "GC=F", "GLD", "synthetic_preview"])
 def test_proxy_sources_cannot_quote_spot_gold(source):
     assert fresh_quote(tick(source=source), "XAU/USD") is None
 

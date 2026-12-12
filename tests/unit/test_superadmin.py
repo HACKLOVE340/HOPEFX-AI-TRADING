@@ -997,11 +997,11 @@ class TestUserEndpoints:
 
     def test_get_user_not_found(self, sa_client):
         resp = sa_client.get("/api/superadmin/users/nonexistent-user-id")
-        assert resp.status_code in (200, 404)
+        assert resp.status_code == 404
 
     def test_delete_user_not_found(self, sa_client):
         resp = sa_client.delete("/api/superadmin/users/nonexistent-user-id")
-        assert resp.status_code in (200, 404)
+        assert resp.status_code == 404
 
     def test_set_user_role(self, sa_client):
         with patch("api.admin.log_activity"):
@@ -1009,7 +1009,7 @@ class TestUserEndpoints:
                 "/api/superadmin/users/some-user-id/role",
                 json={"role": "admin"},
             )
-        assert resp.status_code in (200, 404)
+        assert resp.status_code == 404
 
     def test_ban_user(self, sa_client):
         with patch("api.admin.log_activity"):
@@ -1017,12 +1017,12 @@ class TestUserEndpoints:
                 "/api/superadmin/users/some-user-id/ban",
                 json={"reason": "Violation"},
             )
-        assert resp.status_code in (200, 404)
+        assert resp.status_code == 404
 
     def test_unban_user(self, sa_client):
         with patch("api.admin.log_activity"):
             resp = sa_client.post("/api/superadmin/users/some-user-id/unban")
-        assert resp.status_code in (200, 404)
+        assert resp.status_code == 404
 
 
 # ---------------------------------------------------------------------------
@@ -1468,7 +1468,7 @@ class TestMlAiSurfaceResponds:
     @pytest.mark.parametrize("route", READ_ROUTES)
     def test_read_route_responds(self, sa_client, route):
         resp = sa_client.get(f"/api/superadmin{route}")
-        assert resp.status_code in (200, 404, 503), f"{route} -> {resp.status_code}: {resp.text[:300]}"
+        assert resp.status_code in (200, 404), f"{route} -> {resp.status_code}: {resp.text[:300]}"
         if resp.status_code == 200:
             assert isinstance(resp.json(), (dict, list))
 
@@ -1531,7 +1531,7 @@ class TestSystemHealthSurfaceResponds:
     @pytest.mark.parametrize("route", READ_ROUTES)
     def test_read_route_responds(self, sa_read, route):
         resp = sa_read(f"/api/superadmin{route}")
-        assert resp.status_code in (200, 404, 503), f"{route} -> {resp.status_code}: {resp.text[:300]}"
+        assert resp.status_code in (200, 404), f"{route} -> {resp.status_code}: {resp.text[:300]}"
         if resp.status_code == 200:
             assert isinstance(resp.json(), (dict, list))
 

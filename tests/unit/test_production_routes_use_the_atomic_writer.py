@@ -25,13 +25,12 @@ pytestmark = pytest.mark.unit
 
 # ── every order path uses the atomic writer ───────────────────────────────────
 
+
 def test_the_rest_order_route_uses_the_atomic_writer():
     from api import trading
 
     src = inspect.getsource(trading._record_fill)
-    assert "record_fill_in_one_transaction(" in src, (
-        "the REST fill path still uses the separate posting sequence"
-    )
+    assert "record_fill_in_one_transaction(" in src, "the REST fill path still uses the separate posting sequence"
     assert "from finance.fill_posting import" in src
 
 
@@ -39,9 +38,7 @@ def test_the_executor_uses_the_atomic_writer():
     from execution.trade_executor import TradeExecutor
 
     src = inspect.getsource(TradeExecutor._post_trade_to_ledger)
-    assert "record_fill_in_one_transaction(" in src, (
-        "the executor still posts without writing a local fill record"
-    )
+    assert "record_fill_in_one_transaction(" in src, "the executor still posts without writing a local fill record"
 
 
 def test_neither_path_falls_back_to_the_bare_posting_spec():
@@ -56,6 +53,7 @@ def test_neither_path_falls_back_to_the_bare_posting_spec():
 
 
 # ── every close route posts ──────────────────────────────────────────────────
+
 
 @pytest.mark.parametrize(
     "route",
@@ -91,12 +89,13 @@ def test_close_all_snapshots_positions_before_closing():
     from api import trading
 
     src = inspect.getsource(trading.close_all_positions)
-    snapshot = src.index("_pre_positions = await _call_on(resolution.broker, \"get_positions\")")
+    snapshot = src.index('_pre_positions = await _call_on(resolution.broker, "get_positions")')
     close = src.index('"close_all_positions"')
     assert snapshot < close, "positions are read after they have been closed"
 
 
 # ── the response never implies the books are settled when they are not ───────
+
 
 def test_a_failed_position_record_is_reported_not_swallowed():
     """The broker filled; the platform did not record the position.
@@ -123,6 +122,7 @@ def test_position_and_accounting_state_are_separate_fields():
 
 # ── the ledger read exposes the account dimension ───────────────────────────
 
+
 def test_the_transaction_read_returns_the_ledger_account():
     """Otherwise an auditor sees that 1,500 moved but not that it was capital->margin."""
     from finance.ledger import LedgerService
@@ -132,6 +132,7 @@ def test_the_transaction_read_returns_the_ledger_account():
 
 
 # ── the frontend surfaces it ────────────────────────────────────────────────
+
 
 def test_the_frontend_reads_the_accounting_state():
     from pathlib import Path
@@ -155,6 +156,7 @@ def test_the_frontend_does_not_upgrade_an_unknown_state_to_success():
 
 
 # ── the trade record lifecycle ──────────────────────────────────────────────
+
 
 def test_a_close_updates_the_position_instead_of_inserting_a_second_row():
     """`client_order_id` is UNIQUE, so an insert collided with its own open."""
@@ -194,9 +196,7 @@ def test_a_full_close_ends_the_position():
     # state for a zero remainder is CLOSED and not-open, and it is applied.
     assert "staged_is_open = False" in src or "fill.is_open = False" in src
     assert "TradeStatus.CLOSED" in src
-    assert "fill.is_open = staged_is_open" in src, (
-        "the staged close state is never applied to the row"
-    )
+    assert "fill.is_open = staged_is_open" in src, "the staged close state is never applied to the row"
 
 
 def test_the_two_different_account_id_vocabularies_are_resolved_not_passed_through():
@@ -258,8 +258,7 @@ def _mounted() -> dict[tuple[str, str], str]:
 def test_the_close_handlers_are_actually_registered(endpoint, handler):
     mounted = _mounted()
     assert endpoint in mounted, (
-        f"{handler} is not mounted at {endpoint[0]} {endpoint[1]} — the route "
-        f"decorator does not sit directly above it"
+        f"{handler} is not mounted at {endpoint[0]} {endpoint[1]} — the route decorator does not sit directly above it"
     )
     assert mounted[endpoint] == handler
 
@@ -288,10 +287,13 @@ def test_no_route_decorator_sits_above_a_private_helper():
         for dec in node.decorator_list:
             target = dec.func if isinstance(dec, ast.Call) else dec
             if isinstance(target, ast.Attribute) and target.attr.lower() in {
-                "get", "post", "put", "patch", "delete",
+                "get",
+                "post",
+                "put",
+                "patch",
+                "delete",
             }:
                 orphans.append(f"line {node.lineno}: {node.name}()")
     assert not orphans, (
-        "a private helper carries a route decorator, so the endpoint it belongs "
-        f"to is not mounted: {orphans}"
+        f"a private helper carries a route decorator, so the endpoint it belongs to is not mounted: {orphans}"
     )

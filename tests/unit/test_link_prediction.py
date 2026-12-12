@@ -162,9 +162,7 @@ class TestSuggestLinks:
         _add(g, "h", "b", dst_type="entity")
         _add(g, "h", "x", dst_type="entity")
         # Only entity-typed candidates.
-        suggestions = suggest_links(
-            g, "x", k=10, candidate_type="entity"
-        )
+        suggestions = suggest_links(g, "x", k=10, candidate_type="entity")
         assert {s.candidate for s in suggestions} == {"a", "b"}
 
     def test_proposals_are_not_applied(self) -> None:
@@ -205,7 +203,5 @@ class TestSuggestLinks:
         _add(g, "h", "zeta")
         _add(g, "h", "alpha")
         _add(g, "h", "x")
-        suggestions = suggest_links(
-            g, "x", k=2, scorer="preferential_attachment"
-        )
+        suggestions = suggest_links(g, "x", k=2, scorer="preferential_attachment")
         assert [s.candidate for s in suggestions] == ["alpha", "zeta"]

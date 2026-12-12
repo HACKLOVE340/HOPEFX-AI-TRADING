@@ -61,9 +61,7 @@ class TestClassify:
 
     def test_abstains_on_zero_margin_tie(self) -> None:
         # Identical descriptions produce identical scores → margin 0 → abstain.
-        clf = ZeroShotClassifier(
-            {"a": "same text", "b": "same text"}, min_score=0.0, min_margin=0.0
-        )
+        clf = ZeroShotClassifier({"a": "same text", "b": "same text"}, min_score=0.0, min_margin=0.0)
         result = clf.classify("same text")
         assert result.label is None
         assert result.abstained
@@ -129,11 +127,8 @@ class TestCustomEmbed:
     def test_uses_caller_embed(self) -> None:
         # A deterministic embed that maps text to a one-hot vector by keyword.
         def embed(text: str) -> dict[str, float]:
-            return {"greeting": 1.0 if "greet" in text else 0.0,
-                    "farewell": 1.0 if "farewell" in text else 0.0}
+            return {"greeting": 1.0 if "greet" in text else 0.0, "farewell": 1.0 if "farewell" in text else 0.0}
 
-        clf = ZeroShotClassifier(
-            {"greeting": "greeting", "farewell": "farewell"}, embed=embed
-        )
+        clf = ZeroShotClassifier({"greeting": "greeting", "farewell": "farewell"}, embed=embed)
         assert clf.classify("a greeting").label == "greeting"
         assert clf.classify("a farewell").label == "farewell"

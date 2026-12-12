@@ -32,8 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
 class _FakeAccountInfo:
-    def __init__(self, balance=1000.0, equity=1000.0, margin=0.0,
-                 free_margin=1000.0, account_id="acc-1"):
+    def __init__(self, balance=1000.0, equity=1000.0, margin=0.0, free_margin=1000.0, account_id="acc-1"):
         self.balance = balance
         self.equity = equity
         self.margin_used = margin
@@ -50,6 +49,7 @@ def _make_fake_session_factory(snapshots: list, reconciliations: list):
     Returns a factory that produces mock sessions. The mock session
     captures BrokerSnapshot and Reconciliation objects added via add().
     """
+
     class _FakeSession:
         def add(self, obj):
             if obj.__class__.__name__ == "BrokerSnapshot":
@@ -80,9 +80,7 @@ def _make_fake_session_factory(snapshots: list, reconciliations: list):
 
 def _make_broker(balance=1000.0, equity=1000.0):
     broker = MagicMock()
-    broker.get_account_info = MagicMock(
-        return_value=_FakeAccountInfo(balance=balance, equity=equity)
-    )
+    broker.get_account_info = MagicMock(return_value=_FakeAccountInfo(balance=balance, equity=equity))
     broker.__class__.__name__ = "PaperTradingBroker"
     return broker
 
@@ -112,7 +110,7 @@ async def _run_one_cycle(broker, risk_manager, interval=0.01):
     stop_event.set()
     try:
         await asyncio.wait_for(task, timeout=2.0)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         task.cancel()
 
 
@@ -294,15 +292,15 @@ async def test_the_registered_hook_is_what_the_component_starts():
         called.append((app_state, stop_event))
         return "ran"
 
-    original = dict(F._STARTUP_HOOKS)  # noqa: SLF001
+    original = dict(F._STARTUP_HOOKS)
     F.register_startup_hook("financial_integrity_loop", _spy)
     try:
         state = _State()
         task = await F.init_financial_integrity_loop(state)
         result = await task
     finally:
-        F._STARTUP_HOOKS.clear()  # noqa: SLF001
-        F._STARTUP_HOOKS.update(original)  # noqa: SLF001
+        F._STARTUP_HOOKS.clear()
+        F._STARTUP_HOOKS.update(original)
 
     assert result == "ran"
     assert called and called[0][0] is state
@@ -319,14 +317,14 @@ async def test_a_missing_hook_fails_loudly_instead_of_doing_nothing():
     """
     import core.startup_factories as F
 
-    original = dict(F._STARTUP_HOOKS)  # noqa: SLF001
-    F._STARTUP_HOOKS.clear()  # noqa: SLF001
+    original = dict(F._STARTUP_HOOKS)
+    F._STARTUP_HOOKS.clear()
     try:
         with pytest.raises(RuntimeError, match="never registered"):
             await F.init_financial_integrity_loop(_State())
     finally:
-        F._STARTUP_HOOKS.clear()  # noqa: SLF001
-        F._STARTUP_HOOKS.update(original)  # noqa: SLF001
+        F._STARTUP_HOOKS.clear()
+        F._STARTUP_HOOKS.update(original)
 
 
 class _State:

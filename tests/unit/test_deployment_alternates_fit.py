@@ -59,6 +59,13 @@ def test_every_bind_mount_source_exists(compose: Path):
             # runtime-data directories may be absent from a fresh checkout.
             runtime_dirs = {"models", "data"}
             assert resolved.exists() or resolved.name in runtime_dirs, f"{name}: bind mount {source} does not exist"
+            if resolved.exists():
+                target = Path(vol.split(":", 2)[1])
+                expected_file = target.suffix in {".yml", ".yaml", ".json", ".conf"}
+                actual_kind = resolved.is_file()
+                assert actual_kind == expected_file, (
+                    f"{name}: bind mount {source} has the wrong type for container target {target}"
+                )
 
 
 @pytest.mark.parametrize("compose", COMPOSE_FILES, ids=lambda p: str(p.relative_to(REPO)))

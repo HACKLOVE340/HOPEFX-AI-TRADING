@@ -28,9 +28,7 @@ def _frame(n=400, seed=7):
     close = 1500 * np.exp(np.cumsum(rng.normal(0, 0.01, n)))
     high = close * (1 + np.abs(rng.normal(0, 0.004, n)))
     low = close * (1 - np.abs(rng.normal(0, 0.004, n)))
-    return pd.DataFrame(
-        {"open": close, "high": high, "low": low, "close": close, "volume": 1000}, index=idx
-    )
+    return pd.DataFrame({"open": close, "high": high, "low": low, "close": close, "volume": 1000}, index=idx)
 
 
 def test_the_very_next_bar_cannot_change_the_current_label():
@@ -129,6 +127,7 @@ def test_efficiency_is_bounded_and_ordering_is_sane():
 
 # ── the verdict logic ──────────────────────────────────────────────────────────
 
+
 class _F:
     def __init__(self, acc, regime):
         self.selective_accuracy = acc
@@ -145,8 +144,13 @@ def test_an_effect_size_alone_cannot_claim_a_separation():
     from scripts.regime_analysis import _separation
 
     folds = [
-        _F(0.61, "high"), _F(0.55, "high"), _F(0.72, "high"),
-        _F(0.40, "mid"), _F(0.51, "mid"), _F(0.61, "mid"), _F(0.47, "mid"),
+        _F(0.61, "high"),
+        _F(0.55, "high"),
+        _F(0.72, "high"),
+        _F(0.40, "mid"),
+        _F(0.51, "mid"),
+        _F(0.61, "mid"),
+        _F(0.47, "mid"),
     ]
     result = _separation(folds, "trend")
 
@@ -162,8 +166,13 @@ def test_the_permutation_test_enumerates_every_split():
     from scripts.regime_analysis import _separation
 
     folds = [
-        _F(0.61, "high"), _F(0.55, "high"), _F(0.72, "high"),
-        _F(0.40, "mid"), _F(0.51, "mid"), _F(0.61, "mid"), _F(0.47, "mid"),
+        _F(0.61, "high"),
+        _F(0.55, "high"),
+        _F(0.72, "high"),
+        _F(0.40, "mid"),
+        _F(0.51, "mid"),
+        _F(0.61, "mid"),
+        _F(0.47, "mid"),
     ]
     result = _separation(folds, "trend")
     assert result["significance"]["splits_enumerated"] == 35  # C(7,3)
@@ -185,8 +194,13 @@ def test_a_perfect_separation_on_seven_folds_is_reported_AS_UNDERPOWERED():
     from scripts.regime_analysis import _separation
 
     folds = [
-        _F(0.80, "high"), _F(0.82, "high"), _F(0.78, "high"),
-        _F(0.45, "mid"), _F(0.47, "mid"), _F(0.44, "mid"), _F(0.46, "mid"),
+        _F(0.80, "high"),
+        _F(0.82, "high"),
+        _F(0.78, "high"),
+        _F(0.45, "mid"),
+        _F(0.47, "mid"),
+        _F(0.44, "mid"),
+        _F(0.46, "mid"),
     ]
     result = _separation(folds, "trend")
     sig = result["significance"]
@@ -218,8 +232,12 @@ def test_a_thin_group_does_not_veto_a_real_comparison():
     from scripts.regime_analysis import _separation
 
     folds = [
-        _F(0.80, "high"), _F(0.82, "high"), _F(0.79, "high"),
-        _F(0.45, "mid"), _F(0.47, "mid"), _F(0.46, "mid"),
+        _F(0.80, "high"),
+        _F(0.82, "high"),
+        _F(0.79, "high"),
+        _F(0.45, "mid"),
+        _F(0.47, "mid"),
+        _F(0.46, "mid"),
         _F(0.50, "low"),
     ]
     result = _separation(folds, "trend")
@@ -239,8 +257,12 @@ def test_the_reported_gap_is_always_positive_when_oriented_best_first():
 
     # The 'high' group is SMALLER than 'mid' but scores much better.
     folds = [
-        _F(0.80, "high"), _F(0.82, "high"),
-        _F(0.45, "mid"), _F(0.47, "mid"), _F(0.44, "mid"), _F(0.46, "mid"),
+        _F(0.80, "high"),
+        _F(0.82, "high"),
+        _F(0.45, "mid"),
+        _F(0.47, "mid"),
+        _F(0.44, "mid"),
+        _F(0.46, "mid"),
     ]
     result = _separation(folds, "trend")
     assert result["compared"][0] == "high"

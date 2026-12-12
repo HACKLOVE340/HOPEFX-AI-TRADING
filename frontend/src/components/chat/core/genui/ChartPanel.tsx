@@ -65,9 +65,21 @@ export function toCandles(bars: unknown): { candles: Candle[]; reason: string | 
       open: Number(r.open), high: Number(r.high), low: Number(r.low), close: Number(r.close),
     };
   });
-  const quality = assessBars(raw);
-  const usable = raw.filter(b => [b.time, b.open, b.high, b.low, b.close].every(Number.isFinite));
-  // Strictly increasing: a repeated time keeps the later bar, as the server does.
+  // Normalize arrival order before validating, but do not hide duplicates: the
+  // chart library requires ascending unique times and the operator deserves to
+  // know when the source sent more than one candle for the same instant.
+  const ordered = [...raw].sort((a, b) => a.time - b.time);
+  const quality = assessBars(ordered);
+  if (!quality.usable) {
+    return {
+      candles: [],
+      reason: quality.notice ?? 'the bar series is not usable',
+      notice: quality.notice,
+    };
+  }
+  const usable = ordered.filter(b => [b.time, b.open, b.high, b.low, b.close].every(Number.isFinite));
+  // Quality has already refused duplicate timestamps; the map now just creates
+  // the chart's timestamp-keyed representation without hiding source defects.
   const byTime = new Map<number, Candle>();
   for (const b of usable) byTime.set(b.time, { t: b.time, o: b.open, h: b.high, l: b.low, c: b.close });
   const candles = [...byTime.values()].sort((a, b) => a.t - b.t);

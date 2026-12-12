@@ -13,6 +13,7 @@ and durable operation ledger — the three fixes for the reviewer's
 from __future__ import annotations
 
 import importlib.util
+from pathlib import Path
 import sys
 import types
 
@@ -77,8 +78,11 @@ def mock_devices_package():
             self.refusal = refusal
 
     class _DispatchContext: ...
+
     class _Dispatcher: ...
+
     class _ExpectedEffect: ...
+
     class _Refusal: ...
 
     def _outcome_statement(*args, **kwargs):
@@ -97,6 +101,7 @@ def mock_devices_package():
     sys.modules["devices.authority"] = authority
 
     class _Grant: ...
+
     class _ScopeVerdict: ...
 
     def _scope_verdict(*args, **kwargs):
@@ -111,8 +116,11 @@ def mock_devices_package():
     sys.modules["devices.manifest"] = manifest
 
     class _Authority: ...
+
     class _CapabilityState: ...
+
     class _Certification: ...
+
     class _DeviceClass: ...
 
     def _capability_state(*args, **kwargs):
@@ -129,6 +137,7 @@ def mock_devices_package():
     sys.modules["devices.registry"] = registry
 
     class _PlatformRegistry: ...
+
     registry.PlatformRegistry = _PlatformRegistry
 
     # ── action_journal submodule ──────────────────────────────────────────
@@ -137,9 +146,7 @@ def mock_devices_package():
     # ── persistence ──────────────────────────────────────────────────────
     persistence = types.ModuleType("persistence")
     sys.modules["persistence"] = persistence
-    sys.modules["persistence.operative_action_store"] = types.ModuleType(
-        "persistence.operative_action_store"
-    )
+    sys.modules["persistence.operative_action_store"] = types.ModuleType("persistence.operative_action_store")
 
     yield devices
 
@@ -223,9 +230,7 @@ class TestSafePlatformState:
     def test_task_get_scoped_by_creator(self, mock_config_store):
         mod = _load_module("state_store_test7", "api/state_store.py")
         state = mod.SafePlatformState()
-        state.add_task(
-            {"id": "t1", "status": "awaiting_plan", "created_by": "user_a"}, "u"
-        )
+        state.add_task({"id": "t1", "status": "awaiting_plan", "created_by": "user_a"}, "u")
         assert state.get_task("t1", created_by="user_a") is not None
         assert state.get_task("t1", created_by="user_b") is None
 
@@ -270,12 +275,8 @@ class TestSafePlatformState:
         """Multiple approvals can be added for quorum computation."""
         mod = _load_module("state_store_test12", "api/state_store.py")
         state = mod.SafePlatformState()
-        state.add_approval(
-            {"proposal_id": "p1", "approver": "u1", "decision": "approve"}, "u"
-        )
-        state.add_approval(
-            {"proposal_id": "p1", "approver": "u2", "decision": "approve"}, "u"
-        )
+        state.add_approval({"proposal_id": "p1", "approver": "u1", "decision": "approve"}, "u")
+        state.add_approval({"proposal_id": "p1", "approver": "u2", "decision": "approve"}, "u")
         approvals = state.get_approvals_for_proposal("p1")
         assert len(approvals) == 2
 
@@ -379,7 +380,6 @@ class TestOperationLedgerDurability:
         """
         from dataclasses import dataclass, field
         from datetime import datetime, timezone
-        from typing import Any
 
         LEDGER_KEY = "devices:operation_ledger"
 
@@ -490,7 +490,7 @@ class TestOperationLedgerDurability:
     def test_ledger_source_code_has_durable_persistence(self):
         """Verify the actual devices/execution.py OperationLedger has the
         durability methods (_persist and __post_init__ hydration)."""
-        source = open("devices/execution.py").read()
+        source = Path("devices/execution.py").read_text(encoding="utf-8")
 
         # Check for _persist method
         assert "_persist" in source, "OperationLedger must have _persist method"

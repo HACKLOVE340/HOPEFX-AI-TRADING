@@ -103,11 +103,12 @@ def test_the_last_slice_never_resends_a_refused_quantity(build):
     submit = _Submit(fills=1)
     order = build(submit)
 
-    asyncio.run(order.run())
+    report = asyncio.run(order.run())
 
     slice_qty = order.total_quantity / order.num_slices
     assert max(c["quantity"] for c in submit.calls) == pytest.approx(slice_qty)
     assert sum(c["quantity"] for c in submit.calls) <= 2 * slice_qty + 1e-9
+    assert report.filled_quantity == pytest.approx(sum(child.filled_quantity for child in report.child_orders))
 
 
 @pytest.mark.parametrize("build", [_twap, _vwap, _iceberg], ids=["twap", "vwap", "iceberg"])

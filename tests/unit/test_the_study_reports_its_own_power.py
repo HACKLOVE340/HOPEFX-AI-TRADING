@@ -39,12 +39,10 @@ def test_the_eight_fold_design_is_reported_as_underpowered():
     assert pw["folds"] == 8
     assert pw["bars_per_fold"] == 469
     assert pw["power_by_true_gap"]["0.08"] < 0.40, (
-        "the 8-fold design is being credited with more power than it has: "
-        f"{pw['power_by_true_gap']}"
+        f"the 8-fold design is being credited with more power than it has: {pw['power_by_true_gap']}"
     )
     assert pw["minimum_detectable_gap_at_80pct"] is None, (
-        "8 folds cannot reach 80% power on any gap up to 0.10; reporting a "
-        f"detectable effect here would be false: {pw}"
+        f"8 folds cannot reach 80% power on any gap up to 0.10; reporting a detectable effect here would be false: {pw}"
     )
 
 
@@ -88,6 +86,7 @@ def test_power_is_labelled_as_an_upper_bound():
 
 # ── the exact/sampled switch ───────────────────────────────────────────────────
 
+
 class _F:
     def __init__(self, acc, regime):
         self.selective_accuracy = acc
@@ -97,11 +96,14 @@ class _F:
 def test_small_designs_are_still_enumerated_exactly():
     from scripts.regime_analysis import _separation
 
-    folds = [_F(a, r) for a, r in zip(
-        [0.6, 0.65, 0.7, 0.45, 0.5, 0.55, 0.4],
-        ["high", "high", "high", "mid", "mid", "mid", "mid"],
-        strict=True,
-    )]
+    folds = [
+        _F(a, r)
+        for a, r in zip(
+            [0.6, 0.65, 0.7, 0.45, 0.5, 0.55, 0.4],
+            ["high", "high", "high", "mid", "mid", "mid", "mid"],
+            strict=True,
+        )
+    ]
     sig = _separation(folds, "trend")["significance"]
     assert sig["method"] == "exact enumeration"
     assert sig["splits_enumerated"] == 35

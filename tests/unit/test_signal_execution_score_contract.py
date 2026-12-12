@@ -34,7 +34,7 @@ async def test_invalid_score_never_reaches_risk_or_execution(monkeypatch, grade,
     monkeypatch.setattr(se, "_assess_risk_and_size", risk)
     monkeypatch.setattr(se, "_place_order_and_notify", execute)
     state = SimpleNamespace(broker=object(), risk_manager=object())
-    await se._execute_if_approved(
+    result = await se._execute_if_approved(
         state,
         "XAUUSD",
         {
@@ -44,6 +44,7 @@ async def test_invalid_score_never_reaches_risk_or_execution(monkeypatch, grade,
             "prediction_measured": True,
         },
     )
+    assert result in {"refused:invalid_score", "refused:signal_grade_gate"}
     risk.assert_not_awaited()
     execute.assert_not_awaited()
 
@@ -82,7 +83,7 @@ async def test_invalid_threshold_blocks_execution(monkeypatch, threshold):
     execute = AsyncMock()
     monkeypatch.setattr(se, "_assess_risk_and_size", risk)
     monkeypatch.setattr(se, "_place_order_and_notify", execute)
-    await se._execute_if_approved(
+    result = await se._execute_if_approved(
         SimpleNamespace(broker=object(), risk_manager=object()),
         "XAUUSD",
         {
@@ -92,5 +93,6 @@ async def test_invalid_threshold_blocks_execution(monkeypatch, threshold):
             "prediction_measured": True,
         },
     )
+    assert result in {"refused:invalid_score", "refused:signal_grade_gate"}
     risk.assert_not_awaited()
     execute.assert_not_awaited()

@@ -7655,3 +7655,43 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "PROPOSED, not accepted: the owner's 2026-12-07 direction that the chat AI may run code in the gVisor terminal sandbox, as a separate superadmin spec with drafts-only output and live 2FA-verified turns only. Supersedes ADR 0059 guardrail 4 in part if accepted. Nothing built."
+
+[[document]]
+path = "docs/architecture/broker-connect-unification.md"
+tier = "T3"
+subject = "broker_connect_unification"
+owner = "hacklove340"
+state = "draft"
+note = "Existing broker connection architecture/reconciliation note."
+
+[[document]]
+path = "docs/audit/plans/2026-12-11-frontend-rebuild-review-and-sequence.md"
+tier = "T3"
+subject = "frontend_rebuild_review_sequence_2026_12_11"
+owner = "hacklove340"
+state = "draft"
+note = "Static and runtime evidence, scope decisions, and dependency-ordered review plan for frontend flows. Production terminal UI remains approval-gated."
+
+[[document]]
+path = "docs/audit/prototypes/FRONTEND_PREVIEW_SMOKE_2026-12-11.md"
+tier = "T3"
+subject = "frontend_preview_browser_smoke_2026_12_11"
+owner = "hacklove340"
+state = "draft"
+note = "Limited public-route browser smoke with local Vite and no backend; explicitly records API proxy failures and runtime evidence limits."
+
+[[document]]
+path = "docs/audit/prototypes/TRADE_WORKSPACE_REVIEW_NOTES_2026-12-11.md"
+tier = "T3"
+subject = "trade_workspace_prototype_review_2026_12_11"
+owner = "hacklove340"
+state = "draft"
+note = "Prototype-only browser interaction evidence, owner-approved as a design basis for scoped flow work; mock data, not deployment or trading authorization."
+
+[[document]]
+path = "docs/audit/prototypes/AUTHENTICATED_PREVIEW_LIMITATIONS_2026-12-11.md"
+tier = "T3"
+subject = "authenticated_preview_limitations_2026_12_11"
+owner = "hacklove340"
+state = "draft"
+note = "Partial isolated trader authentication smoke; records API data-readiness failures, provider retry side effects, and why no page pass is claimed."

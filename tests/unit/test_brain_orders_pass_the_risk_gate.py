@@ -47,6 +47,13 @@ from risk.manager import RiskConfig, RiskManager
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def isolate_shared_fill_store(monkeypatch):
+    from execution import unreconciled_fills
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+
+
 def a_brain(*, risk_manager, broker):
     brain = HOPEFXBrain(config={"max_decision_history": 10})
     brain.inject_components(
@@ -155,6 +162,22 @@ async def test_a_risk_manager_that_raises_refuses_rather_than_permits():
 
 
 # ── permitted trades must still get through ──────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_unreconciled_fill_blocks_brain_order(monkeypatch):
+    from execution import unreconciled_fills
+
+    def refuse(_symbol):
+        raise unreconciled_fills.UnreconciledFillBlocked("unresolved fill ord-1")
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", refuse)
+    risk = MagicMock()
+    risk.validate_trade.return_value = (True, "")
+    broker = a_broker()
+    await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
+    risk.validate_trade.assert_not_called()
+    broker.place_market_order.assert_not_called()
 
 
 @pytest.mark.asyncio

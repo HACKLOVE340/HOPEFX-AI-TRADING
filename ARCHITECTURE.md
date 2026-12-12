@@ -11,31 +11,34 @@
 
 ## Canonical Module Map
 
-## Confirmed AI surface hierarchy
+## AI surface ownership (current routes; historical Hub terminology)
 
-This is the canonical ownership and interaction model for the AI surfaces. It
-does not change routes, authentication, authorization, or any permission.
+This section describes responsibility, not a separate UI hierarchy or grant
+of access. Older AI Hub decision records use “Hub” for a coordinator surface;
+that terminology must not be read as a current page or sidebar destination.
+The owner accepted grouped navigation with one real page per sidebar row in
+[ADR 0073](docs/decisions/0073-one-sidebar-entry-is-one-page-grouped-navigation-replaces-the-hubs.md): hub pages were retired and their paths redirect. This current route
+model does not change authentication, authorization, or any permission.
 
 1. **The human owner/superadmin is the ultimate authority.** AI systems may
    observe, analyse, explain, and propose within existing policy, but they
    cannot grant themselves or anyone else permission.
-2. **AI Hub is the platform coordinator and primary interface, for the Super
-   Admin alone.** It organises platform context, capability discovery, evidence,
-   and navigation for the operator-facing experience. No other role reaches it,
-   on the server or in the UI (AI_HUB_DECISIONS D5).
-3. **AI Core is a backend capability, model, and evidence service.** It feeds
-   the Hub with model routing, capability metadata, telemetry, and evidence;
-   it is not the ultimate authority or the primary product interface.
-4. **AI Assistant is one conversational interface.** It is a trader and user
-   surface at `/assistant` (`/ai-assistant` redirects there), backed by AI
-   Core. The superadmin's one assistant page is `/admin/assistant`. Every other
-   place that held an assistant chat is now a launcher or a link to the role's
-   page (2026-12-07, `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md`, Chat). It
-   is not part of the AI Hub and is not a separate authority.
+2. **AI coordination is a backend/platform responsibility, not a primary UI.**
+   Older AI Hub decisions describe coordination of platform context,
+   capabilities and evidence. They do not establish a current Hub page or
+   broaden access. Use the real role-appropriate routes for the current UI.
+3. **AI Core is a backend capability, model, and evidence service.** Its
+   superadmin-facing route is `/ai-core`; it is not an authority or a separate
+   Hub page.
+4. **AI Assistant is a conversational interface.** The trader/user surface is
+   `/assistant` (`/ai-assistant` redirects there); the superadmin surface is
+   `/admin/assistant`. Other assistant entry points are launchers or links to
+   the role's page, per `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md`.
+   Assistant is not a separate authority.
 
-The `/ai-core` route and its auth guard remain unchanged; the assistant routes
-keep their guards, and the Hub page was replaced by grouped navigation (ADR 0073). This hierarchy describes responsibility and presentation,
-not a new grant of access.
+The `/ai-core` route and its auth guard remain unchanged; assistant routes keep
+their guards. ADR 0073 governs the navigation model. Neither this section nor
+older Hub decision records create a new permission.
 
 The measured Python package boundary is [`package_register.toml`](package_register.toml).
 Each top-level package declares its owning **domain**, tier, canonical or shim

@@ -4,7 +4,7 @@
 
 Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_MATRIX.json`) and every GraphQL resolver (`api/graphql_schema.py`), against the routed page whose code calls it. Static: a call that exists is not proof that it runs or renders. Standard: `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md`, Appendix A.
 
-**1429 capabilities: 385 owned by one page, 275 called by several pages with no single owner, 8 reached only by the app shell, 761 UNOWNED.** 86 routed pages scanned; 6 call sites in files the pages reach build their whole path at runtime and could not be resolved.
+**1438 capabilities: 387 owned by one page, 283 called by several pages with no single owner, 8 reached only by the app shell, 760 UNOWNED.** 88 routed pages scanned; 6 call sites in files the pages reach build their whole path at runtime and could not be resolved.
 
 ## By area
 
@@ -29,7 +29,7 @@ Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_
 | `/api/broker` | 1 | 0 | 0 | 3 |
 | `/api/calendar` | 4 | 0 | 0 | 6 |
 | `/api/chaos` | 0 | 0 | 0 | 6 |
-| `/api/chat` | 4 | 6 | 0 | 9 |
+| `/api/chat` | 4 | 16 | 0 | 8 |
 | `/api/control-plane` | 5 | 0 | 0 | 5 |
 | `/api/copy` | 4 | 0 | 0 | 2 |
 | `/api/copy-trading` | 0 | 0 | 0 | 8 |
@@ -83,7 +83,7 @@ Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_
 | `/api/replay` | 11 | 0 | 0 | 6 |
 | `/api/research` | 5 | 0 | 0 | 6 |
 | `/api/risk` | 9 | 0 | 0 | 3 |
-| `/api/safe-platform` | 9 | 8 | 0 | 19 |
+| `/api/safe-platform` | 11 | 6 | 0 | 19 |
 | `/api/saved-views` | 0 | 0 | 0 | 5 |
 | `/api/scanner` | 0 | 0 | 0 | 11 |
 | `/api/security` | 15 | 3 | 0 | 18 |
@@ -138,24 +138,27 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 
 | Route | Roles | Job | Owned | Shared |
 |---|---|---|---:|---:|
+| `*` | public |  | 0 | 0 |
 | `/` | public |  | 0 | 5 |
 | `/2fa-setup` | signed-in |  | 5 | 0 |
 | `/ab-testing` | signed-in | Two strategies, the same market, side by side. | 2 | 0 |
 | `/academy` | signed-in | Learn the platform and the strategy behind it. | 2 | 3 |
 | `/admin` | admin | User, plan and platform administration. | 5 | 1 |
-| `/admin/assistant` | superadmin | The superadmin assistant: ask, look things up, and propose controls that run only after you confirm their card. | 41 | 16 |
+| `/admin/assistant` | superadmin | The superadmin assistant: ask, look things up, and propose controls that run only after you confirm their card. | 41 | 27 |
 | `/affiliate` | signed-in | Your referrals, conversions and commission. | 6 | 0 |
-| `/ai-core` | superadmin | Which model answered, what it cost, and what was refused. | 22 | 15 |
+| `/ai-core` | superadmin | Which model answered, what it cost, and what was refused. | 24 | 22 |
+| `/ai-workspace` | public | Chart analysis and strategy generation. | 0 | 0 |
 | `/alerting/fired/:eventId` | superadmin |  | 4 | 0 |
 | `/alerting/rules/:ruleId/incidents` | superadmin |  | 1 | 0 |
 | `/alerts` | signed-in | Price and condition alerts you have set, and the ones that have fired. | 5 | 1 |
 | `/alerts/:id` | signed-in |  | 1 | 1 |
+| `/assistant` | signed-in | Ask the platform assistant about your account, risk and the market; it can look things up, not trade. | 0 | 19 |
 | `/audit` | admin | Every privileged action, who took it and when. | 2 | 1 |
 | `/auto-heal` | admin | What the platform repaired without being asked. | 9 | 3 |
 | `/backtest` | signed-in | Run one strategy over a range on this deployment\'s own history. | 2 | 1 |
 | `/bot` | signed-in | The trading bot at a glance: running state, uptime, and the controls to start, pause, or stop it. | 6 | 8 |
 | `/calendar` | signed-in | Scheduled releases that move the market, with prior impact. | 4 | 17 |
-| `/chat` | signed-in | Community rooms: talk with other traders. The assistant has its own page. | 4 | 3 |
+| `/chat` | signed-in | Community rooms: talk with other traders. The assistant has its own page. | 5 | 3 |
 | `/checkout` | signed-in |  | 4 | 1 |
 | `/copy-trading` | signed-in | Mirror another trader, with your own sizing and limits. | 4 | 1 |
 | `/correlation` | signed-in | What in your book moves together — and is therefore one bet. | 2 | 0 |
@@ -166,7 +169,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/forgot-password` | public |  | 1 | 0 |
 | `/geopolitical` | signed-in | Events that move gold, and how much they have historically. | 0 | 16 |
 | `/indicators` | signed-in | Build and test your own indicators against real history. | 4 | 0 |
-| `/intelligence` | signed-in | Regime, sentiment and flow read together rather than separately. | 12 | 19 |
+| `/intelligence` | signed-in | Regime, sentiment and flow read together rather than separately. | 11 | 9 |
 | `/journal` | signed-in | Why you took each trade, written down while it is still true. | 7 | 0 |
 | `/journal/:id` | signed-in |  | 1 | 0 |
 | `/kyc` | signed-in | Identity verification — required before a withdrawal. | 3 | 0 |
@@ -223,7 +226,6 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/wallet` | signed-in | Balance, deposits, withdrawals and payout history. | 6 | 0 |
 | `/watchlist` | signed-in | The instruments you are tracking, with the levels you said mattered. | 4 | 0 |
 | `/whitelabel` | admin | Tenant branding and per-tenant configuration. | 6 | 0 |
-| `/workspace-prototype` | public |  | 0 | 0 |
 
 ## Every capability
 
@@ -374,7 +376,6 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | UNOWNED | DELETE | `/api/chat/rooms/{room_id}/messages/{msg_id}` | starter |  |  |
 | UNOWNED | POST | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions` | starter |  |  |
 | UNOWNED | DELETE | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions/{emoji}` | starter |  |  |
-| UNOWNED | POST | `/api/chat/rooms/{room_id}/read` | starter |  |  |
 | UNOWNED | POST | `/api/control-plane/configuration/apply` | admin |  |  |
 | UNOWNED | POST | `/api/control-plane/startup/restart` | admin |  |  |
 | UNOWNED | GET | `/api/control-plane/versions` | admin |  |  |
@@ -604,7 +605,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | UNOWNED | POST | `/api/nuclear/kill_switch/deactivate` | admin |  |  |
 | UNOWNED | POST | `/api/nuclear/resume` | admin |  |  |
 | UNOWNED | POST | `/api/nuclear/set_risk` | admin |  |  |
-| UNOWNED | GET | `/api/nuclear/snapshot` |  |  |  |
+| UNOWNED | GET | `/api/nuclear/snapshot` | trader |  |  |
 | UNOWNED | GET | `/api/nuclear/status` | trader |  |  |
 | UNOWNED | POST | `/api/nucleus/authority/execute` | superadmin |  |  |
 | UNOWNED | POST | `/api/nucleus/workspace/verify/{entry_id}` | superadmin |  |  |
@@ -951,7 +952,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | UNOWNED | GET | `/mobile/api/v2/news` |  |  |  |
 | UNOWNED | GET | `/mobile/api/v2/notifications/preferences` |  |  |  |
 | UNOWNED | POST | `/mobile/api/v2/notifications/preferences` |  |  |  |
-| UNOWNED | POST | `/mobile/api/v2/orders` |  |  |  |
+| UNOWNED | POST | `/mobile/api/v2/orders` | trader |  |  |
 | UNOWNED | GET | `/mobile/api/v2/performance` |  |  |  |
 | UNOWNED | GET | `/mobile/api/v2/quotes/{symbol}` |  |  |  |
 | UNOWNED | GET | `/mobile/api/v2/trades` |  |  |  |
@@ -1008,12 +1009,22 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | POST | `/api/backtesting/run` | starter |  | `/backtest`, `/onboarding` |
 | SHARED | GET | `/api/billing/plans` |  |  | `/checkout`, `/pricing`, `/upgrade` |
 | SHARED | GET | `/api/brain/health` | starter |  | `/admin/assistant`, `/calendar`, `/portfolio`, `/terminal`, `/trade` |
-| SHARED | POST | `/api/chat` | starter |  | `/admin/assistant`, `/ai-core`, `/intelligence` |
-| SHARED | POST | `/api/chat/feedback` | starter |  | `/ai-core`, `/intelligence` |
-| SHARED | DELETE | `/api/chat/history` | starter |  | `/ai-core`, `/intelligence` |
-| SHARED | GET | `/api/chat/notices` | starter |  | `/ai-core`, `/intelligence` |
-| SHARED | POST | `/api/chat/notices/seen` | starter |  | `/ai-core`, `/intelligence` |
-| SHARED | POST | `/api/chat/stream` | starter |  | `/admin/assistant`, `/ai-core`, `/intelligence` |
+| SHARED | POST | `/api/chat` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | GET | `/api/chat/conversations` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | POST | `/api/chat/conversations` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | DELETE | `/api/chat/conversations/{conversation_id}` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | GET | `/api/chat/conversations/{conversation_id}` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | PATCH | `/api/chat/conversations/{conversation_id}` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | POST | `/api/chat/feedback` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | DELETE | `/api/chat/history` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | GET | `/api/chat/notices` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | POST | `/api/chat/notices/seen` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | GET | `/api/chat/status` | starter |  | `/assistant`, `/intelligence` |
+| SHARED | POST | `/api/chat/stream` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | POST | `/api/chat/ui-events` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | GET | `/api/chat/workspace/pins` | starter |  | `/ai-core`, `/assistant` |
+| SHARED | POST | `/api/chat/workspace/pins` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
+| SHARED | DELETE | `/api/chat/workspace/pins/{pin_id}` | starter |  | `/ai-core`, `/assistant` |
 | SHARED | GET | `/api/data-layer/feeds` | starter |  | `/calendar`, `/observability`, `/portfolio`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/data-layer/health` | starter |  | `/calendar`, `/intelligence`, `/observability`, `/portfolio`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/data-layer/macro` | starter |  | `/calendar`, `/portfolio`, `/terminal`, `/trade` |
@@ -1049,8 +1060,6 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | GET | `/api/public/signals` |  |  | `/`, `/landing` |
 | SHARED | GET | `/api/safe-platform/diagnostics/graph` | admin |  | `/admin/assistant`, `/intelligence` |
 | SHARED | POST | `/api/safe-platform/diagnostics/run` | admin |  | `/admin/assistant`, `/settings` |
-| SHARED | POST | `/api/safe-platform/generate` | admin |  | `/ai-core`, `/intelligence` |
-| SHARED | POST | `/api/safe-platform/generate/{job_id}/cancel` | admin |  | `/ai-core`, `/intelligence` |
 | SHARED | GET | `/api/safe-platform/overview` | admin |  | `/intelligence`, `/settings` |
 | SHARED | GET | `/api/safe-platform/schedules` | admin |  | `/admin/assistant`, `/ai-core` |
 | SHARED | POST | `/api/safe-platform/supervisor/tasks` | admin |  | `/admin/assistant`, `/settings` |
@@ -1267,9 +1276,9 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | GET | `/api/trading/symbols` | starter |  | `/intelligence`, `/observability`, `/risk-calculator`, `/terminal`, `/trade`, `/trading-terminal` |
 | SHARED | GET | `/api/trading/trades` | starter |  | `/bot`, `/performance`, `/portfolio`, `/positioning`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/trading/trendlines` | starter |  | `/geopolitical`, `/nuclear`, `/terminal`, `/trading-terminal` |
-| SHARED | GET | `/api/voice/status` | starter |  | `/academy`, `/ai-core`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
-| SHARED | POST | `/api/voice/stt` | starter |  | `/academy`, `/ai-core`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
-| SHARED | POST | `/api/voice/tts` | starter |  | `/academy`, `/ai-core`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
+| SHARED | GET | `/api/voice/status` | starter |  | `/academy`, `/ai-core`, `/assistant`, `/chat`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
+| SHARED | POST | `/api/voice/stt` | starter |  | `/academy`, `/ai-core`, `/assistant`, `/chat`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
+| SHARED | POST | `/api/voice/tts` | starter |  | `/academy`, `/ai-core`, `/assistant`, `/chat`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
 | SHARED | WS | `/ws/live` |  |  | `/geopolitical`, `/nuclear`, `/support-console` |
 | SHARED | WS | `/ws/nuclear` |  |  | `/geopolitical`, `/nuclear` |
 | SHARED | WS | `/ws/public` |  |  | `/`, `/landing` |
@@ -1389,7 +1398,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | GET | `/api/chat/rooms` | starter | `/chat` |  |
 | OWNED | GET | `/api/chat/rooms/{room_id}/messages` | starter | `/chat` |  |
 | OWNED | POST | `/api/chat/rooms/{room_id}/messages` | starter | `/chat` |  |
-| OWNED | GET | `/api/chat/status` | starter | `/intelligence` |  |
+| OWNED | POST | `/api/chat/rooms/{room_id}/read` | starter | `/chat` |  |
 | OWNED | GET | `/api/control-plane/audit` | admin | `/settings` |  |
 | OWNED | GET | `/api/control-plane/configuration` | admin | `/settings` |  |
 | OWNED | GET | `/api/control-plane/readiness` | admin | `/settings` |  |
@@ -1538,7 +1547,9 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | GET | `/api/risk/prop-firm/daily-stats` | starter | `/prop-firm` |  |
 | OWNED | GET | `/api/risk/prop-firm/history` | starter | `/prop-firm` |  |
 | OWNED | GET | `/api/safe-platform/chat/capabilities` | admin | `/admin/assistant` |  |
+| OWNED | POST | `/api/safe-platform/generate` | admin | `/ai-core` |  |
 | OWNED | GET | `/api/safe-platform/generate/jobs` | admin | `/intelligence` | `/ai-core` |
+| OWNED | POST | `/api/safe-platform/generate/{job_id}/cancel` | admin | `/ai-core` |  |
 | OWNED | GET | `/api/safe-platform/integrations` | admin | `/admin/assistant` |  |
 | OWNED | POST | `/api/safe-platform/integrations/action` | superadmin | `/settings` |  |
 | OWNED | GET | `/api/safe-platform/models/health` | admin | `/admin/assistant` |  |
@@ -1631,7 +1642,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | POST | `/api/trading/ai-analysis` | starter | `/terminal` | `/geopolitical`, `/nuclear`, `/trading-terminal` |
 | OWNED | GET | `/api/trading/brain-state` | starter | `/terminal` | `/intelligence` |
 | OWNED | POST | `/api/trading/emergency-stop` | admin | `/terminal` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/trading/ohlcv/{symbol:path}` | starter | `/terminal` | `/geopolitical`, `/nuclear`, `/trading-terminal` |
+| OWNED | GET | `/api/trading/ohlcv/{symbol:path}` | starter | `/terminal` | `/admin/assistant`, `/ai-core`, `/assistant`, `/geopolitical`, `/nuclear`, `/trading-terminal` |
 | OWNED | DELETE | `/api/trading/orders/{order_id}` | trader | `/orders` |  |
 | OWNED | GET | `/api/trading/orders/{order_id}` | starter | `/orders/:id` |  |
 | OWNED | GET | `/api/trading/patterns` | starter | `/pattern-detector` | `/geopolitical`, `/nuclear`, `/terminal`, `/trading-terminal` |

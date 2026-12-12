@@ -43,7 +43,7 @@ def test_the_published_sequence_is_what_runs() -> None:
     result = _permissive_gate().check(_order())
 
     assert tuple(result.checks_passed) == GATE_CHECKS
-    assert len(GATE_CHECKS) == 12, (
+    assert len(GATE_CHECKS) == 13, (
         "Twelve checks run: the original eleven plus `currency_exposure`, inserted "
         "after `position_size` (the owner's per-currency gross-exposure decision). "
         "If this count changed, the published list and the comment blocks both need "

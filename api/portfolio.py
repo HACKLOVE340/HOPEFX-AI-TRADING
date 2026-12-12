@@ -569,26 +569,52 @@ async def portfolio_summary(
     """Return portfolio equity, P&L, and rebalancer weights as a single summary."""
     broker = await _user_broker(user)
 
-    equity = 0.0
-    balance = 0.0
-    unrealised_pnl = 0.0
-    realised_pnl = 0.0
-    open_positions = 0
+    equity: float | None = None
+    balance: float | None = None
+    unrealised_pnl: float | None = None
+    realised_pnl: float | None = None
+    open_positions: int | None = None
     weights: dict[str, float] = {}
+    unmeasured: dict[str, str] = {}
 
-    try:
-        if broker is not None:
-            if hasattr(broker, "get_account"):
+    if broker is None:
+        reason = "this account could not be isolated, so no portfolio figures were read"
+        unmeasured.update(
+            dict.fromkeys(("equity", "balance", "unrealised_pnl", "realised_pnl", "open_positions"), reason)
+        )
+    else:
+        if not hasattr(broker, "get_account"):
+            reason = "the broker client exposes no account read"
+            unmeasured.update(dict.fromkeys(("equity", "balance", "unrealised_pnl", "realised_pnl"), reason))
+        else:
+            try:
                 acct = await broker.get_account()
-                equity = float(getattr(acct, "equity", 0.0))
-                balance = float(getattr(acct, "balance", 0.0))
-                unrealised_pnl = float(getattr(acct, "unrealised_pnl", 0.0))
-                realised_pnl = float(getattr(acct, "realised_pnl", 0.0))
-            if hasattr(broker, "get_positions"):
-                positions = await broker.get_positions()
-                open_positions = len(positions)
-    except Exception as exc:
-        logger.warning("portfolio_summary: broker fetch failed: %s", exc)
+                for key in ("equity", "balance", "unrealised_pnl", "realised_pnl"):
+                    raw_value = acct.get(key) if isinstance(acct, dict) else getattr(acct, key, None)
+                    value = _as_float_or_none(raw_value)
+                    if value is None:
+                        unmeasured[key] = f"the broker did not provide {key}"
+                    if key == "equity":
+                        equity = value
+                    elif key == "balance":
+                        balance = value
+                    elif key == "unrealised_pnl":
+                        unrealised_pnl = value
+                    else:
+                        realised_pnl = value
+            except Exception as exc:
+                logger.warning("portfolio_summary: account read failed: %s", exc)
+                reason = "the broker account read failed"
+                unmeasured.update(dict.fromkeys(("equity", "balance", "unrealised_pnl", "realised_pnl"), reason))
+
+        if not hasattr(broker, "get_positions"):
+            unmeasured["open_positions"] = "the broker client exposes no position read"
+        else:
+            try:
+                open_positions = len(await broker.get_positions())
+            except Exception as exc:
+                logger.warning("portfolio_summary: position read failed: %s", exc)
+                unmeasured["open_positions"] = "the broker position read failed"
 
     rb = _get_rebalancer()
     if rb is not None:
@@ -606,6 +632,7 @@ async def portfolio_summary(
         "open_positions": open_positions,
         "weights": weights,
         "rebalancer_available": rb is not None,
+        "unmeasured": unmeasured,
     }
 
 

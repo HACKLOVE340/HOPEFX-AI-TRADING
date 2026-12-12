@@ -101,8 +101,7 @@ def test_two_disagreeing_digest_fields_are_refused(reference):
     agreeing["artifact_sha256"] = agreeing["model_sha256"]
     assert svc._reference_identity_problem(SERVED, agreeing) is None
 
-    only_artifact = {"artifact_sha256": reference["model_sha256"],
-                     "feature_count": reference["feature_count"]}
+    only_artifact = {"artifact_sha256": reference["model_sha256"], "feature_count": reference["feature_count"]}
     assert svc._reference_identity_problem(SERVED, only_artifact) is None
 
 

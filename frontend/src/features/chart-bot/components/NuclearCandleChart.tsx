@@ -237,16 +237,21 @@ const NuclearCandleChart = memo(() => {
    * What the bars are worth — see `lib/barQuality.ts`. Derived from `bars`
    * rather than set inside the effect below, so it cannot outlive them.
    */
-  const barNotice = useMemo(() => assessBars(bars ?? []).notice, [bars]);
+  const barQuality = useMemo(() => assessBars(bars ?? []), [bars]);
+  const barNotice = barQuality.notice;
 
   useEffect(() => {
-    if (!candleRef.current || !bars.length) return;
+    if (!candleRef.current) return;
+    if (!bars.length || !barQuality.usable) {
+      candleRef.current.setData([]);
+      return;
+    }
     const sorted = [...bars].sort((a, b) => a.time - b.time);
     candleRef.current.setData(sorted.map(barToCandle));
     // Always scroll to the most recent candle after loading historical data
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [bars]);
+  }, [bars, barQuality.usable]);
 
   // ── Update prediction path ──────────────────────────────────────────────────
 

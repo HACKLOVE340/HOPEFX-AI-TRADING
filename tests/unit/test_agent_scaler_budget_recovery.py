@@ -25,9 +25,8 @@ Tests cover:
 
 from __future__ import annotations
 
-import json
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 
 class TestInstanceScalerRecovery(unittest.TestCase):
@@ -70,8 +69,10 @@ class TestInstanceScalerRecovery(unittest.TestCase):
 
         mock_store = MagicMock()
         mock_store.get.side_effect = lambda key, default=None: (
-            existing_instances if key == "agent_scaler:instances"
-            else existing_budget if key == "agent_scaler:role_budget_used"
+            existing_instances
+            if key == "agent_scaler:instances"
+            else existing_budget
+            if key == "agent_scaler:role_budget_used"
             else default
         )
 
@@ -193,6 +194,8 @@ class TestInstanceScalerRecovery(unittest.TestCase):
         budget_after = scaler._role_budget_used["analyst"]
 
         self.assertEqual(budget_after, 0.0)
+        self.assertGreater(budget_before, 0.0)
+        self.assertLess(budget_after, budget_before)
 
     def test_stats_reflects_instance_state(self) -> None:
         """stats() returns correct counts by status and role."""
@@ -406,9 +409,7 @@ class TestCrossWorkerBudgetStore(unittest.TestCase):
 
         store, mock_redis = self._make_redis_store()
         wall_now = time.time()
-        mock_redis.zrangebyscore.return_value = [
-            f"{wall_now:.6f}|op-1|1.5".encode()
-        ]
+        mock_redis.zrangebyscore.return_value = [f"{wall_now:.6f}|op-1|1.5".encode()]
 
         events = store.window_events(time.monotonic())
         self.assertEqual(len(events), 1)

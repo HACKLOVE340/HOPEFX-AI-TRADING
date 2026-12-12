@@ -47,9 +47,7 @@ def test_net_expectancy_subtracts_cost_from_a_perfect_model():
     outcomes = np.array([1, 0] * 10)
     returns = np.array([100.0, -100.0] * 10)
 
-    result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    result = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
 
     assert result["status"] == "measured"
     assert result["trade_accuracy"] == 1.0
@@ -65,9 +63,7 @@ def test_a_perfectly_accurate_model_can_still_lose_money_to_cost():
     outcomes = np.array([1, 0] * 20)
     returns = np.array([3.0, -3.0] * 20)  # 3 bps moves
 
-    result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    result = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
 
     assert result["trade_accuracy"] == 1.0, "the model is still perfect on direction"
     assert result["net_expectancy_bps"] == pytest.approx(1.0)
@@ -76,9 +72,7 @@ def test_a_perfectly_accurate_model_can_still_lose_money_to_cost():
 
     # Tighten the cost until it exceeds the move and the same perfect model loses.
     expensive = CostProfile(spread_bps=2.0, source="test fixture")  # 4 bps round trip
-    losing = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=expensive
-    )
+    losing = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=expensive)
     assert losing["trade_accuracy"] == 1.0
     assert losing["net_expectancy_bps"] == pytest.approx(-1.0)
     assert losing["profitable_after_costs"] is False, (
@@ -91,9 +85,7 @@ def test_cost_that_exactly_consumes_the_move_is_not_profitable():
     outcomes = np.array([1, 0] * 20)
     returns = np.array([2.0, -2.0] * 20)  # exactly the round trip
 
-    result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    result = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
     assert result["net_expectancy_bps"] == pytest.approx(0.0)
     assert result["profitable_after_costs"] is False, "breaking even is not profitable"
 
@@ -127,9 +119,7 @@ def test_breakeven_is_reported_so_53_percent_has_an_answer():
     outcomes = (rng.uniform(0, 1, n) < 0.53).astype(int)
     returns = rng.normal(0.0, 10.0, n)  # ~8 bps average move
 
-    result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    result = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
 
     assert result["breakeven_accuracy"] is not None
     assert result["clears_breakeven_accuracy"] in (True, False)
@@ -150,8 +140,11 @@ def test_a_half_probability_is_not_simultaneously_a_long_and_a_short():
     legitimate — but each bar must be traded exactly once.
     """
     result = evaluate_trades(
-        np.full(10, 0.5), np.ones(10, dtype=int),
-        forward_returns_bps=np.full(10, 10.0), costs=TEST_COSTS, threshold=0.5,
+        np.full(10, 0.5),
+        np.ones(10, dtype=int),
+        forward_returns_bps=np.full(10, 10.0),
+        costs=TEST_COSTS,
+        threshold=0.5,
     )
     assert result["n_trades"] == 10
     assert result["n_abstained"] == 0
@@ -168,7 +161,10 @@ def test_abstention_is_a_reported_decision_not_a_silent_filter():
     returns = np.full(100, 20.0)
 
     result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS,
+        probabilities,
+        outcomes,
+        forward_returns_bps=returns,
+        costs=TEST_COSTS,
         threshold=0.75,
     )
 
@@ -179,8 +175,7 @@ def test_abstention_is_a_reported_decision_not_a_silent_filter():
     )
     assert result["trade_rate"] == pytest.approx(0.05)
     assert result["bar_accuracy"] != result["trade_accuracy"], (
-        "bar accuracy and trade accuracy measure different populations and must not "
-        "be conflated"
+        "bar accuracy and trade accuracy measure different populations and must not be conflated"
     )
 
 
@@ -190,7 +185,10 @@ def test_a_model_that_never_trades_reports_no_pnl():
     returns = np.full(50, 10.0)
 
     result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS,
+        probabilities,
+        outcomes,
+        forward_returns_bps=returns,
+        costs=TEST_COSTS,
         threshold=0.75,
     )
     assert result["n_trades"] == 0
@@ -240,9 +238,7 @@ def test_sharpe_is_reported_with_its_standard_error_and_trade_count():
     outcomes = (rng.uniform(0, 1, n) < 0.5).astype(int)
     returns = rng.normal(0.2, 12.0, n)
 
-    result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    result = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
 
     assert result["pnl_status"] == "measured"
     assert result["sharpe_se"] is not None
@@ -258,9 +254,7 @@ def test_a_negative_sharpe_is_not_reported_as_positive_edge():
     outcomes = (rng.uniform(0, 1, n) < 0.5).astype(int)
     returns = rng.normal(-3.0, 10.0, n)  # systematic losses
 
-    result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    result = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
     assert result["net_expectancy_bps"] < 0
     assert result["profitable_after_costs"] is False
     assert result["sharpe_per_trade"] < 0
@@ -284,9 +278,7 @@ def test_a_coin_flip_model_loses_to_always_long_on_a_rising_market():
     probabilities = rng.uniform(0.0, 1.0, n)  # no information
     outcomes = (returns > 0).astype(int)
 
-    comparison = compare_to_always_long(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    comparison = compare_to_always_long(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
 
     assert comparison["status"] == "measured"
     assert comparison["beats_always_long"] is False, (
@@ -304,9 +296,7 @@ def test_always_long_is_measured_on_the_same_bars():
     probabilities = rng.uniform(0.4, 0.6, 300)
     outcomes = (returns > 0).astype(int)
 
-    comparison = compare_to_always_long(
-        probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS
-    )
+    comparison = compare_to_always_long(probabilities, outcomes, forward_returns_bps=returns, costs=TEST_COSTS)
     baseline = comparison["always_long"]
 
     assert baseline["n_trades"] == 300
@@ -353,16 +343,13 @@ def test_a_positive_mean_that_is_not_significant_is_reported_as_unproven():
     # Noise-scale P&L: mean slightly positive, dispersion large. t stays low.
     returns = rng.normal(6.5, 160.0, n)
 
-    result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns, costs=MEASURED_XAUUSD_COSTS
-    )
+    result = evaluate_trades(probabilities, outcomes, forward_returns_bps=returns, costs=MEASURED_XAUUSD_COSTS)
 
     assert result["pnl_status"] == "measured"
     assert result["net_expectancy_p_value"] is not None
     if result["net_expectancy_bps"] > 0 and not result["net_expectancy_significant"]:
         assert result["verdict"].startswith("unproven"), (
-            f"a positive but insignificant expectancy was reported as "
-            f"{result['verdict']!r}"
+            f"a positive but insignificant expectancy was reported as {result['verdict']!r}"
         )
         assert "not an edge" in result["verdict"]
 
@@ -396,15 +383,15 @@ def test_accuracy_and_pnl_disagreement_is_explained_not_hidden():
     )
 
     result = evaluate_trades(
-        probabilities, outcomes, forward_returns_bps=returns,
+        probabilities,
+        outcomes,
+        forward_returns_bps=returns,
         costs=CostProfile(spread_bps=0.0, source="zero-cost fixture"),
         threshold=0.5,
     )
 
     assert result["trade_accuracy"] < 0.5, result["trade_accuracy"]
-    assert result["net_expectancy_bps"] > 0, (
-        "a 3:1 payoff should be profitable below 50% accuracy"
-    )
+    assert result["net_expectancy_bps"] > 0, "a 3:1 payoff should be profitable below 50% accuracy"
     disagreement = result.get("accuracy_pnl_disagreement")
     assert disagreement is not None, (
         "accuracy below breakeven with positive expectancy was not explained; a "

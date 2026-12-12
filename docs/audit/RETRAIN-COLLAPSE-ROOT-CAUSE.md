@@ -32,8 +32,7 @@ data, the target, or the features — it is in how the model is *fitted*.
 `ab_baseline` and the training pipeline both build
 
 ```python
-Pipeline([("scaler", StandardScaler()),
-          ("model", CalibratedClassifierCV(base, method="isotonic", cv=3))])
+Pipeline([("scaler", StandardScaler()), ("model", CalibratedClassifierCV(base, method="isotonic", cv=3))])
 ```
 
 `CalibratedClassifierCV` fits one isotonic regression per fold and **averages the

@@ -1,7 +1,7 @@
 """Tests for performance benchmarking (§17)."""
+
 import time
 
-import pytest
 
 from ai.observability.benchmark import (
     BenchmarkReport,
@@ -44,7 +44,9 @@ class TestPerformanceBenchmark:
             return "A stop-loss locks in your maximum loss on a trade. " * 3
 
         result = bench.benchmark_latency(
-            "deterministic", "generate", fake_generate,
+            "deterministic",
+            "generate",
+            fake_generate,
             samples=5,
         )
         assert result.samples == 5
@@ -61,7 +63,9 @@ class TestPerformanceBenchmark:
             return "A stop-loss locks in your maximum loss."
 
         result = bench.benchmark_latency(
-            "deterministic", "generate", failing_generate,
+            "deterministic",
+            "generate",
+            failing_generate,
             prompts=["What is a stop-loss?", "trigger error", "What is RSI?"],
             samples=6,
         )
@@ -75,7 +79,9 @@ class TestPerformanceBenchmark:
             return "word " * 20  # 100 chars
 
         result = bench.benchmark_latency(
-            "deterministic", "generate", fake_generate,
+            "deterministic",
+            "generate",
+            fake_generate,
             samples=3,
         )
         assert result.total_tokens > 0
@@ -89,7 +95,8 @@ class TestPerformanceBenchmark:
             return "A stop-loss locks in your maximum loss on a trade."
 
         result = bench.benchmark_concurrent(
-            "deterministic", fake_generate,
+            "deterministic",
+            fake_generate,
             num_requests=10,
             concurrency=3,
         )

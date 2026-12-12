@@ -18,7 +18,6 @@ failures fail in both modes, quality failures fail only in the real gate.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -38,14 +37,20 @@ VERIFY_MODULE = "ml.verify_model"
 def _quarantine() -> subprocess.CompletedProcess:
     return subprocess.run(  # nosec B603 — fixed argument list
         [sys.executable, "-m", VERIFY_MODULE, "--ci-quarantine"],
-        capture_output=True, text=True, check=False, cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=ROOT,
     )
 
 
 def _strict() -> subprocess.CompletedProcess:
     return subprocess.run(  # nosec B603 — fixed argument list
         [sys.executable, "-m", VERIFY_MODULE],
-        capture_output=True, text=True, check=False, cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=ROOT,
     )
 
 
@@ -66,17 +71,13 @@ def test_the_shipped_tree_fails_the_strict_gate_on_sharpe():
     assert result.returncode != 0, "the strict gate approved a model with Sharpe 0.684"
     # Read from the registry rather than pinned: the figure changed once already
     # (a horizon rebuild) and pinning it made a *correct* correction fail a test.
-    entry = json.loads((ROOT / "ml" / "saved_models" / "registry.json").read_text())[
-        "versions"
-    ]["xgb_horizon5_v3"]
+    entry = json.loads((ROOT / "ml" / "saved_models" / "registry.json").read_text())["versions"]["xgb_horizon5_v3"]
     assert f"Sharpe={entry['sharpe']:.4f} < required 1.0" in result.stderr
 
 
 def test_quarantine_prints_the_corrected_sharpe_not_the_retired_one():
     """The 1.52 must not survive anywhere a reader would see it as current."""
-    entry = json.loads((ROOT / "ml" / "saved_models" / "registry.json").read_text())[
-        "versions"
-    ]["xgb_horizon5_v3"]
+    entry = json.loads((ROOT / "ml" / "saved_models" / "registry.json").read_text())["versions"]["xgb_horizon5_v3"]
     result = _quarantine()
     assert f"sharpe={entry['sharpe']:.4f}" in result.stdout
     assert "sharpe=1.52" not in result.stdout

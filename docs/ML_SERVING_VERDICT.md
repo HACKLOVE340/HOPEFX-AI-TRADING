@@ -1,7 +1,16 @@
-# ML Serving Verdict — 2026-11-14
+# ML Serving Verdict — original analysis 2026-11-14; re-measured 2026-12-12
 
-**Status: NO ML MODEL MAY BE SERVED. The three findings below are one finding.**
-**Live trading NO-GO. Paper trading allowed (OD-04).**
+**Current status: no ML model is promoted or allowed to make trading decisions. Live trading remains NO-GO.** A feature-set-2 model is now available as an explicitly local/mock paper-scoring diagnostic only; its measured performance is below baseline and it is not an edge candidate.
+
+## Current remeasurement — 2026-12-12 (supersedes any conflicting figures below)
+
+The active `xgb_horizon5_v3` still cannot produce a prediction because its feature contract is version 1 while the builder is version 2. The registry now points paper-only scoring at the distinct, tracked `xgb_horizon5_fs2_clean_candidate` artifact. It is hash-verified and feature-set-compatible, but its own OOS accuracy is **0.5206** versus a **0.6508** majority baseline (AUC **0.481**); its realized-trade Sharpe is unmeasured. It is staging, not promoted, and the registry permits only `paper` mode.
+
+The committed Gate M report (`ml/saved_models/ab_baseline_report.json`, 756 OOS bars, horizon 5, window ending 2024-07-09) measures baseline accuracy **0.5079**, ML accuracy **0.5026**, lift **−0.53 percentage points** (**−0.5 pp** at the table's one-decimal precision), and `ml_beats_baseline: false`. Raw predictions pass the prediction-health check (66.53% up, 756 distinct outputs); the calibrated output is refused and the raw branch is used. Gate M **fails** its accuracy floor. This measures classifier behavior; it does not establish trading edge, promotion, or readiness.
+
+**The three historical sections below explain the original finding. Where their numbers or serving description conflict with this dated remeasurement, use this section and the current registry/report instead.**
+
+**Live trading NO-GO. Local/mock paper diagnostics only; never use the candidate for live sizing or a trading decision.**
 
 This document exists because the three things wrong with the ML path were recorded
 in three different places, in three different vocabularies, and each read as a

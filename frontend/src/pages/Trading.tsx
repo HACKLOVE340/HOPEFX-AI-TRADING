@@ -531,8 +531,23 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe, symbols, onSel
         // was not necessarily the newest bar — and that is the bar the live
         // tick effect below updates.
         const sorted = [...data]
-          .filter((c) => Number.isFinite(toUTC(c.timestamp)))
           .sort((a, b) => toUTC(a.timestamp) - toUTC(b.timestamp));
+        const quality = assessBars(sorted.map((c) => ({
+          time: toUTC(c.timestamp), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume,
+        })));
+        if (!quality.usable) {
+          // Do not feed malformed OHLC or timestamps into lightweight-charts.
+          // In particular, impossible high/low values can produce a plausible-
+          // looking but false scale; duplicate times can throw during setData.
+          candleRef.current?.setData([]);
+          volRef.current?.setData([]);
+          maRef.current?.setData([]);
+          setCandles([]);
+          setProvenance(null);
+          setBarNotice(null);
+          setChartError(quality.notice ?? 'Chart data is not usable');
+          return;
+        }
         setCandles(sorted);
         setProvenance(provenanceOf(sorted));
 

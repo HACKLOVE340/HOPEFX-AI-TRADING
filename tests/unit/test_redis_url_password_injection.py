@@ -92,7 +92,8 @@ class TestGetSyncRedisKeepsItsPromise:
         monkeypatch.setenv("REDIS_URL", url)
         monkeypatch.setenv("REDIS_PASSWORD", "hunter2")
 
-        get_sync_redis()  # must not raise
+        client = get_sync_redis()
+        assert client is None or callable(getattr(client, "ping", None))
 
     def test_an_empty_url_means_no_redis(self, monkeypatch):
         """Empty is how a deployment says 'no Redis', not 'guess a default'."""

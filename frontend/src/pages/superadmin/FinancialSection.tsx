@@ -537,15 +537,15 @@ const AffiliatePanel: React.FC = () => {
 
   return (
     <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="var(--gain)"
-      subtitle={`${stats.active_affiliates} active / ${stats.total_affiliates} total affiliates`}>
+      subtitle={`${stats.active_affiliates ?? '—'} active / ${stats.total_affiliates ?? '—'} total affiliates`}>
       {/* KPI row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
-        <KpiTile label="Total Affiliates"    value={stats.total_affiliates}                                           icon={<Users size={18} aria-hidden />} accent="var(--gain)" />
-        <KpiTile label="Active Affiliates"   value={stats.active_affiliates}                                          icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
-        <KpiTile label="Commissions Paid"    value={fmtMoney(stats.total_commissions_paid, stats.currency)}           icon={<Send size={18} aria-hidden />} accent="var(--warn)" />
-        <KpiTile label="Commissions Pending" value={fmtMoney(stats.commissions_pending, stats.currency)}             icon={<Hourglass size={18} aria-hidden />} accent="var(--warn)" />
-        <KpiTile label="Total Referrals"     value={stats.total_referrals}                                            icon={<Link2 size={18} aria-hidden />} accent='var(--link)' />
-        <KpiTile label="Conversions MTD"     value={stats.conversions_mtd}                                            icon={<Target size={18} aria-hidden />} accent='var(--accent)' />
+        <KpiTile label="Total Affiliates"    value={stats.total_affiliates ?? '—'}                                           icon={<Users size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Active Affiliates"   value={stats.active_affiliates ?? '—'}                                          icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Commissions Paid"    value={stats.total_commissions_paid == null ? '—' : fmtMoney(stats.total_commissions_paid, stats.currency)}           icon={<Send size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Commissions Pending" value={stats.commissions_pending == null ? '—' : fmtMoney(stats.commissions_pending, stats.currency)}             icon={<Hourglass size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Total Referrals"     value={stats.total_referrals ?? '—'}                                            icon={<Link2 size={18} aria-hidden />} accent='var(--link)' />
+        <KpiTile label="Conversions MTD"     value={stats.conversions_mtd ?? '—'}                                            icon={<Target size={18} aria-hidden />} accent='var(--accent)' />
       </div>
 
       {/* Top affiliates */}
@@ -570,10 +570,10 @@ const AffiliatePanel: React.FC = () => {
                       {idx + 1}
                     </td>
                     <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-strong)' }}>{a.username}</td>
-                    <td style={{ padding: '10px 12px', color: 'var(--text-dim)' }}>{a.referrals.toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', color: 'var(--gain)', fontWeight: 600 }}>{a.conversions.toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--warn)' }}>{fmtMoney(a.commission_earned, stats.currency)}</td>
-                    <td style={{ padding: '10px 12px', color: 'var(--warn)' }}>{fmtMoney(a.commission_pending, stats.currency)}</td>
+                    <td style={{ padding: '10px 12px', color: 'var(--text-dim)' }}>{a.referrals?.toLocaleString() ?? '—'}</td>
+                    <td style={{ padding: '10px 12px', color: 'var(--gain)', fontWeight: 600 }}>{a.conversions?.toLocaleString() ?? '—'}</td>
+                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--warn)' }}>{a.commission_earned == null ? '—' : fmtMoney(a.commission_earned, stats.currency)}</td>
+                    <td style={{ padding: '10px 12px', color: 'var(--warn)' }}>{a.commission_pending == null ? '—' : fmtMoney(a.commission_pending, stats.currency)}</td>
                   </tr>
                 ))}
               </tbody>

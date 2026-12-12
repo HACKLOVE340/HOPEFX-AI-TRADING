@@ -65,3 +65,16 @@ def test_the_v1_alias_is_counted_once() -> None:
     caps = m.backend_capabilities()
     paths = {(c["method"], c["path"]) for c in caps}
     assert not any(p.startswith("/api/v1/") and (meth, "/api/" + p[8:]) in paths for meth, p in paths)
+
+
+def test_multiline_and_guard_wrapped_real_pages_are_in_the_route_census() -> None:
+    routes = {route for route, _ in m._routed_pages()}
+    # These page routes were omitted because the route matcher stopped at the
+    # newline after `element={` and selected AuthGuard rather than its child.
+    assert "/ai-workspace" in routes
+    assert "/assistant" in routes
+
+
+def test_assistant_role_wrapper_resolves_to_its_real_page_entry() -> None:
+    entries = dict(m._routed_pages())
+    assert entries["/assistant"].name == "AIAssistant.tsx"

@@ -57,9 +57,7 @@ def _inject(monkeypatch, record: dict) -> None:
 
 def _current_digest() -> str:
     digest = hashlib.sha256()
-    for script in sorted(
-        s for s in (ROOT / "scripts" / "ci").glob("gate_*.py") if s.name != "gate_sweep.py"
-    ):
+    for script in sorted(s for s in (ROOT / "scripts" / "ci").glob("gate_*.py") if s.name != "gate_sweep.py"):
         digest.update(script.name.encode())
         digest.update(script.read_bytes())
     return digest.hexdigest()

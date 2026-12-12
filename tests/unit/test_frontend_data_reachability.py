@@ -232,6 +232,19 @@ def test_no_strings_keeps_the_import_specifier_for_the_walk():
     assert mod._imports(mod._no_comments(line)) == ["./components/Child"]
 
 
+def test_type_only_imports_do_not_create_runtime_data_reachability():
+    mod = _load(REPO)
+    code = """
+import type { ChatToolOutcome } from '../chat/ChatToolResults';
+import { renderChat } from '../chat/ChatToolResults';
+const Lazy = lazy(() => import('../panels/LivePanel'));
+"""
+    assert mod._imports(mod._no_comments(code)) == [
+        "../chat/ChatToolResults",
+        "../panels/LivePanel",
+    ]
+
+
 def test_the_real_tree_is_measured_and_is_mostly_wired():
     """Against the repository itself, not a fixture — the numbers a successor
     reads in FRONTEND_HANDOVER.md come from here."""

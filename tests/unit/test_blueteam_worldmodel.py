@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import time
 
-import pytest
 
 from ai.core.world_model import BeliefKind, Freshness, WorldModel
 from ai.security.blueteam import (
@@ -42,17 +41,14 @@ class TestAttackSurface:
 class TestControlAssessment:
     def test_assess_control(self):
         bt = BlueTeam()
-        c = bt.assess_control(ControlCategory.AUTHENTICATION, "JWT auth",
-                              ControlStatus.PRESENT, 0.9)
+        c = bt.assess_control(ControlCategory.AUTHENTICATION, "JWT auth", ControlStatus.PRESENT, 0.9)
         assert c.control_id.startswith("ctrl_")
         assert c.effectiveness == 0.9
 
     def test_effectiveness_clamped(self):
         bt = BlueTeam()
-        assert bt.assess_control(ControlCategory.SECRETS, "x",
-                                 ControlStatus.PRESENT, 5.0).effectiveness == 1.0
-        assert bt.assess_control(ControlCategory.SECRETS, "y",
-                                 ControlStatus.ABSENT, -1.0).effectiveness == 0.0
+        assert bt.assess_control(ControlCategory.SECRETS, "x", ControlStatus.PRESENT, 5.0).effectiveness == 1.0
+        assert bt.assess_control(ControlCategory.SECRETS, "y", ControlStatus.ABSENT, -1.0).effectiveness == 0.0
 
     def test_absent_controls(self):
         bt = BlueTeam()
@@ -94,8 +90,7 @@ class TestControlAssessment:
 class TestRemediation:
     def test_propose(self):
         bt = BlueTeam()
-        r = bt.propose_remediation("Add rate limiting", "per-IP token bucket",
-                                   ControlCategory.RATE_LIMITING)
+        r = bt.propose_remediation("Add rate limiting", "per-IP token bucket", ControlCategory.RATE_LIMITING)
         assert r.state == RemediationState.PROPOSED
 
     def test_full_lifecycle(self):
@@ -251,8 +246,7 @@ class TestMarketState:
 class TestCapabilities:
     def test_set_capability(self):
         wm = WorldModel()
-        c = wm.set_capability("live_trading", available=False,
-                              constraints=["owner approval"])
+        c = wm.set_capability("live_trading", available=False, constraints=["owner approval"])
         assert c.available is False
         assert wm.can("live_trading") is False
 

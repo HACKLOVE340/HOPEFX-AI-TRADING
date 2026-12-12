@@ -245,12 +245,12 @@ def client(app):
 
 class TestAuthRejection:
     def test_place_order_no_token(self, client):
-        # HTTPBearer(auto_error=True) returns 403 when Authorization header is absent
+        # Missing Authorization returns the explicit unauthenticated contract (401).
         resp = client.post(
             "/api/trading/order",
             json={"symbol": "XAUUSD", "side": "buy", "quantity": 1.0},
         )
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
 
     def test_place_order_invalid_token(self, client):
         resp = client.post(
@@ -271,15 +271,15 @@ class TestAuthRejection:
 
     def test_get_positions_no_token(self, client):
         resp = client.get("/api/trading/positions")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
 
     def test_close_position_no_token(self, client):
         resp = client.delete("/api/trading/positions/POS-1")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
 
     def test_emergency_stop_no_token(self, client):
         resp = client.post("/api/trading/emergency-stop")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
 
 
 # ---------------------------------------------------------------------------
@@ -361,7 +361,7 @@ class TestSymbolValidation:
             json={"symbol": "AAPL", "side": "buy", "quantity": 1.0},
             headers=_auth("trader"),
         )
-        assert resp.status_code in (400, 422)
+        assert resp.status_code == 400
 
     def test_sql_injection_in_symbol_rejected(self, client):
         resp = client.post(

@@ -1524,48 +1524,53 @@ async def get_affiliate_stats(user: Any = None) -> dict:
         affiliates = affiliate_manager.get_all_affiliates()
 
         # Build top-affiliates list sorted by commission earned
+        metrics_by_id = {
+            aff.affiliate_id: affiliate_manager.get_affiliate_metrics(aff.affiliate_id) for aff in affiliates
+        }
+        all_metrics_available = all(metrics is not None for metrics in metrics_by_id.values())
         top: list[dict] = []
         for aff in sorted(affiliates, key=lambda a: float(a.total_commissions), reverse=True)[:20]:
-            metrics = affiliate_manager.get_affiliate_metrics(aff.affiliate_id)
+            metrics = metrics_by_id.get(aff.affiliate_id)
             top.append(
                 {
                     "affiliate_id": aff.affiliate_id,
                     "username": aff.user_id,  # user_id is the best identifier we have
                     "code": aff.code,
                     "level": aff.level.value if hasattr(aff.level, "value") else str(aff.level),
-                    "referrals": metrics.total_referrals if metrics else 0,
-                    "conversions": metrics.converted_referrals if metrics else 0,
-                    "commission_earned": float(metrics.total_commissions) if metrics else 0.0,
-                    "commission_pending": float(metrics.pending_commissions) if metrics else 0.0,
+                    "referrals": metrics.total_referrals if metrics else None,
+                    "conversions": metrics.converted_referrals if metrics else None,
+                    "commission_earned": float(metrics.total_commissions) if metrics else None,
+                    "commission_pending": float(metrics.pending_commissions) if metrics else None,
                 }
             )
 
         # Pending commissions = sum of pending across all affiliates
-        pending_commissions = sum(
-            float(aff.total_commissions) - float(aff.paid_commissions)
-            for aff in affiliates
-            if hasattr(aff, "paid_commissions")
+        pending_commissions = (
+            sum(float(aff.total_commissions) - float(aff.paid_commissions) for aff in affiliates)
+            if all_metrics_available
+            and all(hasattr(aff, "total_commissions") and hasattr(aff, "paid_commissions") for aff in affiliates)
+            else None
         )
 
         return {
-            "total_affiliates": raw.get("total_affiliates", 0),
-            "active_affiliates": raw.get("active_affiliates", 0),
-            "total_commissions_paid": raw.get("total_payouts_processed", 0.0),
+            "total_affiliates": raw.get("total_affiliates"),
+            "active_affiliates": raw.get("active_affiliates"),
+            "total_commissions_paid": raw.get("total_payouts_processed"),
             "commissions_pending": pending_commissions,
-            "total_referrals": raw.get("total_referrals", 0),
-            "conversions_mtd": raw.get("converted_referrals", 0),
+            "total_referrals": raw.get("total_referrals"),
+            "conversions_mtd": raw.get("converted_referrals"),
             "currency": "USD",
             "top_affiliates": top,
         }
     except Exception as exc:
         logger.warning("get_affiliate_stats: affiliate_manager unavailable: %s", exc)
         return {
-            "total_affiliates": 0,
-            "active_affiliates": 0,
-            "total_commissions_paid": 0.0,
-            "commissions_pending": 0.0,
-            "total_referrals": 0,
-            "conversions_mtd": 0,
+            "total_affiliates": None,
+            "active_affiliates": None,
+            "total_commissions_paid": None,
+            "commissions_pending": None,
+            "total_referrals": None,
+            "conversions_mtd": None,
             "currency": "USD",
             "top_affiliates": [],
         }

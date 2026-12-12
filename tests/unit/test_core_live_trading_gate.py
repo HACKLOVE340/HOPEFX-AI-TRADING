@@ -308,7 +308,7 @@ def test_check_all_checks_evaluated_even_after_first_failure():
     # rest. This asserted `len(result.checks) == 9`; the gate has since grown to
     # ten. Set equality against the class states the same invariant and names
     # any check that silently stops running.
-    defined = {n[len("_check_"):] for n in dir(g) if n.startswith("_check_")}
+    defined = {n[len("_check_") :] for n in dir(g) if n.startswith("_check_")}
     assert defined
     assert set(result.checks) == defined
     assert result.checks["feature_flag"]["passed"] is False

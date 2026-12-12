@@ -272,7 +272,8 @@ class CachedSeries:
         """True when a provenance sidecar says bars in this file were edited.
 
         A repaired series must never read like an original one. The sidecar is
-        written by scripts/clamp_ohlc.py and sits beside the CSV.
+        written by scripts/clamp_ohlc.py and sits beside the CSV; frozen artifacts
+        disclose the same edits through their sibling manifest.
         """
         return any("bars_edited" in record for record in self._provenance_records())
 
@@ -291,7 +292,24 @@ class CachedSeries:
         """
         sidecar = self.source.with_name(f"{self.source.stem}.provenance.json")
         if not sidecar.exists():
-            return []
+            # Frozen datasets carry a transformation manifest rather than the
+            # per-file provenance sidecar. Surface edits from its recorded steps
+            # so describing the preferred artifact cannot hide repaired bars.
+            manifest = self.source.with_name(f"{self.source.stem}.manifest.json")
+            if not manifest.exists():
+                return []
+            try:
+                import json
+
+                payload = json.loads(manifest.read_text())
+                steps = payload.get("steps", []) if isinstance(payload, dict) else []
+                return [
+                    {"bars_edited": int(step.get("bars_touched", 0)), "source": "frozen manifest"}
+                    for step in steps
+                    if isinstance(step, dict) and step.get("name") == "widen_impossible_ohlc"
+                ]
+            except Exception:
+                return []
         try:
             import json
 
@@ -331,6 +349,7 @@ class CachedSeries:
         return (dt.datetime.now(dt.timezone.utc) - self.as_of) > budget
 
     def describe(self) -> str:
+        # _provenance_records reads either the sidecar or the frozen manifest.
         line = (
             f"{self.symbol} · cached daily · {len(self.frame)} bars · "
             f"{self.frame.index[0].date()} → {self.as_of.date()} "

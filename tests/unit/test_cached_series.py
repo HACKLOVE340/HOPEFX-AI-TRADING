@@ -216,6 +216,12 @@ class TestItCarriesItsProvenance:
         assert "imported: 187 bar(s) appended 2026-11-05" in described
         assert loaded.repaired is False, "an import log is not a repair record"
 
+    def test_frozen_default_series_discloses_manifest_repairs(self) -> None:
+        from ml.cached_series import load_cached_daily
+
+        described = load_cached_daily("XAUUSD").describe()
+        assert "repaired: 441 bars reconstructed" in described
+
     def test_staleness_budget_is_explicit(self, series) -> None:
         assert series.is_stale_beyond(dt.timedelta(days=1)) is True
         assert series.is_stale_beyond(dt.timedelta(days=100_000)) is False

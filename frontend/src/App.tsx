@@ -27,6 +27,7 @@ import AuthGuard from './components/AuthGuard';
 import AppBackground from './components/AppBackground';
 import AdminGuard from './components/AdminGuard';
 import SuperAdminGuard from './components/SuperAdminGuard';
+import NotFound from './pages/NotFound';
 import SubscriptionGate from './components/SubscriptionGate';
 import TrialBanner from './components/TrialBanner';
 import MobileDrawer from './components/sidebar/MobileDrawer';
@@ -61,7 +62,9 @@ const ForgotPassword          = React.lazy(() => import('./pages/ForgotPassword'
 const ResetPassword           = React.lazy(() => import('./pages/ResetPassword'));  // pragma: allowlist secret — page import, not a credential
 const PrivacyPolicy           = React.lazy(() => import('./pages/PrivacyPolicy'));
 const Onboarding              = React.lazy(() => import('./pages/Onboarding'));
-const NotFound                = React.lazy(() => import('./pages/NotFound'));
+// SuperAdminGuard also renders NotFound for concealed privileged routes; keep
+// the shared small fallback in the same static chunk rather than declaring a
+// lazy import that cannot split while the guard imports it eagerly.
 const TermsAndRiskDisclosure  = React.lazy(() => import('./pages/TermsAndRiskDisclosure'));
 const DocsPage                = React.lazy(() => import('./pages/DocsPage'));
 

@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -202,9 +201,7 @@ def _feed_manager(monkeypatch, bars):
 
 
 def _yesterday():
-    return (datetime.now(timezone.utc) - timedelta(days=1)).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    return (datetime.now(timezone.utc) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def test_a_synthetic_bar_is_refused(campaign, monkeypatch):

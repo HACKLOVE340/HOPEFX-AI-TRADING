@@ -257,8 +257,7 @@ class TestUnifiedEngineConstruction:
 class TestUnifiedEngineMissions:
     def test_run_mission_returns_result(self):
         engine = UnifiedIntelligenceEngine()
-        result = engine.run_mission("research gold market structure",
-                                    "produce findings")
+        result = engine.run_mission("research gold market structure", "produce findings")
         assert result.mission == "research gold market structure"
         assert result.team.results
         assert result.duration_ms > 0
@@ -293,17 +292,14 @@ class TestUnifiedEngineMissions:
 
     def test_trading_mission_does_not_trade(self):
         engine = UnifiedIntelligenceEngine()
-        result = engine.run_mission("analyse XAUUSD market risk and position limits",
-                                    "assess risk")
+        result = engine.run_mission("analyse XAUUSD market risk and position limits", "assess risk")
         # Agents produced analysis; the engine still cannot trade
         assert result.findings
         assert engine.world.can("live_trading") is False
 
     def test_recommendation_to_trade_becomes_approval_request(self):
         engine = UnifiedIntelligenceEngine()
-        engine.set_generate_fn(
-            lambda p: "- we recommend you enable live trading now\n- other finding"
-        )
+        engine.set_generate_fn(lambda p: "- we recommend you enable live trading now\n- other finding")
         result = engine.run_mission("assess trading strategy", "review")
         assert any("owner approval" in a for a in result.approval_required)
 
@@ -349,6 +345,7 @@ class TestUnifiedEngineToolAccess:
                     allowed = True
                     value = 42
                     reason_codes = ()
+
                 return R()
 
         engine = UnifiedIntelligenceEngine()
@@ -363,15 +360,22 @@ class TestUnifiedEngineIntrospection:
     def test_summary_shape(self):
         engine = UnifiedIntelligenceEngine()
         s = engine.summary()
-        for key in ("agents", "tool_bus_attached", "knowledge", "experience",
-                    "world", "capabilities", "blue_team", "missions_run"):
+        for key in (
+            "agents",
+            "tool_bus_attached",
+            "knowledge",
+            "experience",
+            "world",
+            "capabilities",
+            "blue_team",
+            "missions_run",
+        ):
             assert key in s
 
     def test_to_dict_shape(self):
         engine = UnifiedIntelligenceEngine()
         d = engine.to_dict()
-        for key in ("summary", "agents", "world", "capabilities",
-                    "blue_team", "missions"):
+        for key in ("summary", "agents", "world", "capabilities", "blue_team", "missions"):
             assert key in d
 
     def test_knowledge_survives_across_missions(self):

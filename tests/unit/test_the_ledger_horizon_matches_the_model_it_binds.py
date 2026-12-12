@@ -107,11 +107,7 @@ def test_the_ledger_now_measures_the_models_horizon_and_still_fails(entry):
     import numpy as np
     import pandas as pd
 
-    close = (
-        pd.read_csv(ROOT / "data" / "XAUUSD_40Y.csv", parse_dates=["Date"])
-        .set_index("Date")
-        .sort_index()["close"]
-    )
+    close = pd.read_csv(ROOT / "data" / "XAUUSD_40Y.csv", parse_dates=["Date"]).set_index("Date").sort_index()["close"]
     ledger = json.loads(LEDGER.read_text())
     rows = ledger["symbols"][0]["trades"]
 
@@ -154,7 +150,7 @@ def test_the_cost_convention_is_the_same_on_both_sides():
     cost = ledger["summary"]["cost_bps_per_trade"]
     rows = [r["cost_return"] for r in ledger["symbols"][0]["trades"]]
     assert all(abs(c - cost / 10_000.0) < 1e-12 for c in rows)
-    assert 'DEFAULT_COST_BPS = 2.5' in (ROOT / "ml" / "ab_baseline.py").read_text()
+    assert "DEFAULT_COST_BPS = 2.5" in (ROOT / "ml" / "ab_baseline.py").read_text()
 
 
 def test_the_annualisation_factors_differ_and_that_is_a_second_defect(entry):

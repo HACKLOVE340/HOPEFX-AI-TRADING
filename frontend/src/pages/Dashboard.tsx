@@ -18,7 +18,7 @@ import { userFacingNote } from '../lib/userFacingNote';
 import { PageShell } from '../components/system/PageShell';
 import React, { useEffect, useRef, useState } from 'react'
 import { tokenColor } from '../lib/tokenColor';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { AlertTriangle, ArrowRight, BarChart3, BookOpen, Brain, Briefcase, Calculator, Calendar, CheckCircle2, ChevronRight, DollarSign, Eye, Globe, Inbox, LineChart, Link2, Radar, Radiation, Radio, Repeat, Rewind, Shield, TrendingUp, Trophy, Zap } from 'lucide-react';
 import { createChart, AreaSeries, type IChartApi, type ISeriesApi, type UTCTimestamp, ColorType } from 'lightweight-charts';
@@ -314,6 +314,8 @@ export const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
 export const PositionsTable: React.FC = () => {
   const positions = useStore(selectPositions);
   const navigate  = useNavigate();
+  const location = useLocation();
+  const returnTo = `${location.pathname}${location.search}${location.hash}`;
   const flashColors = useFlashMap(
     positions.map((p) => ({ id: p.id, value: p.unrealized_pnl })),
   );
@@ -357,11 +359,11 @@ export const PositionsTable: React.FC = () => {
               role="link"
               tabIndex={0}
               aria-label={`${p.symbol} ${p.side}, ${fmtUSD(p.unrealized_pnl)} unrealised — open the position`}
-              onClick={() => navigate(`/positions/${encodeURIComponent(p.id)}`)}
+              onClick={() => navigate(`/positions/${encodeURIComponent(p.id)}`, { state: { returnTo } })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  navigate(`/positions/${encodeURIComponent(p.id)}`);
+                  navigate(`/positions/${encodeURIComponent(p.id)}`, { state: { returnTo } });
                 }
               }}
               className="cursor-pointer transition-colors duration-150 hover:bg-[var(--surface-hover)]
@@ -386,22 +388,19 @@ export const PositionsTable: React.FC = () => {
               <td style={{ ...s.td, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
                 {fmtDateTime(p.opened_at)}
               </td>
-              {/* A real anchor, not only a click handler. The row already opened
-                  the position and stayed keyboard-operable, but `role="link"`
-                  with no `href` cannot be opened in a new tab, copied as a link,
-                  or seen by any link inventory — the audit's own pass recorded
-                  zero record-level links on this page while two rows rendered.
-                  The row handler is unchanged; this makes the destination
-                  addressable. Same pattern as PositionsTable's "Inspect". */}
+              {/* A real router link, not only a row click handler. It is
+                  addressable and opens in a new tab; in-app navigation also
+                  preserves the hydrated account store for the detail route. */}
               <td style={s.td}>
-                <a
-                  href={`/positions/${encodeURIComponent(p.id)}`}
+                <Link
+                  to={`/positions/${encodeURIComponent(p.id)}`}
+                  state={{ returnTo }}
                   aria-label={`Inspect position ${p.symbol}`}
                   className="inline-flex items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-body)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   onClick={(e) => e.stopPropagation()}
                 >
                   Inspect
-                </a>
+                </Link>
               </td>
             </tr>
           ))}

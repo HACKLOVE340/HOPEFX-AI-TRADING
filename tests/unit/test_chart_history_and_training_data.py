@@ -342,8 +342,7 @@ def test_the_chart_and_the_trainer_now_agree_about_the_file():
     # backtester read the raw 40Y CSV while training read the frozen artifact, so
     # the chart drew 441 impossible bars and 31 weekend bars the model never saw.
     assert "frozen" in chart and "XAUUSD_40Y_frozen.csv" in chart, (
-        "the chart no longer prefers the frozen artifact, so it can draw bars the "
-        "model was not trained on"
+        "the chart no longer prefers the frozen artifact, so it can draw bars the model was not trained on"
     )
     engine = (root / "backtesting" / "engine_config.py").read_text()
     assert "XAUUSD_40Y_frozen.csv" in engine, (
@@ -400,9 +399,7 @@ def test_the_raw_file_is_still_refused_for_the_contaminated_window():
     from ml.train_advanced import CorruptTrainingDataError, fetch_gold_ohlcv
 
     with pytest.raises(CorruptTrainingDataError, match="XAUUSD_40Y.csv"):
-        fetch_gold_ohlcv(
-            "GC=F", years=25, use_cached=True, cached_csv="data/XAUUSD_40Y.csv"
-        )
+        fetch_gold_ohlcv("GC=F", years=25, use_cached=True, cached_csv="data/XAUUSD_40Y.csv")
 
 
 def test_the_clean_window_loads_through_the_real_loader():
@@ -625,8 +622,7 @@ def test_the_chart_backtester_and_trainer_all_read_the_frozen_artifact():
     # fails on the other and reports a defect that is not there.
     missing = [name for name, path in consumers.items() if "XAUUSD_40Y_frozen.csv" not in path.read_text()]
     assert not missing, (
-        f"{missing} do not prefer the frozen artifact, so they can serve bars the "
-        "model was never trained on"
+        f"{missing} do not prefer the frozen artifact, so they can serve bars the model was never trained on"
     )
 
 
@@ -644,9 +640,7 @@ def test_the_two_40y_files_actually_differ_so_this_matters():
 
     root = pathlib.Path(__file__).resolve().parents[2]
     raw = pd.read_csv(root / "data" / "XAUUSD_40Y.csv", parse_dates=["Date"]).set_index("Date")
-    frozen = pd.read_csv(
-        root / "data" / "frozen" / "XAUUSD_40Y_frozen.csv", parse_dates=["Date"]
-    ).set_index("Date")
+    frozen = pd.read_csv(root / "data" / "frozen" / "XAUUSD_40Y_frozen.csv", parse_dates=["Date"]).set_index("Date")
 
     def defects(frame):
         impossible = (

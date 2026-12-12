@@ -1118,6 +1118,29 @@ class UnconfirmedFillTrace(Base):
     resolution_source = Column(String(200), nullable=True)
 
 
+class UnreconciledFill(Base):
+    """Durable recovery and blocking record for an unknown-price confirmed fill."""
+
+    __tablename__ = "unreconciled_fills"
+    __table_args__ = (
+        UniqueConstraint("account_id", "order_ref", name="uq_unreconciled_fill_account_order"),
+        Index("ix_unreconciled_fill_symbol_resolution", "symbol_canonical", "resolved_at"),
+    )
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    account_id = Column(String(50), nullable=False)
+    order_ref = Column(String(120), nullable=False)
+    symbol_raw = Column(String(32), nullable=False)
+    symbol_canonical = Column(String(32), nullable=False)
+    side = Column(String(8), nullable=False)
+    quantity = Column(String(40), nullable=False)
+    commission = Column(String(40), nullable=True)
+    recorded_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by = Column(String(120), nullable=True)
+    resolution_source = Column(String(200), nullable=True)
+
+
 class BrokerSnapshot(Base):
     """Broker-reported account state, for reconciliation.
 

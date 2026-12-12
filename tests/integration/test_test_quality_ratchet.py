@@ -224,12 +224,6 @@ WAIVED_KIND = "NO-PRODUCTION"
 #: was on the candidate list and now asserts that `payments/crypto/address_generator.py` derives
 #: through the hdwallet it guards.
 NO_PRODUCTION_WAIVERS: dict[str, dict[str, str]] = {
-    "tests/unit/test_ci_lock_carries_published_security_fixes.py": {
-        "reason": "reads pins and environment markers from requirements*.txt and the CI/production locks; "
-        "the files under test are dependency declarations, and no product module parses them",
-        "approved_by": "owner",
-        "date": "2026-12-06",
-    },
     "tests/unit/test_frontend_build_ci_job.py": {
         "reason": "pins the contract of the `frontend-build` job in .github/workflows/ci.yml against the "
         "Dockerfile; the subject is a workflow file, which no Python module reads or runs",

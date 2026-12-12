@@ -10,13 +10,11 @@ Covers:
   - Generation with different backends
   - Shutdown and recovery
 """
-import os
-import sys
-import tempfile
-from pathlib import Path
-from unittest.mock import patch, MagicMock
 
-import pytest
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock
+
 
 # Ensure project root is in path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +28,7 @@ from ai.assistant.inference import (
 
 
 # ── Engine initialization ───────────────────────────────────────────────────
+
 
 class TestEngineInit:
     """Test inference engine initialization."""
@@ -54,6 +53,7 @@ class TestEngineInit:
 
 
 # ── Backend health reporting ───────────────────────────────────────────────
+
 
 class TestBackendHealth:
     """Test backend health reporting."""
@@ -107,6 +107,7 @@ class TestBackendHealth:
 
 
 # ── Fallback chain ─────────────────────────────────────────────────────────
+
 
 class TestFallbackChain:
     """Test the fallback chain behavior."""
@@ -175,6 +176,7 @@ class TestFallbackChain:
 
 # ── Shutdown and recovery ──────────────────────────────────────────────────
 
+
 class TestShutdown:
     """Test shutdown and recovery behavior."""
 
@@ -210,6 +212,7 @@ class TestShutdown:
 
 
 # ── Health reporting ──────────────────────────────────────────────────────
+
 
 class TestHealthReporting:
     """Test that health reporting is accurate and doesn't misrepresent."""

@@ -9,6 +9,7 @@ import {
 import { extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
 import { EngineFillHistory } from './EngineFillHistory';
+import { UnknownFillReconciliation } from './UnknownFillReconciliation';
 import { Ban, Banknote, BarChart3, OctagonAlert, Pause, Play, Settings, Shield, Target, Timer, TrendingUp, Zap } from 'lucide-react';
 
 interface EngineConfig {
@@ -335,6 +336,7 @@ const TradingEngineSection: React.FC = () => {
 
       {/* ── Decision Engine & Gatekeeper Status ── */}
       <DecisionEnginePanel />
+      <UnknownFillReconciliation />
       <EngineFillHistory />
     </div>
   );

@@ -206,6 +206,15 @@ async def _check_data_feed() -> ComponentStatus:
         if tick is None:
             return ComponentStatus(status="degraded", latency_ms=0.0, detail="No tick received yet")
 
+        source = getattr(tick, "source", None)
+        source = str(getattr(source, "value", source or "")).lower()
+        if source == "synthetic_preview":
+            return ComponentStatus(
+                status="degraded",
+                latency_ms=0.0,
+                detail="Synthetic preview tick is not production feed readiness",
+            )
+
         ts = getattr(tick, "timestamp", None)
         if ts is None:
             return ComponentStatus(

@@ -1674,7 +1674,12 @@ class HopeFXEngine:
     def _execution_binding_is_safe(self) -> bool:
         """Paper signals may only reach the same canonical simulated broker."""
         if self.trading_mode == "live":
-            return True  # Existing live authorization and risk gates still apply.
+            broker = getattr(self, "_broker", None)
+            executor = getattr(self, "_execution_engine", None)
+            if broker is not None and executor is not None and getattr(executor, "_broker", None) is broker:
+                return True
+            logger.error("Live order refused: canonical ExecutionEngine is not bound to the active broker")
+            return False
         if self.trading_mode != "paper":
             logger.error("Order refused: unknown trading mode %r", self.trading_mode)
             return False

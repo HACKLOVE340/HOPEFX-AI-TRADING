@@ -103,6 +103,7 @@ def _invoke(bus, action_name, **kwargs):
 @pytest.fixture
 def bus():
     from ai.gateway.audit import set_durable_sink
+
     set_durable_sink(lambda entry: True)
     return build_tool_bus()
 
@@ -113,6 +114,7 @@ def registry():
 
 
 # ── AdaptiveTestingEngine ────────────────────────────────────────────────────
+
 
 class TestAdaptiveTestingEngine:
     def test_empty_plan(self):
@@ -210,6 +212,7 @@ class TestAdaptiveTestingEngine:
 
 # ── DetectionEngineeringEngine ───────────────────────────────────────────────
 
+
 class TestDetectionEngineeringEngine:
     def test_assess_empty_memory(self):
         engine = DetectionEngineeringEngine()
@@ -290,6 +293,7 @@ class TestDetectionEngineeringEngine:
 
 # ── IndependentReleaseAssurance ─────────────────────────────────────────────
 
+
 class TestIndependentReleaseAssurance:
     def test_assess_empty_memory(self):
         assurance = IndependentReleaseAssurance()
@@ -303,9 +307,13 @@ class TestIndependentReleaseAssurance:
         decision = assurance.assess()
         gate_names = [g.gate for g in decision.gates]
         expected = {
-            "test_coverage", "open_findings", "detection_coverage",
-            "control_strength", "regression_enforcement",
-            "evidence_chain", "policy_compliance",
+            "test_coverage",
+            "open_findings",
+            "detection_coverage",
+            "control_strength",
+            "regression_enforcement",
+            "evidence_chain",
+            "policy_compliance",
         }
         assert set(gate_names) == expected
 
@@ -313,6 +321,7 @@ class TestIndependentReleaseAssurance:
         mem = SecurityMemory()
         # Record enough test results to cover threshold
         from ai.redteam.capabilities import build_red_team_registry
+
         registry = build_red_team_registry()
         for adapter_id in registry:
             mem.record_test_result(
@@ -323,9 +332,15 @@ class TestIndependentReleaseAssurance:
                 summary=f"Test passed for {adapter_id}",
             )
         # Record strong control observations
-        for control_id in ["risk_kernel", "approval_gateway", "idempotency_guard",
-                           "audit_trail", "sandbox_isolation", "input_validation",
-                           "monitoring_alerts"]:
+        for control_id in [
+            "risk_kernel",
+            "approval_gateway",
+            "idempotency_guard",
+            "audit_trail",
+            "sandbox_isolation",
+            "input_validation",
+            "monitoring_alerts",
+        ]:
             mem.record_control_observation(
                 observation_id=f"C-{control_id}",
                 control=control_id,
@@ -408,6 +423,7 @@ class TestIndependentReleaseAssurance:
 
 # ── ReleaseAssuranceAdapter ─────────────────────────────────────────────────
 
+
 class TestReleaseAssuranceAdapter:
     def test_run_release_gate(self, registry):
         adapter = registry["redteam.release_assurance"]
@@ -443,25 +459,37 @@ class TestReleaseAssuranceAdapter:
 
 # ── Department Wiring ───────────────────────────────────────────────────────
 
+
 class TestPhase7DepartmentWiring:
     def test_all_actions_registered(self):
         rt = DEPARTMENTS["redteam"]
         pt_actions = [
-            a for a in rt.actions
-            if any(x in a.name for x in [
-                "run_release_gate", "plan_adaptive_tests",
-                "assess_detection_coverage", "recommend_detections",
-            ])
+            a
+            for a in rt.actions
+            if any(
+                x in a.name
+                for x in [
+                    "run_release_gate",
+                    "plan_adaptive_tests",
+                    "assess_detection_coverage",
+                    "recommend_detections",
+                ]
+            )
         ]
         assert len(pt_actions) == 4
 
     def test_all_actions_have_handlers(self):
         rt = DEPARTMENTS["redteam"]
         for action in rt.actions:
-            if any(x in action.name for x in [
-                "run_release_gate", "plan_adaptive_tests",
-                "assess_detection_coverage", "recommend_detections",
-            ]):
+            if any(
+                x in action.name
+                for x in [
+                    "run_release_gate",
+                    "plan_adaptive_tests",
+                    "assess_detection_coverage",
+                    "recommend_detections",
+                ]
+            ):
                 assert action.handler is not None
 
     def test_all_in_tool_bus(self):
@@ -501,6 +529,7 @@ class TestPhase7ThroughBus:
 
 # ── Exports ──────────────────────────────────────────────────────────────────
 
+
 class TestPhase7Exports:
     def test_adaptive_exports(self):
         from ai.redteam import (
@@ -508,9 +537,15 @@ class TestPhase7Exports:
             AdaptiveTestPlan,
             AdaptiveTestingEngine,
         )
-        assert all(cls is not None for cls in [
-            TestCandidate, AdaptiveTestPlan, AdaptiveTestingEngine,
-        ])
+
+        assert all(
+            cls is not None
+            for cls in [
+                TestCandidate,
+                AdaptiveTestPlan,
+                AdaptiveTestingEngine,
+            ]
+        )
 
     def test_detection_exports(self):
         from ai.redteam import (
@@ -519,10 +554,16 @@ class TestPhase7Exports:
             DetectionCoverageReport,
             DetectionEngineeringEngine,
         )
-        assert all(cls is not None for cls in [
-            DetectionCoverage, DetectionGap,
-            DetectionCoverageReport, DetectionEngineeringEngine,
-        ])
+
+        assert all(
+            cls is not None
+            for cls in [
+                DetectionCoverage,
+                DetectionGap,
+                DetectionCoverageReport,
+                DetectionEngineeringEngine,
+            ]
+        )
 
     def test_assurance_exports(self):
         from ai.redteam import (
@@ -530,12 +571,19 @@ class TestPhase7Exports:
             ReleaseGateDecision,
             IndependentReleaseAssurance,
         )
-        assert all(cls is not None for cls in [
-            GateCheck, ReleaseGateDecision, IndependentReleaseAssurance,
-        ])
+
+        assert all(
+            cls is not None
+            for cls in [
+                GateCheck,
+                ReleaseGateDecision,
+                IndependentReleaseAssurance,
+            ]
+        )
 
 
 # ── Integration: release gate blocks live trading ──────────────────────────
+
 
 class TestReleaseGateBlocksRelease:
     """The release gate must block when conditions are not met."""
@@ -571,9 +619,15 @@ class TestReleaseGateBlocksRelease:
                 summary=f"All tests pass for {adapter_id}",
             )
         # Record strong control observations
-        for control_id in ["risk_kernel", "approval_gateway", "idempotency_guard",
-                           "audit_trail", "sandbox_isolation", "input_validation",
-                           "monitoring_alerts"]:
+        for control_id in [
+            "risk_kernel",
+            "approval_gateway",
+            "idempotency_guard",
+            "audit_trail",
+            "sandbox_isolation",
+            "input_validation",
+            "monitoring_alerts",
+        ]:
             mem.record_control_observation(
                 observation_id=f"C-{control_id}",
                 control=control_id,

@@ -34,8 +34,9 @@ def test_the_actual_collapse_is_caught():
     health = check_probabilities(p)
 
     assert not health.healthy
-    assert any("do not depend on the input" in f or "does not depend on the input" in f
-               for f in health.findings), health.findings
+    assert any("do not depend on the input" in f or "does not depend on the input" in f for f in health.findings), (
+        health.findings
+    )
 
 
 def test_a_perfectly_constant_up_prediction_is_caught():
@@ -170,9 +171,10 @@ def test_it_finds_the_calibrator_inside_a_sklearn_pipeline():
 
     cal = SimpleNamespace(y_thresholds_=np.array([0.5, 0.6]))
     fitted = SimpleNamespace(
-        named_steps={"scaler": object(), "model": SimpleNamespace(calibrated_classifiers_=[
-            SimpleNamespace(calibrators=[cal])
-        ])}
+        named_steps={
+            "scaler": object(),
+            "model": SimpleNamespace(calibrated_classifiers_=[SimpleNamespace(calibrators=[cal])]),
+        }
     )
     assert not check_calibration_folds(fitted).healthy
 

@@ -97,7 +97,8 @@ class TestSelfOrOperatorGuard:
 
     @pytest.mark.parametrize("role", ["admin", "superadmin"])
     def test_staff_may_read_across_accounts(self, role):
-        _assert_self_or_operator("u2", _user("u1", role=role))
+        result = _assert_self_or_operator("u2", _user("u1", role=role))
+        assert result is None
 
     def test_trader_is_not_an_operator(self):
         """`trader` outranks `user` but is still a customer, not staff."""

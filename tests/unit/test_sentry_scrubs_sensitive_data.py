@@ -162,4 +162,7 @@ class TestPreservedBehaviour:
     )
     def test_malformed_regions_do_not_raise(self, region):
         """before_send runs inside the SDK — raising there loses the event."""
-        _send(dict(region))
+        event = {**region, "event_id": "fixture-event"}
+        result = _send(event)
+        assert result is not None
+        assert result.get("event_id") == "fixture-event"

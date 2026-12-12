@@ -1,5 +1,4 @@
 """Tests for mixed-source data scenarios (§10)."""
-import pytest
 
 from data_layer.mixed_source import (
     MixedSourceFeedManager,
@@ -61,12 +60,14 @@ class TestMixedSourceFeedManager:
 
     def test_generate_tick_synthetic_provenance(self):
         m = MixedSourceFeedManager()
-        m.add_source(SourceConfig(
-            name="synthetic_feed",
-            source_type=SourceType.SYNTHETIC,
-            data_quality="simulated",
-            priority=1,
-        ))
+        m.add_source(
+            SourceConfig(
+                name="synthetic_feed",
+                source_type=SourceType.SYNTHETIC,
+                data_quality="simulated",
+                priority=1,
+            )
+        )
         tick = m.generate_tick("XAUUSD", 2000.0)
         assert tick.is_synthetic is True
         assert tick.source_type == "synthetic"
@@ -76,13 +77,15 @@ class TestMixedSourceFeedManager:
 
     def test_generate_tick_live_provenance(self):
         m = MixedSourceFeedManager()
-        m.add_source(SourceConfig(
-            name="live_feed",
-            source_type=SourceType.LIVE,
-            environment="production",
-            data_quality="real",
-            priority=1,
-        ))
+        m.add_source(
+            SourceConfig(
+                name="live_feed",
+                source_type=SourceType.LIVE,
+                environment="production",
+                data_quality="real",
+                priority=1,
+            )
+        )
         tick = m.generate_tick("XAUUSD", 2000.0)
         assert tick.is_synthetic is False
         assert tick.source_type == "live"

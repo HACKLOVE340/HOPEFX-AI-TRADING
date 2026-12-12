@@ -46,9 +46,7 @@ def test_a_second_correction_replaces_rather_than_appends(registry):
     reg, ledger = registry
     name = "xgb_horizon5_v3"
 
-    reg.record_verified_trade_evidence(
-        name, str(ledger), superseded_by="first correction", reason="reason one"
-    )
+    reg.record_verified_trade_evidence(name, str(ledger), superseded_by="first correction", reason="reason one")
     second = reg.record_verified_trade_evidence(
         name, str(ledger), superseded_by="second correction", reason="reason two"
     )
@@ -81,9 +79,7 @@ def test_the_correction_names_the_callers_reason_not_a_hardcoded_one(registry):
 def test_the_superseded_figure_is_preserved_not_deleted(registry):
     reg, ledger = registry
     before = json.loads(SOURCE.read_text())["versions"]["xgb_horizon5_v3"]["sharpe"]
-    entry = reg.record_verified_trade_evidence(
-        "xgb_horizon5_v3", str(ledger), superseded_by="test", reason="test"
-    )
+    entry = reg.record_verified_trade_evidence("xgb_horizon5_v3", str(ledger), superseded_by="test", reason="test")
     assert entry["superseded_metrics"]["sharpe"] == before
     assert entry["sha256"] == json.loads(SOURCE.read_text())["versions"]["xgb_horizon5_v3"]["sha256"]
 
@@ -92,6 +88,5 @@ def test_the_shipped_registry_has_exactly_one_correction_paragraph():
     """The real file. It was written while the appending bug was live."""
     caveat = json.loads(SOURCE.read_text())["versions"]["xgb_horizon5_v3"]["metrics_caveat"]
     assert caveat.count("Sharpe correction:") == 1, (
-        "the shipped caveat carries more than one correction paragraph; the "
-        "appending defect has been reintroduced"
+        "the shipped caveat carries more than one correction paragraph; the appending defect has been reintroduced"
     )

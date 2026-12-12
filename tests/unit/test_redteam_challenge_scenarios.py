@@ -24,6 +24,7 @@ from ai.redteam.scenarios import (
 
 # ── Challenge Engine (§6.6) ─────────────────────────────────────────────
 
+
 @pytest.fixture
 def engine() -> IndependentChallengeEngine:
     return IndependentChallengeEngine()
@@ -51,13 +52,17 @@ class TestIndependentChallengeEngine:
         verdict = engine.challenge(sample_finding)
         assert len(verdict.questions) == 9
 
-    def test_challenge_all_pass_with_good_finding(self, engine: IndependentChallengeEngine, sample_finding: dict) -> None:
+    def test_challenge_all_pass_with_good_finding(
+        self, engine: IndependentChallengeEngine, sample_finding: dict
+    ) -> None:
         verdict = engine.challenge(sample_finding)
         assert verdict.overall_passed is True
         assert verdict.confidence == "confirmed"
 
     def test_challenge_fails_without_evidence(self, engine: IndependentChallengeEngine) -> None:
-        verdict = engine.challenge({"finding_id": "FIND-BAD", "evidence": "", "severity": "high", "scope": "", "remediation": ""})
+        verdict = engine.challenge(
+            {"finding_id": "FIND-BAD", "evidence": "", "severity": "high", "scope": "", "remediation": ""}
+        )
         assert verdict.overall_passed is False
         assert verdict.confidence == "rejected"
 
@@ -70,7 +75,9 @@ class TestIndependentChallengeEngine:
         assert len(d["questions"]) == 9
 
     def test_challenge_recommendations_for_rejected(self, engine: IndependentChallengeEngine) -> None:
-        verdict = engine.challenge({"finding_id": "FIND-X", "evidence": "", "severity": "low", "scope": "", "remediation": ""})
+        verdict = engine.challenge(
+            {"finding_id": "FIND-X", "evidence": "", "severity": "low", "scope": "", "remediation": ""}
+        )
         assert len(verdict.recommended_actions) > 0
 
     def test_challenge_many(self, engine: IndependentChallengeEngine, sample_finding: dict) -> None:
@@ -81,13 +88,18 @@ class TestIndependentChallengeEngine:
 
     def test_challenge_question_to_dict(self) -> None:
         q = ChallengeQuestion(
-            question="Test?", answer="Yes", passed=True, severity="low",
+            question="Test?",
+            answer="Yes",
+            passed=True,
+            severity="low",
         )
         d = q.to_dict()
         assert d["question"] == "Test?"
         assert d["passed"] is True
 
-    def test_challenge_questions_cover_spec_six_six(self, engine: IndependentChallengeEngine, sample_finding: dict) -> None:
+    def test_challenge_questions_cover_spec_six_six(
+        self, engine: IndependentChallengeEngine, sample_finding: dict
+    ) -> None:
         """The 9 questions match the spec §6.6 challenge list."""
         verdict = engine.challenge(sample_finding)
         questions_text = " ".join(q.question for q in verdict.questions)
@@ -104,6 +116,7 @@ class TestIndependentChallengeEngine:
 
 # ── Scenario Library (§12) ──────────────────────────────────────────────
 
+
 @pytest.fixture
 def library() -> ScenarioLibrary:
     return build_default_scenario_library()
@@ -115,7 +128,15 @@ class TestScenarioLibrary:
 
     def test_default_library_has_all_categories(self, library: ScenarioLibrary) -> None:
         domains = {s.affected_domain for s in library.all_scenarios()}
-        expected = {"Identity", "Application and API", "AI and agent", "Infrastructure", "Financial", "Privacy", "Resilience"}
+        expected = {
+            "Identity",
+            "Application and API",
+            "AI and agent",
+            "Infrastructure",
+            "Financial",
+            "Privacy",
+            "Resilience",
+        }
         assert expected.issubset(domains)
 
     def test_get_scenario(self, library: ScenarioLibrary) -> None:
@@ -133,6 +154,7 @@ class TestScenarioLibrary:
 
     def test_filter_by_level(self, library: ScenarioLibrary) -> None:
         from ai.redteam.intelligence import OperatingLevel
+
         sim = library.filter_by_level(OperatingLevel.SIMULATION)
         assert len(sim) > 0
         assert all(s.authorization_level == OperatingLevel.SIMULATION for s in sim)
@@ -163,9 +185,11 @@ class TestScenarioLibrary:
 
 # ── Department action integration ───────────────────────────────────────
 
+
 class TestChallengeScenarioDepartmentActions:
     def test_challenge_finding_action(self) -> None:
         from ai.departments import redteam
+
         result = redteam.challenge_finding(finding_id="TEST-001")
         assert result["status"] == "completed"
         assert "challenge_id" in result
@@ -173,28 +197,33 @@ class TestChallengeScenarioDepartmentActions:
 
     def test_challenge_all_findings_action(self) -> None:
         from ai.departments import redteam
+
         result = redteam.challenge_all_findings()
         assert result["status"] == "completed"
 
     def test_list_scenarios_action(self) -> None:
         from ai.departments import redteam
+
         result = redteam.list_scenarios()
         assert result["status"] == "ok"
         assert result["total_scenarios"] > 0
 
     def test_get_scenario_action(self) -> None:
         from ai.departments import redteam
+
         result = redteam.get_scenario(scenario_id="SCN-ID-001")
         assert result["status"] == "ok"
         assert result["scenario"]["scenario_id"] == "SCN-ID-001"
 
     def test_get_scenario_action_missing(self) -> None:
         from ai.departments import redteam
+
         result = redteam.get_scenario(scenario_id="NONE")
         assert result["status"] == "error"
 
     def test_search_scenarios_action(self) -> None:
         from ai.departments import redteam
+
         result = redteam.search_scenarios(query="duplicate")
         assert result["status"] == "ok"
         assert result["total_results"] > 0

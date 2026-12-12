@@ -30,6 +30,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from config.startup_validator import validate_environment
+
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECURITY_JWT_SECRET", "test-only-jwt-secret-key-minimum-32-chars!!")
 
@@ -141,7 +143,8 @@ class TestDockerfile:
         return path.read_text()
 
     def test_dockerfile_exists(self):
-        assert (ROOT / "Dockerfile").exists()
+        content = (ROOT / "Dockerfile").read_text()
+        assert re.search(r"(?m)^FROM\s+\S+", content), "Dockerfile has no image base layer"
 
     def test_dockerfile_uses_python_base_image(self):
         content = self._read_dockerfile()
@@ -174,7 +177,9 @@ class TestDockerfile:
 
 class TestEnvironmentValidation:
     def test_env_example_file_exists(self):
-        assert (ROOT / ".env.example").exists()
+        lines = (ROOT / ".env.example").read_text().splitlines()
+        assignments = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+        assert assignments and all(re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", line) for line in assignments)
 
     def test_env_example_has_required_keys(self):
         content = (ROOT / ".env.example").read_text()
@@ -206,12 +211,12 @@ class TestEnvironmentValidation:
                 )  # healer: ignore
                 assert is_placeholder, f"Possible real secret in .env.example: {key}"
 
-    def test_startup_validator_accepts_test_env(self):
-        """startup_validator must not exit when APP_ENV=test."""
-        from config.startup_validator import validate_environment
-
-        # strict=False: only warns, does not exit
-        validate_environment(strict=False)
+    def test_startup_validator_accepts_test_env(self, monkeypatch):
+        """startup_validator must accept a minimal test environment."""
+        monkeypatch.setenv("APP_ENV", "test")
+        monkeypatch.setenv("SECURITY_JWT_SECRET", "test-only-secret-with-more-than-thirty-two-chars")
+        result = validate_environment(strict=False)
+        assert result is None
 
     def test_startup_validator_detects_missing_jwt_secret(self, monkeypatch):
         """startup_validator must flag missing SECURITY_JWT_SECRET."""
@@ -260,10 +265,12 @@ class TestHelmChart:
     HELM_DIR = ROOT / "helm" / "hopefx"
 
     def test_helm_chart_yaml_exists(self):
-        assert (self.HELM_DIR / "Chart.yaml").exists()
+        chart = yaml.safe_load((self.HELM_DIR / "Chart.yaml").read_text())
+        assert chart["apiVersion"] == "v2" and chart["name"] == "hopefx"
 
     def test_helm_values_yaml_exists(self):
-        assert (self.HELM_DIR / "values.yaml").exists()
+        values = yaml.safe_load((self.HELM_DIR / "values.yaml").read_text())
+        assert isinstance(values.get("image"), dict) and values["image"].get("repository")
 
     def test_helm_chart_yaml_valid(self):
         with (self.HELM_DIR / "Chart.yaml").open() as f:
@@ -306,13 +313,16 @@ class TestHelmChart:
         assert (self.HELM_DIR / "templates").is_dir()
 
     def test_helm_deployment_template_exists(self):
-        assert (self.HELM_DIR / "templates" / "deployment.yaml").exists()
+        content = (self.HELM_DIR / "templates" / "deployment.yaml").read_text()
+        assert "kind: Deployment" in content and "spec:" in content
 
     def test_helm_service_template_exists(self):
-        assert (self.HELM_DIR / "templates" / "service.yaml").exists()
+        content = (self.HELM_DIR / "templates" / "service.yaml").read_text()
+        assert "kind: Service" in content and "selector:" in content
 
     def test_helm_secret_template_exists(self):
-        assert (self.HELM_DIR / "templates" / "secret.yaml").exists()
+        content = (self.HELM_DIR / "templates" / "secret.yaml").read_text()
+        assert "kind: Secret" in content and "data:" in content and "b64enc" in content
 
     def test_helm_deployment_template_has_security_context(self):
         content = (self.HELM_DIR / "templates" / "deployment.yaml").read_text()
@@ -324,16 +334,20 @@ class TestHelmChart:
         assert "livenessProbe" in content or "healthcheck" in content.lower() or "health" in content
 
     def test_helm_hpa_template_exists(self):
-        assert (self.HELM_DIR / "templates" / "hpa.yaml").exists()
+        content = (self.HELM_DIR / "templates" / "hpa.yaml").read_text()
+        assert "kind: HorizontalPodAutoscaler" in content and "minReplicas:" in content
 
     def test_helm_pdb_template_exists(self):
-        assert (self.HELM_DIR / "templates" / "pdb.yaml").exists()
+        content = (self.HELM_DIR / "templates" / "pdb.yaml").read_text()
+        assert "kind: PodDisruptionBudget" in content and "minAvailable:" in content
 
     def test_helm_pvc_template_exists(self):
-        assert (self.HELM_DIR / "templates" / "pvc.yaml").exists()
+        content = (self.HELM_DIR / "templates" / "pvc.yaml").read_text()
+        assert "kind: PersistentVolumeClaim" in content and "storage:" in content
 
     def test_helm_trading_deployment_template_exists(self):
-        assert (self.HELM_DIR / "templates" / "deployment-trading.yaml").exists()
+        content = (self.HELM_DIR / "templates" / "deployment-trading.yaml").read_text()
+        assert "kind: Deployment" in content and "replicas: 1" in content
 
 
 # ── 5. Prometheus and monitoring configuration ────────────────────────────────
@@ -341,7 +355,9 @@ class TestHelmChart:
 
 class TestMonitoringConfig:
     def test_prometheus_config_exists(self):
-        assert (ROOT / "prometheus.yml").exists()
+        config = yaml.safe_load((ROOT / "prometheus.yml").read_text())
+        assert config.get("global", {}).get("scrape_interval")
+        assert config.get("scrape_configs")
 
     def test_prometheus_config_valid_yaml(self):
         with (ROOT / "prometheus.yml").open() as f:
@@ -355,7 +371,8 @@ class TestMonitoringConfig:
         assert len(config["scrape_configs"]) > 0
 
     def test_prometheus_alerts_config_exists(self):
-        assert (ROOT / "prometheus_alerts.yml").exists()
+        config = yaml.safe_load((ROOT / "prometheus_alerts.yml").read_text())
+        assert config.get("groups") and all(group.get("rules") for group in config["groups"])
 
     def test_prometheus_alerts_valid_yaml(self):
         with (ROOT / "prometheus_alerts.yml").open() as f:
@@ -377,7 +394,11 @@ class TestMonitoringConfig:
 
 class TestAlembicConfig:
     def test_alembic_ini_exists(self):
-        assert (ROOT / "alembic.ini").exists()
+        import configparser
+
+        config = configparser.ConfigParser()
+        assert config.read(ROOT / "alembic.ini")
+        assert config.get("alembic", "script_location", raw=True).endswith("/alembic")
 
     def test_alembic_ini_has_script_location(self):
         content = (ROOT / "alembic.ini").read_text()
@@ -387,7 +408,11 @@ class TestAlembicConfig:
         assert (ROOT / "alembic").is_dir()
 
     def test_alembic_env_py_exists(self):
-        assert (ROOT / "alembic" / "env.py").exists()
+        import ast
+
+        module = ast.parse((ROOT / "alembic" / "env.py").read_text())
+        names = {node.name for node in module.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        assert {"run_migrations_offline", "run_migrations_online"}.issubset(names)
 
     def test_alembic_versions_directory_exists(self):
         versions = ROOT / "alembic" / "versions"
@@ -409,12 +434,10 @@ class TestNginxConfig:
     def test_nginx_config_references_port_8000(self):
         nginx_dir = ROOT / "nginx"
         configs = list(nginx_dir.glob("*.conf")) + list(nginx_dir.glob("*.conf.template"))
-        for cfg in configs:
-            content = cfg.read_text()
-            if "8000" in content or "proxy_pass" in content:
-                return  # found reference
-        # If no config references 8000, that's still acceptable
-        assert True
+        content = "\n".join(cfg.read_text() for cfg in configs)
+        assert re.search(r"(?m)^\s*upstream\s+hopefx_backend\s*\{", content)
+        assert "proxy_pass http://hopefx_backend" in content
+        assert re.search(r"(?m)^\s*server\s+app:8000;", content)
 
 
 # ── 8. Security baseline ──────────────────────────────────────────────────────
@@ -422,7 +445,8 @@ class TestNginxConfig:
 
 class TestSecurityBaseline:
     def test_secrets_baseline_exists(self):
-        assert (ROOT / ".secrets.baseline").exists()
+        data = json.loads((ROOT / ".secrets.baseline").read_text())
+        assert data.get("results"), "secret-scanner baseline has no recorded results"
 
     def test_secrets_baseline_valid_json(self):
         content = (ROOT / ".secrets.baseline").read_text()
@@ -458,16 +482,28 @@ class TestSecurityBaseline:
 
 class TestPythonProjectConfig:
     def test_pyproject_toml_exists(self):
-        assert (ROOT / "pyproject.toml").exists()
+        import tomllib
+
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+        assert project.get("project", {}).get("name") == "hopefx-ai-trading"
+        assert project.get("build-system", {}).get("build-backend") == "setuptools.build_meta"
 
     def test_requirements_txt_exists(self):
-        assert (ROOT / "requirements.txt").exists()
+        requirements = (ROOT / "requirements.txt").read_text().splitlines()
+        packages = [line for line in requirements if line.strip() and not line.lstrip().startswith(("#", "-"))]
+        assert any(line.lower().startswith("fastapi") for line in packages)
 
     def test_requirements_dev_txt_exists(self):
-        assert (ROOT / "requirements-dev.txt").exists()
+        requirements = (ROOT / "requirements-dev.txt").read_text().splitlines()
+        packages = [line for line in requirements if line.strip() and not line.lstrip().startswith(("#", "-"))]
+        assert any(line.lower().startswith("pytest") for line in packages)
 
     def test_pytest_ini_exists(self):
-        assert (ROOT / "pytest.ini").exists()
+        import configparser
+
+        config = configparser.ConfigParser()
+        assert config.read(ROOT / "pytest.ini")
+        assert config.has_section("pytest")
 
     def test_pytest_ini_has_asyncio_mode(self):
         content = (ROOT / "pytest.ini").read_text()
@@ -478,13 +514,26 @@ class TestPythonProjectConfig:
         assert "testpaths" in content
 
     def test_ruff_config_exists(self):
-        assert (ROOT / "ruff.toml").exists() or (ROOT / "pyproject.toml").exists()
+        import tomllib
+
+        config_path = ROOT / "ruff.toml"
+        config = (
+            tomllib.loads(config_path.read_text())
+            if config_path.exists()
+            else tomllib.loads((ROOT / "pyproject.toml").read_text()).get("tool", {}).get("ruff", {})
+        )
+        assert config.get("line-length") or config.get("line_length")
 
     def test_coveragerc_exists(self):
-        assert (ROOT / ".coveragerc").exists()
+        import configparser
+
+        config = configparser.ConfigParser()
+        assert config.read(ROOT / ".coveragerc")
+        assert config.has_section("run") and config.has_section("report")
 
     def test_pre_commit_config_exists(self):
-        assert (ROOT / ".pre-commit-config.yaml").exists()
+        config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())
+        assert config.get("repos") and all(repo.get("hooks") for repo in config["repos"])
 
     def test_pre_commit_config_valid_yaml(self):
         with (ROOT / ".pre-commit-config.yaml").open() as f:

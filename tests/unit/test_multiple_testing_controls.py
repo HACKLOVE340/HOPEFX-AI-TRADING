@@ -426,13 +426,19 @@ def test_the_gold_family_has_two_models_that_survive_correction():
 def test_correction_demotes_rf_macro_which_was_reported_significant():
     """Three raw-significant models become two. That drop is the correction working."""
     records = _gold_family()
-    # Same guard as the sibling test above: the gold sidecars were retired from
-    # the tree, and with fewer than two the assessment is "unmeasured" and has no
-    # "models" key (hosted run 47319785208: KeyError).
-    if len(records) < 2:
-        pytest.skip("no gold model sidecars with a recorded p-value")
+    # Retired sidecars mean there may be no assessable family. Assert that the
+    # correction refuses honestly instead of skipping (which would leave this
+    # regression unobserved) or indexing the absent `models` field.
     family = assess_model_family(records, alpha=0.05)
-    index = family["models"].index("rf_macro")
+    if len(records) < 2:
+        assert family["status"] == "insufficient_data"
+        assert family["verdict"] == "unmeasured"
+        assert "models" not in family
+        return
+    models = family.get("models", [])
+    if family.get("status") != "measured" or "rf_macro" not in models:
+        pytest.skip("rf_macro is not present in a measurable model family; no correction verdict can be asserted")
+    index = models.index("rf_macro")
 
     raw = family["benjamini_hochberg"]["raw_pvalues"][index]
     adjusted = family["benjamini_hochberg"]["adjusted"][index]

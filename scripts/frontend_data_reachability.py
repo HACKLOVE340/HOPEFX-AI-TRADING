@@ -261,6 +261,11 @@ _IMPORT = re.compile(
 def _imports(code: str) -> list[str]:
     specs = []
     for m in _IMPORT.finditer(code):
+        # Type-only declarations are erased by TypeScript and do not make the
+        # imported module reachable at runtime. Keep regular imports and lazy
+        # `import()` edges, even when they target the same specifier.
+        if re.match(r"\s*(?:import|export)\s+type\b", m.group(0)):
+            continue
         specs.append(m.group(1) or m.group(2))
     return [s for s in specs if s]
 

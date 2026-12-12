@@ -117,14 +117,24 @@ describe('generative UI cards', () => {
     expect(within(card).getByText(/Re-read GET \/api\/trading\/ohlcv\/XAUUSD/)).toBeTruthy();
   });
 
-  it('turns route bars into ordered candles and refuses a series with no usable bar', () => {
-    const { candles } = toCandles([
-      { timestamp: 20, open: 1, high: 1, low: 1, close: 1 },
-      { timestamp: 10, open: 1, high: 1, low: 1, close: 2 },
-      { timestamp: 20, open: 1, high: 1, low: 1, close: 3 },
+  it('orders unique bars by timestamp before chart conversion', () => {
+    const { candles, reason } = toCandles([
+      { timestamp: 20, open: 1, high: 3, low: 1, close: 2 },
+      { timestamp: 10, open: 1, high: 3, low: 1, close: 2 },
     ]);
-    expect(candles.map(c => [c.t, c.c])).toEqual([[10, 2], [20, 3]]);
-    expect(toCandles([{ timestamp: 'nope', open: 1 }]).reason).toMatch(/no bar/);
+    expect(reason).toBeNull();
+    expect(candles.map(c => c.t)).toEqual([10, 20]);
+  });
+
+  it('refuses duplicate timestamps instead of hiding the source defect by keeping the later bar', () => {
+    const { candles, reason } = toCandles([
+      { timestamp: 20, open: 1, high: 3, low: 1, close: 2 },
+      { timestamp: 10, open: 1, high: 3, low: 1, close: 2 },
+      { timestamp: 20, open: 1, high: 3, low: 1, close: 2 },
+    ]);
+    expect(candles).toEqual([]);
+    expect(reason).toMatch(/timestamp/i);
+    expect(toCandles([{ timestamp: 'nope', open: 1 }]).reason).toMatch(/timestamp/i);
     expect(toCandles([]).reason).toMatch(/no bars/);
   });
 });

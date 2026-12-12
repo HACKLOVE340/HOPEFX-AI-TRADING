@@ -422,7 +422,7 @@ class TestCheckMaster:
         # tell you which check vanished. Asserting set equality against the checks
         # the class actually defines states the same invariant and names the
         # missing check when it breaks.
-        defined = {n[len("_check_"):] for n in dir(gate) if n.startswith("_check_")}
+        defined = {n[len("_check_") :] for n in dir(gate) if n.startswith("_check_")}
         assert defined, "no checks discovered — the naming convention changed"
         missing = defined - set(result.checks)
         assert not missing, f"these checks did not run: {sorted(missing)}"

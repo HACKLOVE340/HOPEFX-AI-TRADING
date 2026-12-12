@@ -1,0 +1,37 @@
+# Isolated authenticated preview check and limitations — 2026-12-11
+
+## Scope
+
+Disposable local trader account only; no live broker credentials or trading actions. The check used the Vite UI on `127.0.0.1:5173`, a temporary headless Chromium install under `/tmp`, and the isolated SQLite database. Browser/test setup files and credentials are outside the repository.
+
+## What was observed
+
+- A prior direct POST to the Vite `/api/auth/login` proxy returned HTTP 200 and the response identified the account role as `trader`.
+- In the browser, the login flow moved from `/login` to `/trading-terminal`. Backend logs recorded an authenticated `/ws/live` connection for the isolated trader account. This verifies login/session establishment for this local account, not general auth security or role/tenant isolation.
+- Direct browser navigations were attempted for `/dashboard`, `/trade`, `/orders`, and `/portfolio`. The page shell rendered, but the browser console/network reported failing API resources, including HTTP 503 and connection-closed responses. These are not page-pass results.
+- Backend logs identify missing async database pool initialization for some data routes (`Async DB pool not initialised`), failed real market-data sources, and static fallback data. No real-time price/feed or production-like data behavior was verified.
+- After that discovery, a second temporary API runner explicitly initialized an async SQLite pool against the same disposable DB before registering auth. Direct authenticated GETs to `/api/trading/positions` and `/api/trading/orders` then returned HTTP 200 with empty lists, demonstrating the missing-pool cause for those two read endpoints was addressed in the isolated runner. This was not a repository/backend startup fix and did not verify other routes.
+- `/health/ready` remained HTTP 503: Redis and database checks were OK, but `data_feed` was degraded because no feed was initialized. A browser auth/orders smoke confirmed login navigation and the account identity in the shell, but its non-auth API calls were deliberately intercepted to avoid triggering more providers; it is not an Orders page data-rendering pass. In that intercepted run, the Orders source module loaded (HTTP 200), but the route content did not settle within six seconds while global bootstrap dependencies were being blocked; this is an inconclusive smoke observation, not a confirmed route defect or pass.
+- The temporary API process was stopped after the smoke because normal UI startup also initiated public WebSocket data requests and repeated provider retries/static fallback behavior. The Vite frontend may remain available, but API-backed routes will not work while the API is stopped.
+
+## Result
+
+**Partial authenticated smoke only.** Authentication was observed; backend data readiness, successful rendering from backend data, WebSocket feed correctness, tenant isolation, order placement, and the institutional page methods remain unverified. Do not treat HTTP 200 for the top-level health endpoint as proof that all API dependencies are ready. Do not use or repeat fallback values as live-market evidence.
+
+Separately, an explicit **API-mocked Playwright** suite (`frontend/e2e/orders_mocked_runtime.spec.ts`) passes 5/5 scenarios: trader deep links to Dashboard, Trade, Terminal, Trading terminal, Positions, Risk Calculator and Assistant; superadmin Admin Assistant; Orders empty state; mock order → detail → return navigation; and a 503 error distinct from empty with retry. All API calls are intercepted; the terminal shows no OHLCV and no market balance, no financial actions are made, and values are fixtures. No real service/provider is accessed, and this does not pass any route's 30-method institutional checklist.
+
+## Follow-up attempt — controlled feed isolation
+
+A follow-up used a temporary configuration under `/tmp` that disabled yFinance, Alpha Vantage and Twelve Data for the preview, set a one-attempt circuit-breaker threshold, restricted the configured symbol to XAUUSD, and used the already-running disposable local Redis and SQLite. The API process was started with `lifespan='off'` and the preview runner's explicit async DB pool/auth setup. It loaded the API router table but `/health/ready` still returned 503 with `data_feed: Data feed not initialised`; the component-registry feed startup was not invoked in this isolated runner, and startup was stopped without visiting authenticated routes. No external provider fetch or financial mutation was made in this attempt. The feed status gate therefore remains unmet; no backend-backed route evidence was added.
+
+The API process is stopped. The pre-existing preview Redis process remains on localhost:6379, and the disposable SQLite DB remains under `/tmp/hopefx-preview`.
+
+## Follow-up — explicit local synthetic feed initialization
+
+On the user's request to initialize the feed, the isolated runner was updated under `/tmp` to start the real `MultiSourceTickFeed` manager with a deterministic `synthetic_preview` adapter returning the fixed fixture price 4200 for XAUUSD. Provider adapters (yFinance, Alpha Vantage, Twelve Data) remained disabled; no broker or market vendor was contacted. This is synthetic preview data, not live or certified market data. The ordinary `/health/ready` endpoint then returned HTTP 200 with Redis, DB and feed OK. This only verifies the disposable runner/feed lifecycle; `/api/health/ready` remained 503 because the inference model was not loaded/promoted, the orchestrator and broker were not started, and Alembic reported multiple heads.
+
+Authenticated, browser-origin GET reads directly against this runner returned `/api/trading/orders` 200 (empty, account-scoped) and `/api/trading/positions` 200 (empty). Initially `/api/trading/prices` returned 500 because the synthetic adapter's source label was not represented by the `FeedSource` enum. The code now defines `PREVIEW_SYNTHETIC = "synthetic_preview"`, rejects this source at the shared market-quote boundary, and reports it as degraded in feed readiness; regression tests cover both behaviors. Retest: `/api/trading/prices` returns `{}` (HTTP 200), never the fixture as a live quote; `/health/ready` returns 503 with `Synthetic preview tick is not production feed readiness`. `/api/health/ready` independently remains 503 due model/orchestrator/broker/Alembic startup blockers. `/api/risk/limits` returned 404 for that probed path (not counted as a UI defect without endpoint mapping). No POST/PATCH/DELETE trading call was made. A route navigation attempt to `/orders` did not reach page content: browser requests to global bootstrap dependencies returned 503 and the view did not render its page heading; do not count this as an Orders UI pass. Targeted Python tests for quotes, health and provenance pass 56/56; Ruff passes. The API process was stopped after observations. The standalone Vite frontend remains available; the pre-existing disposable Redis process is unchanged.
+
+## Required next environment
+
+To finish backend-backed page-by-page acceptance, use an approved staging system or a disposable local runner that starts the full component registry with external feeds disabled and valid synthetic source provenance, plus resolves the independent `/api/health/ready` blockers (model readiness, orchestrator/broker initialization, and Alembic heads). Do not make a synthetic tick appear live, enable live brokers, bypass the health gate, or weaken auth/risk controls to make the smoke pass.

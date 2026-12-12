@@ -110,6 +110,12 @@ def test_data_feed_reports_each_kind_of_missing_and_freshness(state, monkeypatch
     monkeypatch.setattr(state, "price_engine", SimpleNamespace(get_last_price=lambda s: fresh))
     assert _run(hcs._check_data_feed()).status == "ok"
 
+    synthetic = SimpleNamespace(timestamp=time.time(), source="synthetic_preview")
+    monkeypatch.setattr(state, "price_engine", SimpleNamespace(get_last_price=lambda s: synthetic))
+    result = _run(hcs._check_data_feed())
+    assert result.status == "degraded"
+    assert result.detail == "Synthetic preview tick is not production feed readiness"
+
 
 def test_broker_check(state, monkeypatch):
     assert _run(hcs._check_broker()).status == "degraded"

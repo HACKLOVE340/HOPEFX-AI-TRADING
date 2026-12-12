@@ -494,8 +494,7 @@ class TestDataLayerAuth:
     @pytest.mark.parametrize("path", DATA_LAYER_ROUTES)
     def test_accessible_with_auth(self, client: TestClient, path: str) -> None:
         resp = client.get(path, headers=_user_headers())
-        # 200 = data available, 503 = data layer not wired in test env — both acceptable
-        assert resp.status_code in (200, 503), f"{path} returned {resp.status_code}"
+        assert resp.status_code == 200, f"{path} unavailable: {resp.status_code} {resp.text[:200]}"
 
 
 # ---------------------------------------------------------------------------
@@ -527,7 +526,7 @@ class TestSettingsAuth:
     @pytest.mark.parametrize("method,path", USER_SETTINGS)
     def test_user_settings_accessible_with_auth(self, client: TestClient, method: str, path: str) -> None:
         resp = getattr(client, method.lower())(path, headers=_user_headers())
-        assert resp.status_code in (200, 503)
+        assert resp.status_code == 200, f"{path} unavailable: {resp.status_code} {resp.text[:200]}"
 
     @pytest.mark.parametrize("method,path", ADMIN_SETTINGS)
     def test_admin_settings_require_admin(self, client: TestClient, method: str, path: str) -> None:
@@ -589,8 +588,7 @@ class TestPublicEndpoints:
 
     def test_shared_backtest_is_public(self, client: TestClient) -> None:
         resp = client.get("/api/backtesting/shared/nonexistent-slug")
-        assert resp.status_code in (404, 200)
-        assert resp.status_code != 401
+        assert resp.status_code == 404
 
     def test_kyc_sumsub_webhook_is_public(self, client: TestClient) -> None:
         resp = client.post("/kyc/webhooks/sumsub", json={})

@@ -60,6 +60,10 @@ def fresh_quote(tick: Any, symbol: str) -> Quote | None:
         bid, ask, mid = float(tick.bid), float(tick.ask), float(tick.mid)
         source = getattr(tick, "source", "unknown")
         source = str(getattr(source, "value", source))
+        # Local UI fixtures may exercise feed plumbing, but must never cross
+        # the shared quote boundary as an observed/live market price.
+        if source.lower() == "synthetic_preview":
+            return None
         if requested == "XAUUSD" and source.lower() in {"yahoo", "yfinance", "yahoo_chart", "gld", "gc=f"}:
             return None
         age = time.time() - timestamp

@@ -148,9 +148,7 @@ class PositionEventService:
         finally:
             session.close()
 
-    def verify_position_consistency(
-        self, account_id: str, instrument: str, expected_quantity: Any
-    ) -> dict[str, Any]:
+    def verify_position_consistency(self, account_id: str, instrument: str, expected_quantity: Any) -> dict[str, Any]:
         """Verify that recorded events explain the expected position quantity.
 
         Invariant D: Position quantities must be explainable by recorded

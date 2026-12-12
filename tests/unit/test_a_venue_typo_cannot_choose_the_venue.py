@@ -119,9 +119,7 @@ def test_paper_mode_still_pins_practice_even_with_a_typo():
 
 def test_two_valid_names_for_different_venues_still_conflict():
     """The original contradiction check must keep working."""
-    result = resolve_run_mode(
-        mode="live", broker="oanda", env={"OANDA_PRACTICE": "true", "OANDA_ENVIRONMENT": "live"}
-    )
+    result = resolve_run_mode(mode="live", broker="oanda", env={"OANDA_PRACTICE": "true", "OANDA_ENVIRONMENT": "live"})
     assert not result.ok
     assert any("two different venues" in c for c in result.conflicts)
 

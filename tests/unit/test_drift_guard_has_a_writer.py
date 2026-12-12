@@ -310,18 +310,12 @@ def test_the_shipped_stats_come_from_a_training_run_not_the_scaler():
     # drift reference monitors, or the reference describes a dead feature set.
     scaler_names = set(getattr(scaler, "feature_names_in_", ()))
     unknown = sorted(set(stats) - scaler_names)
-    assert not unknown, (
-        f"{len(unknown)} monitored feature(s) are absent from the shipped scaler: {unknown[:5]}"
-    )
+    assert not unknown, f"{len(unknown)} monitored feature(s) are absent from the shipped scaler: {unknown[:5]}"
 
     # And the disagreement is real, not a rounding difference — stating it here
     # so a future reader does not 'fix' the numbers to match.
     shared = [n for n in stats if n in scaler_names]
-    differs = [
-        n
-        for n in shared
-        if abs(stats[n]["mean"] - float(scaler.mean_[list(scaler_names).index(n)])) > 1e-6
-    ]
+    differs = [n for n in shared if abs(stats[n]["mean"] - float(scaler.mean_[list(scaler_names).index(n)])) > 1e-6]
     assert differs, (
         "feature_stats.json now equals the scaler means — if provenance changed, "
         "update the owner decision recorded here rather than deleting this assertion"

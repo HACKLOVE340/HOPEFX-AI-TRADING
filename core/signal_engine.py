@@ -1780,6 +1780,14 @@ async def _place_order_and_notify(
     try:
         import inspect
 
+        try:
+            from execution.unreconciled_fills import ensure_symbol_unblocked
+
+            ensure_symbol_unblocked(symbol)
+        except Exception as exc:
+            logger.critical("Auto-trade refused by unreconciled-fill barrier for %s: %s", symbol, exc)
+            return
+
         provenance = {}
         model_version = signal_payload.get("model_version")
         try:

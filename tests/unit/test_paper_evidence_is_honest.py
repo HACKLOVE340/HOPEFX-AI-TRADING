@@ -45,8 +45,7 @@ def test_it_declares_realised_paper_trades_and_binds_an_artifact(ledger):
     assert ledger.get("evidence_kind") == "realized_paper_trades"
     digest = ledger.get("model_sha256")
     assert isinstance(digest, str) and len(digest) == 64, (
-        "the ledger does not bind a model digest, so it is indistinguishable from a "
-        "hand-written one"
+        "the ledger does not bind a model digest, so it is indistinguishable from a hand-written one"
     )
 
 
@@ -72,9 +71,7 @@ def test_every_trade_row_reconciles(ledger):
 def test_it_states_the_paper_fill_limitation(ledger):
     """No queue position, no depth, no rejection risk: an admission, not a footnote."""
     limits = ledger.get("paper_venue_limits")
-    assert isinstance(limits, str) and limits.strip(), (
-        "the ledger does not record what a paper fill cannot show"
-    )
+    assert isinstance(limits, str) and limits.strip(), "the ledger does not record what a paper fill cannot show"
     lowered = limits.lower()
     assert "queue" in lowered or "depth" in lowered
 
@@ -202,6 +199,4 @@ def test_the_verdict_reports_the_always_long_comparison():
         "the verdict must state how far the strategy's advantage is from zero"
     )
     assert "Always long" in body, "the verdict must publish the always-long row"
-    assert "not like-for-like" in body.lower(), (
-        "the verdict must say the two rows are not directly comparable"
-    )
+    assert "not like-for-like" in body.lower(), "the verdict must say the two rows are not directly comparable"

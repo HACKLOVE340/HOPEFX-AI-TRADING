@@ -1,5 +1,4 @@
 """Tests for operational intelligence module."""
-import pytest
 
 from ai.assistant.operational import (
     MAX_OPERATIONAL_CHARS,

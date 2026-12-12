@@ -148,6 +148,12 @@ class TestOpenPositionAccounting:
 
 @pytest.mark.unit
 class TestRiskApprovalTokenNotForged:
+    @pytest.fixture(autouse=True)
+    def _clean_durable_store(self, monkeypatch):
+        from execution import unreconciled_fills
+
+        monkeypatch.setattr(unreconciled_fills, "unreconciled_fill_ids", lambda _symbol: [])
+
     def test_executor_does_not_mint_a_token(self):
         """The forged-token line must be gone (S1-05)."""
         import inspect
@@ -179,8 +185,10 @@ class TestRiskApprovalTokenNotForged:
         risk = RiskManager()
         risk.update_equity(100_000.0)
 
+        tracker = MagicMock()
+        tracker.unreconciled_fills.return_value = {}
         try:
-            ex = TradeExecutor(broker=broker, risk_manager=risk, position_tracker=MagicMock())
+            ex = TradeExecutor(broker=broker, risk_manager=risk, position_tracker=tracker)
             # Priced, like the control case below: since F277 (626b2d093) the gate
             # refuses a market order it cannot price, which would block this order
             # BEFORE the token check and make the assertion below test the wrong
@@ -228,6 +236,7 @@ class TestRiskApprovalTokenNotForged:
             )
         )
         tracker = MagicMock()
+        tracker.unreconciled_fills.return_value = {}
         tracker.add_position = AsyncMock()
 
         try:
