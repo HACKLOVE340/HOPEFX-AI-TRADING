@@ -2112,3 +2112,17 @@ WGC figure from the first day of its quarter, and turned bars before a series' f
   injects neutral 0.0 COT series when CFTC is unreachable; the derived zero-fills in
   `examples/generate_proof_artifacts.py` remain (its join is fixed). The ML test files that need scikit-learn,
   scipy, joblib or aiohttp could not run here (not installed); 51 such failures are identical before and after.
+
+
+## Vol-targeted trend study: no development evidence — 2026-12-12
+
+`scripts/research/trend_vol_2026_12_12/` (owner asked "set up the study"). `PREREG.md` was committed
+(`67bef06a`) before any code: 10 fixed-rule trials, 12-month trend (30-day on H4) sized to 10% volatility,
+with and without skipping the top fifth of volatility, on XAUUSD D1, BTC/ETH D1 and H4 from the committed
+series, tested against a vol-targeted long baseline after the measured 4.106 bp per side, Holm across the 10,
+DSR on the Gate M ledger (N now 78). One run, development data before 2024-07-10, the sealed window unread.
+**No trial passes.** Gold trend lost money (Sharpe -0.19 vs 0.76 for holding at the same risk; 3.1 scored
+years); the volatility filter never helped; the one lead is 30-day trend on 4-hour crypto bars (Sharpe 1.39
+BTC, 1.28 ETH vs 1.14 and 0.71; raw p 0.33 and 0.16; DSR 0.76 and 0.64), which needs its own
+pre-registration and, for a sealed test, Gate C. Nothing registered, promoted or wired.
+`pytest --noconftest tests/unit/test_trend_vol_study_rules.py`.

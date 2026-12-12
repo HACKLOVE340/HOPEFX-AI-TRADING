@@ -3355,7 +3355,11 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     pre-registered (factor parity 2.8e-14 on T10's bars with `prev_close` supplied); still open there: no
     production daily-bar provider is wired.
 22. **Open work:** the OANDA v20 feed client (waits on OANDA's written permission; the owner sends the request);
-    the pre-registered multi-market trend-following study; the data platform wiring and the page design work
+    ~~the pre-registered multi-market trend-following study~~ **run 2026-12-12 on the committed series**
+    (`scripts/research/trend_vol_2026_12_12/`, 10 trials, ledger N 68 to 78): no trial passes; the only lead
+    is 30-day trend on 4-hour crypto bars (Sharpe 1.3-1.4 vs 0.7-1.1 for the vol-targeted long baseline, raw
+    p 0.16-0.33, DSR 0.64-0.76), which needs its own pre-registration; the 21-asset panel version still
+    waits on the panel data; the data platform wiring and the page design work
     (directive 92).
 23. **Defects found by the feature audit:** ~~macro features are joined same-day and zero-filled
     (`ml/advanced_features.py` about line 375, `ml/macro_features.py` about line 291)~~ **fixed 2026-12-12**:
