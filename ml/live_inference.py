@@ -194,7 +194,9 @@ class _FeatureCache:
         self._try_connect()
         key = self._make_key(symbol, last_ts)
         try:
-            row = features.iloc[0].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+            # NaN and inf are stored as NaN, never 0.0: a cache hit must give the
+            # scorer what a miss gives it, and the scorer refuses an unmeasured input.
+            row = features.iloc[0].replace([np.inf, -np.inf], np.nan)
             payload = json.dumps(row.to_dict())
             if self._redis is not None:
                 self._redis.setex(key, _CACHE_TTL, payload)
@@ -229,6 +231,15 @@ class _FeatureCache:
     def backend(self) -> str:
         self._try_connect()
         return "redis" if self._redis is not None else "memory"
+
+
+def _mtf_for_rows(mtf_df: pd.DataFrame, index: pd.Index) -> pd.DataFrame:
+    """MTF regime values for each feature row, carried forward; NaN before the first one.
+
+    Never 0.0: a regime feature with no value yet is unmeasured, and the scorer
+    refuses a non-finite required input rather than score a zero it never saw.
+    """
+    return mtf_df.reindex(index).ffill()
 
 
 # Module-level cache singleton
@@ -701,7 +712,7 @@ class AdvancedModelPredictor:
         if mtf_df is not None and not mtf_df.empty:
             try:
                 # Align MTF features to the last row of X
-                mtf_last = mtf_df.reindex(X.index).ffill().fillna(0.0)
+                mtf_last = _mtf_for_rows(mtf_df, X.index)
                 mtf_cols = [c for c in mtf_last.columns if c not in X.columns]
                 if mtf_cols:
                     X = pd.concat([X, mtf_last[mtf_cols]], axis=1)

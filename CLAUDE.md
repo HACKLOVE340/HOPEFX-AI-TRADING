@@ -2107,8 +2107,9 @@ WGC figure from the first day of its quarter, and turned bars before a series' f
 * **Not done:** no model was retrained, re-scored or promoted; no committed artifact uses macro features
   (`macro_features: false` in the registry), but any future macro model must be trained after this change. The
   2026-12-06 research studies built their own lagged macro inputs and were not re-run. Still zero-filled elsewhere:
-  `ml/live_inference.py` about line 197 imputes a feature row with 0.0; the `dl_macro_*` columns in
-  `ml/features_extended.py` broadcast the current snapshot to every row; `data_layer/feeds/macro/cftc_cot.py`
+  ~~`ml/live_inference.py` about line 197 imputes a feature row with 0.0; the `dl_macro_*` columns in
+  `ml/features_extended.py` broadcast the current snapshot to every row~~ (fixed the same day, next
+  section); `data_layer/feeds/macro/cftc_cot.py`
   injects neutral 0.0 COT series when CFTC is unreachable; the derived zero-fills in
   `examples/generate_proof_artifacts.py` remain (its join is fixed). The ML test files that need scikit-learn,
   scipy, joblib or aiohttp could not run here (not installed); 51 such failures are identical before and after.
@@ -2126,3 +2127,23 @@ years); the volatility filter never helped; the one lead is 30-day trend on 4-ho
 BTC, 1.28 ETH vs 1.14 and 0.71; raw p 0.33 and 0.16; DSR 0.76 and 0.64), which needs its own
 pre-registration and, for a sealed test, Gate C. Nothing registered, promoted or wired.
 `pytest --noconftest tests/unit/test_trend_vol_study_rules.py`.
+
+
+## Data-layer features fill one row, and nothing live is zero-filled — 2026-12-12
+
+`ml/features_extended.py::add_data_layer_features` copied one orchestrator snapshot onto every row, so
+old bars carried today's spread, VIX and news (MASTER_OUTSTANDING A13). It now fills only the row the
+snapshot describes: the newest row live, or the last row at or before `as_of` (`_snapshot_row`). Every
+other row is NaN, and with `as_of` the live-only groups (microstructure, tick quality, FRED macro,
+`_LIVE_ONLY_DL_COLUMNS`) are NaN on every row, because the orchestrator cannot read them as of a past
+moment. A non-finite reading stays NaN instead of 0.0. `ml/live_inference.py`: the feature cache stored
+NaN and inf as 0.0, so the first call refused an unmeasured feature and every cache hit scored a zero;
+it now stores NaN, and the MTF append (`_mtf_for_rows`) no longer zero-fills. Live effect: a NaN reading
+now makes the scorer refuse instead of score 0. Training already opted out of these groups (A13).
+Evidence: `tests/unit/test_live_features_are_not_zero_filled_or_broadcast.py` (5 of 5 failed on the
+pre-fix tree); six tests that pinned the broadcast and the 0.0 scrub were rewritten
+(`test_ml_features_extended_data_layer.py`, `test_feature_cache.py`), each saying why. Over the 43 test
+files that touch these modules the failure set is identical before and after (121, all missing
+scikit-learn/aiohttp/joblib here). **Not done:** keys the orchestrator does not return still take neutral
+defaults (0.0, 0.5, 48.0) on the newest row; `ml/advanced_predictor.py::predict` and the MTF paths in
+`ml/inference_engine.py` and `ml/advanced_predictor.py` still `fillna(0.0)` their aligned inputs.

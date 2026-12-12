@@ -2507,8 +2507,16 @@ back here if the behaviour changes.
 **Not done, and why:**
 
 * **Retrain.** It needs the fresh XAUUSD data from A0, which has no provider yet.
-* **The replay engine** (`data_layer/replay/engine.py`) still injects the constant
-  groups into backtests. Its causal claim is not yet withdrawn. A backtest is not a
+* **Update 2026-12-12 (owner: "fix the data leaks"):** the broadcast is gone.
+  `add_data_layer_features` fills only the row its snapshot describes (the newest row
+  live, or the last row at or before `as_of`); every other row is NaN, and with `as_of`
+  the live-only groups (micro, tick, FRED) are NaN on every row. A non-finite reading
+  stays NaN instead of 0.0, so the scorer refuses it; `ml/live_inference.py`'s feature
+  cache and MTF append no longer zero-fill either (a cache hit used to score a 0 that
+  the first call refused). Keys the orchestrator does not return still take neutral
+  defaults on the newest row (open). `tests/unit/test_live_features_are_not_zero_filled_or_broadcast.py`.
+* **The replay engine** (`data_layer/replay/engine.py`) still injects the
+  groups into backtests (now on the newest row only). Its causal claim is not yet withdrawn. A backtest is not a
   training path, so this needs its own owner call.
 * **Live inference still injects the groups** into the current deployed model. That
   is what the owner asked for ("must not change live inference"). The model switches

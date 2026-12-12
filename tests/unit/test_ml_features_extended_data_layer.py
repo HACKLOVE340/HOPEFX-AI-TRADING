@@ -105,11 +105,15 @@ class TestInjection:
         assert orchestrator.calls[-1]["as_of"] is None
 
 
-class TestItNeverEmitsNanOrInf:
-    """Every dl_ column is fed to a model. One NaN poisons a row; one inf
-    poisons a fit."""
+class TestOnlyTheNewestRowIsFilled:
+    """Rewritten 2026-12-12 (owner: "fix the data leaks"). These tests pinned a
+    NaN/inf scrub to 0.0 and neutral values on every row. A non-finite reading
+    is now unmeasured (NaN), and only the row the snapshot describes is filled.
+    The scorer refuses NaN, so an unmeasured feature is never scored as 0."""
 
-    def test_an_unavailable_orchestrator_yields_neutral_values_not_nan(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_an_unavailable_orchestrator_fills_only_the_newest_row_with_defaults(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         broken = types.ModuleType("data_layer.orchestrator")
 
         class _Down:
@@ -123,18 +127,21 @@ class TestItNeverEmitsNanOrInf:
 
         dl = _dl_columns(out)
         assert len(dl) >= 26
-        assert out[dl].notna().all().all()
-        assert np.isfinite(out[dl].to_numpy()).all()
+        # Absent keys still take neutral defaults on the newest row (open item).
+        assert np.isfinite(out[dl].iloc[-1].to_numpy()).all()
+        assert out[dl].iloc[:-1].isna().all().all()
 
-    def test_infinities_from_the_orchestrator_are_scrubbed(self, orchestrator) -> None:
+    def test_infinities_from_the_orchestrator_stay_missing(self, orchestrator) -> None:
         orchestrator.payload = {"micro_spread": float("inf"), "micro_spread_pct": float("-inf")}
         out = add_data_layer_features(_ohlcv())
-        assert np.isfinite(out[_dl_columns(out)].to_numpy()).all()
+        assert np.isnan(out["dl_spread"].iloc[-1])
+        assert np.isnan(out["dl_spread_pct"].iloc[-1])
+        assert not np.isinf(out[_dl_columns(out)].to_numpy()).any()
 
-    def test_nan_from_the_orchestrator_is_scrubbed(self, orchestrator) -> None:
+    def test_nan_from_the_orchestrator_stays_missing(self, orchestrator) -> None:
         orchestrator.payload = {"micro_spread": float("nan")}
         out = add_data_layer_features(_ohlcv())
-        assert out[_dl_columns(out)].notna().all().all()
+        assert np.isnan(out["dl_spread"].iloc[-1])
 
     def test_an_empty_frame_does_not_raise(self, orchestrator) -> None:
         empty = _ohlcv(0)
@@ -143,26 +150,13 @@ class TestItNeverEmitsNanOrInf:
         assert len(_dl_columns(out)) >= 26
 
 
-class TestEveryInjectedFeatureIsConstantAcrossRows:
-    """The measured behaviour, recorded rather than blessed.
+class TestTheSnapshotIsNotCopiedOntoPastRows:
+    """Rewritten 2026-12-12. `get_ml_features()` returns one moment's reading.
+    It used to be broadcast to every row (36 of 36 dl_ columns constant over a
+    three-week frame, MASTER_OUTSTANDING A13), so old bars carried today's
+    values. Now only the newest row carries it; older rows are NaN."""
 
-    `orchestrator.get_ml_features()` returns a dict of **scalars** — one
-    moment's reading — and each is assigned with `d["dl_x"] = scalar`, which
-    pandas broadcasts to every row. So a 500-bar frame spanning three weeks
-    carries one value in each dl_ column for the whole span.
-
-    Measured with a live orchestrator returning non-zero values:
-
-        dl_spread       first=0.35   last=0.35   distinct=1
-        dl_macro_vix    first=17.9   last=17.9   distinct=1
-        36 of 36 dl_ columns constant, over 2023-01-01 .. 2023-01-21
-
-    Two consequences, both in A13: within one frame these columns have zero
-    variance and cannot inform a split; across frames built at different times
-    the constant becomes a proxy for *when the frame was built*.
-    """
-
-    def test_a_three_week_frame_carries_one_value_per_column(self, orchestrator) -> None:
+    def test_a_three_week_frame_is_filled_only_on_its_newest_row(self, orchestrator) -> None:
         orchestrator.payload = {
             "micro_spread": 0.35,
             "micro_ofi": -0.42,
@@ -173,18 +167,18 @@ class TestEveryInjectedFeatureIsConstantAcrossRows:
         out = add_data_layer_features(_ohlcv(500))
 
         dl = _dl_columns(out)
-        constant = [c for c in dl if out[c].nunique(dropna=False) <= 1]
-        assert constant == dl, "some dl_ column now varies by row — the injection became per-row; update A13"
+        assert out[dl].iloc[:-1].isna().all().all()
+        assert out["dl_spread"].iloc[-1] == pytest.approx(0.35)
 
-    def test_the_supplied_value_is_the_value_every_row_gets(self, orchestrator) -> None:
+    def test_the_supplied_value_reaches_only_the_newest_row(self, orchestrator) -> None:
         orchestrator.payload = {"macro_vix": 17.9}
         out = add_data_layer_features(_ohlcv(400))
-        assert out["dl_macro_vix"].iloc[0] == pytest.approx(17.9)
+        assert np.isnan(out["dl_macro_vix"].iloc[0])
         assert out["dl_macro_vix"].iloc[-1] == pytest.approx(17.9)
 
     def test_two_calls_at_different_moments_give_two_different_constants(self, orchestrator) -> None:
-        """This is the leak: concatenate these two frames for training and
-        `dl_macro_vix` tells the model which batch a row came from."""
+        """This was the leak: concatenating the two frames let `dl_macro_vix`
+        tell a model which batch a row came from."""
         frame = _ohlcv(200)
 
         orchestrator.payload = {"macro_vix": 12.0}
@@ -192,6 +186,8 @@ class TestEveryInjectedFeatureIsConstantAcrossRows:
         orchestrator.payload = {"macro_vix": 31.0}
         tuesday = add_data_layer_features(frame)
 
-        assert monday["dl_macro_vix"].nunique() == 1
-        assert tuesday["dl_macro_vix"].nunique() == 1
-        assert monday["dl_macro_vix"].iloc[0] != tuesday["dl_macro_vix"].iloc[0]
+        # The batch proxy is gone from every past row; only the newest bar, the
+        # one each snapshot describes, still differs between the two calls.
+        assert monday["dl_macro_vix"].iloc[:-1].isna().all()
+        assert tuesday["dl_macro_vix"].iloc[:-1].isna().all()
+        assert monday["dl_macro_vix"].iloc[-1] != tuesday["dl_macro_vix"].iloc[-1]
