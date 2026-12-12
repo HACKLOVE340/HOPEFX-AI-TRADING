@@ -2075,3 +2075,40 @@ refused `vol_target:no_bar_provider` until `core/vol_target_engine_feed.py` wire
 `docs/GATE_EVIDENCE.toml`. Not run here: `test_vol_target_api_paths.py`, `test_vol_target_trim_release_route.py`, the runner and `wire()` (need fastapi); T6 is `tests/unit/test_vol_target_engine_feed_and_tracing.py`. Not built:
 HAR shadow (D6), phase-2 `PreTradeGate` check, T8. No paper or broker run.
 
+
+## Macro data reaches a bar only once it was public — 2026-12-12
+
+Every macro join was `reindex(bars, method="ffill").fillna(0.0)` on the observation date (MASTER_OUTSTANDING §A31
+item 23). That used a daily close on bars stamped before it printed (an hourly bar at 01:00 read that day's close),
+used January CPI (FRED dates it 2024-01-01) from 1 January instead of its mid-February release, used a quarterly
+WGC figure from the first day of its quarter, and turned bars before a series' first print into 0.0 readings.
+
+* **One join.** `ml/macro_alignment.py::align_as_of` is now used by `ml/macro_features.py`,
+  `ml/advanced_features.py::add_intermarket_features` and `add_cot_proxy_features`, `MacroStore.align_to_hourly`
+  and `examples/generate_proof_artifacts.py`. Each series has a `Publication` rule: Yahoo daily closes from 00:00
+  UTC the next day; FRED daily (H.15, VIXCLS) from the start of the second business day; DTWEXBGS 8 days; CPI one
+  month and 20 days after its stamp; PCE and M2 two months; FEDFUNDS one month and 3 days; COT 4 days; WGC quarterly
+  3 months and 45 days; WGC monthly one month and 15 days. A store name filled from two sources takes the slower
+  source's rule (store `dxy` waits 8 days even when it came from the Yahoo CSV). A series with no rule is NaN (fail
+  closed). US holidays and unusually late releases are not modelled. The bar timestamp is taken as the decision
+  time, which is conservative for bars stamped at their open.
+* **Missing stays missing.** Bars with no public value, and features derived from them (returns, z-scores, flags,
+  composite scores), are NaN. A series absent altogether still gives a constant 0.0 column so the schema is fixed;
+  a constant carries no information. `build_advanced_features` and `FeatureEngineer.create_features` already drop
+  rows with a missing feature, so macro training sets now start where macro history starts instead of training on
+  zeros. Inference already abstains on any NaN feature. The store's staleness cap is now measured from the moment
+  the newest value became public.
+* **Already-aligned frames are not delayed twice:** `align_as_of` marks its output (`attrs[AS_OF_MARKER]`).
+* Evidence: `tests/unit/test_macro_features_are_point_in_time.py`, 14 tests; 13 failed on the pre-fix tree (the
+  14th, no double delay, is a control). Seven tests that pinned the old same-day fill or 0.0 pre-history were
+  rewritten to the new contract, each saying why (`test_macro_store.py`, `test_stale_macro_does_not_reach_the_model.py`,
+  `test_ml_macro_features.py`, `tests/e2e/test_e2e_wiring.py`, `tests/system/test_smoke_critical.py`). Five
+  intended NaN rolling means in `ml/advanced_features.py` carry `# healer: ignore — NaN by design` for the analyzer.
+* **Not done:** no model was retrained, re-scored or promoted; no committed artifact uses macro features
+  (`macro_features: false` in the registry), but any future macro model must be trained after this change. The
+  2026-12-06 research studies built their own lagged macro inputs and were not re-run. Still zero-filled elsewhere:
+  `ml/live_inference.py` about line 197 imputes a feature row with 0.0; the `dl_macro_*` columns in
+  `ml/features_extended.py` broadcast the current snapshot to every row; `data_layer/feeds/macro/cftc_cot.py`
+  injects neutral 0.0 COT series when CFTC is unreachable; the derived zero-fills in
+  `examples/generate_proof_artifacts.py` remain (its join is fixed). The ML test files that need scikit-learn,
+  scipy, joblib or aiohttp could not run here (not installed); 51 such failures are identical before and after.

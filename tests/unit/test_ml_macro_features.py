@@ -455,10 +455,19 @@ class TestBuildEnhancedFeatureMatrix:
         assert len(build_enhanced_feature_matrix(bars, macro_df=_macro())) == len(bars)
 
     def test_the_output_is_finite(self):
+        """No inf anywhere, and every value finite once the macro history is long
+        enough to compute it.
+
+        The first rows are NaN, not 0.0: a macro close is used from the next
+        day (ml.macro_alignment) and a 60-bar z-score needs 60 public values.
+        They were zero-filled until 2026-12-12, which made them fabricated
+        readings rather than missing ones.
+        """
         result = build_enhanced_feature_matrix(_ohlcv(), macro_df=_macro())
 
         numeric = result.select_dtypes(include=[np.number])
-        assert np.all(np.isfinite(numeric.to_numpy()))
+        assert not np.isinf(numeric.to_numpy()).any()
+        assert np.all(np.isfinite(numeric.iloc[62:].to_numpy()))
 
 
 # ── the Hurst exponent ────────────────────────────────────────────────────────
