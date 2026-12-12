@@ -44,6 +44,7 @@ async def test_invalid_score_never_reaches_risk_or_execution(monkeypatch, grade,
             "prediction_measured": True,
         },
     )
+    assert result in {"refused:invalid_score", "refused:signal_grade_gate"}
     risk.assert_not_awaited()
     execute.assert_not_awaited()
     # Refused at the score boundary, with the reason the engine reports.
@@ -106,6 +107,7 @@ async def test_invalid_threshold_blocks_execution(monkeypatch, threshold, refusa
             "prediction_measured": True,
         },
     )
+    assert result in {"refused:invalid_score", "refused:signal_grade_gate"}
     risk.assert_not_awaited()
     execute.assert_not_awaited()
     # A STRONG 0.9 signal is refused only because the threshold is unusable.

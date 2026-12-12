@@ -110,6 +110,7 @@ def registry():
 
 # ── SecurityMemory ─────────────────────────────────────────────────────────
 
+
 class TestSecurityMemory:
     def test_record_and_recall_finding(self):
         mem = SecurityMemory()
@@ -196,18 +197,21 @@ class TestSecurityMemory:
 
 # ── VulnerabilityPrioritizer ────────────────────────────────────────────────
 
+
 class TestVulnerabilityPrioritizer:
     def test_score_critical_finding(self):
         p = VulnerabilityPrioritizer()
-        findings = [{
-            "finding_id": "F1",
-            "severity": "critical",
-            "surface": "trading_engine",
-            "asset": "trading_engine",
-            "status": "open",
-            "created_at": time.time(),
-            "exploitability": 0.9,
-        }]
+        findings = [
+            {
+                "finding_id": "F1",
+                "severity": "critical",
+                "surface": "trading_engine",
+                "asset": "trading_engine",
+                "status": "open",
+                "created_at": time.time(),
+                "exploitability": 0.9,
+            }
+        ]
         asset_crit = {"trading_engine": 1.0}
         scores = p.prioritize(findings, asset_criticality=asset_crit)
         assert len(scores) == 1
@@ -216,46 +220,54 @@ class TestVulnerabilityPrioritizer:
 
     def test_score_low_finding(self):
         p = VulnerabilityPrioritizer()
-        findings = [{
-            "finding_id": "F1",
-            "severity": "low",
-            "surface": "docs",
-            "asset": "docs",
-            "status": "open",
-            "created_at": time.time(),
-            "exploitability": 0.3,
-        }]
+        findings = [
+            {
+                "finding_id": "F1",
+                "severity": "low",
+                "surface": "docs",
+                "asset": "docs",
+                "status": "open",
+                "created_at": time.time(),
+                "exploitability": 0.3,
+            }
+        ]
         scores = p.prioritize(findings)
         assert scores[0].priority_rank == "P3"
 
     def test_skip_closed_findings(self):
         p = VulnerabilityPrioritizer()
-        findings = [{
-            "finding_id": "F1",
-            "severity": "critical",
-            "status": "closed",
-            "created_at": time.time(),
-        }]
+        findings = [
+            {
+                "finding_id": "F1",
+                "severity": "critical",
+                "status": "closed",
+                "created_at": time.time(),
+            }
+        ]
         scores = p.prioritize(findings)
         assert len(scores) == 0
 
     def test_staleness_increases_score(self):
         p = VulnerabilityPrioritizer()
         now = time.time()
-        fresh = [{
-            "finding_id": "F1",
-            "severity": "high",
-            "status": "open",
-            "created_at": now,
-            "exploitability": 0.7,
-        }]
-        stale = [{
-            "finding_id": "F2",
-            "severity": "high",
-            "status": "open",
-            "created_at": now - 60 * 86400,  # 60 days ago
-            "exploitability": 0.7,
-        }]
+        fresh = [
+            {
+                "finding_id": "F1",
+                "severity": "high",
+                "status": "open",
+                "created_at": now,
+                "exploitability": 0.7,
+            }
+        ]
+        stale = [
+            {
+                "finding_id": "F2",
+                "severity": "high",
+                "status": "open",
+                "created_at": now - 60 * 86400,  # 60 days ago
+                "exploitability": 0.7,
+            }
+        ]
         fresh_score = p.prioritize(fresh, now=now)[0].total_score
         stale_score = p.prioritize(stale, now=now)[0].total_score
         assert stale_score > fresh_score
@@ -263,9 +275,30 @@ class TestVulnerabilityPrioritizer:
     def test_ranking_order(self):
         p = VulnerabilityPrioritizer()
         findings = [
-            {"finding_id": "F1", "severity": "low", "status": "open", "created_at": time.time(), "exploitability": 0.3, "asset": "docs"},
-            {"finding_id": "F2", "severity": "critical", "status": "open", "created_at": time.time(), "exploitability": 0.9, "asset": "trading_engine"},
-            {"finding_id": "F3", "severity": "medium", "status": "open", "created_at": time.time(), "exploitability": 0.5, "asset": "api"},
+            {
+                "finding_id": "F1",
+                "severity": "low",
+                "status": "open",
+                "created_at": time.time(),
+                "exploitability": 0.3,
+                "asset": "docs",
+            },
+            {
+                "finding_id": "F2",
+                "severity": "critical",
+                "status": "open",
+                "created_at": time.time(),
+                "exploitability": 0.9,
+                "asset": "trading_engine",
+            },
+            {
+                "finding_id": "F3",
+                "severity": "medium",
+                "status": "open",
+                "created_at": time.time(),
+                "exploitability": 0.5,
+                "asset": "api",
+            },
         ]
         asset_crit = {"trading_engine": 1.0, "api": 0.8, "docs": 0.3}
         scores = p.prioritize(findings, asset_criticality=asset_crit)
@@ -275,13 +308,16 @@ class TestVulnerabilityPrioritizer:
 
 # ── InstitutionalLearner ────────────────────────────────────────────────────
 
+
 class TestInstitutionalLearner:
     def test_learn_with_findings(self):
         mem = SecurityMemory()
         mem.record_finding(finding_id="F1", summary="test", severity="high", surface="api", technique="T1566")
         mem.record_finding(finding_id="F2", summary="test2", severity="medium", surface="broker", technique="T1078")
         mem.record_test_result(result_id="T1", adapter_id="a", operation="op1", passed=False, summary="fail")
-        mem.record_control_observation(observation_id="C1", control="risk_kernel", observation="strong", effectiveness=0.9)
+        mem.record_control_observation(
+            observation_id="C1", control="risk_kernel", observation="strong", effectiveness=0.9
+        )
 
         learner = InstitutionalLearner()
         insights = learner.learn(mem)
@@ -300,6 +336,7 @@ class TestInstitutionalLearner:
 
 
 # ── PurpleTeamIntegration ────────────────────────────────────────────────────
+
 
 class TestPurpleTeamIntegration:
     def test_report_finding(self):
@@ -343,6 +380,7 @@ class TestPurpleTeamIntegration:
 
     def test_close_finding_without_regression_test_fails(self):
         from ai.redteam.campaign import CampaignError
+
         integration = PurpleTeamIntegration()
         report = integration.report_finding(
             surface="api", technique="T1078", reproducer="test", severity="medium", reporter="tester"
@@ -356,6 +394,7 @@ class TestPurpleTeamIntegration:
 
     def test_reporter_cannot_close_own_finding(self):
         from ai.redteam.campaign import CampaignError
+
         integration = PurpleTeamIntegration()
         report = integration.report_finding(
             surface="api", technique="T1078", reproducer="test", severity="medium", reporter="tester"
@@ -381,6 +420,7 @@ class TestPurpleTeamIntegration:
 
     def test_accept_risk_without_rationale_fails(self):
         from ai.redteam.campaign import CampaignError
+
         integration = PurpleTeamIntegration()
         report = integration.report_finding(
             surface="api", technique="T1078", reproducer="test", severity="medium", reporter="tester"
@@ -436,26 +476,36 @@ class TestPurpleTeamIntegration:
 
 # ── PurpleTeamAdapter (all 9 capabilities) ─────────────────────────────────
 
+
 class TestPurpleTeamAdapter:
     def test_report_finding(self, registry):
         adapter = registry["redteam.purple_team_remediation"]
-        result = adapter.execute("report_finding", {
-            "surface": "trading_api",
-            "technique": "T1566",
-            "reproducer": "test steps",
-            "severity": "high",
-            "reporter": "tester",
-        })
+        result = adapter.execute(
+            "report_finding",
+            {
+                "surface": "trading_api",
+                "technique": "T1566",
+                "reproducer": "test steps",
+                "severity": "high",
+                "reporter": "tester",
+            },
+        )
         assert result.success is True
         assert "finding_id" in result.output
 
     def test_verify_remediation(self, registry):
         adapter = registry["redteam.purple_team_remediation"]
         # Report a finding first
-        adapter.execute("report_finding", {
-            "surface": "api", "technique": "T1078",
-            "reproducer": "test", "severity": "medium", "reporter": "tester",
-        })
+        adapter.execute(
+            "report_finding",
+            {
+                "surface": "api",
+                "technique": "T1078",
+                "reproducer": "test",
+                "severity": "medium",
+                "reporter": "tester",
+            },
+        )
         # Get the finding_id from the integration
         finding_id = adapter._integration.campaign._findings and list(adapter._integration.campaign._findings.keys())[0]
         result = adapter.execute("verify_remediation", {"finding_id": finding_id, "actor": "fixer"})
@@ -464,10 +514,16 @@ class TestPurpleTeamAdapter:
 
     def test_retest_regression(self, registry):
         adapter = registry["redteam.purple_team_remediation"]
-        adapter.execute("report_finding", {
-            "surface": "api", "technique": "T1078",
-            "reproducer": "test", "severity": "medium", "reporter": "tester",
-        })
+        adapter.execute(
+            "report_finding",
+            {
+                "surface": "api",
+                "technique": "T1078",
+                "reproducer": "test",
+                "severity": "medium",
+                "reporter": "tester",
+            },
+        )
         finding_id = list(adapter._integration.campaign._findings.keys())[0]
         adapter.execute("close_finding", {"finding_id": finding_id, "actor": "fixer", "regression_test": "test_001"})
         result = adapter.execute("retest_regression", {"finding_id": finding_id})
@@ -476,21 +532,35 @@ class TestPurpleTeamAdapter:
 
     def test_close_finding(self, registry):
         adapter = registry["redteam.purple_team_remediation"]
-        report = adapter.execute("report_finding", {
-            "surface": "api", "technique": "T1078",
-            "reproducer": "test", "severity": "medium", "reporter": "tester",
-        })
+        report = adapter.execute(
+            "report_finding",
+            {
+                "surface": "api",
+                "technique": "T1078",
+                "reproducer": "test",
+                "severity": "medium",
+                "reporter": "tester",
+            },
+        )
         finding_id = report.output["finding_id"]
-        result = adapter.execute("close_finding", {"finding_id": finding_id, "actor": "fixer", "regression_test": "test_001"})
+        result = adapter.execute(
+            "close_finding", {"finding_id": finding_id, "actor": "fixer", "regression_test": "test_001"}
+        )
         assert result.success is True
         assert result.output["status"] == "closed"
 
     def test_accept_risk(self, registry):
         adapter = registry["redteam.purple_team_remediation"]
-        report = adapter.execute("report_finding", {
-            "surface": "api", "technique": "T1078",
-            "reproducer": "test", "severity": "medium", "reporter": "tester",
-        })
+        report = adapter.execute(
+            "report_finding",
+            {
+                "surface": "api",
+                "technique": "T1078",
+                "reproducer": "test",
+                "severity": "medium",
+                "reporter": "tester",
+            },
+        )
         finding_id = report.output["finding_id"]
         result = adapter.execute("accept_risk", {"finding_id": finding_id, "actor": "manager", "rationale": "Low risk"})
         assert result.success is True
@@ -510,26 +580,39 @@ class TestPurpleTeamAdapter:
 
     def test_open_findings(self, registry):
         adapter = registry["redteam.purple_team_remediation"]
-        adapter.execute("report_finding", {
-            "surface": "api", "technique": "T1078",
-            "reproducer": "test", "severity": "high", "reporter": "tester",
-        })
+        adapter.execute(
+            "report_finding",
+            {
+                "surface": "api",
+                "technique": "T1078",
+                "reproducer": "test",
+                "severity": "high",
+                "reporter": "tester",
+            },
+        )
         result = adapter.execute("open_findings", {})
         assert result.success is True
         assert result.output["total_open"] >= 1
 
     def test_prioritize_findings(self, registry):
         adapter = registry["redteam.purple_team_remediation"]
-        adapter.execute("report_finding", {
-            "surface": "trading_engine", "technique": "T1566",
-            "reproducer": "test", "severity": "critical", "reporter": "tester",
-        })
+        adapter.execute(
+            "report_finding",
+            {
+                "surface": "trading_engine",
+                "technique": "T1566",
+                "reproducer": "test",
+                "severity": "critical",
+                "reporter": "tester",
+            },
+        )
         result = adapter.execute("prioritize_findings", {})
         assert result.success is True
         assert result.output["total_scored"] >= 1
 
 
 # ── AdversarialCouncil ───────────────────────────────────────────────────────
+
 
 class TestAdversarialCouncil:
     def test_council_size(self):
@@ -599,12 +682,17 @@ class TestAdversarialCouncil:
 
     def test_analyze_with_graph(self):
         from ai.redteam.intelligence import AttackPathGraph, GraphNode, GraphEdge
+
         council = AdversarialCouncil()
         graph = AttackPathGraph()
         for nid, kind in [("api", "api"), ("oms", "asset"), ("ledger", "database")]:
             graph.add_node(GraphNode(id=nid, kind=kind, name=nid))
-        graph.add_edge(GraphEdge(source="api", target="oms", relation="routes_to", confidence=1.0, evidence_status="confirmed"))
-        graph.add_edge(GraphEdge(source="oms", target="ledger", relation="records_to", confidence=0.9, evidence_status="confirmed"))
+        graph.add_edge(
+            GraphEdge(source="api", target="oms", relation="routes_to", confidence=1.0, evidence_status="confirmed")
+        )
+        graph.add_edge(
+            GraphEdge(source="oms", target="ledger", relation="records_to", confidence=0.9, evidence_status="confirmed")
+        )
 
         verdict = council.analyze(target="ledger", graph=graph)
         assert verdict.target == "ledger"
@@ -613,29 +701,53 @@ class TestAdversarialCouncil:
 
 # ── Department wiring ───────────────────────────────────────────────────────
 
+
 class TestPurpleTeamDepartmentWiring:
     def test_all_actions_registered(self):
         rt = DEPARTMENTS["redteam"]
         pt_actions = [
-            a for a in rt.actions
-            if any(x in a.name for x in [
-                "report_finding", "verify_remediation", "retest_regression",
-                "close_finding", "accept_risk", "verify_detection",
-                "campaign_summary", "open_findings", "prioritize_findings",
-                "council_analyze", "council_status", "learn_from_history",
-            ])
+            a
+            for a in rt.actions
+            if any(
+                x in a.name
+                for x in [
+                    "report_finding",
+                    "verify_remediation",
+                    "retest_regression",
+                    "close_finding",
+                    "accept_risk",
+                    "verify_detection",
+                    "campaign_summary",
+                    "open_findings",
+                    "prioritize_findings",
+                    "council_analyze",
+                    "council_status",
+                    "learn_from_history",
+                ]
+            )
         ]
         assert len(pt_actions) == 12
 
     def test_all_actions_have_handlers(self):
         rt = DEPARTMENTS["redteam"]
         for action in rt.actions:
-            if any(x in action.name for x in [
-                "report_finding", "verify_remediation", "retest_regression",
-                "close_finding", "accept_risk", "verify_detection",
-                "campaign_summary", "open_findings", "prioritize_findings",
-                "council_analyze", "council_status", "learn_from_history",
-            ]):
+            if any(
+                x in action.name
+                for x in [
+                    "report_finding",
+                    "verify_remediation",
+                    "retest_regression",
+                    "close_finding",
+                    "accept_risk",
+                    "verify_detection",
+                    "campaign_summary",
+                    "open_findings",
+                    "prioritize_findings",
+                    "council_analyze",
+                    "council_status",
+                    "learn_from_history",
+                ]
+            ):
                 assert action.handler is not None
 
     def test_all_in_tool_bus(self):
@@ -668,7 +780,9 @@ class TestPurpleTeamDepartmentWiring:
 
 class TestPurpleTeamThroughBus:
     def test_report_finding_through_bus(self, bus):
-        result = _invoke(bus, "redteam.report_finding", surface="api", technique="T1078", reproducer="test", severity="high")
+        result = _invoke(
+            bus, "redteam.report_finding", surface="api", technique="T1078", reproducer="test", severity="high"
+        )
         assert result["status"] == "executed"
         assert result["output"]["finding_id"].startswith("FINDING-")
 
@@ -704,6 +818,7 @@ class TestPurpleTeamThroughBus:
 
 # ── Exports ──────────────────────────────────────────────────────────────────
 
+
 class TestPhase6Exports:
     def test_learning_exports(self):
         from ai.redteam import (
@@ -713,19 +828,28 @@ class TestPhase6Exports:
             VulnerabilityPrioritizer,
             InstitutionalLearner,
         )
-        assert all(cls is not None for cls in [
-            SecurityMemoryEntry, SecurityMemory, PriorityScore,
-            VulnerabilityPrioritizer, InstitutionalLearner,
-        ])
+
+        assert all(
+            cls is not None
+            for cls in [
+                SecurityMemoryEntry,
+                SecurityMemory,
+                PriorityScore,
+                VulnerabilityPrioritizer,
+                InstitutionalLearner,
+            ]
+        )
 
     def test_council_exports(self):
         from ai.redteam import CouncilMember, CouncilVerdict, AdversarialCouncil
+
         assert CouncilMember is not None
         assert CouncilVerdict is not None
         assert AdversarialCouncil is not None
 
     def test_purple_exports(self):
         from ai.redteam import FindingReport, RemediationVerification, PurpleTeamIntegration
+
         assert FindingReport is not None
         assert RemediationVerification is not None
         assert PurpleTeamIntegration is not None

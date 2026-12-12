@@ -32,7 +32,6 @@ async def test_versioned_advanced_model_uses_measured_advanced_oos_sidecar(tmp_p
     # declares no digest cannot be bound to anything. Filling the identity in
     # keeps this test about routing the alias rather than about the
     # (separately tested) refusal of unbindable references.
-    import hashlib
 
     from ml.drift_detector import DriftDetectorService as _Service
 

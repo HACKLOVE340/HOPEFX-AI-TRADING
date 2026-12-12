@@ -208,6 +208,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
   }, []);
 
   const { data: bars, isLoading, isError } = useOHLCV(symbol, timeframe, ohlcvLimitFor(timeframe));
+  const barQuality = useMemo(() => assessBars(bars ?? []), [bars]);
 
   // Which symbols this deployment can chart, and which timeframes it can serve
   // for the one on screen. Coverage is per symbol: USD/CHF holds fewer exports
@@ -449,6 +450,12 @@ const CoreChart: React.FC<CoreChartProps> = ({
       volRef.current.setData([]);
       return;
     }
+    if (!barQuality.usable) {
+      barsRef.current = [];
+      candleRef.current.setData([]);
+      volRef.current.setData([]);
+      return;
+    }
     barsRef.current = bars;
 
     const candles: CandlestickData[] = bars.map(barToCandle);
@@ -462,7 +469,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
     volRef.current.setData(volumes);
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [bars, symbol]);
+  }, [bars, symbol, barQuality.usable]);
 
   // ── Live tick updates ─────────────────────────────────────────────────────
 
@@ -608,7 +615,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
    * second state to keep in step with them is a second thing to forget to
    * clear. See `lib/barQuality.ts`.
    */
-  const barNotice = useMemo(() => assessBars(bars ?? []).notice, [bars]);
+  const barNotice = barQuality.notice;
 
   return (
     <div ref={wrapperRef} style={styles.wrapper}>

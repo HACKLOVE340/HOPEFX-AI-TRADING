@@ -406,13 +406,21 @@ Reproduce the totals in section (a) with this snippet (run from the repository r
 
 ```python
 import re, collections
+
 t = open("docs/ai/research/2026-11-26/CAPABILITY_GAP_ANALYSIS.md").read()
 sec = t.split("## (b) Gap table")[1].split("## (c) Prioritised")[0]
-rows = [[c.strip() for c in l.strip().strip("|").split(" | ")]
-        for l in sec.splitlines() if re.match(r"\| [UTADRBOSEP]-\d\d \|", l)]
+rows = [
+    [c.strip() for c in l.strip().strip("|").split(" | ")]
+    for l in sec.splitlines()
+    if re.match(r"\| [UTADRBOSEP]-\d\d \|", l)
+]
 print(len(rows), collections.Counter(r[0][0] for r in rows), collections.Counter(r[-1] for r in rows))
-print("owner", sum(r[-3].lower().startswith("yes") for r in rows),
-      "sensitive", sum(r[-4].lower().startswith("yes") for r in rows))
+print(
+    "owner",
+    sum(r[-3].lower().startswith("yes") for r in rows),
+    "sensitive",
+    sum(r[-4].lower().startswith("yes") for r in rows),
+)
 ```
 
 Result: 62 gaps; domains U 5, T 7, A 11, D 6, R 6, B 4, O 8, S 5, E 4, P 6; tiers F 19, D 26, L 17; owner decision

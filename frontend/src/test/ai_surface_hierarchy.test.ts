@@ -27,16 +27,21 @@ describe('confirmed AI surface hierarchy', () => {
     }
   });
 
-  it('is recorded in both canonical architecture references', () => {
-    for (const file of ['ARCHITECTURE.md', 'docs/architecture.md', 'docs/ai/AI_HUB_DECISIONS.md']) {
-      const text = read(file);
-      expect(text, file).toContain('human owner/superadmin');
-      expect(text, file).toContain('AI Hub');
-      expect(text, file).toContain('AI Core');
-      expect(text, file).toContain('AI Assistant');
-      expect(text, file).toMatch(/ultimate authority/i);
-      expect(text, file).toMatch(/primary interface/i);
-    }
+  it('records current routes without treating the retired Hub as a page', () => {
+    const architecture = read('ARCHITECTURE.md');
+    expect(architecture).toContain('human owner/superadmin');
+    expect(architecture).toContain('AI Core');
+    expect(architecture).toContain('AI Assistant');
+    expect(architecture).toMatch(/ultimate authority/i);
+    expect(architecture).toContain('ADR 0073');
+    expect(architecture).toMatch(/not be read as a current page/i);
+    expect(architecture).toContain('`/admin/assistant`');
+
+    // Preserve the historical decision record, but mark its Hub-as-interface
+    // description as superseded by the later accepted navigation decision.
+    const hubDecisions = read('docs/ai/AI_HUB_DECISIONS.md');
+    expect(hubDecisions).toMatch(/historical decision log[\s\S]*not a current UI specification/i);
+    expect(hubDecisions).toContain('ADR 0073');
   });
 
   it('keeps source copy aligned without changing the interface contract', () => {

@@ -13,6 +13,14 @@ be shown to never reach it.
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _allow_clean_durable_fill_store(monkeypatch):
+    from execution import unreconciled_fills
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+
+
 from execution.engine import ExecutionStatus
 from risk.pre_trade_gate import RiskManagerError, TradeBlockedError
 from tests.unit.test_execution_engine import (  # noqa: F401 - autouse safety fixture
@@ -22,6 +30,25 @@ from tests.unit.test_execution_engine import (  # noqa: F401 - autouse safety fi
     _make_risk_manager,
 )
 from execution.engine import ExecutionEngine
+
+
+@pytest.mark.asyncio
+async def test_durable_unreconciled_fill_blocks_canonical_engine_submission(monkeypatch):
+    from execution import unreconciled_fills
+
+    broker = _make_broker_manager()
+    engine = ExecutionEngine(broker, _make_risk_manager())
+    await engine.start()
+
+    def blocked(_symbol):
+        raise unreconciled_fills.UnreconciledFillBlocked("order ord-9 unresolved")
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", blocked)
+    report = await engine._check_pre_submission_guards(_bounded_market_request(), 0.0)
+    assert report is not None
+    assert report.status == ExecutionStatus.BLOCKED
+    assert "UNRECONCILED_FILL" in report.message
+    assert "ord-9" in report.message
 
 
 def _spy_broker():

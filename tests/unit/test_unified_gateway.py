@@ -1,5 +1,4 @@
 """Tests for the unified model-provider gateway."""
-import pytest
 
 from ai.gateway.unified import (
     ModelProvenance,

@@ -614,9 +614,7 @@ class TestOhlcvRegime:
         closes = np.concatenate([calm, burst])[-50:]
 
         regime = SignalFilter()._get_current_regime(_closes_frame(closes))
-        assert regime == "HIGH_VOL", (
-            f"expected HIGH_VOL from the disjoint-baseline fix, got {regime!r}"
-        )
+        assert regime == "HIGH_VOL", f"expected HIGH_VOL from the disjoint-baseline fix, got {regime!r}"
 
     def test_the_high_vol_branch_requires_a_real_burst_S84(self):
         """HIGH_VOL is not returned for calm markets or mild variation —

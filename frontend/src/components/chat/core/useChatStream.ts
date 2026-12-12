@@ -148,6 +148,10 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
   const serverIdRef = useRef(serverId);
   serverIdRef.current = serverId;
   const setServerId = useCallback((id: string | null) => {
+    // Update the synchronous ref and persisted thread together. Callers may
+    // resume after awaiting network I/O; keeping ref writes in this small
+    // synchronous helper avoids interleaving a stale conversation id.
+    serverIdRef.current = id;
     updateThread(threadKey, (t) => ({ ...t, serverConversationId: id }));
   }, [threadKey, updateThread]);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -262,7 +266,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     } finally {
       setFeedbackPending(null);
     }
-  }, [feedbackPending]);
+  }, [feedbackPending, setTurns]);
 
   const run = useCallback(async (content: string, pending: ChatAttachment[]) => {
     const userTurn: ChatTurn = {
@@ -324,7 +328,6 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
               // The model has not produced a word yet; the server says for how long.
               if (event.state === 'waiting' && typeof event.elapsed_s === 'number') setWaitingS(event.elapsed_s);
               if (serverHistory && event.conversation_id && event.conversation_id !== serverIdRef.current) {
-                serverIdRef.current = event.conversation_id;
                 setServerId(event.conversation_id);
               }
               if (serverHistory) {
@@ -420,7 +423,6 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext, controller.signal, ...withConversation);
         const data = (res.data ?? {}) as ChatReply & { conversation_id?: string; reply_message_id?: string };
         if (serverHistory && data.conversation_id && data.conversation_id !== serverIdRef.current) {
-          serverIdRef.current = data.conversation_id;
           setServerId(data.conversation_id);
         }
         setTurns(prev => [...prev, {
@@ -507,7 +509,6 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           }
           // Gone on the server: forget it now, so a failed replacement below
           // cannot leave the next send aimed at a deleted conversation.
-          serverIdRef.current = null;
           setServerId(null);
           setTurns([]);
         }
@@ -522,7 +523,6 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           return;
         }
         const nextId = (created?.data as { conversation_id?: string } | undefined)?.conversation_id ?? null;
-        serverIdRef.current = nextId;
         setServerId(nextId);
         setHistoryError(null);
       } else {
@@ -539,10 +539,9 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
 
   const applySelection = useCallback((id: string | null) => {
     if (id === serverIdRef.current) return;
-    serverIdRef.current = id;
+    setServerId(id);
     setTurns([]);
     setHistoryError(null);
-    setServerId(id);
   }, [setTurns, setServerId]);
 
   const selectConversation = useCallback((id: string | null) => {

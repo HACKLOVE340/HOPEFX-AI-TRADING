@@ -38,13 +38,13 @@ def _frame(n=200, seed=3):
     high = np.maximum(open_, close) + np.abs(rng.normal(0, 2, n))
     low = np.minimum(open_, close) - np.abs(rng.normal(0, 2, n))
     return pd.DataFrame(
-        {"open": open_, "high": high, "low": low, "close": close,
-         "volume": rng.integers(10, 500, n)},
+        {"open": open_, "high": high, "low": low, "close": close, "volume": rng.integers(10, 500, n)},
         index=idx,
     )
 
 
 # ── reproducibility ────────────────────────────────────────────────────────────
+
 
 def test_cleaning_is_pure_and_idempotent():
     """Running the cleaner twice must not compound its own repairs."""
@@ -109,6 +109,7 @@ def test_verify_fails_when_the_committed_csv_is_tampered_with(tmp_path):
 
 # ── honesty of the repairs ─────────────────────────────────────────────────────
 
+
 def test_widening_never_alters_open_or_close():
     """open and close build the direction target. If they move, the target moves."""
     from scripts.freeze_market_dataset import clean
@@ -172,6 +173,7 @@ def test_flat_bars_are_kept_because_removing_them_moves_the_base_rate():
 
 # ── the committed artifact ─────────────────────────────────────────────────────
 
+
 def test_the_manifest_records_every_step_with_its_own_count():
     manifest = json.loads(MANIFEST.read_text())
     names = {s["name"] for s in manifest["steps"]}
@@ -212,8 +214,6 @@ def test_the_freeze_documents_that_widening_can_create_a_flat_bar():
     # And the source really does have one fewer, with one of them collapsing.
     source = pd.read_csv(SOURCE, parse_dates=["Date"]).set_index("Date")
     src_flat = (
-        (source["open"] == source["high"])
-        & (source["high"] == source["low"])
-        & (source["low"] == source["close"])
+        (source["open"] == source["high"]) & (source["high"] == source["low"]) & (source["low"] == source["close"])
     )
     assert int(src_flat.sum()) == 812

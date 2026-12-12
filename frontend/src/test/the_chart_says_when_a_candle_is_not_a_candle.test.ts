@@ -108,11 +108,20 @@ describe('assessBars — bars that cannot be true', () => {
     // when a guard is cheap to add.
     const q = assessBars([bar(100, 102, 99, 104)]);
     expect(q.impossible).toBe(1);
+    expect(q.usable).toBe(false);
     expect(q.notice).toMatch(/impossible|cannot be/i);
   });
 
   it('flags a low above the body', () => {
-    expect(assessBars([bar(100, 105, 101, 100)]).impossible).toBe(1);
+    const q = assessBars([bar(100, 105, 101, 100)]);
+    expect(q.impossible).toBe(1);
+    expect(q.usable).toBe(false);
+  });
+
+  it('allows valid negative prices for instruments that can trade below zero', () => {
+    const q = assessBars([bar(-10, -5, -12, -8)]);
+    expect(q.impossible).toBe(0);
+    expect(q.usable).toBe(true);
   });
 
   it('flags one impossible bar however long the series', () => {
@@ -165,6 +174,24 @@ describe('assessBars — what lightweight-charts requires', () => {
 // useless if the chart drops it.
 
 import { extractApiError } from '../lib/utils';
+import { toCandles } from '../components/chat/core/genui/ChartPanel';
+
+describe('GenUI chart conversion refuses unusable candle series', () => {
+  it('does not draw an impossible high/low series', () => {
+    const result = toCandles([{ timestamp: 1_700_000_000, open: 100, high: 99, low: 98, close: 101 }]);
+    expect(result.candles).toEqual([]);
+    expect(result.reason).toMatch(/impossible/i);
+  });
+
+  it('does not silently collapse duplicate timestamps into a plausible chart', () => {
+    const result = toCandles([
+      { timestamp: 1_700_000_000, open: 100, high: 105, low: 99, close: 104 },
+      { timestamp: 1_700_000_000, open: 104, high: 108, low: 103, close: 107 },
+    ]);
+    expect(result.candles).toEqual([]);
+    expect(result.reason).toMatch(/timestamp/i);
+  });
+});
 
 describe('the 503 reaches the operator intact', () => {
   const refusal = (available: string[]) => ({

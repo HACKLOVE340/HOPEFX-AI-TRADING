@@ -155,17 +155,13 @@ class TestDetectionGapWatcherReadsRealHealth:
 
         # A health module that raises must yield None (not an empty list, which
         # the caller cannot tell apart from "everything is healthy").
-        monkeypatch.setattr(
-            w, "_failing_health_components", lambda: None
-        )
+        monkeypatch.setattr(w, "_failing_health_components", lambda: None)
         assert w._watch_detection_gaps() is None
 
     def test_a_measured_failure_becomes_an_observation(self, monkeypatch):
         import ai.awareness.watchers as w
 
-        monkeypatch.setattr(
-            w, "_failing_health_components", lambda: ["ml_model", "broker"]
-        )
+        monkeypatch.setattr(w, "_failing_health_components", lambda: ["ml_model", "broker"])
         observation = w._watch_detection_gaps()
         assert observation is not None
         assert observation.trigger == "detection gaps"
@@ -190,7 +186,7 @@ class TestDetectionGapWatcherReadsRealHealth:
                 _C("mystery", "unknown"),
             ]
 
-        import api.health as health
+        from api import health
 
         monkeypatch.setattr(health, "_run_all_checks", _fake_checks)
         assert w._failing_health_components() == ["broker", "ml_model"]
@@ -206,7 +202,7 @@ class TestDetectionGapWatcherReadsRealHealth:
         async def _fake_checks():
             return [_C("redis", "healthy"), _C("database", "healthy")]
 
-        import api.health as health
+        from api import health
 
         monkeypatch.setattr(health, "_run_all_checks", _fake_checks)
         assert w._failing_health_components() is None

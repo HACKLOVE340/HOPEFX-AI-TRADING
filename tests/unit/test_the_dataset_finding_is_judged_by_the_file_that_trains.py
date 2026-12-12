@@ -32,7 +32,6 @@ import importlib.util
 import sys
 from pathlib import Path
 
-import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -82,6 +81,7 @@ def test_the_freeze_still_reproduces_from_the_unmodified_source():
 
     done = subprocess.run(
         [sys.executable, str(REPO / "scripts" / "freeze_market_dataset.py"), "--csv", "data/XAUUSD_40Y.csv", "--check"],
+        check=False,
         cwd=REPO,
         capture_output=True,
         text=True,

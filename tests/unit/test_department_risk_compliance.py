@@ -68,9 +68,7 @@ def test_block_deploy_creates_a_block_record():
 
 
 def test_propose_derisk_creates_a_proposal_record():
-    result = risk_compliance.propose_derisk(
-        reason="Volatility exceeded threshold", exposure=150000.0
-    )
+    result = risk_compliance.propose_derisk(reason="Volatility exceeded threshold", exposure=150000.0)
     assert result["available"] is True
     assert result["proposed"] is True
     assert "proposal_id" in result

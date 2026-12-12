@@ -28,7 +28,7 @@ not just that each module exists. They cover:
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from typing import Any
 
@@ -42,7 +42,7 @@ from ai.nucleus.planner import (
 )
 from ai.orchestration.dispatcher import EventDispatcher
 from ai.orchestration.handlers import register_pipeline_handlers
-from ai.verification.checker import VerificationChecker, VerificationStatus
+from ai.verification.checker import VerificationChecker
 from ai.verification.evidence import EvidenceVerifier
 from ai.workspace.store import WorkspaceStore
 
@@ -50,6 +50,7 @@ from ai.workspace.store import WorkspaceStore
 # ═══════════════════════════════════════════════════════════════════════════
 # 1. Full Pipeline Integration
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 class TestFullPipelineIntegration:
     """Verify planner → dispatcher → agent → evidence → verification → synthesis."""
@@ -134,6 +135,7 @@ class TestFullPipelineIntegration:
 # 2. Failure Handling Integration
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestFailureHandlingIntegration:
     """Verify that failures are properly recorded and reflected in status."""
 
@@ -182,6 +184,7 @@ class TestFailureHandlingIntegration:
 # 3. Restart Recovery Integration
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestRestartRecoveryIntegration:
     """Verify pipeline state survives restarts via workspace and dispatcher."""
 
@@ -189,7 +192,7 @@ class TestRestartRecoveryIntegration:
         """Workspace entries can be deposited and read back."""
         workspace = WorkspaceStore()
 
-        entry = workspace.deposit(
+        workspace.deposit(
             agent_id="research-agent",
             task_id="restart-001",
             finding="Analysis complete: engine processed 1000 orders",
@@ -200,6 +203,7 @@ class TestRestartRecoveryIntegration:
         entries = workspace.read(task_id="restart-001", operator_id="test-operator")
         assert len(entries) >= 1
         assert entries[0].task_id == "restart-001"
+        assert entries[0].agent_id == "research-agent"
 
     def test_dispatcher_history_records_events(self) -> None:
         """Dispatcher pipeline history is queryable after emission."""
@@ -217,6 +221,7 @@ class TestRestartRecoveryIntegration:
 # ═══════════════════════════════════════════════════════════════════════════
 # 4. Permission Enforcement Integration
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 class TestPermissionEnforcementIntegration:
     """Verify the permission chain is enforced at every stage."""
@@ -242,7 +247,7 @@ class TestPermissionEnforcementIntegration:
 
     def test_toolbus_refuses_without_approval(self) -> None:
         """ToolBus.invoke refuses actions without an approval token."""
-        from ai.tools.bus import ToolBus
+        from ai.tools.bus import ToolBus, ToolDenied
 
         registry = self._make_registry()
         bus = ToolBus(registry)
@@ -251,7 +256,7 @@ class TestPermissionEnforcementIntegration:
         bus.register("test_tool", lambda **kw: {"ok": True})
 
         # Try to invoke without approval — should be denied
-        with pytest.raises(Exception):
+        with pytest.raises(ToolDenied):
             bus.invoke(
                 "test_tool",
                 operator="test-operator",
@@ -260,14 +265,14 @@ class TestPermissionEnforcementIntegration:
 
     def test_toolbus_unregistered_tool_refused(self) -> None:
         """A tool that is permitted but not registered is refused."""
-        from ai.tools.bus import ToolBus
+        from ai.tools.bus import ToolBus, ToolDenied
 
         registry = self._make_registry()
         bus = ToolBus(registry)
 
         # Do NOT register the tool — it's in the permission registry
         # but has no handler
-        with pytest.raises(Exception):
+        with pytest.raises(ToolDenied):
             bus.invoke(
                 "test_tool",
                 operator="test-operator",
@@ -278,6 +283,7 @@ class TestPermissionEnforcementIntegration:
 # ═══════════════════════════════════════════════════════════════════════════
 # 5. Evidence Verification Integration
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 class TestEvidenceVerificationIntegration:
     """Verify the evidence chain from agent output to verified synthesis."""

@@ -179,10 +179,7 @@ class SLOMonitor:
 
         # Trim to the rolling window
         cutoff = datetime.now(UTC) - timedelta(seconds=slo.window_seconds)
-        self._measurements[slo_name] = [
-            m for m in self._measurements[slo_name]
-            if m.observed_at >= cutoff
-        ]
+        self._measurements[slo_name] = [m for m in self._measurements[slo_name] if m.observed_at >= cutoff]
 
         return measurement
 

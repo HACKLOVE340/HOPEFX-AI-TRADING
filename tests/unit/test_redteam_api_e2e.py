@@ -184,9 +184,7 @@ class TestRedTeamAPIEndpoints:
         for ep in endpoints:
             r = client.get(ep)
             assert r.status_code == 200, f"{ep} returned {r.status_code}"
-            assert r.headers.get("content-type", "").startswith("application/json"), (
-                f"{ep} did not return JSON"
-            )
+            assert r.headers.get("content-type", "").startswith("application/json"), f"{ep} did not return JSON"
             r.json()
 
     def test_metrics_have_all_20_areas(self, client):
@@ -236,9 +234,16 @@ class TestRedTeamAPIEndpoints:
         if data["total"] > 0:
             f = data["findings"][0]
             # §11 expanded schema — check key fields are present
-            for field in ("finding_id", "title", "severity", "status",
-                           "business_impact", "financial_impact",
-                           "recommended_remediation", "assigned_owner"):
+            for field in (
+                "finding_id",
+                "title",
+                "severity",
+                "status",
+                "business_impact",
+                "financial_impact",
+                "recommended_remediation",
+                "assigned_owner",
+            ):
                 assert field in f, f"Finding missing §11 field: {field}"
 
     def test_admin_role_denied(self, client):
@@ -257,9 +262,7 @@ class TestRedTeamAPIEndpoints:
         admin_payload = TokenPayload(sub="test-admin", role="admin")
         with pytest.raises(HTTPException) as exc_info:
             dep(admin_payload)
-        assert exc_info.value.status_code == 403, (
-            f"Admin should get 403, got {exc_info.value.status_code}"
-        )
+        assert exc_info.value.status_code == 403, f"Admin should get 403, got {exc_info.value.status_code}"
 
         # Superadmin payload must be allowed
         sa_payload = TokenPayload(sub="test-superadmin", role="superadmin")

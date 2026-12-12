@@ -56,7 +56,7 @@ def broker(monkeypatch):
     yield b, paper_trading
     try:
         asyncio.run(b.disconnect())
-    except Exception:  # noqa: BLE001 - teardown must not mask the assertion
+    except Exception:
         pass
 
 
@@ -94,8 +94,7 @@ def test_the_same_client_order_id_does_not_fill_twice(broker):
     second = _place(b, pt, cid)
 
     assert second.id == first.id, (
-        "a retried client_order_id executed a second fill; the caller retried one intent "
-        "and the book recorded two"
+        "a retried client_order_id executed a second fill; the caller retried one intent and the book recorded two"
     )
 
 
@@ -110,8 +109,7 @@ def test_the_duplicate_does_not_move_the_position(broker):
     position_after_two = b.positions["XAUUSD"].quantity
 
     assert position_after_two == position_after_one, (
-        f"the position grew from {position_after_one} to {position_after_two} on a repeat "
-        "of the same client order id"
+        f"the position grew from {position_after_one} to {position_after_two} on a repeat of the same client order id"
     )
 
 
@@ -133,9 +131,7 @@ def test_an_order_without_a_client_order_id_still_fills_every_time(broker):
     first = _place(b, pt)
     second = _place(b, pt)
 
-    assert second.id != first.id, (
-        "orders with no client_order_id were treated as duplicates of each other"
-    )
+    assert second.id != first.id, "orders with no client_order_id were treated as duplicates of each other"
 
 
 def test_the_duplicate_is_reported_not_silent(broker, caplog):
@@ -170,9 +166,9 @@ def test_the_client_id_survives_the_persistence_round_trip(broker):
     first = _place(b, pt, cid)
 
     # Simulate the restart: the order objects are rebuilt from persisted state.
-    b._restore_state_from_redis(log_restored=False)  # noqa: SLF001
+    b._restore_state_from_redis(log_restored=False)
 
-    found = b._order_for_client_id(cid)  # noqa: SLF001
+    found = b._order_for_client_id(cid)
     if b._redis_state is None:  # pragma: no cover - no persistence in this configuration
         pytest.skip("this configuration has no Redis state to restore from")
     assert found is not None, (
@@ -207,6 +203,4 @@ def test_both_persistence_paths_carry_the_metadata():
         "invoke_consistent actually uses"
     )
 
-    assert 'metadata=raw.get("metadata"),' in source, (
-        "the restore path no longer reads back the order metadata"
-    )
+    assert 'metadata=raw.get("metadata"),' in source, "the restore path no longer reads back the order metadata"

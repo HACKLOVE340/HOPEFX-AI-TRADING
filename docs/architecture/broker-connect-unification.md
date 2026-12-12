@@ -273,18 +273,19 @@ Owner question Q1 decides whether this exists at all.
 
 ```python
 class CandleSource(Protocol):
-    name: str                       # e.g. "oanda:user-123", "binance:svc:engine", "bundled", "yfinance"
+    name: str  # e.g. "oanda:user-123", "binance:svc:engine", "bundled", "yfinance"
+
     async def supports(self, symbol: str, timeframe: str) -> bool: ...
-    async def candles(self, symbol: str, timeframe: str, limit: int,
-                      end: datetime | None = None) -> CandleResult: ...
+    async def candles(self, symbol: str, timeframe: str, limit: int, end: datetime | None = None) -> CandleResult: ...
+
 
 @dataclass(frozen=True)
 class CandleResult:
-    bars: list[OHLCV]               # validated, ascending, no duplicates
-    source: str                     # which source produced them
-    instrument: str                 # the venue's instrument actually served
-    as_of: datetime                 # last bar close
-    refused: str | None = None      # why nothing was served
+    bars: list[OHLCV]  # validated, ascending, no duplicates
+    source: str  # which source produced them
+    instrument: str  # the venue's instrument actually served
+    as_of: datetime  # last bar close
+    refused: str | None = None  # why nothing was served
 ```
 
 * **`BrokerCandleSource(adapter)`** wraps any adapter's `get_market_data`

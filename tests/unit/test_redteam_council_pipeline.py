@@ -90,11 +90,13 @@ def _invoke(bus, action_name, **kwargs):
 @pytest.fixture
 def bus():
     from ai.gateway.audit import set_durable_sink
+
     set_durable_sink(lambda entry: True)
     return build_tool_bus()
 
 
 # ── CouncilActionPipeline: build plan ───────────────────────────────────────
+
 
 class TestCouncilActionPipeline:
     def test_build_plan_returns_council_action_plan(self):
@@ -201,6 +203,7 @@ class TestCouncilActionPipeline:
 
 # ── Pipeline execute ────────────────────────────────────────────────────────
 
+
 class TestPipelineExecute:
     def test_execute_returns_plan_and_report(self):
         pipeline = CouncilActionPipeline()
@@ -233,13 +236,11 @@ class TestPipelineExecute:
 
 # ── Department Wiring ───────────────────────────────────────────────────────
 
+
 class TestCouncilPipelineDepartmentWiring:
     def test_actions_registered(self):
         rt = DEPARTMENTS["redteam"]
-        actions = [
-            a for a in rt.actions
-            if any(x in a.name for x in ["build_council_plan", "run_council_pipeline"])
-        ]
+        actions = [a for a in rt.actions if any(x in a.name for x in ["build_council_plan", "run_council_pipeline"])]
         assert len(actions) == 2
 
     def test_actions_have_handlers(self):
@@ -256,6 +257,7 @@ class TestCouncilPipelineDepartmentWiring:
     def test_build_council_plan_is_read_only(self):
         rt = DEPARTMENTS["redteam"]
         from core.ai_tool_permissions import ToolRisk
+
         for action in rt.actions:
             if action.name == "redteam.build_council_plan":
                 assert action.risk == ToolRisk.READ_ONLY
@@ -284,14 +286,17 @@ class TestCouncilPipelineThroughBus:
 
 # ── Exports ──────────────────────────────────────────────────────────────────
 
+
 class TestCouncilPipelineExports:
     def test_pipeline_exports(self):
         from ai.redteam import CouncilActionPlan, CouncilActionPipeline
+
         assert CouncilActionPlan is not None
         assert CouncilActionPipeline is not None
 
 
 # ── End-to-end: council → plan → executor → memory ──────────────────────────
+
 
 class TestCouncilPipelineEndToEnd:
     def test_full_council_to_executor_flow(self):
@@ -322,14 +327,12 @@ class TestCouncilPipelineEndToEnd:
 
         # All candidates should have a capability that maps to an adapter
         from ai.redteam.capabilities import build_red_team_registry
+
         registry = build_red_team_registry()
 
         for candidate in plan.candidates:
             # Check if the capability is in any adapter's capabilities
-            any(
-                candidate.capability in adapter.spec.capabilities
-                for adapter in registry.values()
-            )
+            any(candidate.capability in adapter.spec.capabilities for adapter in registry.values())
             # If not found, it's an unknown capability (acceptable for
             # unmapped recommendations, but the executor will skip it)
             assert candidate.capability != ""
@@ -349,16 +352,21 @@ class TestCouncilPipelineEndToEnd:
         # Build attack graph first
         from ai.departments.redteam import _gateway as _rt_gateway
         from ai.redteam.intelligence import OperatingLevel
+
         _rt_gateway.register_scope("asset:oms", OperatingLevel.ASSESSMENT, "test-approver")
 
         params = {}
         p_hash = parameters_hash(params)
         ctx = ApprovalInvocationContext.from_parameters(
-            requester="red-team-test", scope="red-team-test-scope", parameters=params,
+            requester="red-team-test",
+            scope="red-team-test-scope",
+            parameters=params,
         )
         b_hash = authorization_binding_hash(
-            action="redteam.build_attack_graph", parameters=params,
-            requester="red-team-test", scope="red-team-test-scope",
+            action="redteam.build_attack_graph",
+            parameters=params,
+            requester="red-team-test",
+            scope="red-team-test-scope",
         )
         ref = ApprovalRef(
             ref=f"RT-TEST-{uuid.uuid4().hex[:16]}",
@@ -371,14 +379,20 @@ class TestCouncilPipelineEndToEnd:
         )
         store = bus._registry._store()
         store.issue(
-            ref=ref.ref, action=ref.action, parameters_hash=ref.parameters_hash,
-            requester=ref.requester, scope=ref.scope, binding_hash=ref.binding_hash,
+            ref=ref.ref,
+            action=ref.action,
+            parameters_hash=ref.parameters_hash,
+            requester=ref.requester,
+            scope=ref.scope,
+            binding_hash=ref.binding_hash,
             expires_at=ref.expires_at,
         )
         bus.invoke(
             "redteam.build_attack_graph",
-            operator="red-team-test", approved=ref,
-            approval_context=ctx, allowed_actions={"redteam.build_attack_graph"},
+            operator="red-team-test",
+            approved=ref,
+            approval_context=ctx,
+            allowed_actions={"redteam.build_attack_graph"},
         )
 
         # Now run the council pipeline

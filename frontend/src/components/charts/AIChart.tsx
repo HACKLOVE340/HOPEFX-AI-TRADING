@@ -149,6 +149,10 @@ export function AIChart({
   const volRef       = useRef<ISeriesApi<'Histogram'> | null>(null);
   const maRef        = useRef<ISeriesApi<'Line'> | null>(null);
   const rafRef       = useRef<number>(0);
+  // A slower response for a prior symbol/timeframe must never overwrite the
+  // current panel. This also orders periodic refreshes within one key.
+  const ohlcvRequestRef = useRef(0);
+  const ohlcvInFlightRef = useRef(false);
 
   const isAuth   = useStore(selectIsAuth);
   const hydrated = useHasHydrated();
@@ -243,23 +247,60 @@ export function AIChart({
 
   const loadOhlcv = useCallback((initial = false) => {
     if (!candleRef.current || !hydrated || !isAuth) return;
-    if (initial) { setLoading(true); setChartError(null); setAiResult(null); setBarNotice(null); }
+    // Never let a periodic refresh supersede a still-pending initial load or
+    // overlap another refresh; otherwise the initial spinner can be stranded.
+    if (!initial && ohlcvInFlightRef.current) return;
+    const requestId = ++ohlcvRequestRef.current;
+    ohlcvInFlightRef.current = true;
+    if (initial) {
+      setLoading(true);
+      setChartError(null);
+      setAiResult(null);
+      setBarNotice(null);
+      setCandles([]);
+      lastBarTimeRef.current = null;
+      candleRef.current.setData([]);
+      volRef.current?.setData([]);
+      maRef.current?.setData([]);
+    }
 
     // Load a meaningful history window per timeframe (e.g. ~1500 bars on 1h,
     // 8000 on daily) instead of a fixed 300 bars, which only covered ~12 days
     // of 1h candles — the "short history" the user saw on the chart.
     tradingApi.ohlcv(symbol, timeframe, ohlcvLimitFor(timeframe))
       .then((r) => {
+        if (requestId !== ohlcvRequestRef.current) return;
         const raw  = r.data as OHLCVCandle[] | { data?: OHLCVCandle[] };
         const data = Array.isArray(raw) ? raw : (raw.data ?? []);
-        if (!data.length) { if (initial) setChartError('No OHLCV data'); setBarNotice(null); return; }
+        if (!data.length) {
+          candleRef.current?.setData([]);
+          volRef.current?.setData([]);
+          maRef.current?.setData([]);
+          lastBarTimeRef.current = null;
+          setCandles([]);
+          setBarNotice(null);
+          setChartError('No OHLCV data returned for this symbol and timeframe.');
+          return;
+        }
 
-        // Drop bars whose timestamp will not convert. toUTC returns NaN for an
-        // unparseable value, and NaN times are what surface as
-        // "last time=[object Object], new time=[object Object]".
+        // Keep malformed timestamps in the assessed input so quality validation
+        // can refuse the series with a visible explanation; never silently drop
+        // a bad bar and make the remainder look like a complete history.
         const sorted = [...data]
-          .filter((c) => Number.isFinite(toUTC(c.timestamp)))
           .sort((a, b) => toUTC(a.timestamp) - toUTC(b.timestamp));
+        const quality = assessBars(sorted.map((c) => ({
+          time: toUTC(c.timestamp), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume,
+        })));
+        if (!quality.usable) {
+          candleRef.current?.setData([]);
+          volRef.current?.setData([]);
+          maRef.current?.setData([]);
+          setCandles([]);
+          setBarNotice(null);
+          setChartError(quality.notice ?? 'Chart data is not usable');
+          return;
+        }
+        setChartError(null);
         setCandles(sorted);
 
         // Record the newest bar now in the series. The live-tick effect below
@@ -305,18 +346,38 @@ export function AIChart({
         }
       })
       .catch((err) => {
-        if (!initial) return; // silent on background refresh
+        if (requestId !== ohlcvRequestRef.current) return;
+        if (!initial) {
+          // Keep the last successful series, but never imply the silent refresh
+          // succeeded: tell the operator the chart may now be stale.
+          setBarNotice('Chart refresh failed; showing the last successful bars, which may be stale.');
+          return;
+        }
+        candleRef.current?.setData([]);
+        volRef.current?.setData([]);
+        maRef.current?.setData([]);
+        lastBarTimeRef.current = null;
+        setCandles([]);
         setChartError(extractApiError(err, 'Failed to load chart'));
         setBarNotice(null);
       })
-      .finally(() => { if (initial) setLoading(false); });
+      .finally(() => {
+        if (requestId === ohlcvRequestRef.current) {
+          ohlcvInFlightRef.current = false;
+          if (initial) setLoading(false);
+        }
+      });
   }, [symbol, timeframe, hydrated, isAuth]);
 
   useEffect(() => {
     loadOhlcv(true);
     // Refresh candles every 30s to pick up new bars without a full reload
     const refreshTimer = setInterval(() => loadOhlcv(false), 30_000);
-    return () => clearInterval(refreshTimer);
+    return () => {
+      clearInterval(refreshTimer);
+      ohlcvRequestRef.current += 1;
+      ohlcvInFlightRef.current = false;
+    };
   }, [loadOhlcv]);
 
   // ── Live tick update — updates the current candle's close in real time ───

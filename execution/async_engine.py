@@ -36,6 +36,7 @@ class OrderStatus(Enum):
     CANCELLED = auto()
     REJECTED = auto()
     EXPIRED = auto()
+    UNKNOWN = auto()  # broker submission/cancel outcome requires reconciliation
 
 
 class OrderType(Enum):
@@ -110,6 +111,8 @@ class AsyncExecutionEngine:
         self.orders: dict[str, Order] = {}
         self.order_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self.pending_orders: set[str] = set()
+        # Stable venue execution IDs make fill polling idempotent across snapshots.
+        self._seen_execution_ids: set[tuple[str, str]] = set()
         self.position_cache: dict[str, dict[str, Any]] = {}
         self._position_cache_time: float = 0.0
 
@@ -199,17 +202,14 @@ class AsyncExecutionEngine:
                     logger.warning("High submission latency: %sms", latency)
 
             except TimeoutError:
-                logger.error("Order submission timeout: %s", order.id)
-
-                order.status = OrderStatus.REJECTED
-                order.metadata["reject_reason"] = "timeout"
-
-                # Try backup venue
-                backup = self._get_backup_venue(venue)
-                if backup:
-                    logger.info("Retrying on backup venue: %s", backup)
-
-                    await self._submit_to_venue(order, backup)
+                # A timeout says nothing about whether the venue accepted the order.
+                # Never resubmit this intent elsewhere: that can double the exposure.
+                logger.critical("Order submission outcome unknown after timeout: %s on %s", order.id, venue)
+                order.status = OrderStatus.UNKNOWN
+                order.metadata["submission_outcome_unknown"] = True
+                order.metadata["reconciliation_required"] = True
+                order.metadata["venue"] = venue
+                self.pending_orders.add(order.id)
 
         return order.id
 
@@ -219,33 +219,49 @@ class AsyncExecutionEngine:
             return False
 
         async with self.order_locks[order_id]:
-            order = self.orders[order_id]
-            if order.status not in [
-                OrderStatus.PENDING,
-                OrderStatus.SUBMITTED,
-                OrderStatus.PARTIAL_FILL,
-            ]:
+            return await self._cancel_order_locked(self.orders[order_id])
+
+    async def _cancel_order_locked(self, order: Order) -> bool:
+        """Cancel while the caller owns this order's lock; never reacquire it."""
+        if order.status not in (OrderStatus.PENDING, OrderStatus.SUBMITTED, OrderStatus.PARTIAL_FILL):
+            return False
+        venue = order.metadata.get("venue")
+        if not venue:
+            return False
+        try:
+            outcome = await self._rate_limited_request(venue, "cancel", order.id)
+            if outcome is True:
+                confirmed = True
+            elif isinstance(outcome, dict):
+                confirmed = (
+                    outcome.get("cancelled") is True
+                    or outcome.get("success") is True
+                    and outcome.get("status") in {"cancelled", "canceled"}
+                    or str(outcome.get("status", "")).lower() in {"cancelled", "canceled", "confirmed"}
+                )
+            else:
+                confirmed = False
+            if not confirmed:
+                logger.warning("Cancel outcome not confirmed for %s: %r", order.id, outcome)
                 return False
-
-            venue = order.metadata.get("venue")
-            if not venue:
+            final_fills = await self._rate_limited_request(venue, "get_fills", order.metadata.get("broker_id"))
+            if not isinstance(final_fills, list):
+                order.status = OrderStatus.UNKNOWN
+                order.metadata["reconciliation_required"] = True
+                logger.critical("Cancel confirmed but final fills are unreadable for %s", order.id)
                 return False
-
-            try:
-                await self._rate_limited_request(venue, "cancel", order_id)
-                order.status = OrderStatus.CANCELLED
-                order.updated_at = datetime.now(UTC)
-                self.pending_orders.discard(order_id)
-
-                if self.on_order_update:
-                    self.on_order_update(order)
-
-                return True
-
-            except (OSError, ValueError, RuntimeError, AttributeError) as e:
-                logger.error("Cancel failed for %s: %s", order_id, e)
-
+            await self._apply_fill_reports(order, venue, final_fills, lock_held=True)
+            if order.status is OrderStatus.FILLED:
                 return False
+            order.status = OrderStatus.CANCELLED
+            order.updated_at = datetime.now(UTC)
+            self.pending_orders.discard(order.id)
+            if self.on_order_update:
+                self.on_order_update(order)
+            return True
+        except (OSError, ValueError, RuntimeError, AttributeError) as e:
+            logger.error("Cancel failed for %s: %s", order.id, e)
+            return False
 
     async def modify_order(
         self,
@@ -260,8 +276,9 @@ class AsyncExecutionEngine:
         async with self.order_locks[order_id]:
             old_order = self.orders[order_id]
 
-            # Cancel old
-            await self.cancel_order(order_id)
+            # Cancel old without reacquiring the lock already held by this method.
+            if not await self._cancel_order_locked(old_order):
+                return False
 
             # Create new
             new_order = Order(
@@ -493,33 +510,61 @@ class AsyncExecutionEngine:
             logger.warning("_apply_fill: received zero/negative fill price %.6f — skipping", fill.price)
             return
         async with self.order_locks[order.id]:
-            prev_qty = order.filled_qty
-            order.filled_qty += fill.quantity
-            order.avg_fill_price = (order.avg_fill_price * prev_qty + fill.price * fill.quantity) / order.filled_qty
+            await self._apply_fill_locked(order, fill)
 
-            if order.filled_qty >= order.quantity * 0.99:
-                order.status = OrderStatus.FILLED
-                self.pending_orders.discard(order.id)
+    async def _apply_fill_locked(self, order: Order, fill: Fill) -> None:
+        """Apply a validated fill while the caller owns the order lock."""
+        prev_qty = order.filled_qty
+        order.filled_qty += fill.quantity
+        order.avg_fill_price = (order.avg_fill_price * prev_qty + fill.price * fill.quantity) / order.filled_qty
+        if order.filled_qty >= order.quantity * 0.99:
+            order.status = OrderStatus.FILLED
+            self.pending_orders.discard(order.id)
+        else:
+            order.status = OrderStatus.PARTIAL_FILL
+        order.updated_at = datetime.now(UTC)
+        self.fill_stats[order.symbol]["count"] += 1
+        if self.on_fill:
+            try:
+                self.on_fill(fill)
+            except (RuntimeError, ValueError, AttributeError) as e:
+                logger.error("Fill callback error: %s", e)
+        if self.on_order_update:
+            try:
+                self.on_order_update(order)
+            except (RuntimeError, ValueError, AttributeError) as e:
+                logger.error("Order update callback error: %s", e)
+
+    async def _apply_fill_reports(
+        self, order: Order, venue: str, fill_data: list[dict[str, Any]], *, lock_held: bool = False
+    ) -> None:
+        """Apply each stable venue execution at most once; quarantine unidentifiable reports."""
+        for fd in fill_data:
+            execution_id = fd.get("execution_id") or fd.get("fill_id")
+            if not isinstance(execution_id, (str, int)) or not str(execution_id).strip():
+                order.metadata["fill_identity_unavailable"] = True
+                order.metadata["reconciliation_required"] = True
+                logger.critical("Fill without stable execution ID refused for order %s", order.id)
+                continue
+            identity = (venue, str(execution_id))
+            if identity in self._seen_execution_ids:
+                continue
+            fill = Fill(
+                order_id=order.id,
+                symbol=fd["symbol"],
+                quantity=fd["qty"],
+                price=fd["price"],
+                timestamp=datetime.fromisoformat(fd["time"]),
+                side=fd["side"],
+                fees=fd.get("fees", 0),
+            )
+            if lock_held:
+                if fill.quantity <= 0 or fill.price <= 0:
+                    raise ValueError(f"invalid fill measurement for execution {execution_id}")
+                await self._apply_fill_locked(order, fill)
             else:
-                order.status = OrderStatus.PARTIAL_FILL
-
-            order.updated_at = datetime.now(UTC)
-
-            # Update stats
-            self.fill_stats[order.symbol]["count"] += 1
-
-            # Notify
-            if self.on_fill:
-                try:
-                    self.on_fill(fill)
-                except (RuntimeError, ValueError, AttributeError) as e:
-                    logger.error("Fill callback error: %s", e)
-
-            if self.on_order_update:
-                try:
-                    self.on_order_update(order)
-                except (RuntimeError, ValueError, AttributeError) as e:
-                    logger.error("Order update callback error: %s", e)
+                await self._apply_fill(order, fill)
+            self._seen_execution_ids.add(identity)
 
     async def _monitor_fills(self, order: Order) -> None:
         """Monitor for fills from live broker"""
@@ -547,17 +592,11 @@ class AsyncExecutionEngine:
                     broker_id,
                 )
 
-                for fd in fill_data:
-                    fill = Fill(
-                        order_id=order.id,
-                        symbol=fd["symbol"],
-                        quantity=fd["qty"],
-                        price=fd["price"],
-                        timestamp=datetime.fromisoformat(fd["time"]),
-                        side=fd["side"],
-                        fees=fd.get("fees", 0),
-                    )
-                    await self._apply_fill(order, fill)
+                if not isinstance(fill_data, list):
+                    order.metadata["reconciliation_required"] = True
+                    logger.error("Fill polling returned no measurable snapshot for %s", order.id)
+                else:
+                    await self._apply_fill_reports(order, venue, fill_data)
 
             except (OSError, ValueError, RuntimeError, AttributeError) as e:
                 logger.error("Fill monitoring error: %s", e)
@@ -661,9 +700,11 @@ class AsyncExecutionEngine:
             if method == "get_positions":
                 return []  # Implement actual API call
             if method == "cancel":
-                return True
+                # Paper cancellation is handled in-process. The live adapter is
+                # not implemented here, so never claim a remote cancellation.
+                return True if self.paper_mode else None
             if method == "get_fills":
-                return []
+                return [] if self.paper_mode else None
 
             return None
 
@@ -697,7 +738,18 @@ class AsyncExecutionEngine:
         return True  # Implement actual check
 
     async def _pre_trade_check(self, order: Order) -> tuple[bool, str]:
-        """Risk check before submission"""
+        """Risk check before submission, including the shared durable-fill barrier."""
+        # Explicit risk-reducing orders (close/protective exits) must remain
+        # available while entries are frozen. All other submissions are entries.
+        if not (order.metadata.get("reduce_only") or order.metadata.get("protective_exit")):
+            try:
+                from execution.unreconciled_fills import ensure_symbol_unblocked
+
+                ensure_symbol_unblocked(order.symbol)
+            except Exception as exc:
+                logger.critical("Order %s refused by durable fill barrier: %s", order.id, exc)
+                return False, f"unreconciled_fill_gate_refused: {exc}"
+
         # Position limit check
         current = self.position_cache.get(order.symbol, {}).get("quantity", 0)
         if abs(current + (order.quantity if order.side == "buy" else -order.quantity)) > 100:

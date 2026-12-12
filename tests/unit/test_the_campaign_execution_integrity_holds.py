@@ -31,7 +31,6 @@ import importlib.util
 import os
 import subprocess
 import sys
-import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -120,6 +119,7 @@ def test_a_real_second_process_fails_with_a_nonzero_exit(tmp_path):
             time.sleep(0.2)
         second = subprocess.run(
             [sys.executable, str(SCRIPT), "--once", "--state", str(state)],
+            check=False,
             cwd=REPO,
             capture_output=True,
             text=True,
@@ -168,7 +168,7 @@ def test_a_weekend_gap_is_tolerated(campaign):
 
 
 def test_the_staleness_limit_is_stated_not_magic(campaign):
-    assert campaign.MAX_BAR_AGE == timedelta(days=3)
+    assert timedelta(days=3) == campaign.MAX_BAR_AGE
 
 
 # ---------------------------------------------------------------------------
@@ -256,8 +256,7 @@ def test_gross_is_the_market_move_and_cost_is_the_crossing(campaign, tmp_path):
         sign = 1.0 if trade["side"] == "long" else -1.0
         mid_move = sign * (trade["exit_mid"] - trade["entry_mid"]) / trade["entry_mid"]
         assert trade["raw_return"] == pytest.approx(mid_move, abs=1e-9), (
-            "raw_return is not the mid-to-mid market move, so the cost term and the gross "
-            "term overlap"
+            "raw_return is not the mid-to-mid market move, so the cost term and the gross term overlap"
         )
         # And the fills must be worse than the mids by the spread, on both legs.
         if trade["side"] == "long":

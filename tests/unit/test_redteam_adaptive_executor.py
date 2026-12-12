@@ -91,11 +91,13 @@ def _invoke(bus, action_name, **kwargs):
 @pytest.fixture
 def bus():
     from ai.gateway.audit import set_durable_sink
+
     set_durable_sink(lambda entry: True)
     return build_tool_bus()
 
 
 # ── AdaptiveTestingExecutor ──────────────────────────────────────────────────
+
 
 class TestAdaptiveTestingExecutor:
     def test_run_cycle_empty_memory(self):
@@ -104,7 +106,9 @@ class TestAdaptiveTestingExecutor:
         assert isinstance(report, CycleReport)
         assert report.cycle_id.startswith("CYCLE-")
         # With no findings, no candidates are generated
-        assert report.total_candidates() == 0 if hasattr(report, "total_candidates") else len(report.plan.candidates) == 0
+        assert (
+            report.total_candidates() == 0 if hasattr(report, "total_candidates") else len(report.plan.candidates) == 0
+        )
 
     def test_run_cycle_with_findings(self):
         mem = SecurityMemory()
@@ -180,6 +184,7 @@ class TestAdaptiveTestingExecutor:
     def test_executor_uses_sandbox(self):
         """The executor should use the RedTeamSandbox for execution."""
         from ai.redteam.sandbox import RedTeamSandbox
+
         sandbox = RedTeamSandbox()
         mem = SecurityMemory()
         mem.record_finding(
@@ -196,6 +201,7 @@ class TestAdaptiveTestingExecutor:
 
 
 # ── Executor + Release Gate Integration ──────────────────────────────────────
+
 
 class TestExecutorReleaseGateIntegration:
     def test_executor_results_affect_release_gate(self):
@@ -236,13 +242,11 @@ class TestExecutorReleaseGateIntegration:
 
 # ── Department Wiring ───────────────────────────────────────────────────────
 
+
 class TestExecutorDepartmentWiring:
     def test_actions_registered(self):
         rt = DEPARTMENTS["redteam"]
-        exec_actions = [
-            a for a in rt.actions
-            if any(x in a.name for x in ["run_adaptive_cycle", "run_adaptive_loop"])
-        ]
+        exec_actions = [a for a in rt.actions if any(x in a.name for x in ["run_adaptive_cycle", "run_adaptive_loop"])]
         assert len(exec_actions) == 2
 
     def test_actions_have_handlers(self):
@@ -280,6 +284,7 @@ class TestExecutorThroughBus:
 
 # ── Exports ──────────────────────────────────────────────────────────────────
 
+
 class TestExecutorExports:
     def test_executor_exports(self):
         from ai.redteam import (
@@ -287,6 +292,7 @@ class TestExecutorExports:
             CycleReport,
             AdaptiveTestingExecutor,
         )
+
         assert TestExecutionRecord is not None
         assert CycleReport is not None
         assert AdaptiveTestingExecutor is not None

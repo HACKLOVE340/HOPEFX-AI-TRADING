@@ -98,6 +98,7 @@ def _invoke(bus, action_name, **kwargs):
 @pytest.fixture
 def bus():
     from ai.gateway.audit import set_durable_sink
+
     set_durable_sink(lambda entry: True)
     return build_tool_bus()
 
@@ -113,49 +114,51 @@ class TestFullRedTeamLifecycle:
     def test_report_finding_to_close_to_release_gate(self, bus):
         """Steps 1-4: report → verify → close → retest."""
         # Step 1: Report a finding
-        report = _invoke(bus, "redteam.report_finding",
-                         surface="trading_engine", technique="T1566",
-                         reproducer="test steps", severity="critical")
+        report = _invoke(
+            bus,
+            "redteam.report_finding",
+            surface="trading_engine",
+            technique="T1566",
+            reproducer="test steps",
+            severity="critical",
+        )
         finding_id = report["output"]["finding_id"]
         assert finding_id.startswith("FINDING-")
         assert report["output"]["status"] == "open"
 
         # Step 2: Verify remediation with a regression test
-        verify = _invoke(bus, "redteam.verify_remediation",
-                         finding_id=finding_id, actor="fixer",
-                         regression_test="test_regression_001")
+        verify = _invoke(
+            bus,
+            "redteam.verify_remediation",
+            finding_id=finding_id,
+            actor="fixer",
+            regression_test="test_regression_001",
+        )
         assert verify["output"]["retest_required"] is True
         assert verify["output"]["regression_test"] == "test_regression_001"
 
         # Step 3: Close the finding with the regression test
-        close = _invoke(bus, "redteam.close_finding",
-                        finding_id=finding_id, actor="fixer",
-                        regression_test="test_regression_001")
+        close = _invoke(
+            bus, "redteam.close_finding", finding_id=finding_id, actor="fixer", regression_test="test_regression_001"
+        )
         assert close["output"]["status"] == "closed"
         assert close["output"]["regression_test"] == "test_regression_001"
 
         # Step 4: Retest the regression
-        retest = _invoke(bus, "redteam.retest_regression",
-                         finding_id=finding_id)
+        retest = _invoke(bus, "redteam.retest_regression", finding_id=finding_id)
         assert retest["output"]["retest_passed"] is True
 
     def test_adaptive_plan_after_findings(self, bus):
         """Step 5: adaptive testing plans next tests after findings."""
         # Report a finding
-        _invoke(bus, "redteam.report_finding",
-                         surface="api", technique="T1078",
-                         reproducer="test", severity="high")
+        _invoke(bus, "redteam.report_finding", surface="api", technique="T1078", reproducer="test", severity="high")
         # Generate adaptive plan
         plan = _invoke(bus, "redteam.plan_adaptive_tests")
         assert plan["status"] == "planned"
         assert "plan_id" in plan
         # The plan should reference the finding
-        finding_ids = [
-            c["finding_id"] for c in plan["candidates"]
-            if c.get("finding_id")
-        ]
-        assert any("F" in fid or "FINDING" in fid for fid in finding_ids) or \
-               plan["total_candidates"] >= 0
+        finding_ids = [c["finding_id"] for c in plan["candidates"] if c.get("finding_id")]
+        assert any("F" in fid or "FINDING" in fid for fid in finding_ids) or plan["total_candidates"] >= 0
 
     def test_detection_assessment_and_recommendations(self, bus):
         """Step 6: detection coverage assessment and gap recommendations."""
@@ -177,8 +180,11 @@ class TestFullRedTeamLifecycle:
         mem = SecurityMemory()
         integration = PurpleTeamIntegration(memory=mem)
         integration.report_finding(
-            surface="trading_engine", technique="T1566",
-            reproducer="test", severity="critical", reporter="tester",
+            surface="trading_engine",
+            technique="T1566",
+            reproducer="test",
+            severity="critical",
+            reporter="tester",
         )
 
         # Run the release gate on the same memory
@@ -220,9 +226,15 @@ class TestReleaseGateFullApproval:
             )
 
         # Record strong control observations for all known controls
-        controls = ["risk_kernel", "approval_gateway", "idempotency_guard",
-                    "audit_trail", "sandbox_isolation", "input_validation",
-                    "monitoring_alerts"]
+        controls = [
+            "risk_kernel",
+            "approval_gateway",
+            "idempotency_guard",
+            "audit_trail",
+            "sandbox_isolation",
+            "input_validation",
+            "monitoring_alerts",
+        ]
         for cid in controls:
             mem.record_control_observation(
                 observation_id=f"C-{cid}",
@@ -323,9 +335,7 @@ class TestLiveTradingGateIntegration:
         def patched_check(self):
             d = assurance.assess(target="live_trading_release")
             if not d.approved:
-                failures = "; ".join(
-                    f"{g.gate}: {g.message}" for g in d.critical_failures
-                )
+                failures = "; ".join(f"{g.gate}: {g.message}" for g in d.critical_failures)
                 return False, f"Red Team release gate BLOCKED — {failures}"
             return True, f"Red Team release gate passed, digest {d.digest}"
 
@@ -350,9 +360,15 @@ class TestLiveTradingGateIntegration:
                 passed=True,
                 summary=f"Pass for {adapter_id}",
             )
-        for cid in ["risk_kernel", "approval_gateway", "idempotency_guard",
-                    "audit_trail", "sandbox_isolation", "input_validation",
-                    "monitoring_alerts"]:
+        for cid in [
+            "risk_kernel",
+            "approval_gateway",
+            "idempotency_guard",
+            "audit_trail",
+            "sandbox_isolation",
+            "input_validation",
+            "monitoring_alerts",
+        ]:
             mem.record_control_observation(
                 observation_id=f"C-{cid}",
                 control=cid,
@@ -366,9 +382,7 @@ class TestLiveTradingGateIntegration:
         def patched_check(self):
             d = assurance.assess(target="live_trading_release")
             if not d.approved:
-                failures = "; ".join(
-                    f"{g.gate}: {g.message}" for g in d.critical_failures
-                )
+                failures = "; ".join(f"{g.gate}: {g.message}" for g in d.critical_failures)
                 return False, f"Red Team release gate BLOCKED — {failures}"
             return True, f"Red Team release gate passed, digest {d.digest}"
 
@@ -423,6 +437,7 @@ class TestRedTeamDepartmentCompleteness:
         for action in rt.actions:
             if action.name == "redteam.run_release_gate":
                 from core.ai_tool_permissions import ToolRisk
+
                 assert action.risk == ToolRisk.READ_ONLY
 
     def test_close_finding_requires_approval(self):
@@ -458,14 +473,13 @@ class TestFullSystemIntegration:
 
         # 3. Verify the LiveTradingGate blocks
         from core.live_trading_gate import LiveTradingGate
+
         gate = LiveTradingGate()
 
         def patched_check(self):
             d = assurance.assess(target="live_trading_release")
             if not d.approved:
-                failures = "; ".join(
-                    f"{g.gate}: {g.message}" for g in d.critical_failures
-                )
+                failures = "; ".join(f"{g.gate}: {g.message}" for g in d.critical_failures)
                 return False, f"Red Team release gate BLOCKED — {failures}"
             return True, f"Red Team release gate passed, digest {d.digest}"
 
@@ -505,9 +519,15 @@ class TestFullSystemIntegration:
                 passed=True,
                 summary=f"Pass for {adapter_id}",
             )
-        for cid in ["risk_kernel", "approval_gateway", "idempotency_guard",
-                    "audit_trail", "sandbox_isolation", "input_validation",
-                    "monitoring_alerts"]:
+        for cid in [
+            "risk_kernel",
+            "approval_gateway",
+            "idempotency_guard",
+            "audit_trail",
+            "sandbox_isolation",
+            "input_validation",
+            "monitoring_alerts",
+        ]:
             mem.record_control_observation(
                 observation_id=f"C-{cid}",
                 control=cid,
@@ -522,14 +542,13 @@ class TestFullSystemIntegration:
 
         # 5. Verify the LiveTradingGate passes the Red Team check
         from core.live_trading_gate import LiveTradingGate
+
         gate = LiveTradingGate()
 
         def patched_check(self):
             d = assurance.assess(target="live_trading_release")
             if not d.approved:
-                failures = "; ".join(
-                    f"{g.gate}: {g.message}" for g in d.critical_failures
-                )
+                failures = "; ".join(f"{g.gate}: {g.message}" for g in d.critical_failures)
                 return False, f"Red Team release gate BLOCKED — {failures}"
             return True, f"Red Team release gate passed, digest {d.digest}"
 

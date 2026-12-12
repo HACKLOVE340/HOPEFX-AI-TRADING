@@ -25,14 +25,12 @@ It also tests:
 from __future__ import annotations
 
 import gzip
-import os
 import sqlite3
 import tempfile
 import time
 import unittest
-from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 
 class TestRealBackupRestoreCycle(unittest.TestCase):
@@ -150,8 +148,13 @@ class TestRealBackupRestoreCycle(unittest.TestCase):
     def _row_counts(self, conn: sqlite3.Connection) -> dict[str, int]:
         """Return row counts for all critical tables."""
         tables = [
-            "users", "accounts", "ledger_transactions",
-            "ledger_entries", "trades", "risk_decisions", "event_outbox",
+            "users",
+            "accounts",
+            "ledger_transactions",
+            "ledger_entries",
+            "trades",
+            "risk_decisions",
+            "event_outbox",
         ]
         counts: dict[str, int] = {}
         for table in tables:
@@ -228,9 +231,7 @@ class TestRealBackupRestoreCycle(unittest.TestCase):
         from database.restore import restore_sqlite
 
         # Insert a new row before backing up
-        self._src_conn.execute(
-            "INSERT INTO users VALUES (?, ?, ?)", ("u3", "charlie", "c@test.com")
-        )
+        self._src_conn.execute("INSERT INTO users VALUES (?, ?, ?)", ("u3", "charlie", "c@test.com"))
         self._src_conn.commit()
 
         db_url = f"sqlite:///{self._src_db_path}"
@@ -256,7 +257,7 @@ class TestRealBackupRestoreCycle(unittest.TestCase):
 
         # Patch the keep count to 3
         with patch.object(backup_mod, "_BACKUP_KEEP", 3):
-            for i in range(5):
+            for _ in range(5):
                 run_backup(database_url=db_url, backup_dir=self._backup_dir)
                 time.sleep(1.1)  # ensure unique timestamps
 
@@ -325,6 +326,7 @@ class TestBackupRestoreRefusal(unittest.TestCase):
         truncated = self._backup_dir / "truncated.sql.gz"
         # Write valid gzip header but truncated content
         import gzip
+
         with gzip.open(truncated, "wb") as f:
             f.write(b"SQLite format 3\x00" + b"\x00" * 10)
 
@@ -373,9 +375,7 @@ class TestDRVerifierWithRealSession(unittest.TestCase):
         db_path = Path(tmpdir) / "dr_test.db"
         engine = create_engine(f"sqlite:///{db_path}")
         with engine.connect() as conn:
-            conn.execute(
-                text("CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT)")
-            )
+            conn.execute(text("CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT)"))
             conn.execute(text("INSERT INTO users VALUES ('1', 'test')"))
             conn.commit()
 
@@ -400,9 +400,7 @@ class TestDRVerifierWithRealSession(unittest.TestCase):
         db_path = Path(tmpdir) / "dr_all.db"
         engine = create_engine(f"sqlite:///{db_path}")
         with engine.connect() as conn:
-            conn.execute(
-                text("CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT)")
-            )
+            conn.execute(text("CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT)"))
             conn.commit()
 
         verifier = DRVerifier(session_factory=lambda: Session(engine))

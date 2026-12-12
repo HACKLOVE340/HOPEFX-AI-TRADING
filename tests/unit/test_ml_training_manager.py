@@ -448,9 +448,7 @@ class TestDispatchTraining:
         from ml import train_lstm_signal
 
         calls: list[dict] = []
-        monkeypatch.setattr(
-            train_lstm_signal, "train", lambda **kw: calls.append(kw) or {"model": "lstm_signal"}
-        )
+        monkeypatch.setattr(train_lstm_signal, "train", lambda **kw: calls.append(kw) or {"model": "lstm_signal"})
 
         result = tm.TrainingManager()._dispatch_training("lstm_signal")
 

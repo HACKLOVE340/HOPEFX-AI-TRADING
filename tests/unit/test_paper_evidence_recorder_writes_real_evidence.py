@@ -185,9 +185,7 @@ def test_the_ledger_uses_the_gates_fixed_annualisation_factor(active_digest):
     """
     from ml.verify_model import validate_trade_evidence
 
-    ledger = _build(
-        [_closed_trade(i, pnl=12.0 if i % 8 else -9.0) for i in range(60)], active_digest
-    )
+    ledger = _build([_closed_trade(i, pnl=12.0 if i % 8 else -9.0) for i in range(60)], active_digest)
     assert ledger["annualization_factor"] == 10
 
     # And the gate's own words, so this is not a private convention.
@@ -201,9 +199,7 @@ def test_a_ledger_with_a_made_up_factor_is_refused(active_digest, tmp_path):
     from ml.verify_model import validate_trade_evidence
 
     # 600 rows so the count check does not fire first and hide the factor check.
-    ledger = _build(
-        [_closed_trade(i, pnl=12.0 if i % 8 else -9.0) for i in range(600)], active_digest
-    )
+    ledger = _build([_closed_trade(i, pnl=12.0 if i % 8 else -9.0) for i in range(600)], active_digest)
     ledger["annualization_factor"] = 35.327
     path = tmp_path / "bad_factor.json"
     path.write_text(json.dumps(ledger))
@@ -237,6 +233,7 @@ def test_the_script_runs_by_path_and_refuses_an_empty_book(tmp_path):
     """A script that cannot import its own repo has never been run."""
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--out", str(tmp_path / "x.json")],
+        check=False,
         capture_output=True,
         text=True,
         cwd=ROOT,
@@ -259,6 +256,7 @@ def test_the_script_refuses_a_snapshot_that_does_not_exist(tmp_path):
             "--from-snapshot",
             str(tmp_path / "missing.json"),
         ],
+        check=False,
         capture_output=True,
         text=True,
         cwd=ROOT,
@@ -286,6 +284,7 @@ def test_the_script_writes_and_that_file_passes_the_gate(tmp_path, active_digest
             "--min-trades",
             "10",
         ],
+        check=False,
         capture_output=True,
         text=True,
         cwd=ROOT,
@@ -323,9 +322,7 @@ def test_the_ledger_declares_a_horizon_the_gate_can_check(active_digest):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         fh.write(_json.dumps(ledger))
         path = Path(fh.name)
-    passed, reason, _ = validate_trade_evidence(
-        path, active_digest, expected_horizon=5
-    )
+    passed, reason, _ = validate_trade_evidence(path, active_digest, expected_horizon=5)
     assert passed is False
     assert "horizon" in reason
 
@@ -336,6 +333,7 @@ def test_the_script_honours_min_trades(tmp_path):
     out = tmp_path / "ledger.json"
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--out", str(out), "--from-snapshot", str(snap)],
+        check=False,
         capture_output=True,
         text=True,
         cwd=ROOT,

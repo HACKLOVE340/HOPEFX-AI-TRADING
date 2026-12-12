@@ -83,9 +83,7 @@ def test_a_reconstruction_that_clears_every_threshold_still_fails(tmp_path, reco
     # about the KIND check and not about the arithmetic failing first. The kind
     # is the only difference between this file and the one in the next test,
     # which passes.
-    _ok, _why, integrity = validate_trade_evidence(
-        path, ledger["model_sha256"], require_realized=False
-    )
+    _ok, _why, integrity = validate_trade_evidence(path, ledger["model_sha256"], require_realized=False)
     assert integrity["sharpe"] >= 1.0, integrity
     assert integrity["sharpe_se"] <= 0.10, integrity
     assert integrity["n_trades"] >= 600, integrity

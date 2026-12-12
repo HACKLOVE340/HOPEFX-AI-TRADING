@@ -71,6 +71,19 @@ class TestTheModelFileIsNotTheDatabase:
             "`finance/ledger.py` has nothing behind it"
         )
 
+    def test_unreconciled_fill_account_order_is_unique_in_production_ddl(self) -> None:
+        """One broker order may create only one durable unresolved-fill row per account."""
+        metadata = _metadata()
+        table = metadata.tables["unreconciled_fills"]
+        constraint = next(
+            (c for c in table.constraints if c.name == "uq_unreconciled_fill_account_order"),
+            None,
+        )
+        assert constraint is not None, "uq_unreconciled_fill_account_order is missing from the model"
+        assert [column.name for column in constraint.columns] == ["account_id", "order_ref"]
+        ddl = str(CreateTable(table).compile(dialect=postgresql.dialect()))
+        assert "CONSTRAINT uq_unreconciled_fill_account_order UNIQUE (account_id, order_ref)" in ddl
+
     @pytest.mark.parametrize(
         ("table", "name", "kind"),
         [pytest.param(t, n, k, id=f"{t}.{n}") for t, n, k in sorted(_named_guards(_metadata()))],

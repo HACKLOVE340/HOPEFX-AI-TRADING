@@ -1,9 +1,7 @@
 """Tests for acceptance gates (§19-23)."""
-import pytest
 
 from ai.governance.gates import (
     ACCEPTANCE_GATES,
-    AcceptanceGate,
     GateStatus,
     generate_gate_evidence_toml,
     get_gate_summary,

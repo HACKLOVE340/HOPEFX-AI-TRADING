@@ -367,9 +367,7 @@ class TestLSTMSignalLayerWithMockModel:
         mock_pred.predict.return_value = np.array([proba])
         mock_pred.n_features = 8
         mock_pred.feature_names = None
-        mock_pred.transform.side_effect = lambda features: np.asarray(
-            features, dtype=np.float32
-        )
+        mock_pred.transform.side_effect = lambda features: np.asarray(features, dtype=np.float32)
         layer._predictor = mock_pred
         layer._loaded = True
         layer._load_attempted = True

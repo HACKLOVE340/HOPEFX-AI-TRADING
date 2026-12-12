@@ -38,8 +38,10 @@ async def test_close_without_finite_numeric_realized_pnl_does_not_train(monkeypa
     )
     monkeypatch.setattr(trading, "_user_broker_call", AsyncMock(return_value=close_result))
 
-    await trading.close_position("position-1", user=SimpleNamespace(sub="user-1", role="trader"))
+    response = await trading.close_position("position-1", user=SimpleNamespace(sub="user-1", role="trader"))
 
+    assert response["status"] == "success"
+    assert response["accounting_state"] == "unconfirmed"
     notify.assert_not_called()
 
 

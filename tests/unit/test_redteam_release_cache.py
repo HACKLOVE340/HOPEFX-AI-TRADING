@@ -28,6 +28,7 @@ from ai.redteam.evidence import EvidenceCollector
 
 # ── CachedDecision ──────────────────────────────────────────────────────────
 
+
 class TestCachedDecision:
     def test_is_fresh_within_ttl(self):
         cache = ReleaseGateCache()
@@ -66,6 +67,7 @@ class TestCachedDecision:
 
 
 # ── ReleaseGateCache: fingerprint & hit/miss ────────────────────────────────
+
 
 class TestReleaseGateCache:
     def test_fingerprint_is_deterministic(self):
@@ -168,6 +170,7 @@ class TestReleaseGateCache:
 
 # ── Persistence ──────────────────────────────────────────────────────────────
 
+
 class TestReleaseGateCachePersistence:
     def test_persistent_save_and_load(self, tmp_path):
         cache1 = ReleaseGateCache(root=tmp_path)
@@ -222,6 +225,7 @@ class TestReleaseGateCachePersistence:
 
 # ── Security: stale decisions ───────────────────────────────────────────────
 
+
 class TestCacheSecurity:
     def test_cache_never_returns_stale_on_finding_add(self):
         """The cache must never return a stale approved decision
@@ -229,6 +233,7 @@ class TestCacheSecurity:
         mem = SecurityMemory()
         # Seed full coverage so the gate passes
         from ai.redteam.capabilities import build_red_team_registry
+
         registry = build_red_team_registry()
         for adapter_id in registry:
             mem.record_test_result(
@@ -238,9 +243,15 @@ class TestCacheSecurity:
                 passed=True,
                 summary=f"Pass for {adapter_id}",
             )
-        for cid in ["risk_kernel", "approval_gateway", "idempotency_guard",
-                    "audit_trail", "sandbox_isolation", "input_validation",
-                    "monitoring_alerts"]:
+        for cid in [
+            "risk_kernel",
+            "approval_gateway",
+            "idempotency_guard",
+            "audit_trail",
+            "sandbox_isolation",
+            "input_validation",
+            "monitoring_alerts",
+        ]:
             mem.record_control_observation(
                 observation_id=f"C-{cid}",
                 control=cid,
@@ -277,6 +288,7 @@ class TestCacheSecurity:
 
 # ── Integration with LiveTradingGate ─────────────────────────────────────────
 
+
 class TestLiveTradingGateCacheIntegration:
     def test_live_gate_uses_cache(self):
         """The LiveTradingGate's Red Team check uses the cache."""
@@ -301,8 +313,10 @@ class TestLiveTradingGateCacheIntegration:
 
 # ── Exports ──────────────────────────────────────────────────────────────────
 
+
 class TestCacheExports:
     def test_cache_exports(self):
         from ai.redteam import CachedDecision, ReleaseGateCache
+
         assert CachedDecision is not None
         assert ReleaseGateCache is not None

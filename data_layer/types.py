@@ -52,6 +52,7 @@ class FeedSource(StrEnum):
     ALPHA_VANTAGE = "alpha_vantage"
     AGGREGATED = "aggregated"  # computed mid price from multiple real sources
     SYNTHETIC = AGGREGATED  # backwards-compat alias — use AGGREGATED
+    PREVIEW_SYNTHETIC = "synthetic_preview"  # deterministic local UI/test fixture; never live market data
     REPLAY = "replay"  # historical replay engine
 
 

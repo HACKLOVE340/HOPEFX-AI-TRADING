@@ -2206,7 +2206,7 @@ class RiskManager:
         new_stop_loss_distance: float,
         lots: float,
         account_balance: float,
-        pip_value: float = 10.0,
+        pip_value: float = 1.0,
     ) -> tuple:
         """Validate a modify-order request against the ceiling sizing used.
 

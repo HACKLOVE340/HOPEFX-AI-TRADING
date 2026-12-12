@@ -246,15 +246,43 @@ def _routed_pages() -> list[tuple[str, Path]]:
     }
     lazy.update(static)
     out: list[tuple[str, Path]] = []
-    for m in re.finditer(r'<Route\s+path="([^"]+)"\s+element=\{([^\n]*)', app):
+    # Route elements may span lines (e.g. AIWorkspace's tab configuration).
+    # Capture through the next sibling route rather than truncating at newline.
+    route_pattern = re.compile(
+        r'<Route\s+path="([^"]+)"\s+element=\{(.*?)(?=\n\s*<Route\b|\n\s*</Routes>)',
+        re.S,
+    )
+
+    def target_for(comp: str, seen: set[str] | None = None) -> Path | None:
+        if comp in lazy:
+            return _reach._resolve(lazy[comp], APP, SRC)
+        seen = seen or set()
+        if comp in seen:
+            return None
+        seen.add(comp)
+        # Resolve local leaf wrappers such as AssistantForRole, which render a
+        # routed page selected by role. Follow only a component named directly
+        # in the wrapper's JSX; do not count guard/layout components as pages.
+        local = re.search(
+            rf"const\s+{re.escape(comp)}\s*=\s*\(\)\s*=>\s*\{{(.*?)\n\}};",
+            app,
+            re.S,
+        )
+        if local:
+            for child in re.findall(r"<([A-Z]\w*)", local.group(1)):
+                resolved = target_for(child, seen)
+                if resolved is not None:
+                    return resolved
+        return None
+
+    for m in route_pattern.finditer(app):
         path, element = m.group(1), m.group(2)
         if re.match(r"\s*<(Navigate|LegacyTab|AssistantRedirect)\b", element):
             continue
         for comp in re.findall(r"<([A-Z]\w*)", element):
-            if comp in lazy:
-                target = _reach._resolve(lazy[comp], APP, SRC)
-                if target is not None:
-                    out.append((path, target))
+            target = target_for(comp)
+            if target is not None:
+                out.append((path, target))
                 break
     return out
 

@@ -132,7 +132,10 @@ class TestTheSupersessionClaimIsVerifiedNotAsserted:
 
     @pytest.mark.parametrize(("part", "replacement"), sorted(SUPERSEDED_BY.items()))
     def test_the_named_replacement_exists(self, part: str, replacement: str) -> None:
-        assert (REPO / replacement).exists(), f"{part} is documented as superseded by {replacement}, which is gone"
+        path = REPO / replacement
+        assert path.is_file(), f"{part} is documented as superseded by {replacement}, which is gone"
+        module = ast.parse(path.read_text(encoding="utf-8"), filename=replacement)
+        assert module.body, f"{part}'s replacement {replacement} is empty and cannot replace anything"
 
     @pytest.mark.parametrize(("part", "replacement"), sorted(SUPERSEDED_BY.items()))
     def test_the_named_replacement_is_itself_wired(self, part: str, replacement: str) -> None:

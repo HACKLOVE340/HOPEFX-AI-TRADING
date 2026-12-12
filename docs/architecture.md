@@ -30,16 +30,17 @@ HOPEFX is a self-hosted, institutional-grade automated trading platform for XAUU
 and six additional forex/commodity symbols. It is built on FastAPI, SQLAlchemy,
 Redis, with a gated ML/strategy stack. Historical model metrics are retained as evidence, but the current audit does not certify a usable directional ML edge.
 
-### Confirmed AI surface hierarchy
+### AI surface ownership (current routes)
 
-The human owner/superadmin is the **ultimate authority**. AI Hub is the
-platform coordinator and **primary interface**, open to the Super Admin alone
-(AI_HUB_DECISIONS D5). AI Core is a backend
-capability/model/evidence service that feeds the Hub, not an authority or the
-primary product interface. AI Assistant is **one conversational interface**
-for traders and users at `/ai-assistant`, backed by AI Core, outside the Hub. This is an ownership and presentation
-contract only: existing routes, auth guards, authorization, and permissions are
-unchanged, and no AI component gains permission by being represented in the Hub.
+The human owner/superadmin is the **ultimate authority**. AI Hub terminology in
+the older decision log describes a coordinator concept, not a current page or
+primary UI. The owner accepted one real page per sidebar row and retired hub
+pages in [ADR 0073](decisions/0073-one-sidebar-entry-is-one-page-grouped-navigation-replaces-the-hubs.md).
+AI Core is a backend capability/model/evidence service; its current
+superadmin-facing route is `/ai-core`. AI Assistant is a conversational
+interface at `/assistant` for traders/users and `/admin/assistant` for the
+superadmin. These ownership notes do not change existing route guards,
+authorization, or permissions.
 
 **Key architectural decisions:**
 

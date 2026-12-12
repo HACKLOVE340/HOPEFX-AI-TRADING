@@ -72,11 +72,12 @@ _MAX_RISK_PCT_PER_TRADE: float = float(os.getenv("MAX_RISK_PCT_PER_TRADE", "0.01
 # no longer runs would be a description of a gate that does not exist; blocking
 # is the fail-closed answer to that.
 #
-# The in-body section comments number 1–10 because ``position_state`` was
-# inserted unnumbered after the halt check; eleven checks actually run.
+# Checks inserted after the original numbered sequence are listed at their actual
+# execution position below; consumers use this tuple as the published contract.
 GATE_CHECKS: tuple[str, ...] = (
     "kill_switch",
     "trading_halted",
+    "unreconciled_fill",
     "position_state",
     "daily_loss_limit",
     "max_drawdown",
@@ -305,6 +306,13 @@ class PreTradeGate:
         self._run_check(
             name="trading_halted",
             fn=self._check_trading_halted,
+            checks_passed=checks_passed,
+        )
+        # A broker-confirmed fill with unknown price is a durable account-wide
+        # entry barrier, independent of this RiskManager instance's memory.
+        self._run_check(
+            name="unreconciled_fill",
+            fn=lambda: self._check_unreconciled_fill(order.symbol),
             checks_passed=checks_passed,
         )
         # A confirmed fill whose risk bookkeeping failed makes exposure
@@ -539,6 +547,21 @@ class PreTradeGate:
                 detail=detail,
                 checks_failed=["trading_halted"],
             )
+
+    def _check_unreconciled_fill(self, symbol: str) -> None:
+        """Refuse new exposure when the shared durable fill barrier is set."""
+        try:
+            from execution.unreconciled_fills import ensure_symbol_unblocked
+
+            ensure_symbol_unblocked(symbol)
+        except Exception as exc:
+            detail = f"durable unreconciled-fill check refused {symbol}: {exc}"
+            logger.critical("PRE-TRADE BLOCKED [UNRECONCILED_FILL] %s", detail)
+            raise TradeBlockedError(
+                reason_code="UNRECONCILED_FILL",
+                detail=detail,
+                checks_failed=["unreconciled_fill"],
+            ) from exc
 
     def _check_position_state(self) -> None:
         """Refuse entries while broker exposure cannot be trusted."""

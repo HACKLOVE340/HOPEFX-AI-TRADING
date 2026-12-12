@@ -26,6 +26,18 @@ from risk.pre_trade_gate import (
 # ---------------------------------------------------------------------------
 
 
+def test_durable_unknown_fill_refuses_shared_gate_order(monkeypatch):
+    from execution import unreconciled_fills
+
+    def blocked(symbol):
+        raise unreconciled_fills.UnreconciledFillBlocked(f"{symbol}: order ord-1 unresolved")
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", blocked)
+    gate = PreTradeGate(_make_risk_manager())
+    with pytest.raises(TradeBlockedError, match="UNRECONCILED_FILL.*ord-1"):
+        gate.check(_make_order())
+
+
 def _make_risk_manager(**overrides):
     """Build a minimal mock risk manager that passes all checks by default."""
     rm = MagicMock()

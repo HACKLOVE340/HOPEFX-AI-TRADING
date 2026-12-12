@@ -65,3 +65,4 @@ def test_the_witness_alias_tests_pass_with_no_spa_shell_mounted(
         fn(client_without_the_spa_shell, monkeypatch)
     else:
         fn(client_without_the_spa_shell)
+    assert not any(_serves_the_spa(r) for r in client_without_the_spa_shell.app.router.routes)

@@ -160,10 +160,31 @@ def _blocked_result(engine, request):
     return engine._require_durable_authorisation(request, 0.0)
 
 
-def test_enforcement_is_off_unless_explicitly_enabled(monkeypatch):
-    """Existing deployments must not start blocking on an unset variable."""
+def test_paper_broker_keeps_the_opt_in_compatibility_path(monkeypatch):
+    """Local/mock environments keep their existing opt-in until migration."""
+
+    class PaperTradingBroker:
+        pass
+
     monkeypatch.delenv("EXECUTION_REQUIRE_RISK_DECISION", raising=False)
-    assert _blocked_result(_engine(), _request()) is None
+    engine = _engine()
+    engine._broker = PaperTradingBroker()
+    assert _blocked_result(engine, _request()) is None
+
+
+def test_live_broker_requires_a_durable_decision_by_default(monkeypatch):
+    """A missing env flag must not silently disable live order authorization."""
+
+    class OandaBroker:
+        pass
+
+    monkeypatch.delenv("EXECUTION_REQUIRE_RISK_DECISION", raising=False)
+    engine = _engine()
+    engine._broker = OandaBroker()
+    report = _blocked_result(engine, _request())
+
+    assert report is not None, "live broker order without durable decision was allowed"
+    assert "RISK_DECISION" in (report.message or "")
 
 
 def test_a_missing_decision_blocks_when_enforcement_is_on(monkeypatch):

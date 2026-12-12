@@ -1,10 +1,8 @@
 """Tests for governed tool-calling module."""
-import pytest
 
 from ai.assistant.toolcalling import (
     ToolCaller,
     ToolCallResult,
-    ToolSpec,
     get_available_tools,
     get_tool_caller,
     get_tool_spec,
@@ -106,9 +104,7 @@ class TestToolCaller:
     def test_call_write_tool_refused(self):
         """Write tools must be refused — live trading is disabled."""
         caller = ToolCaller()
-        result = caller.call("place_order", {
-            "symbol": "XAUUSD", "side": "buy", "quantity": 1.0
-        })
+        result = caller.call("place_order", {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0})
         assert result.success is False
         assert "Risk engine refused" in result.error or "requires explicit approval" in result.error
 
@@ -137,7 +133,8 @@ class TestToolCaller:
 
     def test_call_result_to_dict(self):
         result = ToolCallResult(
-            success=True, tool_name="test",
+            success=True,
+            tool_name="test",
             result={"data": "value"},
             audit_id="rec-1",
         )
@@ -153,7 +150,5 @@ class TestToolCaller:
         # which checks authorization and risk. Verify that write tools
         # are refused even when called with valid args and no agent.
         caller = ToolCaller()
-        result = caller.call("place_order", {
-            "symbol": "XAUUSD", "side": "buy", "quantity": 1.0
-        })
+        result = caller.call("place_order", {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0})
         assert result.success is False

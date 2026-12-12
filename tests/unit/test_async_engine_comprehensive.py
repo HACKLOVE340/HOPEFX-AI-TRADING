@@ -28,6 +28,14 @@ from execution.async_engine import (
 
 UTC = timezone.utc
 
+
+@pytest.fixture(autouse=True)
+def _allow_clean_durable_fill_store(monkeypatch):
+    from execution import unreconciled_fills
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+
+
 _PAPER_CFG = [{"name": "paper", "rate_limit": 5, "symbols": ["XAUUSD"]}]
 
 
@@ -331,8 +339,12 @@ class TestCancelOrder:
         e.orders["sub_ord"] = o
         o.status = OrderStatus.SUBMITTED
         o.metadata["venue"] = "paper"
-        # Patch rate_limited_request to succeed
-        with patch.object(e, "_rate_limited_request", new=AsyncMock(return_value=None)):
+
+        # The cancel is affirmatively accepted and the final fill snapshot is empty.
+        async def _cancel_and_fills(_venue, method, *_args):
+            return True if method == "cancel" else []
+
+        with patch.object(e, "_rate_limited_request", new=AsyncMock(side_effect=_cancel_and_fills)):
             result = await e.cancel_order("sub_ord")
         assert result is True
         assert e.orders["sub_ord"].status == OrderStatus.CANCELLED

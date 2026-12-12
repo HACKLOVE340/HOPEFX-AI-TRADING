@@ -43,7 +43,7 @@ import { useEffect, useRef, useState } from 'react';
 import { startTicker, type Ticker } from './backgroundTicker';
 import { HandDetector } from './handDetector';
 import { HandGestureSource } from './handGestureSource';
-import { DEFAULT_MODEL_PATH } from './handRuntime';
+import { DEFAULT_MODEL_PATH } from './handModelConstants';
 import { landmarkStatus, type LandmarkStatus, type Viewport } from './landmarks';
 import type { TrackPoint } from './gestures';
 

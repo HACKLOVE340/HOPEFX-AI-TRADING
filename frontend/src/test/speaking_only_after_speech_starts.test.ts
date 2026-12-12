@@ -19,19 +19,19 @@ vi.mock('../hooks/useApi', () => ({
 
 import { useVoice } from '../hooks/useVoice';
 
-let last: FakeUtterance | null = null;
 class FakeUtterance {
   lang = '';
   onboundary: ((event: SpeechSynthesisEvent) => void) | null = null;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  constructor(public text: string) { last = this; }
+  constructor(public text: string) {}
 }
+let last: FakeUtterance | null = null;
 
 const original = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
 function install() {
-  Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { cancel: vi.fn(), speak: vi.fn(), getVoices: () => [] } });
+  Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { cancel: vi.fn(), speak: vi.fn((utterance: FakeUtterance) => { last = utterance; }), getVoices: () => [] } });
   vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
 }
 afterEach(() => {

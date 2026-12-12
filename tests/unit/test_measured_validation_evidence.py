@@ -124,9 +124,7 @@ def test_missing_sharpe_standard_error_fails_the_quality_check():
 
 
 def test_a_wide_sharpe_standard_error_fails_the_quality_check():
-    check = quality_check(
-        {"sharpe_se": MAX_SHARPE_SE + 0.01, "family": {"surviving_benjamini_hochberg": ["x"]}}
-    )
+    check = quality_check({"sharpe_se": MAX_SHARPE_SE + 0.01, "family": {"surviving_benjamini_hochberg": ["x"]}})
     assert check.passed is False
     assert "did not clear the bar" in check.detail
 
@@ -140,14 +138,10 @@ def test_quality_requires_survival_of_a_family_correction():
     no_family = quality_check({"sharpe_se": 0.02})
     assert no_family.passed is False
 
-    empty_family = quality_check(
-        {"sharpe_se": 0.02, "family": {"surviving_benjamini_hochberg": []}}
-    )
+    empty_family = quality_check({"sharpe_se": 0.02, "family": {"surviving_benjamini_hochberg": []}})
     assert empty_family.passed is False
 
-    survived = quality_check(
-        {"sharpe_se": 0.02, "family": {"surviving_benjamini_hochberg": ["candidate"]}}
-    )
+    survived = quality_check({"sharpe_se": 0.02, "family": {"surviving_benjamini_hochberg": ["candidate"]}})
     assert survived.passed is True
 
 

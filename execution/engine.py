@@ -796,6 +796,9 @@ class ExecutionEngine:
             strategy_id=request.strategy_id,
             request_id=request.request_id,
             metadata={**request.metadata, **extra_meta},
+            decision_id=request.decision_id,
+            approval_token=request.approval_token,
+            account_id=request.account_id,
         )
 
     async def _check_pre_submission_guards(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
@@ -805,6 +808,17 @@ class ExecutionEngine:
         The circuit-breaker check (async) is handled in _check_pre_trade_gate().
         Returns a blocked ExecutionReport on the first failed guard, or None.
         """
+        # Freeze new exposure when durable fill reconciliation is unresolved.
+        # Explicit reduce-only/protective exits remain available by policy.
+        if not (request.metadata.get("reduce_only") or request.metadata.get("protective_exit")):
+            try:
+                from execution.unreconciled_fills import ensure_symbol_unblocked
+
+                ensure_symbol_unblocked(request.symbol)
+            except Exception as exc:
+                await self._inc_blocks()
+                return self._blocked_report(request, f"[UNRECONCILED_FILL] {exc}", t0)
+
         if self._kill_switch and self._kill_switch.is_active():
             reason = getattr(self._kill_switch, "_reason", "kill switch active")
             await self._inc_blocks()
@@ -846,10 +860,11 @@ class ExecutionEngine:
 
     def _is_live_broker(self) -> bool:
         """Return True when the current broker is NOT paper trading."""
-        if self._broker is None:
+        configured_broker = getattr(self, "_broker", None)
+        if configured_broker is None:
             return False
         # BrokerManager exposes current_broker; fall back to checking broker directly
-        broker = getattr(self._broker, "current_broker", self._broker)
+        broker = getattr(configured_broker, "current_broker", configured_broker)
         # Paper trading detection: class name contains 'Paper', or .paper_trading attr
         if hasattr(broker, "paper_trading") and broker.paper_trading:
             return False
@@ -898,14 +913,13 @@ class ExecutionEngine:
         nothing could re-verify it before the broker call, and the audit trail
         stopped at "the gate passed".
 
-        Enforcement is opt-in via ``EXECUTION_REQUIRE_RISK_DECISION`` because
-        turning it on in every environment at once would block existing paper
-        flows that do not yet mint decisions. It is FAIL-CLOSED when set: a
-        missing, expired or mismatched decision blocks the order rather than
-        degrading to the gate-only behaviour. Unset keeps today's behaviour, so
-        this cannot silently change a deployment.
+        Paper and mock brokers retain the compatibility opt-in while their
+        authorization flows are migrated. A live broker always requires the
+        durable order-bound decision, regardless of environment flags: unset or
+        false configuration must never silently bypass the live authorization.
         """
-        if os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() not in {"1", "true", "yes"}:
+        opted_in = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+        if not opted_in and not self._is_live_broker():
             return None
 
         decision_id = str(getattr(request, "decision_id", "") or "").strip()
@@ -1480,8 +1494,11 @@ class ExecutionEngine:
         await self._inc_fills()
         await self._record_latency(report.latency_ms)
 
-        # The durable record comes first and outside the best-effort loop below.
+        # The durable journal comes first. Live fills then cross the same
+        # atomic trade/ledger boundary used by TradeExecutor; a failed post is
+        # exposed on the report and latches new entries for reconciliation.
         await self._record_fill_durably(request, report)
+        await self._record_live_fill_accounting(request, report)
 
         for coro, label in [
             (self._persist_to_redis(request, report), "redis"),
@@ -1788,6 +1805,64 @@ class ExecutionEngine:
             await self._inc_blocks()
             return self._blocked_report(request, msg, t0)
         return None
+
+    async def _record_live_fill_accounting(self, request: ExecutionRequest, report: ExecutionReport) -> None:
+        """Atomically post live fills to the trade journal and double-entry ledger.
+
+        The broker fill is irreversible. If local accounting fails, preserve the
+        unconfirmed trace, expose the accounting state on the response, and stop
+        new submissions until an operator reconciles it.
+        """
+        if not self._is_live_broker():
+            return
+        order_ref = str(report.order_id or request.request_id)
+        metadata = report.metadata if isinstance(report.metadata, dict) else {}
+        report.metadata = metadata
+        account_id = str(
+            request.account_id
+            or request.metadata.get("account_id")
+            or getattr(getattr(self._broker, "current_broker", self._broker), "account_id", "")
+            or getattr(getattr(self._broker, "current_broker", self._broker), "_account_id", "")
+        ).strip()
+        quantity = report.filled_quantity
+        price = report.average_price
+        commission = report.commission
+        try:
+            from finance.fill_posting import record_fill_in_one_transaction, trace_unconfirmed_fill
+
+            if not account_id:
+                state, error = trace_unconfirmed_fill(
+                    "live execution fill has no identifiable broker account",
+                    order_ref=order_ref,
+                    account_id="",
+                    symbol=request.symbol,
+                    side=request.side,
+                    quantity=quantity,
+                    price=price,
+                )
+            else:
+                state, error = await asyncio.to_thread(
+                    record_fill_in_one_transaction,
+                    order_ref=order_ref,
+                    account_id=account_id,
+                    symbol=request.symbol,
+                    side=request.side,
+                    quantity=quantity,
+                    price=price,
+                    commission=commission,
+                    realized_pnl=metadata.get("realized_pnl"),
+                    entry_type=metadata.get("accounting_entry_type", "trade_open"),
+                    entry_price=metadata.get("entry_price"),
+                    entry_commission=metadata.get("entry_commission"),
+                )
+        except Exception as exc:
+            state, error = "unconfirmed", f"accounting posting raised {type(exc).__name__}: {exc}"
+        metadata["accounting_state"] = state
+        if error:
+            metadata["accounting_error"] = str(error)
+        if state not in {"posted", "already_posted"}:
+            logger.critical("Live fill %s remains unaccounted: %s", order_ref, error)
+            self._latch_submission_unknown(request, f"live fill accounting unconfirmed: {error}")
 
     async def _record_fill_durably(self, request: ExecutionRequest, report: ExecutionReport) -> None:
         """Write a confirmed fill to the SQL journal (EXEC-004e/007).

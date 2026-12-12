@@ -131,9 +131,7 @@ class TestLedgerStatusGuardIsEnforcedByTheDatabase:
 
         with pytest.raises(IntegrityError) as excinfo:
             with engine.begin() as conn:
-                conn.execute(
-                    LedgerTransaction.__table__.insert().values(**_row("bogus-status", status="void"))
-                )
+                conn.execute(LedgerTransaction.__table__.insert().values(**_row("bogus-status", status="void")))
         cause = str(excinfo.value.__cause__)
         assert "ck_ledger_txn_status" in cause, (
             "refused, but not by the status guard — a length or type error reads the same here "

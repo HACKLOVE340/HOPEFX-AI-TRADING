@@ -1,4 +1,5 @@
 """Tests for the observability monitor (§15)."""
+
 import time
 
 import pytest
@@ -75,7 +76,7 @@ class TestToolCallStats:
         assert d["total"] == 3
         assert d["success"] == 2
         assert d["failure"] == 1
-        assert d["success_rate"] == pytest.approx(2/3, abs=0.01)
+        assert d["success_rate"] == pytest.approx(2 / 3, abs=0.01)
 
 
 class TestAIMonitor:

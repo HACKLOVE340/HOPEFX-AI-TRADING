@@ -36,7 +36,7 @@ class TestRequestSizeCeiling:
         # A prompt carrying the platform reference and tool schemas is
         # comfortably past 16 KB and nowhere near 1 MB.
         realistic_prompt_bytes = 40 * 1024
-        assert module.MAX_REQUEST_SIZE > realistic_prompt_bytes
+        assert realistic_prompt_bytes < module.MAX_REQUEST_SIZE
 
     def test_ceiling_still_bounds_memory(self):
         module = _server_module()
@@ -53,7 +53,7 @@ class TestBodyReader:
         handler = module.OllamaHandler.__new__(module.OllamaHandler)
 
         class _Headers(dict):
-            def get(self, key, default=None):  # noqa: D102
+            def get(self, key, default=None):
                 if key == "Content-Length":
                     return str(declared_length)
                 return super().get(key, default)

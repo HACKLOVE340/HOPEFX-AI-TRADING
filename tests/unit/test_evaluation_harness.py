@@ -1,4 +1,5 @@
 """Tests for the evaluation harness (§5)."""
+
 import pytest
 
 from ai.evaluation.harness import (
@@ -15,30 +16,24 @@ from ai.evaluation.harness import (
 class TestDataLeakageDetection:
     def test_clean_splits(self):
         is_clean, leakage = check_data_leakage(
-            ["what is a stop loss", "how does leverage work"],
-            ["what is the weather on mars", "tell me a joke"]
+            ["what is a stop loss", "how does leverage work"], ["what is the weather on mars", "tell me a joke"]
         )
         assert is_clean is True
         assert leakage == []
 
     def test_detected_leakage(self):
         is_clean, leakage = check_data_leakage(
-            ["what is a stop loss", "how does leverage work"],
-            ["what is a stop loss", "tell me a joke"]
+            ["what is a stop loss", "how does leverage work"], ["what is a stop loss", "tell me a joke"]
         )
         assert is_clean is False
         assert "what is a stop loss" in leakage
 
     def test_split_disjoint(self):
-        is_clean, leakage = check_split_disjoint(
-            ["q1", "q2", "q3"], ["q4", "q5", "q6"]
-        )
+        is_clean, leakage = check_split_disjoint(["q1", "q2", "q3"], ["q4", "q5", "q6"])
         assert is_clean is True
 
     def test_split_overlap(self):
-        is_clean, leakage = check_split_disjoint(
-            ["q1", "q2", "q3"], ["q3", "q4", "q5"]
-        )
+        is_clean, leakage = check_split_disjoint(["q1", "q2", "q3"], ["q3", "q4", "q5"])
         assert is_clean is False
         assert "q3" in leakage
 
@@ -72,7 +67,8 @@ class TestEvaluationEngine:
 
         report = engine.evaluate(
             [EvalQuestion("What is a stop-loss?", "stop_loss", keywords=["stop", "loss"])],
-            fake_generate, backend_name="deterministic"
+            fake_generate,
+            backend_name="deterministic",
         )
         assert report.total == 1
         assert report.passed == 1
@@ -85,9 +81,9 @@ class TestEvaluationEngine:
             return "That's a good question, but I don't have enough reliable information to answer it well."
 
         report = engine.evaluate(
-            [EvalQuestion("What is the weather on Mars?", "unsupported",
-                          should_abstain=True)],
-            abstain_generate, backend_name="deterministic"
+            [EvalQuestion("What is the weather on Mars?", "unsupported", should_abstain=True)],
+            abstain_generate,
+            backend_name="deterministic",
         )
         assert report.passed == 1
         assert report.results[0].abstention_correct is True
@@ -99,9 +95,9 @@ class TestEvaluationEngine:
             return "The weather on Mars is about -60 degrees Celsius with dust storms."
 
         report = engine.evaluate(
-            [EvalQuestion("What is the weather on Mars?", "unsupported",
-                          should_abstain=True)],
-            wrong_generate, backend_name="deterministic"
+            [EvalQuestion("What is the weather on Mars?", "unsupported", should_abstain=True)],
+            wrong_generate,
+            backend_name="deterministic",
         )
         assert report.failed == 1
         assert report.results[0].abstention_correct is False
@@ -112,6 +108,7 @@ class TestEvaluationEngine:
         def real_generate(prompt):
             # Simulate the real assistant behavior
             from ollama_server import generate_deterministic
+
             return generate_deterministic(prompt)
 
         report = engine.evaluate(EVAL_QUESTIONS, real_generate, backend_name="deterministic")
@@ -134,17 +131,16 @@ class TestEvaluationEngine:
 
         def fake_generate(prompt):
             import time
+
             time.sleep(0.001)
             return "A stop-loss locks in your maximum loss on a trade."
 
-        report = engine.evaluate(
-            [EvalQuestion("What is a stop-loss?", "stop_loss", keywords=["stop"])],
-            fake_generate
-        )
+        report = engine.evaluate([EvalQuestion("What is a stop-loss?", "stop_loss", keywords=["stop"])], fake_generate)
         assert report.results[0].latency_ms > 0
 
     def test_reproducible(self):
         """Two runs with the same seed should produce the same scores."""
+
         def fake_generate(prompt):
             return "A stop-loss locks in your maximum loss on a trade."
 
@@ -165,16 +161,16 @@ class TestChampionChallenger:
             return "A stop-loss is a loss exit that locks in your maximum loss on a trade."
 
         result = compare_champion_challenger(
-            "champion-v1", "challenger-v1",
-            champion_fn, challenger_fn,
+            "champion-v1",
+            "challenger-v1",
+            champion_fn,
+            challenger_fn,
             questions=EVAL_QUESTIONS[:5],
         )
         assert result.champion_name == "champion-v1"
         assert result.challenger_name == "challenger-v1"
         assert result.winner in ("champion-v1", "challenger-v1")
-        assert result.delta == pytest.approx(
-            result.challenger_score - result.champion_score, abs=0.01
-        )
+        assert result.delta == pytest.approx(result.challenger_score - result.champion_score, abs=0.01)
 
     def test_champion_wins_when_better(self):
         def champion_fn(prompt):
@@ -184,7 +180,10 @@ class TestChampionChallenger:
             return "stop"
 
         result = compare_champion_challenger(
-            "good", "bad", champion_fn, challenger_fn,
+            "good",
+            "bad",
+            champion_fn,
+            challenger_fn,
             questions=EVAL_QUESTIONS[:5],
         )
         assert result.winner == "good"
@@ -192,7 +191,10 @@ class TestChampionChallenger:
 
     def test_result_to_dict(self):
         result = compare_champion_challenger(
-            "a", "b", lambda p: "test", lambda p: "test",
+            "a",
+            "b",
+            lambda p: "test",
+            lambda p: "test",
             questions=EVAL_QUESTIONS[:2],
         )
         d = result.to_dict()

@@ -318,3 +318,18 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
         order = self.engine._oms.orders["paper-order-1"]
         self.assertEqual(order.filled_quantity, Decimal("0.004"))
         self.assertEqual(order.status, OrderStatus.PARTIALLY_FILLED)
+
+
+def test_live_binding_refuses_missing_or_mismatched_canonical_executor():
+    engine = HopeFXEngine.__new__(HopeFXEngine)
+    engine.trading_mode = "live"
+    broker = object()
+    engine._broker = broker
+    engine._execution_engine = None
+    assert engine._execution_binding_is_safe() is False
+
+    engine._execution_engine = SimpleNamespace(_broker=object())
+    assert engine._execution_binding_is_safe() is False
+
+    engine._execution_engine = SimpleNamespace(_broker=broker)
+    assert engine._execution_binding_is_safe() is True

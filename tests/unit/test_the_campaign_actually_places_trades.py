@@ -134,8 +134,7 @@ def test_a_position_is_held_for_exactly_the_horizon(campaign, frame, state):
     assert closed, "no trade closed, so the horizon cannot be checked"
     for trade in closed:
         assert trade["bars_held"] == trade["horizon"], (
-            f"a position was held {trade['bars_held']} bars against a horizon of "
-            f"{trade['horizon']}"
+            f"a position was held {trade['bars_held']} bars against a horizon of {trade['horizon']}"
         )
 
 
@@ -157,9 +156,7 @@ def test_net_return_applies_the_side_and_the_cost(campaign, frame, state):
         )
         sign = 1.0 if trade["side"] == "long" else -1.0
         gross = sign * (trade["exit_mid"] - trade["entry_mid"]) / trade["entry_mid"]
-        assert trade["net_return"] == pytest.approx(
-            round(round(gross, 10) - round(cost, 10), 10), abs=1e-9
-        ), (
+        assert trade["net_return"] == pytest.approx(round(round(gross, 10) - round(cost, 10), 10), abs=1e-9), (
             "a recorded return does not match its own mids/side — the number the gate "
             "will read is not the number the trade made"
         )
@@ -263,9 +260,7 @@ def test_a_short_is_recorded_with_the_opposite_sign(campaign, frame, state, monk
         raw = (trade["exit_mid"] - trade["entry_mid"]) / trade["entry_mid"]
         cost, _ = campaign.fill_cost("XAUUSD", trade["entry_mid"], trade["exit_mid"])
         # A short EARNS the negative of the mid-to-mid move, less the crossed spread.
-        assert trade["net_return"] == pytest.approx(
-            round(round(-raw, 10) - round(cost, 10), 10), abs=1e-9
-        ), (
+        assert trade["net_return"] == pytest.approx(round(round(-raw, 10) - round(cost, 10), 10), abs=1e-9), (
             f"a short recorded {trade['net_return']:+.8f} where the inverse of the raw move "
             f"({raw:+.8f}) less cost was required — the side sign is not being applied"
         )

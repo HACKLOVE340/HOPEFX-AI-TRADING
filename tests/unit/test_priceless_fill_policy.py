@@ -128,7 +128,15 @@ def _signal(symbol="XAU_USD"):
 
 def _executor(order, monkeypatch):
     import kill_switch as ks_module
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from database.models import Base
+    import finance.unreconciled_fills as durable_fill_store
     from execution.position_tracker import PositionTracker
+
+    store_engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(store_engine)
+    monkeypatch.setattr(durable_fill_store, "_session_factory", lambda: sessionmaker(bind=store_engine))
     from execution.trade_executor import TradeExecutor
     from risk.manager import RiskManager
 
@@ -182,6 +190,65 @@ async def test_the_block_is_per_symbol(monkeypatch):
         await ex.execute_signal(_signal())
         assert "EUR_USD" not in ex.position_tracker.unreconciled_fills()
         assert "XAU_USD" in ex.position_tracker.unreconciled_fills()
+    finally:
+        ks_module.kill_switch.reset_for_testing()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("symbol", ["XAUUSD", "xau_usd", "xau/usd"])
+async def test_priceless_fill_blocks_every_canonical_symbol_spelling(symbol, monkeypatch):
+    import kill_switch as ks_module
+
+    ex, broker, _alerts = _executor(_filled(None), monkeypatch)
+    try:
+        first = await ex.execute_signal(_signal("XAU_USD"))
+        assert first.success is True
+        broker.place_market_order.reset_mock()
+
+        second = await ex.execute_signal(_signal(symbol))
+        assert second.success is False
+        assert "UNRECONCILED_FILL" in (second.message or "")
+        assert "ord-u1" in (second.message or "")
+        broker.place_market_order.assert_not_awaited()
+    finally:
+        ks_module.kill_switch.reset_for_testing()
+
+
+@pytest.mark.asyncio
+async def test_invalid_unreconciled_tracker_response_fails_closed(monkeypatch):
+    import kill_switch as ks_module
+
+    ex, broker, _alerts = _executor(_filled(None), monkeypatch)
+    ex.position_tracker.unreconciled_fills = lambda: None
+    try:
+        result = await ex.execute_signal(_signal())
+        assert result.success is False
+        assert "UNRECONCILED_FILL" in (result.message or "")
+        broker.place_market_order.assert_not_awaited()
+    finally:
+        ks_module.kill_switch.reset_for_testing()
+
+
+@pytest.mark.asyncio
+async def test_durable_fill_rehydrates_after_tracker_restart(monkeypatch):
+    import kill_switch as ks_module
+    import execution.unreconciled_fills as durable_store
+    from execution.position_tracker import PositionTracker
+
+    ex, _broker, _alerts = _executor(_filled(None), monkeypatch)
+    try:
+        durable_store.record_unreconciled_fill(
+            account_id="acc-u",
+            order_ref="persisted-fill",
+            symbol="XAU_USD",
+            side="buy",
+            quantity="0.1",
+        )
+        ex.position_tracker = PositionTracker()
+        await ex.restore_unreconciled_fills()
+        restored = ex.position_tracker.get_position("persisted-fill")
+        assert restored is not None and restored.price_unknown is True
+        assert ex.position_tracker.unreconciled_fills() == {"XAU_USD": ["persisted-fill"]}
     finally:
         ks_module.kill_switch.reset_for_testing()
 

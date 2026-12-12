@@ -133,6 +133,8 @@ class TestRegimeFeatureValues:
         full = _compute_daily_regime(daily)
         part = _compute_daily_regime(daily.iloc[:cut])
         pd.testing.assert_frame_equal(full.iloc[:cut], part, check_exact=False, rtol=1e-9)
+        assert len(part) == cut
+        assert part.index.equals(daily.index[:cut])
 
     def test_hourly_features_do_not_depend_on_later_bars(self):
         hourly = _ohlcv(300, "1h", "2024-01-01")

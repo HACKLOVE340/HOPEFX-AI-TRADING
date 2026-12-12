@@ -434,20 +434,20 @@ export interface ReconciliationRecord {
 }
 
 export interface AffiliateStats {
-  total_affiliates: number;
-  active_affiliates: number;
-  total_commissions_paid: number;
-  commissions_pending: number;
-  total_referrals: number;
-  conversions_mtd: number;
+  total_affiliates: number | null;
+  active_affiliates: number | null;
+  total_commissions_paid: number | null;
+  commissions_pending: number | null;
+  total_referrals: number | null;
+  conversions_mtd: number | null;
   currency: string;
   top_affiliates: {
     affiliate_id: string;
     username: string;
-    referrals: number;
-    conversions: number;
-    commission_earned: number;
-    commission_pending: number;
+    referrals: number | null;
+    conversions: number | null;
+    commission_earned: number | null;
+    commission_pending: number | null;
   }[];
 }
 

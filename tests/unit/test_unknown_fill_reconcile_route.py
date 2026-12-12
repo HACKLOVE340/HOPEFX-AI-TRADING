@@ -61,6 +61,16 @@ def env(monkeypatch):
     from execution.trade_executor import TradeExecutor
     from finance import fill_posting
     from risk.manager import RiskManager
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from database.models import Base
+    import finance.unreconciled_fills as durable_store
+
+    store_engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(store_engine)
+    store_factory = sessionmaker(bind=store_engine)
+    monkeypatch.setattr(durable_store, "_session_factory", lambda: store_factory)
 
     posted: list[dict] = []
 
@@ -74,6 +84,13 @@ def env(monkeypatch):
     tracker = PositionTracker()
     for pid, sym in (("ord-a", "XAU_USD"), ("ord-b", "XAU_USD"), ("ord-e", "EUR_USD")):
         asyncio.run(tracker.add_position(Position.with_unknown_price(id=pid, symbol=sym, side="long", quantity=0.1)))
+        durable_store.record_unreconciled_fill(
+            account_id="acc-1",
+            order_ref=pid,
+            symbol=sym,
+            side="buy",
+            quantity="0.1",
+        )
     broker = MagicMock()
     broker.account_id = "acc-1"
     executor = TradeExecutor(broker=broker, risk_manager=RiskManager(), position_tracker=tracker)

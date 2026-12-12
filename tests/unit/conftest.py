@@ -18,6 +18,18 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _isolate_durable_unreconciled_fill_store(monkeypatch):
+    """Unit tests start from a known clean shared-account barrier.
+
+    Barrier-specific tests replace this helper to exercise blocked and
+    unavailable-store states explicitly.
+    """
+    from execution import unreconciled_fills
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+
+
+@pytest.fixture(autouse=True)
 def _restore_feature_env_vars():
     """
     Snapshot all FEATURE_* env vars before each test and restore them after.

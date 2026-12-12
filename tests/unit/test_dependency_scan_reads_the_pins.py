@@ -30,6 +30,8 @@ import re
 import pytest
 import yaml
 
+from scripts.ci.gate_dependency_audit_report import InvalidReport, assess
+
 _CI = pathlib.Path(".github/workflows/ci.yml")
 _SECURITY_SCAN = pathlib.Path(".github/workflows/security-scan.yml")
 _LOCK = pathlib.Path("requirements.lock")
@@ -42,18 +44,33 @@ FIXED_BY_UPGRADE = {
     "nltk": ("3.10.3", "CVE-2026-79675 (critical), CVE-2026-71513, CVE-2026-72818, CVE-2026-78680"),
 }
 
+VULNERABLE_RELEASE = {"dnspython": "2.9.0", "opentelemetry-api": "1.45.1", "soupsieve": "2.10"}
+
+ENVIRONMENTS = [
+    {"python_version": "3.12", "python_full_version": "3.12.3", "sys_platform": "linux"},
+    {"python_version": "3.11", "python_full_version": "3.11.5", "sys_platform": "linux"},
+]
+
+_PIN_LINE = re.compile(r"^[A-Za-z0-9][^\s\\]*==[^\s\\;]+(\s*;[^\\#]+)?")
+
 
 def _pins() -> dict[str, str]:
     pins: dict[str, str] = {}
     for line in _LOCK.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s#]+)", line)
+        match = _PIN_LINE.match(line)
         if match:
-            pins[match.group(1).lower()] = match.group(2)
+            name, version = line.split("==", 1)[0], line.split("==", 1)[1].split()[0].rstrip("\\")
+            pins[name.lower().replace("_", "-")] = version
     return pins
 
 
 def _version_tuple(value: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in re.findall(r"\d+", value)[:3])
+    return tuple(int(piece) for piece in re.findall(r"\d+", value))
+
+
+def test_an_empty_dependency_audit_is_not_reported_as_clean() -> None:
+    with pytest.raises(InvalidReport, match="no Python dependencies were measured"):
+        assess({}, "pypi", 0)
 
 
 # ── the pinned set is scanned ─────────────────────────────────────────────────

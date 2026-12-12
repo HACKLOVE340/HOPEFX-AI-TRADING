@@ -22,7 +22,47 @@ from execution.async_engine import (
 
 UTC = timezone.utc
 
+
+@pytest.fixture(autouse=True)
+def _allow_clean_durable_fill_store(monkeypatch):
+    from execution import unreconciled_fills
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_durable_fill_barrier_blocks_new_async_engine_orders(monkeypatch):
+    from execution import unreconciled_fills
+
+    engine = _engine()
+    monkeypatch.setattr(
+        unreconciled_fills,
+        "ensure_symbol_unblocked",
+        lambda _symbol: (_ for _ in ()).throw(unreconciled_fills.UnreconciledFillBlocked("ord-1 unresolved")),
+    )
+    allowed, reason = await engine._pre_trade_check(_market_order())
+    assert not allowed
+    assert "ord-1" in reason
+    await _cleanup(engine)
+
+
+@pytest.mark.asyncio
+async def test_durable_fill_barrier_allows_explicit_risk_reducing_order(monkeypatch):
+    from execution import unreconciled_fills
+
+    def must_not_be_called(_symbol):
+        pytest.fail("risk-reducing exit must not consult the new-entry barrier")
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", must_not_be_called)
+    engine = _engine()
+    order = _market_order()
+    order.metadata["reduce_only"] = True
+    allowed, reason = await engine._pre_trade_check(order)
+    assert allowed, reason
+    await _cleanup(engine)
 
 
 def _broker_config(name: str = "test_broker") -> dict:
@@ -247,6 +287,61 @@ class TestSubmitOrder:
 
 class TestCancelOrder:
     @pytest.mark.asyncio
+    async def test_unimplemented_live_cancel_is_not_reported_as_confirmed(self):
+        e = _engine(paper=False)
+        order = _market_order()
+        order.status = OrderStatus.SUBMITTED
+        order.metadata["venue"] = "test_broker"
+        e.orders[order.id] = order
+        e.rate_limiters["test_broker"] = asyncio.Semaphore(1)
+        e.brokers["test_broker"] = {}
+        assert await e.cancel_order(order.id) is False
+        assert order.status is OrderStatus.SUBMITTED
+
+    @pytest.mark.asyncio
+    async def test_fill_racing_confirmed_cancel_is_applied_before_final_status(self):
+        e = _engine(paper=False)
+        order = _market_order(qty=0.25)
+        order.status = OrderStatus.SUBMITTED
+        order.metadata.update({"venue": "test_broker", "broker_id": "b-1"})
+        e.orders[order.id] = order
+        e.pending_orders.add(order.id)
+        e.rate_limiters["test_broker"] = asyncio.Semaphore(1)
+        e.brokers["test_broker"] = {}
+
+        async def cancel_then_fill(_venue, method, *_args):
+            if method == "cancel":
+                return {"status": "cancelled"}
+            return [
+                {
+                    "execution_id": "exec-race",
+                    "symbol": order.symbol,
+                    "qty": 0.25,
+                    "price": 1.08,
+                    "time": "2026-12-11T00:00:00+00:00",
+                    "side": "buy",
+                }
+            ]
+
+        e._rate_limited_request = AsyncMock(side_effect=cancel_then_fill)
+        assert await e.cancel_order(order.id) is False
+        assert order.status is OrderStatus.FILLED
+        assert order.filled_qty == pytest.approx(0.25)
+
+    @pytest.mark.asyncio
+    async def test_cancel_refusal_does_not_mark_order_cancelled(self):
+        e = _engine(paper=False)
+        order = _market_order()
+        order.status = OrderStatus.SUBMITTED
+        order.metadata["venue"] = "test_broker"
+        e.orders[order.id] = order
+        e.rate_limiters["test_broker"] = asyncio.Semaphore(1)
+        e.brokers["test_broker"] = {}
+        e._rate_limited_request = AsyncMock(return_value={"status": "pending"})
+        assert await e.cancel_order(order.id) is False
+        assert order.status is OrderStatus.SUBMITTED
+
+    @pytest.mark.asyncio
     async def test_cancel_nonexistent_order(self):
         e = _engine()
         result = await e.cancel_order("nonexistent")
@@ -296,6 +391,34 @@ class TestModifyOrder:
         assert result is False
 
     @pytest.mark.asyncio
+    async def test_submission_timeout_is_unknown_and_never_fails_over(self):
+        e = AsyncExecutionEngine(broker_configs=[_broker_config("primary"), _broker_config("backup")], paper_mode=False)
+        order = _limit_order()
+        e._pre_trade_check = AsyncMock(return_value=(True, "ok"))
+        e._select_venue = MagicMock(return_value="primary")
+        e._get_backup_venue = MagicMock(return_value="backup")
+        e._submit_to_venue = AsyncMock(side_effect=TimeoutError())
+        await e.submit_order(order)
+        assert e._submit_to_venue.await_count == 1
+        assert order.metadata.get("submission_outcome_unknown") is True
+        assert order.status is OrderStatus.UNKNOWN
+
+    @pytest.mark.asyncio
+    async def test_modify_does_not_deadlock_reentering_the_order_lock(self):
+        e = _engine()
+        order = _limit_order(price=1.08)
+        order.status = OrderStatus.SUBMITTED
+        order.metadata["venue"] = "test_broker"
+        e.orders[order.id] = order
+
+        async def confirmed_cancel(_venue, method, *_args):
+            return {"status": "cancelled"} if method == "cancel" else []
+
+        e._rate_limited_request = AsyncMock(side_effect=confirmed_cancel)
+        with patch.object(e, "submit_order", new=AsyncMock(return_value="replacement")):
+            assert await asyncio.wait_for(e.modify_order(order.id, new_price=1.09), timeout=0.1) is True
+
+    @pytest.mark.asyncio
     async def test_modify_creates_new_order(self):
         e = _engine()
         await _init(e)
@@ -313,6 +436,69 @@ class TestModifyOrder:
             result = await e.modify_order(order.id, new_price=1.09)
         assert result is True
         await _cleanup(e)
+
+    @pytest.mark.asyncio
+    async def test_fill_without_stable_execution_id_is_quarantined(self):
+        e = _engine(paper=False)
+        order = _limit_order(qty=1.0)
+        order.status = OrderStatus.SUBMITTED
+        order.metadata.update({"venue": "test_broker", "broker_id": "broker-order"})
+        e.orders[order.id] = order
+        e.brokers["test_broker"] = {}
+        e.rate_limiters["test_broker"] = asyncio.Semaphore(1)
+        e._rate_limited_request = AsyncMock(
+            return_value=[
+                {
+                    "symbol": order.symbol,
+                    "qty": 0.25,
+                    "price": 1.08,
+                    "time": "2026-12-11T00:00:00+00:00",
+                    "side": "buy",
+                }
+            ]
+        )
+
+        async def stop(_delay):
+            order.status = OrderStatus.FILLED
+
+        with patch("execution.async_engine.asyncio.sleep", new=stop):
+            await e._monitor_fills(order)
+        assert order.filled_qty == 0
+        assert order.metadata["fill_identity_unavailable"] is True
+        assert order.metadata["reconciliation_required"] is True
+
+    @pytest.mark.asyncio
+    async def test_repeated_execution_id_is_applied_only_once(self):
+        e = _engine(paper=False)
+        order = _limit_order(qty=1.0)
+        order.status = OrderStatus.SUBMITTED
+        order.metadata.update({"venue": "test_broker", "broker_id": "broker-order"})
+        e.orders[order.id] = order
+        e.brokers["test_broker"] = {}
+        e.rate_limiters["test_broker"] = asyncio.Semaphore(1)
+        e._rate_limited_request = AsyncMock(
+            return_value=[
+                {
+                    "execution_id": "exec-1",
+                    "symbol": order.symbol,
+                    "qty": 0.25,
+                    "price": 1.08,
+                    "time": "2026-12-11T00:00:00+00:00",
+                    "side": "buy",
+                }
+            ]
+        )
+        polls = 0
+
+        async def stop_after_two_polls(_delay):
+            nonlocal polls
+            polls += 1
+            if polls == 2:
+                order.status = OrderStatus.FILLED
+
+        with patch("execution.async_engine.asyncio.sleep", new=stop_after_two_polls):
+            await e._monitor_fills(order)
+        assert order.filled_qty == pytest.approx(0.25)
 
 
 # ── Batch submit ──────────────────────────────────────────────────────────────
