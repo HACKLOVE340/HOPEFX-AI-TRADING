@@ -209,7 +209,8 @@ async def test_the_confirmation_phrase_is_required_by_the_server(client: httpx.A
             "/api/safe-platform/supervisor/tasks/execute",
             json={"task_id": task_id, "confirmation": phrase, "mode": "dry_run"},
         )
-        assert response.status_code in {400, 422}, f"{phrase!r} was accepted: {response.text}"
+        expected_status = 422 if len(phrase) < 8 else 400
+        assert response.status_code == expected_status, f"{phrase!r} was accepted: {response.text}"
 
 
 @pytest.mark.asyncio
@@ -224,7 +225,7 @@ async def test_execution_is_a_separate_privilege_from_administration(client: htt
         "/api/safe-platform/supervisor/tasks/execute",
         json={"task_id": task_id, "confirmation": "EXECUTE APPROVED PLAN", "mode": "dry_run"},
     )
-    assert response.status_code in {401, 403}, response.text
+    assert response.status_code == 401, response.text
 
 
 @pytest.mark.asyncio

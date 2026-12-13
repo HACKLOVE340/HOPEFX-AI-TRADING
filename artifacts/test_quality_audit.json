@@ -44,7 +44,7 @@
   "tests/unit/test_ai_capability_crosswalk.py": 3,
   "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
-  "tests/unit/test_ai_operations_surface_api.py": 5,
+  "tests/unit/test_ai_operations_surface_api.py": 3,
   "tests/unit/test_ai_rate_limit_is_shared_across_workers.py": 2,
   "tests/unit/test_alert_engine.py": 1,
   "tests/unit/test_alert_engine_extended.py": 1,
@@ -506,7 +506,7 @@
  "counts": {
   "MOCK-ONLY": 293,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 80,
+  "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
@@ -14538,43 +14538,13 @@
    "extra": {
     "severe": [],
     "statuses": [
-     400,
-     422
-    ]
-   },
-   "file": "tests/unit/test_ai_operations_surface_api.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 212,
-   "note": "passing on [400, 422]",
-   "snippet": "response.status_code in {400, 422}",
-   "test": "test_the_confirmation_phrase_is_required_by_the_server"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      401,
      403
     ]
    },
    "file": "tests/unit/test_ai_operations_surface_api.py",
    "kind": "RANGE-OK-4XX",
-   "line": 227,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in {401, 403}",
-   "test": "test_execution_is_a_separate_privilege_from_administration"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_ai_operations_surface_api.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 439,
+   "line": 440,
    "note": "passing on [401, 403]",
    "snippet": "execute.status_code in {401, 403}",
    "test": "test_executing_and_rolling_back_a_proposal_need_the_second_factor"
@@ -14589,7 +14559,7 @@
    },
    "file": "tests/unit/test_ai_operations_surface_api.py",
    "kind": "RANGE-OK-4XX",
-   "line": 440,
+   "line": 441,
    "note": "passing on [401, 403]",
    "snippet": "rollback.status_code in {401, 403}",
    "test": "test_executing_and_rolling_back_a_proposal_need_the_second_factor"
@@ -14605,7 +14575,7 @@
    },
    "file": "tests/unit/test_ai_operations_surface_api.py",
    "kind": "RANGE-OK-4XX",
-   "line": 589,
+   "line": 590,
    "note": "passing on [401, 403]",
    "snippet": "rollback.status_code in {401, 403, 409}",
    "test": "test_an_observation_has_nothing_to_checkpoint_or_roll_back"
