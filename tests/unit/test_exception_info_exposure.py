@@ -135,13 +135,28 @@ def test_no_module_returns_a_raw_exception_message(rel):
     assert not leaks, "raw exception message returned to caller:\n" + "\n".join(leaks)
 
 
+# Where the one helper may be imported from. ``core.error_details`` is its stdlib-only
+# home, for a module that must import without FastAPI (``ml/__init__.py``: ``import ml``
+# runs on a bare interpreter); ``api.error_details`` re-exports the same function.
+_HELPER_MODULES = ("api.error_details", "core.error_details")
+
+
+def test_the_two_import_paths_are_one_helper():
+    """Accepting ``core.error_details`` below is only sound if it is not a second helper."""
+    import core.error_details as core_helper
+
+    from api.error_details import safe_error
+
+    assert safe_error is core_helper.safe_error
+
+
 @pytest.mark.parametrize("rel", _SWEPT)
 def test_every_swept_module_imports_the_helper_at_top_level(rel):
     """A function-local import would mean the sweep missed a path."""
     tree = ast.parse((_REPO / rel).read_text(encoding="utf-8"))
     imported = any(
         isinstance(node, ast.ImportFrom)
-        and node.module == "api.error_details"
+        and node.module in _HELPER_MODULES
         and any(a.name == "safe_error" for a in node.names)
         for node in tree.body
     )

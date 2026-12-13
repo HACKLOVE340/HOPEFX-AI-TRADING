@@ -47,41 +47,12 @@ arm, where nobody chose the wording.
 
 from __future__ import annotations
 
-import logging
-import uuid
-
-logger = logging.getLogger(__name__)
+# The helper itself lives in ``core/error_details.py`` (stdlib only), so a package that
+# must import without FastAPI — ``ml`` — can import it at module level too. This is a
+# re-export of the SAME function, not a copy; routes keep importing it from here.
+from core.error_details import safe_error
 
 __all__ = ["safe_error", "unavailable_read"]
-
-
-def safe_error(exc: BaseException, context: str = "") -> str:
-    """Log *exc* in full and return a description that is safe to send to a client.
-
-    Parameters
-    ----------
-    exc:
-        The caught exception. Logged with its traceback.
-    context:
-        Short description of what was being attempted, e.g. ``"redis ping"``.
-        Appears in the log line only — never in the returned string.
-
-    Returns
-    -------
-    str
-        ``"<ExceptionClassName> [ref:<8 hex chars>]"``. The reference matches
-        the ``ref=`` field of the log entry written by this call.
-    """
-    ref = uuid.uuid4().hex[:8]
-    logger.error(
-        "%s [ref=%s]: %s: %s",
-        context or "unhandled error in request handler",
-        ref,
-        type(exc).__name__,
-        exc,
-        exc_info=exc,
-    )
-    return f"{type(exc).__name__} [ref:{ref}]"
 
 
 def unavailable_read(what: str, exc: BaseException, *, control: str, status_code: int = 503) -> Exception:

@@ -150,6 +150,23 @@ on `08146c0f…`, not re-run) is a score on the same questions. The citation tes
 and `scripts/run_tier_baseline.py` now use the re-frozen versions; the old ones
 are hash-checked only. A later move gets a new dated module, never an edit.
 
+## Re-freeze (2026-12-13): citation line numbers only, again
+
+Commit `f5523a31b` (K2: dict orders are read by key or refused) moved code in
+`risk/manager.py` after the 2026-12-08 re-freeze, so 14 of that module's lines were
+stale (`ar07` 772 -> 835, `h2tu10` 2159 -> 2230, and 12 `ta*`/`h2ta*` items) and the
+citation tests failed again. Following the rule above, nothing was edited:
+`model_eval_set.py`, `model_eval_set_v2.py` and `model_eval_set_2026_12_08.py` all still
+verify. `ai/evals/model_eval_set_2026_12_13.py` is a new overlay on the **original**
+frozen files — `1-2026-12-13` (`7cb07c7a…`) and `2-2026-12-13` (`61c176b3…`) — with
+the same 18 corrected ids and only `source.line` moved (479->496, 749->835,
+2051->2230, 2412->2591, 2826->3005; each anchor unique at its new line).
+`tests/unit/test_eval_suite_refreeze_2026_12_13.py` pins that it differs from the
+originals and from the 2026-12-08 versions only in line numbers; the citation tests
+and `scripts/run_tier_baseline.py` now use it. The 2026-12-08 tests still check their
+module against the tree, accepting a stale line only where the 2026-12-13 module moves
+that same citation to a line that holds its anchor. The Qwen3-4B score is not re-run.
+
 ## No-model baseline: the keyless assistant's BM25 retrieval (2026-12-04)
 
 `ai/evals/retrieval_baseline.py`. `bm25_answerer` is
