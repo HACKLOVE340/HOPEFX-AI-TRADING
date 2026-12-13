@@ -364,14 +364,13 @@ class TestAMLGate:
         gate = get_aml_gate()
         assert gate is not None
 
-    def test_emit_block_event_suppresses_errors(self):
-        """_emit_block_event must not raise even if outbox is unavailable."""
+    def test_emit_block_event_suppresses_errors(self, caplog):
+        """Outbox failure is logged but does not escape the AML gate."""
         gate = self._gate()
-        with patch("compliance.aml.AMLGate._emit_block_event", side_effect=Exception("outbox down")):
-            # Should not propagate — the gate itself handles it
-            pass
-        # Direct call should also be safe
-        gate._emit_block_event("u1", Decimal("100"), "USD", MagicMock(reason="r", risk_score=0.5, flags=[]))
+        decision = MagicMock(reason="r", risk_score=0.5, flags=[])
+        with patch("core.outbox.write_outbox_event_standalone", side_effect=RuntimeError("outbox down")):
+            gate._emit_block_event("u1", Decimal("100"), "USD", decision)
+        assert "AML outbox write failed (non-fatal): outbox down" in caplog.text
 
 
 # ===========================================================================

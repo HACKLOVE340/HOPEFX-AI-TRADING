@@ -599,11 +599,14 @@ class TestAlertEngineExtended:
         engine.check_alerts(market_data)
         assert len(handler_calls) >= 1
 
-    def test_notification_handler_error_handled(self, engine):
-        """Test that notification handler errors don't crash."""
+    def test_notification_handler_error_handled(self, engine, caplog):
+        """Handler exceptions are reported and do not escape alert processing."""
         from notifications.alert_engine import AlertConditionType
 
+        calls = []
+
         def bad_handler(trigger):
+            calls.append(trigger)
             raise RuntimeError("Handler error")
 
         engine.register_notification_handler(bad_handler)
@@ -623,8 +626,9 @@ class TestAlertEngineExtended:
                 "imbalance": 0.0,
             }
         }
-        # Should not raise
         engine.check_alerts(market_data)
+        assert len(calls) == 1
+        assert "Notification handler error: Handler error" in caplog.text
 
     # --- Trigger history ---
 
