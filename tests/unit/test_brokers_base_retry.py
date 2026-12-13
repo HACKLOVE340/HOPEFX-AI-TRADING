@@ -147,13 +147,18 @@ class TestRateLimiter:
     @pytest.mark.asyncio
     async def test_acquire_does_not_raise(self):
         rl = RateLimiter(calls_per_second=1000.0)
-        await rl.acquire()  # should not block or raise
+        initial_tokens = rl._tokens
+        await rl.acquire()
+        assert rl._tokens < initial_tokens
+        assert rl._tokens >= 0.0
 
     @pytest.mark.asyncio
     async def test_acquire_multiple_times(self):
         rl = RateLimiter(calls_per_second=1000.0)
+        initial_tokens = rl._tokens
         for _ in range(5):
             await rl.acquire()
+        assert rl._tokens < initial_tokens - 4.0
 
     @pytest.mark.asyncio
     async def test_acquire_sleeps_when_tokens_exhausted(self):
