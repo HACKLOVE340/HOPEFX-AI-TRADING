@@ -136,7 +136,7 @@ def test_node_types_requires_authentication(client):
     app.include_router(nocode.router)
     anonymous = TestClient(app, raise_server_exceptions=False)
 
-    assert anonymous.get("/api/nocode/node-types").status_code in (401, 403)
+    assert anonymous.get("/api/nocode/node-types").status_code == 401
 
     # A free-tier *authenticated* user may still read it.
     assert client(FREE_USER).get("/api/nocode/node-types").status_code == 200

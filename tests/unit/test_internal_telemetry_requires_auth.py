@@ -105,7 +105,7 @@ class TestInternalTelemetryRejectsAnonymous:
     def test_anonymous_request_is_rejected(self, module_name: str, path: str):
         """No token → 401/403, never a 200 body and never a 500 from the handler."""
         response = _client(module_name).get(path)
-        assert response.status_code in (401, 403), (
+        assert response.status_code == 401, (
             f"{path} answered {response.status_code} without a token. "
             "Operator telemetry and model internals must be gated server-side; "
             "the adminOnly() wrapper in App.tsx only hides the page (P-01)."

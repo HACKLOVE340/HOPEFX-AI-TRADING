@@ -78,7 +78,7 @@ def test_hub_surface_refuses_anonymous_callers(path: str) -> None:
     # No dependency override: the real authentication dependency runs and must
     # refuse a request that carries no credentials.
     response = TestClient(app).get(path)
-    assert response.status_code in (401, 403), (path, response.status_code)
+    assert response.status_code == 401, (path, response.status_code)
 
 
 def test_admin_is_refused_the_whole_ai_core() -> None:

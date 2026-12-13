@@ -48,7 +48,6 @@
   "tests/unit/test_ai_capability_crosswalk.py": 3,
   "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
-  "tests/unit/test_ai_hub_is_superadmin_only.py": 1,
   "tests/unit/test_ai_operations_surface_api.py": 5,
   "tests/unit/test_ai_rate_limit_is_shared_across_workers.py": 2,
   "tests/unit/test_alert_engine.py": 1,
@@ -240,7 +239,6 @@
   "tests/unit/test_immutable_deployment_release_gate.py": 1,
   "tests/unit/test_inference_engine_lifecycle.py": 1,
   "tests/unit/test_integration_pipeline.py": 1,
-  "tests/unit/test_internal_telemetry_requires_auth.py": 1,
   "tests/unit/test_job_progress_is_pushed_privately.py": 1,
   "tests/unit/test_jwt_pyjwt.py": 1,
   "tests/unit/test_k6_load_tests.py": 3,
@@ -327,7 +325,6 @@
   "tests/unit/test_no_module_uses_an_undefined_name.py": 1,
   "tests/unit/test_no_shared_broker_in_handlers.py": 1,
   "tests/unit/test_no_stdlib_package_shadowing.py": 1,
-  "tests/unit/test_nocode_plan_gate.py": 1,
   "tests/unit/test_notifications.py": 3,
   "tests/unit/test_nuclear_streamer.py": 8,
   "tests/unit/test_nuclear_streamer_protocols.py": 16,
@@ -503,7 +500,6 @@
   "tests/unit/test_withdrawal_is_screened_by_aml.py": 1,
   "tests/unit/test_worker_count_fits_the_cpu_quota.py": 1,
   "tests/unit/test_workflows_trigger_on_any_feature_branch.py": 2,
-  "tests/unit/test_workspace_pins_are_owner_scoped.py": 2,
   "tests/unit/test_write_route_reachability_is_measured.py": 1,
   "tests/unit/test_ws_backpressure.py": 1,
   "tests/unit/test_ws_broadcaster_bodies.py": 3,
@@ -519,7 +515,7 @@
  "counts": {
   "MOCK-ONLY": 290,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 93,
+  "RANGE-OK-4XX": 88,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
@@ -14662,21 +14658,6 @@
    "extra": {
     "severe": [],
     "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_ai_hub_is_superadmin_only.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 81,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in (401, 403)",
-   "test": "test_hub_surface_refuses_anonymous_callers"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      400,
      422
     ]
@@ -14922,21 +14903,6 @@
      403
     ]
    },
-   "file": "tests/unit/test_internal_telemetry_requires_auth.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 108,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in (401, 403)",
-   "test": "test_anonymous_request_is_rejected"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
    "file": "tests/unit/test_memory_governance_boundaries.py",
    "kind": "RANGE-OK-4XX",
    "line": 88,
@@ -14974,21 +14940,6 @@
    "note": "passing on [401, 403, 422]",
    "snippet": "response.status_code in (401, 403, 422)",
    "test": "test_no_authentication_returns_error"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_nocode_plan_gate.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 139,
-   "note": "passing on [401, 403]",
-   "snippet": "anonymous.get('/api/nocode/node-types').status_code in (401, 403)",
-   "test": "test_node_types_requires_authentication"
   },
   {
    "extra": {
@@ -15321,36 +15272,6 @@
    "note": "passing on [401, 403]",
    "snippet": "r.status_code in (307, 401, 403)",
    "test": "test_no_api_route_is_reachable_only_with_a_trailing_slash"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_workspace_pins_are_owner_scoped.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 113,
-   "note": "passing on [401, 403]",
-   "snippet": "client.get('/api/chat/workspace/pins').status_code in (401, 403)",
-   "test": "test_an_unauthenticated_call_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_workspace_pins_are_owner_scoped.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 114,
-   "note": "passing on [401, 403]",
-   "snippet": "_pin(client, 'a' * 32, 'b' * 32).status_code in (401, 403)",
-   "test": "test_an_unauthenticated_call_is_refused"
   }
  ],
  "skips": [
