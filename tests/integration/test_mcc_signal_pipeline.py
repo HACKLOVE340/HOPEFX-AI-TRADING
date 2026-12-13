@@ -52,6 +52,42 @@ def _static_price_offline_demo(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _empty_unreconciled_fill_store(monkeypatch):
+    """Give the durable unreconciled-fill barrier a private, empty store.
+
+    The pre-trade gate refuses every order when that store cannot be read
+    (fail-closed, PR #442). Whether the shared test database has the table
+    depends on which tests ran earlier in the shard, so on hosted CI these
+    tests were refused with "durable unreconciled-fill store is unavailable".
+    The guard stays real; only its session factory points at an empty
+    in-memory table, as in tests/unit/conftest.py.
+    """
+    import finance.unreconciled_fills as store
+
+    state: dict = {}
+
+    def factory():
+        if "factory" not in state:
+            from sqlalchemy import create_engine
+            from sqlalchemy.orm import sessionmaker
+            from sqlalchemy.pool import StaticPool
+
+            from database.models import UnreconciledFill
+
+            engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+            UnreconciledFill.__table__.create(engine)
+            state["engine"] = engine
+            state["factory"] = sessionmaker(bind=engine)
+        return state["factory"]
+
+    monkeypatch.setattr(store, "_session_factory", factory)
+    yield
+    engine = state.get("engine")
+    if engine is not None:
+        engine.dispose()
+
+
+@pytest.fixture(autouse=True)
 def flush_broker_redis_state():
     """Flush persisted broker positions/orders from Redis before each test."""
     try:
