@@ -796,6 +796,10 @@ jobs:
           # with none configured, and 101 routes answered 503 (shard 0, 2026-12-13). An empty value
           # set here wins over that file.
           REDIS_PASSWORD: ""
+          # Every /api/superadmin route needs a 2FA-verified token, so the check enrols TOTP
+          # for this job's throwaway superadmin and signs in with a code. All six superadmin
+          # probes answered 403 without it (shard 0, 2026-12-13).
+          RUNTIME_CHECK_ENROL_SUPERADMIN_TOTP: "true"
           CONFIG_ENCRYPTION_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"  # pragma: allowlist secret
           CONFIG_SALT: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"  # pragma: allowlist secret
           SECURITY_JWT_SECRET: "ci-test-secret-key-minimum-32-characters-long"  # pragma: allowlist secret
