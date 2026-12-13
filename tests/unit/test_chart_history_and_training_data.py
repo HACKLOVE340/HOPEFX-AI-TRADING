@@ -271,22 +271,27 @@ def test_training_refuses_out_of_order_timestamps():
         _assert_price_history_is_plausible(df, "synthetic")
 
 
-def test_integrity_check_does_not_apply_the_xau_absolute_band():
+def test_integrity_check_does_not_apply_the_xau_absolute_band(caplog):
     """A genuine 2001 gold print (~$270) must not be refused by the XAU band
     ($500-$10,000) that validate_ohlcv applies to live XAUUSD data."""
     from ml.train_advanced import _assert_price_history_is_plausible
 
     df = _ohlc_frame(base=270.0)
-    _assert_price_history_is_plausible(df, "synthetic")  # must not raise
+    _assert_price_history_is_plausible(df, "synthetic")
+
+    assert "Price history sanity: synthetic" not in caplog.text
 
 
-def test_integrity_gate_respects_the_deliberate_override(monkeypatch):
+def test_integrity_gate_respects_the_deliberate_override(monkeypatch, caplog):
     from ml.train_advanced import _assert_price_history_is_plausible
 
     df = _ohlc_frame()
     df.iloc[300, df.columns.get_loc("high")] = df.iloc[300]["low"] - 5.0
     monkeypatch.setenv("TRAIN_ALLOW_CORRUPT_HISTORY", "true")
-    _assert_price_history_is_plausible(df, "synthetic")  # must not raise
+    _assert_price_history_is_plausible(df, "synthetic")
+
+    assert "TRAIN_ALLOW_CORRUPT_HISTORY set" in caplog.text
+    assert "Refusing to train" not in caplog.text
 
 
 def test_an_isolated_bad_print_only_warns(caplog):
