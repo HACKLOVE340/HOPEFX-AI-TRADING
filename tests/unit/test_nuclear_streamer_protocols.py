@@ -24,7 +24,6 @@ import json
 import os
 import time
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -73,7 +72,12 @@ def _streamer():
 
     s = NuclearStreamer(prometheus_port=0)
     s._running = True
-    s.process_tick = AsyncMock()
+    s.delivered_ticks = []
+
+    async def collect_tick(price, timestamp, source):
+        s.delivered_ticks.append((price, timestamp, source))
+
+    s.process_tick = collect_tick
     s._finnhub_key = "fh-key"
     s._twelve_key = "td-key"
     s._polygon_key = "pg-key"
@@ -127,9 +131,9 @@ async def test_finnhub_trade_frame_delivers_each_priced_trade_in_seconds(wire):
     ]
     wire(s, frames)
     await s._finnhub_stream()
-    assert s.process_tick.await_args_list == [
-        ((2340.5, 1_700_000_000.0, "finnhub"),),
-        ((2342.25, 1_700_000_002.5, "finnhub"),),
+    assert s.delivered_ticks == [
+        (2340.5, 1_700_000_000.0, "finnhub"),
+        (2342.25, 1_700_000_002.5, "finnhub"),
     ]
 
 
@@ -138,7 +142,7 @@ async def test_finnhub_trade_frame_with_no_data_delivers_nothing(wire):
     s = _streamer()
     wire(s, [_json({"type": "hello"}), _json({"type": "trade"})])
     await s._finnhub_stream()
-    s.process_tick.assert_not_awaited()
+    assert s.delivered_ticks == []
 
 
 @pytest.mark.asyncio
@@ -154,7 +158,7 @@ async def test_finnhub_ignores_unknown_message_types(wire):
     s = _streamer()
     wire(s, [_json({"type": "hello"}), _json({"type": "news", "x": 1})])
     await s._finnhub_stream()
-    s.process_tick.assert_not_awaited()
+    assert s.delivered_ticks == []
 
 
 @pytest.mark.asyncio
@@ -196,7 +200,7 @@ async def test_twelve_data_millisecond_timestamp_is_normalised_to_seconds(wire):
         ],
     )
     await s._twelve_stream()
-    s.process_tick.assert_awaited_once_with(2350.1, 1_700_000_000.0, "twelvedata")
+    assert s.delivered_ticks == [(2350.1, 1_700_000_000.0, "twelvedata")]
 
 
 @pytest.mark.asyncio
@@ -204,7 +208,7 @@ async def test_twelve_data_second_timestamp_is_used_as_is(wire):
     s = _streamer()
     wire(s, [_json({"event": "price", "price": 2351.0, "timestamp": 1_700_000_000})])
     await s._twelve_stream()
-    s.process_tick.assert_awaited_once_with(2351.0, 1_700_000_000.0, "twelvedata")
+    assert s.delivered_ticks == [(2351.0, 1_700_000_000.0, "twelvedata")]
 
 
 @pytest.mark.asyncio
@@ -213,7 +217,7 @@ async def test_twelve_data_naive_iso_timestamp_is_read_as_utc(wire):
     wire(s, [_json({"event": "price", "price": 2352.0, "timestamp": "2026-10-27T10:00:00"})])
     await s._twelve_stream()
     expected = datetime(2026, 10, 27, 10, 0, 0, tzinfo=timezone.utc).timestamp()
-    ((_, ts, _),) = [c.args for c in s.process_tick.await_args_list]
+    ((_, ts, _),) = s.delivered_ticks
     assert ts == pytest.approx(expected)
 
 
@@ -223,7 +227,7 @@ async def test_twelve_data_aware_iso_timestamp_keeps_its_offset(wire):
     wire(s, [_json({"event": "price", "price": 2352.0, "timestamp": "2026-10-27T11:00:00+01:00"})])
     await s._twelve_stream()
     expected = datetime(2026, 10, 27, 10, 0, 0, tzinfo=timezone.utc).timestamp()
-    ((_, ts, _),) = [c.args for c in s.process_tick.await_args_list]
+    ((_, ts, _),) = s.delivered_ticks
     assert ts == pytest.approx(expected)
 
 
@@ -233,7 +237,7 @@ async def test_twelve_data_unparseable_timestamp_falls_back_to_now(wire):
     before = time.time()
     wire(s, [_json({"event": "price", "price": 2353.0, "timestamp": "not-a-time"})])
     await s._twelve_stream()
-    ((_, ts, _),) = [c.args for c in s.process_tick.await_args_list]
+    ((_, ts, _),) = s.delivered_ticks
     assert before <= ts <= time.time()
 
 
@@ -248,7 +252,7 @@ async def test_twelve_data_price_without_price_or_timestamp_is_skipped(wire):
         ],
     )
     await s._twelve_stream()
-    s.process_tick.assert_not_awaited()
+    assert s.delivered_ticks == []
 
 
 @pytest.mark.asyncio
@@ -256,7 +260,7 @@ async def test_twelve_data_heartbeat_is_accepted_without_a_tick(wire):
     s = _streamer()
     wire(s, [_json({"event": "heartbeat"})])
     await s._twelve_stream()
-    s.process_tick.assert_not_awaited()
+    assert s.delivered_ticks == []
 
 
 @pytest.mark.asyncio
@@ -309,7 +313,7 @@ async def test_polygon_quote_is_the_mid_price_when_bid_and_ask_are_present(wire)
     s = _streamer()
     wire(s, _polygon_frames(_json([{"ev": "C", "b": 2340.0, "a": 2342.0, "t": 1_700_000_000_000}])))
     await s._polygon_stream()
-    s.process_tick.assert_awaited_once_with(2341.0, 1_700_000_000.0, "polygon")
+    assert s.delivered_ticks == [(2341.0, 1_700_000_000.0, "polygon")]
 
 
 @pytest.mark.asyncio
@@ -317,7 +321,7 @@ async def test_polygon_quote_uses_the_ask_when_there_is_no_bid(wire):
     s = _streamer()
     wire(s, _polygon_frames(_json([{"ev": "C", "a": 2343.0, "t": 1_700_000_000_000}])))
     await s._polygon_stream()
-    s.process_tick.assert_awaited_once_with(2343.0, 1_700_000_000.0, "polygon")
+    assert s.delivered_ticks == [(2343.0, 1_700_000_000.0, "polygon")]
 
 
 @pytest.mark.asyncio
@@ -331,7 +335,7 @@ async def test_polygon_quote_without_an_ask_or_a_time_is_skipped(wire):
         ),
     )
     await s._polygon_stream()
-    s.process_tick.assert_not_awaited()
+    assert s.delivered_ticks == []
 
 
 @pytest.mark.asyncio
@@ -339,7 +343,7 @@ async def test_polygon_single_object_frame_is_treated_as_a_one_item_batch(wire):
     s = _streamer()
     wire(s, _polygon_frames(_json({"ev": "C", "a": 2345.0, "t": 1_700_000_000_000})))
     await s._polygon_stream()
-    s.process_tick.assert_awaited_once_with(2345.0, 1_700_000_000.0, "polygon")
+    assert s.delivered_ticks == [(2345.0, 1_700_000_000.0, "polygon")]
 
 
 @pytest.mark.asyncio
@@ -347,7 +351,7 @@ async def test_polygon_status_events_are_not_ticks(wire):
     s = _streamer()
     wire(s, _polygon_frames(_json([{"ev": "status", "status": "ok"}])))
     await s._polygon_stream()
-    s.process_tick.assert_not_awaited()
+    assert s.delivered_ticks == []
 
 
 @pytest.mark.asyncio

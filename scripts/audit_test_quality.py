@@ -187,6 +187,17 @@ def _has_assert(body_node: ast.AST, helpers: set[str] | None = None) -> bool:
             name = getattr(f, "attr", None) or getattr(f, "id", "")
             if helpers and isinstance(f, ast.Name) and name in helpers:
                 return True
+            # unittest.TestCase's rich assertion API is broader than the few
+            # legacy spellings below (assertIsNone, assertIn, assertRaisesRegex,
+            # etc.). Count calls on the test instance as assertions, without
+            # treating arbitrary mock.assert_* calls as behavioral checks.
+            if (
+                isinstance(f, ast.Attribute)
+                and f.attr.startswith("assert")
+                and isinstance(f.value, ast.Name)
+                and f.value.id == "self"
+            ):
+                return True
             if name in (
                 "fail",
                 "raises",
@@ -772,6 +783,15 @@ def _answer(r, status):
 
 def test_delegates_its_check():
     _answer(get("/health"), 200)
+""",
+        "VACUOUS",
+        False,
+    ),
+    "unittest_testcase_assertion_counts": (
+        """
+class TestExample(unittest.TestCase):
+    def test_assertion_method_is_not_vacuous(self):
+        self.assertIsNone(result.value)
 """,
         "VACUOUS",
         False,

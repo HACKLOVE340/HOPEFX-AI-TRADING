@@ -30,7 +30,6 @@
   "tests/unit/test_action_dispatcher.py": 3,
   "tests/unit/test_action_journal_install_is_retried.py": 1,
   "tests/unit/test_advanced_ai_is_superseded.py": 1,
-  "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
   "tests/unit/test_agent_scaler_budget_recovery.py": 3,
   "tests/unit/test_ai_cache.py": 1,
@@ -41,10 +40,8 @@
   "tests/unit/test_anatomy_drilldown_join.py": 1,
   "tests/unit/test_api.py": 1,
   "tests/unit/test_api_exception_leak_fixes.py": 7,
-  "tests/unit/test_approval_db_adapter.py": 1,
   "tests/unit/test_authorized_scan_is_mounted_in_production.py": 1,
   "tests/unit/test_auto_heal_github_pr.py": 4,
-  "tests/unit/test_auto_rollback_strategies.py": 2,
   "tests/unit/test_background_task_references_only_fall.py": 1,
   "tests/unit/test_backtest_cannot_see_the_future.py": 1,
   "tests/unit/test_backtesting_ext.py": 1,
@@ -73,7 +70,7 @@
   "tests/unit/test_change_record_gate_injections.py": 1,
   "tests/unit/test_chaos.py": 5,
   "tests/unit/test_chart_analysis.py": 1,
-  "tests/unit/test_chart_history_and_training_data.py": 3,
+  "tests/unit/test_chart_history_and_training_data.py": 1,
   "tests/unit/test_chart_shared_scaling.py": 1,
   "tests/unit/test_chat_is_fast_on_a_slow_local_model.py": 2,
   "tests/unit/test_chip_spacing_token.py": 1,
@@ -145,7 +142,7 @@
   "tests/unit/test_dev_bootstrap_enrols_the_superadmin_totp.py": 1,
   "tests/unit/test_devices_operative_api.py": 1,
   "tests/unit/test_disaster_recovery.py": 1,
-  "tests/unit/test_distributed_approval_credentials.py": 9,
+  "tests/unit/test_distributed_approval_credentials.py": 3,
   "tests/unit/test_drift_guard_watches_scored_features.py": 2,
   "tests/unit/test_dynamic_registry_is_memory_only.py": 1,
   "tests/unit/test_email_env_names_match_reader.py": 1,
@@ -168,12 +165,12 @@
   "tests/unit/test_execution_modules.py": 10,
   "tests/unit/test_execution_redis_state.py": 7,
   "tests/unit/test_execution_sl_tp_monitor.py": 6,
-  "tests/unit/test_execution_slippage_estimates.py": 19,
+  "tests/unit/test_execution_slippage_estimates.py": 3,
   "tests/unit/test_execution_wiring.py": 12,
   "tests/unit/test_experiment_lineage.py": 1,
   "tests/unit/test_fill_tracker.py": 2,
   "tests/unit/test_fill_wiring.py": 4,
-  "tests/unit/test_finance_foundation.py": 18,
+  "tests/unit/test_finance_foundation.py": 1,
   "tests/unit/test_fix_cfg_data_dictionary_resolves.py": 1,
   "tests/unit/test_fix_message_rate_limits.py": 2,
   "tests/unit/test_fix_router_has_a_risk_gate.py": 1,
@@ -218,7 +215,7 @@
   "tests/unit/test_kill_switch_routes_say_when_they_failed.py": 1,
   "tests/unit/test_kill_switch_stops_the_ai.py": 4,
   "tests/unit/test_langfuse_observability.py": 1,
-  "tests/unit/test_ledger_outbox_delivery.py": 3,
+  "tests/unit/test_ledger_outbox_delivery.py": 1,
   "tests/unit/test_live_feed_starts_and_keys_take_effect.py": 2,
   "tests/unit/test_live_safe_threshold.py": 7,
   "tests/unit/test_lockfile_marker_propagation.py": 1,
@@ -268,13 +265,11 @@
   "tests/unit/test_model_accuracy_assertion.py": 5,
   "tests/unit/test_model_card.py": 1,
   "tests/unit/test_model_output_cannot_leak_credentials.py": 3,
-  "tests/unit/test_model_promotion_metric_bounds.py": 8,
-  "tests/unit/test_model_provenance_whole_bars.py": 2,
   "tests/unit/test_model_quality_gate_is_wired.py": 1,
   "tests/unit/test_model_registry_and_wiring.py": 1,
   "tests/unit/test_model_registry_gates.py": 2,
   "tests/unit/test_model_registry_shadow_loading.py": 1,
-  "tests/unit/test_model_registry_symbol_bundle.py": 4,
+  "tests/unit/test_model_registry_symbol_bundle.py": 2,
   "tests/unit/test_monetization_ownership.py": 4,
   "tests/unit/test_money_rounds_to_cents_never_truncates.py": 2,
   "tests/unit/test_monte_carlo.py": 1,
@@ -294,14 +289,12 @@
   "tests/unit/test_no_stdlib_package_shadowing.py": 1,
   "tests/unit/test_notifications.py": 3,
   "tests/unit/test_nuclear_streamer.py": 8,
-  "tests/unit/test_nuclear_streamer_protocols.py": 16,
   "tests/unit/test_nuclear_supervisor_rl.py": 13,
   "tests/unit/test_nuclear_ws_server.py": 2,
   "tests/unit/test_oanda_paper_clock_full.py": 3,
   "tests/unit/test_ohlc_clamp_and_clean_window.py": 1,
   "tests/unit/test_oms_comprehensive.py": 3,
   "tests/unit/test_online_learning.py": 2,
-  "tests/unit/test_oos_skill_probability_bounds.py": 2,
   "tests/unit/test_operative_journal_path_is_writable_in_deployments.py": 1,
   "tests/unit/test_orchestrator_symbol_isolation.py": 1,
   "tests/unit/test_order_contamination_pairs.py": 1,
@@ -314,7 +307,6 @@
   "tests/unit/test_order_route_gate_matrix.py": 1,
   "tests/unit/test_outbox_idempotency_key_unique_migration.py": 1,
   "tests/unit/test_outbox_relay_against_a_real_db.py": 1,
-  "tests/unit/test_package_model_bundle.py": 4,
   "tests/unit/test_paper_runner.py": 1,
   "tests/unit/test_paper_runner_loop_paths.py": 7,
   "tests/unit/test_paper_runner_signal_paths.py": 3,
@@ -350,10 +342,7 @@
   "tests/unit/test_quickfix_marker_skips_apple_silicon.py": 1,
   "tests/unit/test_quickstart_flow.py": 1,
   "tests/unit/test_quote_mid_price_and_spread.py": 2,
-  "tests/unit/test_read_pool.py": 1,
-  "tests/unit/test_read_runtime_proof.py": 1,
   "tests/unit/test_readiness_probes_target_ready.py": 1,
-  "tests/unit/test_real_backup_restore_cycle.py": 5,
   "tests/unit/test_reconciliation_integration.py": 2,
   "tests/unit/test_reconciliation_loop_and_records.py": 1,
   "tests/unit/test_redis_client_pipeline_and_lua.py": 1,
@@ -369,15 +358,13 @@
   "tests/unit/test_retrain_horizon5_data_source_and_output.py": 1,
   "tests/unit/test_retrain_workflow_checks_its_own_output.py": 1,
   "tests/unit/test_retry_policy.py": 5,
-  "tests/unit/test_risk.py": 1,
   "tests/unit/test_risk_alert_task_is_held.py": 1,
   "tests/unit/test_risk_assessment_reports_unmeasured.py": 1,
-  "tests/unit/test_risk_calculations.py": 2,
-  "tests/unit/test_risk_circuit_breakers.py": 14,
-  "tests/unit/test_risk_enforcement_routes.py": 10,
+  "tests/unit/test_risk_calculations.py": 1,
+  "tests/unit/test_risk_circuit_breakers.py": 7,
+  "tests/unit/test_risk_enforcement_routes.py": 3,
   "tests/unit/test_risk_fia_compliance.py": 1,
   "tests/unit/test_risk_lookahead_guard.py": 2,
-  "tests/unit/test_risk_manager_position_size_fails_closed.py": 1,
   "tests/unit/test_risk_manager_shim.py": 5,
   "tests/unit/test_risk_notification_extended.py": 12,
   "tests/unit/test_risk_orchestrator_record_defaults.py": 4,
@@ -400,8 +387,7 @@
   "tests/unit/test_sentry_wiring.py": 2,
   "tests/unit/test_setup_docs_name_a_working_env_generator.py": 1,
   "tests/unit/test_setup_py_metadata.py": 1,
-  "tests/unit/test_shared_paper_execution_truth.py": 4,
-  "tests/unit/test_shared_paper_tick_bridge.py": 6,
+  "tests/unit/test_shared_paper_tick_bridge.py": 2,
   "tests/unit/test_shared_rl_candidate_lifecycle.py": 1,
   "tests/unit/test_shared_state_integrity.py": 1,
   "tests/unit/test_sharpe_circuit_breaker.py": 8,
@@ -415,13 +401,12 @@
   "tests/unit/test_soupsieve_floor_is_installable.py": 1,
   "tests/unit/test_spec_document_structure.py": 1,
   "tests/unit/test_stack_dump_signal.py": 1,
-  "tests/unit/test_stage_completion.py": 22,
+  "tests/unit/test_stage_completion.py": 2,
   "tests/unit/test_startup_factories.py": 1,
   "tests/unit/test_startup_helpers_contracts.py": 4,
   "tests/unit/test_statistical_evidence_report.py": 1,
   "tests/unit/test_step_up_authorization_is_bound_per_action.py": 5,
   "tests/unit/test_strategy_manager.py": 2,
-  "tests/unit/test_strategy_profit_factor_json.py": 2,
   "tests/unit/test_stream_publisher_paths.py": 4,
   "tests/unit/test_stripe_webhook_handlers_do_the_work.py": 1,
   "tests/unit/test_superadmin.py": 13,
@@ -444,7 +429,7 @@
   "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 1,
   "tests/unit/test_tick_feed.py": 3,
   "tests/unit/test_trade_executor_comprehensive.py": 1,
-  "tests/unit/test_trade_executor_ledger_integration.py": 3,
+  "tests/unit/test_trade_executor_ledger_integration.py": 2,
   "tests/unit/test_trading_auth.py": 1,
   "tests/unit/test_trading_ml_outcome_handoff.py": 2,
   "tests/unit/test_train_advanced.py": 3,
@@ -475,14 +460,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 287,
-  "NO-PRODUCTION": 98,
+  "MOCK-ONLY": 276,
+  "NO-PRODUCTION": 97,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 668
+  "VACUOUS": 544
  },
  "findings": [
   {
@@ -514,39 +499,12 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_advanced_predictor.py",
-   "kind": "VACUOUS",
-   "line": 175,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_update_exception_does_not_raise(self, monkeypatch):",
-   "test": "test_update_exception_does_not_raise"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_alert_engine.py",
    "kind": "VACUOUS",
    "line": 483,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_handler(trigger):",
    "test": "test_handler"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_approval_db_adapter.py",
-   "kind": "VACUOUS",
-   "line": 70,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_outside_production_nothing_is_required(self, monkeypatch):",
-   "test": "test_outside_production_nothing_is_required"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_auto_rollback_strategies.py",
-   "kind": "VACUOUS",
-   "line": 89,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_soft_rollback_leaves_a_closed_broker_breaker_alone(sandbox, monkeypatch: pytest.MonkeyPatch) -> None:",
-   "test": "test_soft_rollback_leaves_a_closed_broker_breaker_alone"
   },
   {
    "extra": {},
@@ -804,25 +762,7 @@
    "extra": {},
    "file": "tests/unit/test_chart_history_and_training_data.py",
    "kind": "VACUOUS",
-   "line": 274,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_integrity_check_does_not_apply_the_xau_absolute_band():",
-   "test": "test_integrity_check_does_not_apply_the_xau_absolute_band"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chart_history_and_training_data.py",
-   "kind": "VACUOUS",
-   "line": 283,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_integrity_gate_respects_the_deliberate_override(monkeypatch):",
-   "test": "test_integrity_gate_respects_the_deliberate_override"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chart_history_and_training_data.py",
-   "kind": "VACUOUS",
-   "line": 307,
+   "line": 312,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_the_gate_can_be_overridden_deliberately(monkeypatch):",
    "test": "test_the_gate_can_be_overridden_deliberately"
@@ -1801,60 +1741,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_distributed_approval_credentials.py",
-   "kind": "VACUOUS",
-   "line": 143,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_consume_approval_returns_none_when_not_found(self) -> None:",
-   "test": "test_consume_approval_returns_none_when_not_found"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_distributed_approval_credentials.py",
-   "kind": "VACUOUS",
-   "line": 152,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_consume_approval_returns_none_for_wrong_operator(self) -> None:",
-   "test": "test_consume_approval_returns_none_for_wrong_operator"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_distributed_approval_credentials.py",
-   "kind": "VACUOUS",
-   "line": 166,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_consume_approval_second_worker_gets_none(self) -> None:",
-   "test": "test_consume_approval_second_worker_gets_none"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_distributed_approval_credentials.py",
-   "kind": "VACUOUS",
-   "line": 226,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_revoked_set_loaded_from_configstore(self) -> None:",
-   "test": "test_revoked_set_loaded_from_configstore"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_distributed_approval_credentials.py",
-   "kind": "VACUOUS",
-   "line": 264,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_revocation_persisted(self) -> None:",
-   "test": "test_revocation_persisted"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_distributed_approval_credentials.py",
-   "kind": "VACUOUS",
-   "line": 279,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_audit_append_persisted(self) -> None:",
-   "test": "test_audit_append_persisted"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_drift_guard_watches_scored_features.py",
    "kind": "VACUOUS",
    "line": 183,
@@ -2316,109 +2202,10 @@
    "extra": {},
    "file": "tests/unit/test_execution_slippage_estimates.py",
    "kind": "VACUOUS",
-   "line": 449,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_alpha_extraction_bps(self):",
-   "test": "test_alpha_extraction_bps"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 498,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_accumulate_tick(self):",
-   "test": "test_accumulate_tick"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 569,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_record_fill_unknown_order_logs"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 605,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_update_market_data"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 647,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_cost_callback_fired_on_expensive_trade"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 916,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_save_order_no_id_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 925,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_save_order_connection_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 944,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_remove_order_connection_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 994,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_save_position_no_symbol_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 1470,
+   "line": 1501,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_close_position_zero_qty_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 1477,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_close_position_broker_error_retries"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "VACUOUS",
-   "line": 1500,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_on_task_done_non_crash"
   },
   {
    "extra": {},
@@ -2482,159 +2269,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_sync_fills_passes_last_id_to_client():",
    "test": "test_sync_fills_passes_last_id_to_client"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 66,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_create_unbalanced_transaction_fails(self) -> None:",
-   "test": "test_create_unbalanced_transaction_fails"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 121,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_currency_mismatch_blocks_balance(self) -> None:",
-   "test": "test_currency_mismatch_blocks_balance"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 187,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_missing_idempotency_key_rejected(self) -> None:",
-   "test": "test_missing_idempotency_key_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 203,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_empty_idempotency_key_rejected(self) -> None:",
-   "test": "test_empty_idempotency_key_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 323,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_is_decision_valid_not_found(self) -> None:",
-   "test": "test_is_decision_valid_not_found"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 328,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_is_decision_valid_expired(self) -> None:",
-   "test": "test_is_decision_valid_expired"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 344,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_is_decision_valid_rejected(self) -> None:",
-   "test": "test_is_decision_valid_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 383,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_record_invalid_event_type(self) -> None:",
-   "test": "test_record_invalid_event_type"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 501,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_strategy_invalid_transition(self) -> None:",
-   "test": "test_strategy_invalid_transition"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 553,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_terminal_state_rejects_transition(self) -> None:",
-   "test": "test_terminal_state_rejects_transition"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 571,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_stale_current_state_rejected(self) -> None:",
-   "test": "test_stale_current_state_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 598,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_get_current_status_none_when_no_record(self) -> None:",
-   "test": "test_get_current_status_none_when_no_record"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 605,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_get_allowed_transitions(self) -> None:",
-   "test": "test_get_allowed_transitions"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 614,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_unknown_component_type(self) -> None:",
-   "test": "test_unknown_component_type"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 847,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_enforce_with_gatekeeper_reject(self) -> None:",
-   "test": "test_enforce_with_gatekeeper_reject"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 867,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_enforce_with_risk_manager_reject(self) -> None:",
-   "test": "test_enforce_with_risk_manager_reject"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_finance_foundation.py",
-   "kind": "VACUOUS",
-   "line": 954,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_invalid_transition_rejected(self) -> None:",
-   "test": "test_invalid_transition_rejected"
   },
   {
    "extra": {},
@@ -3148,24 +2782,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_flush_no_error(self):",
    "test": "test_flush_no_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ledger_outbox_delivery.py",
-   "kind": "VACUOUS",
-   "line": 236,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_reversal_nonexistent_transaction_raises(self) -> None:",
-   "test": "test_reversal_nonexistent_transaction_raises"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ledger_outbox_delivery.py",
-   "kind": "VACUOUS",
-   "line": 370,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_retry_dead_letter_nonexistent(self) -> None:",
-   "test": "test_retry_dead_letter_nonexistent"
   },
   {
    "extra": {},
@@ -3799,120 +3415,12 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 24,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_invalid_p_values_are_refused(self) -> None:",
-   "test": "test_invalid_p_values_are_refused"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 31,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_non_boolean_sharpe_verdict_is_refused(self) -> None:",
-   "test": "test_non_boolean_sharpe_verdict_is_refused"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 39,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_registration_does_not_turn_false_text_into_true(self) -> None:",
-   "test": "test_registration_does_not_turn_false_text_into_true"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 46,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_bootstrap_does_not_turn_false_text_into_true(self) -> None:",
-   "test": "test_bootstrap_does_not_turn_false_text_into_true"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 55,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_non_finite_accuracy_is_refused(self) -> None:",
-   "test": "test_non_finite_accuracy_is_refused"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 60,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_promotion_refuses_nan_p_value_before_activation(self) -> None:",
-   "test": "test_promotion_refuses_nan_p_value_before_activation"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 83,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_invalid_configured_thresholds_fail_closed(self) -> None:",
-   "test": "test_invalid_configured_thresholds_fail_closed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_promotion_metric_bounds.py",
-   "kind": "VACUOUS",
-   "line": 95,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_future_training_data_is_not_fresh(self) -> None:",
-   "test": "test_future_training_data_is_not_fresh"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_provenance_whole_bars.py",
-   "kind": "VACUOUS",
-   "line": 21,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_registration_refuses_fractional_or_boolean_provenance(self) -> None:",
-   "test": "test_registration_refuses_fractional_or_boolean_provenance"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_provenance_whole_bars.py",
-   "kind": "VACUOUS",
-   "line": 36,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_manifest_check_refuses_fractional_or_nonfinite_timeframe(self) -> None:",
-   "test": "test_manifest_check_refuses_fractional_or_nonfinite_timeframe"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_model_quality_gate_is_wired.py",
    "kind": "VACUOUS",
    "line": 269,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_with_blocking_disabled_an_unevaluable_snapshot_does_not_raise(self, monkeypatch) -> None:",
    "test": "test_with_blocking_disabled_an_unevaluable_snapshot_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_registry_symbol_bundle.py",
-   "kind": "VACUOUS",
-   "line": 65,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_lookup_refuses_a_mapping_whose_entry_does_not_claim_symbol(self) -> None:",
-   "test": "test_lookup_refuses_a_mapping_whose_entry_does_not_claim_symbol"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_model_registry_symbol_bundle.py",
-   "kind": "VACUOUS",
-   "line": 72,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_symlink_creation_failure_is_reported_as_refusal(self) -> None:",
-   "test": "test_symlink_creation_failure_is_reported_as_refusal"
   },
   {
    "extra": {},
@@ -4204,105 +3712,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 137,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_finnhub_trade_frame_with_no_data_delivers_nothing"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 153,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_finnhub_ignores_unknown_message_types"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 189,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_twelve_data_millisecond_timestamp_is_normalised_to_seconds"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 203,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_twelve_data_second_timestamp_is_used_as_is"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 241,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_twelve_data_price_without_price_or_timestamp_is_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 255,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_twelve_data_heartbeat_is_accepted_without_a_tick"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 308,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_polygon_quote_is_the_mid_price_when_bid_and_ask_are_present"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 316,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_polygon_quote_uses_the_ask_when_there_is_no_bid"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 324,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_polygon_quote_without_an_ask_or_a_time_is_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 338,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_polygon_single_object_frame_is_treated_as_a_one_item_batch"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "VACUOUS",
-   "line": 346,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_polygon_status_events_are_not_ticks"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_nuclear_supervisor_rl.py",
    "kind": "VACUOUS",
    "line": 431,
@@ -4474,24 +3883,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_oos_skill_probability_bounds.py",
-   "kind": "VACUOUS",
-   "line": 11,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_rejects_accuracy_above_one(self) -> None:",
-   "test": "test_rejects_accuracy_above_one"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_oos_skill_probability_bounds.py",
-   "kind": "VACUOUS",
-   "line": 18,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_rejects_auc_lower_bound_above_one(self) -> None:",
-   "test": "test_rejects_auc_lower_bound_above_one"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_order_enums_and_broker_registry.py",
    "kind": "VACUOUS",
    "line": 197,
@@ -4561,42 +3952,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_no_session_factory_is_a_quiet_no_op(self, monkeypatch) -> None:",
    "test": "test_no_session_factory_is_a_quiet_no_op"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_package_model_bundle.py",
-   "kind": "VACUOUS",
-   "line": 116,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_archive_refuses_tampered_model_artifact(self) -> None:",
-   "test": "test_archive_refuses_tampered_model_artifact"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_package_model_bundle.py",
-   "kind": "VACUOUS",
-   "line": 131,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_archive_refuses_symlinked_candidate_artifacts(self) -> None:",
-   "test": "test_archive_refuses_symlinked_candidate_artifacts"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_package_model_bundle.py",
-   "kind": "VACUOUS",
-   "line": 151,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_archive_refuses_noncanonical_run_and_commit_identity(self) -> None:",
-   "test": "test_archive_refuses_noncanonical_run_and_commit_identity"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_package_model_bundle.py",
-   "kind": "VACUOUS",
-   "line": 173,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_archive_refuses_unexpected_candidate_files(self) -> None:",
-   "test": "test_archive_refuses_unexpected_candidate_files"
   },
   {
    "extra": {},
@@ -4996,69 +4351,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_read_pool.py",
-   "kind": "VACUOUS",
-   "line": 94,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_shutdown_refuses_new_work(self):",
-   "test": "test_shutdown_refuses_new_work"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_read_runtime_proof.py",
-   "kind": "VACUOUS",
-   "line": 153,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_blank_operator_is_refused(self):",
-   "test": "test_blank_operator_is_refused"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_real_backup_restore_cycle.py",
-   "kind": "VACUOUS",
-   "line": 308,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_restore_refuses_missing_file(self) -> None:",
-   "test": "test_restore_refuses_missing_file"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_real_backup_restore_cycle.py",
-   "kind": "VACUOUS",
-   "line": 315,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_restore_refuses_empty_file(self) -> None:",
-   "test": "test_restore_refuses_empty_file"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_real_backup_restore_cycle.py",
-   "kind": "VACUOUS",
-   "line": 323,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_restore_refuses_truncated_gzip(self) -> None:",
-   "test": "test_restore_refuses_truncated_gzip"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_real_backup_restore_cycle.py",
-   "kind": "VACUOUS",
-   "line": 336,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_restore_refuses_non_gzip(self) -> None:",
-   "test": "test_restore_refuses_non_gzip"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_real_backup_restore_cycle.py",
-   "kind": "VACUOUS",
-   "line": 416,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_verify_restore_unknown_scenario(self) -> None:",
-   "test": "test_verify_restore_unknown_scenario"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_reconciliation_integration.py",
    "kind": "VACUOUS",
    "line": 184,
@@ -5140,15 +4432,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_risk.py",
-   "kind": "VACUOUS",
-   "line": 118,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_max_drawdown_pause(self):",
-   "test": "test_max_drawdown_pause"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_risk_alert_task_is_held.py",
    "kind": "VACUOUS",
    "line": 118,
@@ -5167,78 +4450,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_risk_calculations.py",
-   "kind": "VACUOUS",
-   "line": 30,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_max_drawdown_pause(self):",
-   "test": "test_max_drawdown_pause"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_circuit_breakers.py",
-   "kind": "VACUOUS",
-   "line": 357,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_no_positions_exits_early"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_circuit_breakers.py",
-   "kind": "VACUOUS",
-   "line": 365,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_close_position_exception_continues"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_circuit_breakers.py",
-   "kind": "VACUOUS",
-   "line": 439,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_cancel_all_orders_exception_does_not_propagate(self):",
-   "test": "test_cancel_all_orders_exception_does_not_propagate"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_circuit_breakers.py",
-   "kind": "VACUOUS",
-   "line": 461,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_persist_state_redis_exception_no_crash(self):",
-   "test": "test_persist_state_redis_exception_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_circuit_breakers.py",
-   "kind": "VACUOUS",
-   "line": 622,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_callback_exception_does_not_propagate"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_circuit_breakers.py",
-   "kind": "VACUOUS",
-   "line": 797,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_no_alert_engine_no_crash(self):",
-   "test": "test_no_alert_engine_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_circuit_breakers.py",
-   "kind": "VACUOUS",
-   "line": 805,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_import_error_no_crash(self):",
-   "test": "test_import_error_no_crash"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_risk_enforcement_routes.py",
    "kind": "VACUOUS",
    "line": 49,
@@ -5254,69 +4465,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_trading_paused_inactive_passes(self) -> None:",
    "test": "test_trading_paused_inactive_passes"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_enforcement_routes.py",
-   "kind": "VACUOUS",
-   "line": 179,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_enforce_pre_trade_gates_safe_blocked(self) -> None:",
-   "test": "test_enforce_pre_trade_gates_safe_blocked"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_enforcement_routes.py",
-   "kind": "VACUOUS",
-   "line": 290,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_gateway_enforcement_wired_in_source(self) -> None:",
-   "test": "test_gateway_enforcement_wired_in_source"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_enforcement_routes.py",
-   "kind": "VACUOUS",
-   "line": 365,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_oco_enforcement_wired(self) -> None:",
-   "test": "test_oco_enforcement_wired"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_enforcement_routes.py",
-   "kind": "VACUOUS",
-   "line": 371,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_all_three_advanced_orders_have_enforcement(self) -> None:",
-   "test": "test_all_three_advanced_orders_have_enforcement"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_enforcement_routes.py",
-   "kind": "VACUOUS",
-   "line": 385,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_all_route_modules_import_enforcement(self) -> None:",
-   "test": "test_all_route_modules_import_enforcement"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_enforcement_routes.py",
-   "kind": "VACUOUS",
-   "line": 402,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_trading_py_has_equivalent_gates(self) -> None:",
-   "test": "test_trading_py_has_equivalent_gates"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_enforcement_routes.py",
-   "kind": "VACUOUS",
-   "line": 411,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_graphql_has_equivalent_gates(self) -> None:",
-   "test": "test_graphql_has_equivalent_gates"
   },
   {
    "extra": {},
@@ -5680,78 +4828,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_shared_paper_execution_truth.py",
-   "kind": "VACUOUS",
-   "line": 87,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_unavailable_executor_never_fabricates_a_paper_fill(self):",
-   "test": "test_unavailable_executor_never_fabricates_a_paper_fill"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_shared_paper_execution_truth.py",
-   "kind": "VACUOUS",
-   "line": 106,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_execution_exception_never_fabricates_a_paper_fill(self):",
-   "test": "test_execution_exception_never_fabricates_a_paper_fill"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_shared_paper_execution_truth.py",
-   "kind": "VACUOUS",
-   "line": 133,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_malformed_fill_measurements_never_become_persisted_fills(self):",
-   "test": "test_malformed_fill_measurements_never_become_persisted_fills"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_shared_paper_execution_truth.py",
-   "kind": "VACUOUS",
-   "line": 142,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_missing_order_identity_is_unconfirmed(self):",
-   "test": "test_missing_order_identity_is_unconfirmed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_shared_paper_tick_bridge.py",
-   "kind": "VACUOUS",
-   "line": 101,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_seed_table_is_not_promoted_into_a_fresh_quote(self):",
-   "test": "test_seed_table_is_not_promoted_into_a_fresh_quote"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_shared_paper_tick_bridge.py",
-   "kind": "VACUOUS",
-   "line": 150,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_disconnected_multiworker_paper_startup_refuses(self):",
-   "test": "test_disconnected_multiworker_paper_startup_refuses"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_shared_paper_tick_bridge.py",
-   "kind": "VACUOUS",
-   "line": 311,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_invalid_falsy_source_timestamp_is_not_retimestamped(self):",
-   "test": "test_invalid_falsy_source_timestamp_is_not_retimestamped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_shared_paper_tick_bridge.py",
-   "kind": "VACUOUS",
-   "line": 418,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_direct_paper_tick_rejects_boolean_quote(self):",
-   "test": "test_direct_paper_tick_rejects_boolean_quote"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_sharpe_circuit_breaker.py",
    "kind": "VACUOUS",
    "line": 265,
@@ -5925,33 +5001,6 @@
    "extra": {},
    "file": "tests/unit/test_stage_completion.py",
    "kind": "VACUOUS",
-   "line": 119,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_first_processing_marks_consumed(self) -> None:",
-   "test": "test_first_processing_marks_consumed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 128,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_duplicate_skipped(self) -> None:",
-   "test": "test_duplicate_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 136,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_handler_failure_not_marked_consumed(self) -> None:",
-   "test": "test_handler_failure_not_marked_consumed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
    "line": 170,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_working_memory_does_not_require_verification(self) -> None:",
@@ -5961,163 +5010,10 @@
    "extra": {},
    "file": "tests/unit/test_stage_completion.py",
    "kind": "VACUOUS",
-   "line": 176,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_knowledge_memory_requires_verification(self) -> None:",
-   "test": "test_knowledge_memory_requires_verification"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 186,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_learning_memory_requires_verification(self) -> None:",
-   "test": "test_learning_memory_requires_verification"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 206,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_working_memory_not_shared(self) -> None:",
-   "test": "test_working_memory_not_shared"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 237,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_memory_manager_rejects_unverified_knowledge(self) -> None:",
-   "test": "test_memory_manager_rejects_unverified_knowledge"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
    "line": 281,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_redis_key_in_redteam_namespace_allowed(self) -> None:",
    "test": "test_redis_key_in_redteam_namespace_allowed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 287,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_redis_key_in_agent_namespace_rejected(self) -> None:",
-   "test": "test_redis_key_in_agent_namespace_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 296,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_redis_key_in_approval_namespace_rejected(self) -> None:",
-   "test": "test_redis_key_in_approval_namespace_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 305,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_redis_key_in_finance_namespace_rejected(self) -> None:",
-   "test": "test_redis_key_in_finance_namespace_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 314,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_assert_independent_redis_raises_on_forbidden(self) -> None:",
-   "test": "test_assert_independent_redis_raises_on_forbidden"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 453,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_slo_unknown_name_rejected(self) -> None:",
-   "test": "test_slo_unknown_name_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 487,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_dr_targets_have_rpo_rto(self) -> None:",
-   "test": "test_dr_targets_have_rpo_rto"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 495,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_dr_verify_restore_unknown_scenario(self) -> None:",
-   "test": "test_dr_verify_restore_unknown_scenario"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 502,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_dr_verify_restore_runs(self) -> None:",
-   "test": "test_dr_verify_restore_runs"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 533,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_config_validation_rejects_invalid_choice(self) -> None:",
-   "test": "test_config_validation_rejects_invalid_choice"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 550,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_config_validation_rejects_out_of_range(self) -> None:",
-   "test": "test_config_validation_rejects_out_of_range"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 587,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_config_audit(self) -> None:",
-   "test": "test_config_audit"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 595,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_config_unknown_key_rejected(self) -> None:",
-   "test": "test_config_unknown_key_rejected"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stage_completion.py",
-   "kind": "VACUOUS",
-   "line": 717,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_config_governs_trading_mode(self) -> None:",
-   "test": "test_config_governs_trading_mode"
   },
   {
    "extra": {},
@@ -6145,24 +5041,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_updating_an_unknown_strategy_is_a_no_op(self, manager):",
    "test": "test_updating_an_unknown_strategy_is_a_no_op"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_strategy_profit_factor_json.py",
-   "kind": "VACUOUS",
-   "line": 15,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_no_trades_have_no_measured_ratio(self) -> None:",
-   "test": "test_no_trades_have_no_measured_ratio"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_strategy_profit_factor_json.py",
-   "kind": "VACUOUS",
-   "line": 19,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_no_losses_report_missing_ratio_and_strict_json(self) -> None:",
-   "test": "test_no_losses_report_missing_ratio_and_strict_json"
   },
   {
    "extra": {},
@@ -6289,15 +5167,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_stop_when_not_started"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_trade_executor_ledger_integration.py",
-   "kind": "VACUOUS",
-   "line": 385,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_quantity_and_price_converted_to_decimal(self) -> None:",
-   "test": "test_quantity_and_price_converted_to_decimal"
   },
   {
    "extra": {},
@@ -8027,17 +6896,6 @@
    "extra": {
     "assertions": 1
    },
-   "file": "tests/unit/test_auto_rollback_strategies.py",
-   "kind": "MOCK-ONLY",
-   "line": 89,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "breaker.force_close.assert_not_called()",
-   "test": "test_soft_rollback_leaves_a_closed_broker_breaker_alone"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
    "file": "tests/unit/test_backtest_cannot_see_the_future.py",
    "kind": "MOCK-ONLY",
    "line": 121,
@@ -8975,62 +7833,7 @@
    },
    "file": "tests/unit/test_execution_slippage_estimates.py",
    "kind": "MOCK-ONLY",
-   "line": 906,
-   "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "r.set.assert_called_once()",
-   "test": "test_save_order_success"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "MOCK-ONLY",
-   "line": 916,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "r.set.assert_not_called()",
-   "test": "test_save_order_no_id_skipped"
-  },
-  {
-   "extra": {
-    "assertions": 2
-   },
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "MOCK-ONLY",
-   "line": 934,
-   "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "r.delete.assert_called_once()",
-   "test": "test_remove_order_success"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "MOCK-ONLY",
-   "line": 985,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "r.set.assert_called_once()",
-   "test": "test_save_position_success"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "MOCK-ONLY",
-   "line": 994,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "r.set.assert_not_called()",
-   "test": "test_save_position_no_symbol_skipped"
-  },
-  {
-   "extra": {
-    "assertions": 2
-   },
-   "file": "tests/unit/test_execution_slippage_estimates.py",
-   "kind": "MOCK-ONLY",
-   "line": 1017,
+   "line": 1048,
    "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "r.delete.assert_called_once()",
    "test": "test_remove_position_success"
@@ -9041,7 +7844,7 @@
    },
    "file": "tests/unit/test_execution_slippage_estimates.py",
    "kind": "MOCK-ONLY",
-   "line": 1470,
+   "line": 1501,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_order.assert_not_called()",
    "test": "test_close_position_zero_qty_skipped"
@@ -9952,61 +8755,6 @@
    "extra": {
     "assertions": 1
    },
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "MOCK-ONLY",
-   "line": 189,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "s.process_tick.assert_awaited_once_with(2350.1, 1700000000.0, 'twelvedata')",
-   "test": "test_twelve_data_millisecond_timestamp_is_normalised_to_seconds"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "MOCK-ONLY",
-   "line": 203,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "s.process_tick.assert_awaited_once_with(2351.0, 1700000000.0, 'twelvedata')",
-   "test": "test_twelve_data_second_timestamp_is_used_as_is"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "MOCK-ONLY",
-   "line": 308,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "s.process_tick.assert_awaited_once_with(2341.0, 1700000000.0, 'polygon')",
-   "test": "test_polygon_quote_is_the_mid_price_when_bid_and_ask_are_present"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "MOCK-ONLY",
-   "line": 316,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "s.process_tick.assert_awaited_once_with(2343.0, 1700000000.0, 'polygon')",
-   "test": "test_polygon_quote_uses_the_ask_when_there_is_no_bid"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_nuclear_streamer_protocols.py",
-   "kind": "MOCK-ONLY",
-   "line": 338,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "s.process_tick.assert_awaited_once_with(2345.0, 1700000000.0, 'polygon')",
-   "test": "test_polygon_single_object_frame_is_treated_as_a_one_item_batch"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
    "file": "tests/unit/test_nuclear_supervisor_rl.py",
    "kind": "MOCK-ONLY",
    "line": 431,
@@ -10467,13 +9215,13 @@
   },
   {
    "extra": {
-    "assertions": 1
+    "assertions": 3
    },
    "file": "tests/unit/test_risk_circuit_breakers.py",
    "kind": "MOCK-ONLY",
    "line": 357,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "broker.cancel_all_orders.assert_not_called()",
+   "note": "all 3 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "assert broker.get_positions.call_count == 2",
    "test": "test_no_positions_exits_early"
   },
   {
@@ -10482,7 +9230,7 @@
    },
    "file": "tests/unit/test_risk_circuit_breakers.py",
    "kind": "MOCK-ONLY",
-   "line": 382,
+   "line": 388,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert broker.cancel_all_orders.call_count >= 1",
    "test": "test_remaining_positions_triggers_broker_level_cancel"
@@ -10493,7 +9241,7 @@
    },
    "file": "tests/unit/test_risk_circuit_breakers.py",
    "kind": "MOCK-ONLY",
-   "line": 419,
+   "line": 425,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "ib_mock.reqGlobalCancel.assert_called_once()",
    "test": "test_ibkr_path_with_ib_object"
@@ -10504,7 +9252,7 @@
    },
    "file": "tests/unit/test_risk_circuit_breakers.py",
    "kind": "MOCK-ONLY",
-   "line": 429,
+   "line": 435,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.cancel_all_orders.assert_called()",
    "test": "test_ibkr_exception_falls_through_to_generic"
@@ -10515,7 +9263,7 @@
    },
    "file": "tests/unit/test_risk_circuit_breakers.py",
    "kind": "MOCK-ONLY",
-   "line": 453,
+   "line": 463,
    "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "redis_mock.hset.assert_called()",
    "test": "test_persist_state_with_redis"
@@ -10526,7 +9274,7 @@
    },
    "file": "tests/unit/test_risk_circuit_breakers.py",
    "kind": "MOCK-ONLY",
-   "line": 686,
+   "line": 709,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert call_count['n'] >= 1",
    "test": "test_monitoring_loop_handles_exception"
@@ -12198,20 +10946,6 @@
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "unittest",
    "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest"
-    ]
-   },
-   "file": "tests/unit/test_risk_manager_position_size_fails_closed.py",
-   "kind": "NO-PRODUCTION",
-   "line": 13,
-   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
-   "snippet": "__future__",
-   "test": "3 test(s)"
   },
   {
    "extra": {

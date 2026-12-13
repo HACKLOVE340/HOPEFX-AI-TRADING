@@ -447,9 +447,10 @@ class TestTCAMetrics:
         assert m.total_cost_bps >= 0
 
     def test_alpha_extraction_bps(self):
+        from decimal import Decimal
+
         m = self._metrics()
-        # Should not raise
-        _ = m.alpha_extraction_bps
+        assert m.alpha_extraction_bps == Decimal("0")
 
     def test_to_dict(self):
         m = self._metrics()
@@ -499,8 +500,10 @@ class TestMarketContextProvider:
         from execution.tca import MarketContextProvider
 
         ctx = MarketContextProvider()
-        ctx.accumulate_tick("XAUUSD", volume=1000.0, ts=datetime.now(UTC))
-        # Should not raise
+        tick_time = datetime.now(UTC)
+        ctx.accumulate_tick("XAUUSD", volume=1000.0, ts=tick_time)
+
+        assert ctx._tick_volumes["XAUUSD"][-1] == (tick_time, 1000.0)
 
 
 @pytest.mark.unit
@@ -566,12 +569,14 @@ class TestTCAEngineLifecycle:
             await tca.complete_order("nonexistent")
 
     @pytest.mark.asyncio
-    async def test_record_fill_unknown_order_logs(self):
+    async def test_record_fill_unknown_order_logs(self, caplog):
         from execution.tca import TCAEngine
 
         tca = TCAEngine()
-        # Should not raise — just logs a warning
         await tca.record_fill("unknown_order", self._fill())
+
+        assert "TCA: Unknown order unknown_order" in caplog.text
+        assert tca._vwap_cache == {}
 
     def test_get_stats_empty(self):
         from execution.tca import TCAEngine
@@ -617,8 +622,11 @@ class TestTCAEngineLifecycle:
             venue="OANDA",
             volume=Decimal("100"),
         )
-        # Should not raise
         tca.update_market_data(tick)
+
+        assert tca.market_context._tick_volumes["XAUUSD"][-1][1] == 100.0
+        assert tca._vwap_cache["XAUUSD"][-1][1] == Decimal("2000.0")
+        assert tca._twap_cache["XAUUSD"][-1][1] == Decimal("2000.0")
 
     @pytest.mark.asyncio
     async def test_sell_order_isf_calculation(self):
@@ -665,8 +673,11 @@ class TestTCAEngineLifecycle:
             commission=Decimal("100"),
         )
         await tca.record_fill("o1", fill)
-        await tca.complete_order("o1")
-        # Just verify no exception was raised
+        metrics = await tca.complete_order("o1")
+
+        assert metrics.total_cost_bps > 0
+        cb.assert_called_once()
+        assert cb.call_args.args[0] == metrics
 
 
 # ---------------------------------------------------------------------------
@@ -909,26 +920,35 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         store = AsyncRedisStateStore(r)
         await store.save_order({"order_id": "o1", "symbol": "XAUUSD"})
-        r.set.assert_called_once()
-        r.sadd.assert_called_once()
+
+        key, payload = r.set.call_args.args[:2]
+        assert key.endswith(":o1")
+        assert json.loads(payload)["symbol"] == "XAUUSD"
+        assert r.sadd.call_args.args[1] == "o1"
 
     @pytest.mark.asyncio
-    async def test_save_order_no_id_skipped(self):
+    async def test_save_order_no_id_skipped(self, caplog):
         from execution.redis_state import AsyncRedisStateStore
 
         r = self._mock_r()
         store = AsyncRedisStateStore(r)
         await store.save_order({"symbol": "XAUUSD"})
-        r.set.assert_not_called()
+
+        assert r.set.await_count == 0
+        assert r.sadd.await_count == 0
+        assert "order has no ID, skipping" in caplog.text
 
     @pytest.mark.asyncio
-    async def test_save_order_connection_error(self):
+    async def test_save_order_connection_error(self, caplog):
         from execution.redis_state import AsyncRedisStateStore
 
         r = self._mock_r()
         r.set = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        await store.save_order({"order_id": "o1"})  # must not raise
+        await store.save_order({"order_id": "o1"})
+
+        assert "AsyncRedisStateStore.save_order error" in caplog.text
+        assert r.sadd.await_count == 0
 
     @pytest.mark.asyncio
     async def test_remove_order_success(self):
@@ -937,17 +957,21 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         store = AsyncRedisStateStore(r)
         await store.remove_order("o1")
-        r.delete.assert_called_once()
-        r.srem.assert_called_once()
+
+        assert r.delete.call_args.args[0].endswith(":o1")
+        assert r.srem.call_args.args[1] == "o1"
 
     @pytest.mark.asyncio
-    async def test_remove_order_connection_error(self):
+    async def test_remove_order_connection_error(self, caplog):
         from execution.redis_state import AsyncRedisStateStore
 
         r = self._mock_r()
         r.delete = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        await store.remove_order("o1")  # must not raise
+        await store.remove_order("o1")
+
+        assert "AsyncRedisStateStore.remove_order error" in caplog.text
+        assert r.srem.await_count == 0
 
     @pytest.mark.asyncio
     async def test_load_orders_empty(self):
@@ -988,16 +1012,23 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         store = AsyncRedisStateStore(r)
         await store.save_position({"symbol": "XAUUSD", "side": "BUY"})
-        r.set.assert_called_once()
+
+        key, payload = r.set.call_args.args[:2]
+        assert key.endswith(":XAUUSD")
+        assert json.loads(payload)["side"] == "BUY"
+        assert r.sadd.call_args.args[1] == "XAUUSD"
 
     @pytest.mark.asyncio
-    async def test_save_position_no_symbol_skipped(self):
+    async def test_save_position_no_symbol_skipped(self, caplog):
         from execution.redis_state import AsyncRedisStateStore
 
         r = self._mock_r()
         store = AsyncRedisStateStore(r)
         await store.save_position({"side": "BUY"})
-        r.set.assert_not_called()
+
+        assert r.set.await_count == 0
+        assert r.sadd.await_count == 0
+        assert "position has no symbol, skipping" in caplog.text
 
     @pytest.mark.asyncio
     async def test_save_position_connection_error(self):
@@ -1474,7 +1505,7 @@ class TestSLTPMonitorClosePaths:
         broker.place_order.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_close_position_broker_error_retries(self):
+    async def test_close_position_broker_error_retries(self, caplog):
         from execution.sl_tp_monitor import SLTPMonitor
 
         pm = MagicMock()
@@ -1484,10 +1515,13 @@ class TestSLTPMonitorClosePaths:
         broker.place_order = MagicMock(side_effect=RuntimeError("broker down"))
         mon = SLTPMonitor(position_manager=pm, broker=broker, tick_cache={})
         pos = self._pos(qty=1.0)
-        # Should not raise even after all retries fail
         with patch("execution.sl_tp_monitor._RETRY_DELAY_S", 0.0):
             with patch("execution.sl_tp_monitor._MAX_RETRIES", 2):
                 await mon._close_position(pos, "stop_loss", 1875.0)
+
+        assert broker.place_order.call_count == 2
+        assert pos.position_id not in mon._closing
+        assert "broker down" in caplog.text
 
     @pytest.mark.asyncio
     async def test_close_position_removes_from_closing_set(self):
@@ -1497,11 +1531,16 @@ class TestSLTPMonitorClosePaths:
         assert pos.position_id not in mon._closing
 
     @pytest.mark.asyncio
-    async def test_on_task_done_non_crash(self):
+    async def test_on_task_done_non_crash(self, caplog):
         mon, _, _ = self._make()
         fut = asyncio.get_running_loop().create_future()
         fut.set_result(None)
-        mon._on_task_done(fut)  # should not raise
+
+        mon._on_task_done(fut)
+
+        assert fut.exception() is None
+        assert "SLTPMonitor task crashed" not in caplog.text
+        assert mon._task is None
 
     def test_check_breach_zero_sl_ignored(self):
         from execution.sl_tp_monitor import SLTPMonitor

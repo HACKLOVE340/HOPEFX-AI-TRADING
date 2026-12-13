@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import pytest
 
+from risk.manager import RiskManager
+
 pytestmark = pytest.mark.unit
 
 
@@ -31,18 +33,18 @@ class _Trade:
         self.entry_price = entry_price
 
 
-def test_an_unreadable_trade_fails_closed(risk_manager):
+def test_an_unreadable_trade_fails_closed(risk_manager: RiskManager):
     result = risk_manager.check_position_size(_UnreadableTrade())
     assert result.passed is False
     assert result.message.startswith("check_error")
 
 
-def test_an_oversize_trade_is_refused(risk_manager):
+def test_an_oversize_trade_is_refused(risk_manager: RiskManager):
     # 10% of the $100k default equity, against the 5% limit.
     result = risk_manager.check_position_size(_Trade(size=10_000.0))
     assert result.passed is False
 
 
-def test_a_trade_within_the_limit_passes(risk_manager):
+def test_a_trade_within_the_limit_passes(risk_manager: RiskManager):
     result = risk_manager.check_position_size(_Trade(size=4_000.0))
     assert result.passed is True
