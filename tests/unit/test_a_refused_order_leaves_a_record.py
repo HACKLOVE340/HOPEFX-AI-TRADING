@@ -339,13 +339,16 @@ def test_a_permitted_run_records_every_gate_in_order(ledger, risk_manager):
     gates = run_gates(an_order())
     assert gate_names(gates) == [
         "risk_manager_available",
+        # A shared account consults the durable unreconciled-fill barrier (2c18518f): a
+        # broker-confirmed fill with no known price blocks new orders on the symbol.
+        "unreconciled_fill",
         "risk_manager_halt",
         "account_risk_assessment",
         "position_size_gate",
         "cvar_pre_trade",
     ]
     assert all(g["decision"] == "permit" for g in gates)
-    assert "notional" in gates[3]["reason"]  # the size gate's own arithmetic, not a summary
+    assert "notional" in gates[4]["reason"]  # the size gate's own arithmetic, not a summary
 
 
 def test_a_cvar_breach_records_the_refusal_and_the_reason_the_caller_sees(ledger, risk_manager):

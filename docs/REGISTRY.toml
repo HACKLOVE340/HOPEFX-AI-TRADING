@@ -7516,6 +7516,14 @@ note = "Pre-registered family U1-U4: TSMOM-12 and MACD on the 21-asset universe,
 
 
 [[document]]
+path = "docs/audit/evidence/F246_CALIBRATION_AB_2026-12-12.md"
+tier = "T3"
+subject = "f246_calibration_ab_2026_12_12"
+owner = "hacklove340"
+state = "draft"
+note = "Dated Gate M run (2026-12-12) on the frozen XAUUSD dataset: the calibration guard rejects degenerate calibrated output and keeps raw predictions; ML accuracy 0.5026 against the rule baseline 0.5079, Gate M FAIL, no edge, nothing promoted."
+
+[[document]]
 path = "docs/audit/evidence/dependency-triage-2026-11-30.md"
 tier = "T3"
 subject = "dependency_triage_2026_11_30"
