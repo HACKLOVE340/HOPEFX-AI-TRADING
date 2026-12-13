@@ -150,19 +150,25 @@ class TestTradeReporting:
         tr = TradeReporting(jurisdiction="US")
         assert tr.jurisdiction == "US"
 
-    def test_report_trade_no_crash(self):
-        tr = TradeReporting(jurisdiction="US")
-        tr.report_trade(
-            {
-                "id": "t1",
-                "symbol": "XAUUSD",
-                "side": "buy",
-                "quantity": 1.0,
-                "price": 1900.0,
-                "timestamp": datetime.now(UTC).isoformat(),
-                "notional_usd": 1900.0,
-            }
-        )
+    def test_report_trade_appends_compliance_audit_record(self, tmp_path):
+        tr = TradeReporting(jurisdiction="US", log_path=str(tmp_path))
+        trade = {
+            "id": "t1",
+            "symbol": "XAUUSD",
+            "side": "buy",
+            "quantity": 1.0,
+            "price": 1900.0,
+            "timestamp": datetime.now(UTC).isoformat(),
+            "notional_usd": 1900.0,
+        }
+
+        tr.report_trade(trade)
+
+        assert len(tr.audit_log.records) == 1
+        record = tr.audit_log.records[0]
+        assert record.category == "TRADE"
+        assert record.action == "EXECUTION"
+        assert record.data == trade
 
     def test_generate_daily_report(self):
         tr = TradeReporting(jurisdiction="US")
