@@ -276,9 +276,17 @@ class TestTickBus:
         bus.unsubscribe(sub)
         assert len(bus._subscribers) == 0
 
-    def test_unsubscribe_nonexistent_no_error(self):
+    def test_unsubscribe_nonexistent_leaves_subscribers_unchanged(self):
         bus = TickBus()
-        bus.unsubscribe(object())  # must not raise
+
+        class Sub:
+            async def on_tick(self, tick):
+                pass
+
+        registered = Sub()
+        bus.subscribe(registered)
+        bus.unsubscribe(Sub())
+        assert bus._subscribers == [registered]
 
     @pytest.mark.asyncio
     async def test_tick_count_increments(self):
