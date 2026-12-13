@@ -31,9 +31,7 @@ def _refuse_writes(monkeypatch, err: int) -> None:
 
 
 @pytest.mark.parametrize("err", [errno.EROFS, errno.EACCES, errno.EPERM])
-def test_load_config_uses_defaults_when_the_directory_cannot_be_written(
-    tmp_path, monkeypatch, caplog, err
-):
+def test_load_config_uses_defaults_when_the_directory_cannot_be_written(tmp_path, monkeypatch, caplog, err):
     mgr = ConfigManager(config_dir=str(tmp_path))
     _refuse_writes(monkeypatch, err)
     with caplog.at_level(logging.WARNING, logger="config.config_manager"):

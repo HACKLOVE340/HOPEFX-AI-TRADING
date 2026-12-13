@@ -403,8 +403,7 @@ class ConfigManager:
                 if exc.errno not in _UNWRITABLE_ERRNOS:
                     raise
                 logger.warning(
-                    "Default config for %s not persisted: %s is not writable (%s). "
-                    "Using the defaults in memory.",
+                    "Default config for %s not persisted: %s is not writable (%s). Using the defaults in memory.",
                     env,
                     path,
                     exc.strerror or exc,
