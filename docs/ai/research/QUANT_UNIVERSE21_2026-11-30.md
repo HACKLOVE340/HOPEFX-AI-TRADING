@@ -36,3 +36,11 @@ Sources, one per asset:
   - per asset class: annualised Sharpe of the class's mean sleeve, after costs;
   - for every trial: max drawdown, turnover and PSR;
   - the U2−U1 and U4−U3 Sharpe differences.
+
+## Run attempts
+
+- 2026-12-13 02:30 UTC: not run. The session's network refused `huggingface.co` (the 13
+  mirror assets) and `datafeed.dukascopy.com` (FX and XAU H1 bars), and neither data set is
+  in git. No data was loaded, no result was produced or seen, and nothing was appended to
+  the ledger. A later run is the first run of U1-U4. Interrupted reruns follow
+  `PREREGISTRATION_RERUN_RULE_2026-12-13.md`.
