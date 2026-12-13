@@ -33,7 +33,7 @@ def test_generated_master_key_passes_the_application_check():
 
     key = _load_bootstrap()._aes256_key()
     # Must not raise SecurityError("Invalid key format") or "must be at least 32 bytes".
-    KeyManager._validate_key_strength(object.__new__(KeyManager), key)
+    assert KeyManager._validate_key_strength(object.__new__(KeyManager), key) is None
 
 
 def test_the_template_no_longer_uses_the_unpadded_generator():
