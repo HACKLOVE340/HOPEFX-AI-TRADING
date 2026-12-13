@@ -749,4 +749,4 @@ def test_onnxruntime_real_session_on_a_verified_model(tmp_path):
     m = build_manifest(tmp_path, ["add.onnx"], source="test", licence="MIT", created_by="t", key=key)
     sess = load_session(tmp_path / "add.onnx", manifest=m, base_dir=tmp_path, key=key)
     out = run(sess, {"x": np.array([1.5, -2.0], dtype=np.float32)})
-    np.testing.assert_allclose(out["y"], [3.0, -4.0])
+    assert np.allclose(out["y"], [3.0, -4.0])

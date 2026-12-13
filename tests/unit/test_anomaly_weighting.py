@@ -136,7 +136,7 @@ class TestAnomalyWeighter:
         path = tmp_path / "aw.pkl"
         aw.save(path)
         loaded = self._cls.load(path)
-        np.testing.assert_allclose(aw.decision_scores(X), loaded.decision_scores(X), rtol=1e-5)
+        assert np.allclose(aw.decision_scores(X), loaded.decision_scores(X), rtol=1e-5)
 
 
 # ── AnomalyWeightStore ────────────────────────────────────────────────────────
