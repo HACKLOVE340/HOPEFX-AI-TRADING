@@ -1258,21 +1258,25 @@ class TestOrderFlowDashboard:
 
     # ── add_trade component exception handling ────────────────────────────
 
-    def test_add_trade_ts_exception_handled(self):
+    def test_add_trade_ts_exception_handled(self, caplog):
         from analysis.order_flow_dashboard import OrderFlowDashboard
 
         ts = MagicMock()
         ts.add_trade.side_effect = RuntimeError("TS error")
         dashboard = OrderFlowDashboard(time_and_sales=ts)
-        dashboard.add_trade("XAUUSD", 1950.0, 1.0, "buy")  # should not raise
+        dashboard.add_trade("XAUUSD", 1950.0, 1.0, "buy")
+        ts.add_trade.assert_called_once_with("XAUUSD", 1950.0, 1.0, "buy", None, trade_id=None)
+        assert "Time & Sales add_trade error for XAUUSD: TS error" in caplog.text
 
-    def test_add_trade_ofa_exception_handled(self):
+    def test_add_trade_ofa_exception_handled(self, caplog):
         from analysis.order_flow_dashboard import OrderFlowDashboard
 
         ofa = MagicMock()
         ofa.add_trade.side_effect = RuntimeError("OFA error")
         dashboard = OrderFlowDashboard(order_flow_analyzer=ofa)
         dashboard.add_trade("XAUUSD", 1950.0, 1.0, "buy")
+        ofa.add_trade.assert_called_once_with("XAUUSD", 1950.0, 1.0, "buy", None)
+        assert "Order flow add_trade error for XAUUSD: OFA error" in caplog.text
 
     # ── create_dashboard_router ───────────────────────────────────────────
 
