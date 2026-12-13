@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "11136a93",
+  "head": "d561c26b",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -9889,7 +9889,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49253,
+      "assertions_in_citing_files": 49257,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -9898,7 +9898,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1948,
+      "test_count": 1949,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -10444,7 +10444,7 @@
       "real_boundary": true,
       "source": "api/nuclear_strategy.py:126",
       "status": "COVERED",
-      "test_count": 70,
+      "test_count": 71,
       "test_files": [
         "tests/unit/test_ab_test_actually_backtests_the_named_strategy.py",
         "tests/unit/test_account_info_contract.py",
@@ -10987,7 +10987,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 1011,
+      "test_count": 1012,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -15372,7 +15372,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 183,
+      "assertions_in_citing_files": 187,
       "cited_via": "path",
       "key": "route:GET /registry",
       "kind": "route",
@@ -15381,7 +15381,7 @@
       "real_boundary": true,
       "source": "api/portfolio_allocator.py:338",
       "status": "COVERED",
-      "test_count": 40,
+      "test_count": 41,
       "test_files": [
         "tests/unit/test_advanced_predictor.py",
         "tests/unit/test_agent_loop_consults_registry.py",
@@ -18568,7 +18568,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49316,
+      "assertions_in_citing_files": 49320,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -18577,7 +18577,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1949,
+      "test_count": 1950,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -23590,7 +23590,7 @@
       "real_boundary": true,
       "source": "api/two_factor.py:278",
       "status": "COVERED",
-      "test_count": 21,
+      "test_count": 22,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_auth_flow.py",
