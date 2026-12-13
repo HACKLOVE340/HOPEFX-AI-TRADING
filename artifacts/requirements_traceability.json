@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "8da128c6",
+  "head": "b47bdfdf",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8415,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48933,
+      "assertions_in_citing_files": 48935,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -11825,7 +11825,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1690,
+      "assertions_in_citing_files": 1692,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -12342,7 +12342,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 855,
+      "assertions_in_citing_files": 857,
       "cited_via": "path",
       "key": "route:GET /live",
       "kind": "route",
@@ -17810,7 +17810,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48933,
+      "assertions_in_citing_files": 48935,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
