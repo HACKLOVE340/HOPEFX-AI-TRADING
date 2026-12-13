@@ -450,7 +450,7 @@ def test_offensive_refusal_comes_from_the_denied_token_check(monkeypatch):
 
 def test_external_profiles_carry_no_offensive_token():
     for name, profile in checks_mod.EXTERNAL_PROFILES.items():
-        checks_mod.assert_defensive(profile["argv"]), f"{name} carries a denied token"
+        assert checks_mod.assert_defensive(profile["argv"]) is None, f"{name} carries a denied token"
 
 
 def test_external_tools_are_off_by_default(store):
