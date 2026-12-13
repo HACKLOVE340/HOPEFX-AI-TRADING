@@ -334,7 +334,7 @@ class TestAutoHeal:
             mock_llm.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_auto_heal_handles_malformed_json(self):
+    async def test_auto_heal_handles_malformed_json(self, caplog):
         brain = self._make_brain()
         brain._last_heal = -HEAL_INTERVAL - 1  # force interval check to pass
 
@@ -342,12 +342,18 @@ class TestAutoHeal:
         mock_redis.lrange.return_value = [b"not valid json"]
         mock_redis.ltrim = AsyncMock()
 
-        with patch("security.global_fortress._get_redis", AsyncMock(return_value=mock_redis)):
-            # Should not raise
+        with (
+            patch("security.global_fortress._get_redis", AsyncMock(return_value=mock_redis)),
+            patch("security.llm_wrapper.call_llm", new_callable=AsyncMock) as mock_llm,
+        ):
             await brain.auto_heal()
 
+        mock_redis.ltrim.assert_awaited_once_with("scan:vuln_queue", 1, -1)
+        mock_llm.assert_not_awaited()
+        assert "malformed scan entry — skipping" in caplog.text
+
     @pytest.mark.asyncio
-    async def test_auto_heal_handles_llm_failure_gracefully(self):
+    async def test_auto_heal_handles_llm_failure_gracefully(self, caplog):
         brain = self._make_brain()
         brain._last_heal = -HEAL_INTERVAL - 1  # force interval check to pass
 
@@ -368,8 +374,12 @@ class TestAutoHeal:
             patch("security.llm_wrapper.call_llm", new_callable=AsyncMock) as mock_llm,
         ):
             mock_llm.side_effect = RuntimeError("LLM API key not configured")
-            # Should not raise — logs warning and continues
             await brain.auto_heal()
+
+        mock_llm.assert_awaited_once()
+        mock_redis.rpush.assert_not_awaited()
+        assert "auto-heal failed for /api/auth/login" in caplog.text
+        assert "LLM API key not configured" in caplog.text
 
     @pytest.mark.asyncio
     async def test_auto_heal_processes_multiple_entries(self):
