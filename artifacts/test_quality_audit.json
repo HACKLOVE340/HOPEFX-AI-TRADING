@@ -9272,7 +9272,7 @@
    "extra": {},
    "file": "tests/unit/test_config_load_on_read_only_root.py",
    "kind": "TAUTOLOGY",
-   "line": 67,
+   "line": 65,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert (tmp_path / 'config.production.json').exists()",
    "test": "test_a_writable_directory_still_gets_the_default_file"
