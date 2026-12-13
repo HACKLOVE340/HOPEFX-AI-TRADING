@@ -159,7 +159,6 @@
   "tests/unit/test_execution_engine_deep.py": 7,
   "tests/unit/test_execution_engine_gates.py": 1,
   "tests/unit/test_execution_execution.py": 10,
-  "tests/unit/test_execution_fix_adapter.py": 8,
   "tests/unit/test_execution_full.py": 5,
   "tests/unit/test_execution_modules.py": 10,
   "tests/unit/test_execution_redis_state.py": 7,
@@ -465,7 +464,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 487
+  "VACUOUS": 479
  },
  "findings": [
   {
@@ -1781,78 +1780,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_a_platform_that_refuses_them_does_not_break_startup(self) -> None:",
    "test": "test_a_platform_that_refuses_them_does_not_break_startup"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 332,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_logout_with_no_text_is_logged_not_raised(self, app, fake_fix) -> None:",
-   "test": "test_a_logout_with_no_text_is_logged_not_raised"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 338,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_session_reject_with_no_reason_or_text_is_logged_not_raised(self, app) -> None:",
-   "test": "test_a_session_reject_with_no_reason_or_text_is_logged_not_raised"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 511,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_no_backend_means_fromadmin_is_inert(self, monkeypatch: pytest.MonkeyPatch) -> None:",
-   "test": "test_no_backend_means_fromadmin_is_inert"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 951,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_stop_is_safe_before_start(self) -> None:",
-   "test": "test_stop_is_safe_before_start"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 1643,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_undecodable_bytes_do_not_kill_the_reader(self, adapter) -> None:",
-   "test": "test_undecodable_bytes_do_not_kill_the_reader"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 1646,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_an_empty_frame_is_ignored(self, adapter) -> None:",
-   "test": "test_an_empty_frame_is_ignored"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 1880,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_second_report_for_the_same_order_finds_nothing_to_resolve(self) -> None:",
-   "test": "test_a_second_report_for_the_same_order_finds_nothing_to_resolve"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_execution_fix_adapter.py",
-   "kind": "VACUOUS",
-   "line": 1894,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_an_already_cancelled_future_is_left_alone(self) -> None:",
-   "test": "test_an_already_cancelled_future_is_left_alone"
   },
   {
    "extra": {},
