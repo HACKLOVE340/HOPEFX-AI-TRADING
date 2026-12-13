@@ -201,7 +201,11 @@ class TestComponentRegistry:
         assert "comp_a" in summary
 
     @pytest.mark.asyncio
-    async def test_print_table_does_not_raise(self):
+    async def test_print_table_does_not_raise(self, monkeypatch):
+        from core import component_registry as registry_module
+
+        messages = []
+        monkeypatch.setattr(registry_module.logger, "info", messages.append)
         registry = ComponentRegistry()
         state = AppState()
 
@@ -210,7 +214,9 @@ class TestComponentRegistry:
 
         registry.register("table_comp", _ok, required=False)
         await registry.start_all(state)
-        registry.print_table()  # must not raise
+        registry.print_table()
+        assert len(messages) == 1
+        assert "table_comp" in messages[0]
 
     @pytest.mark.asyncio
     async def test_elapsed_ms_populated_after_start(self):
@@ -264,9 +270,18 @@ class TestEventBusLocalFallback:
 
         bus = EventBus()
         await bus.connect()
+        # Force the fallback state regardless of whether test infrastructure
+        # happens to provide Redis; this exercises the no-Redis contract.
+        bus._degraded = True
+        bus._redis = None
 
-        # Must not raise even in degraded mode
-        await bus.publish("hopefx:test", {"type": "test", "value": 42})
+        received = []
+        handler = received.append
+        bus.subscribe_local("hopefx:test", handler)
+        message = {"type": "test", "value": 42}
+        await bus.publish("hopefx:test", message)
+        assert received == [message]
+        bus.unsubscribe_local("hopefx:test", handler)
         await bus.close()
 
     @pytest.mark.asyncio
@@ -415,6 +430,7 @@ class TestBackgroundTasks:
 
         task = asyncio.create_task(price_stream_loop(_FakeWS()))
         await asyncio.sleep(0.05)
+        assert not task.done()
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
@@ -427,6 +443,7 @@ class TestBackgroundTasks:
         cb = get_sharpe_cb()
         task = asyncio.create_task(cb.run())
         await asyncio.sleep(0.05)
+        assert not task.done()
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
@@ -449,8 +466,7 @@ class TestConfigAndFeatureFlags:
         """startup_validator must not call sys.exit in APP_ENV=test."""
         from config.startup_validator import validate_environment
 
-        # Should not raise or exit in test mode
-        validate_environment(strict=False)
+        assert validate_environment(strict=False) is None
 
     def test_env_validator_importable(self):
         from core.env_validator import validate_environment
@@ -538,7 +554,7 @@ class TestDomainModels:
 
 
 class TestOutbox:
-    def test_outbox_write_event_degrades_gracefully_without_db(self):
+    def test_outbox_write_event_degrades_gracefully_without_db(self, caplog):
         """write_outbox_event must not raise when DB session is None."""
         from core.outbox import write_outbox_event
 
@@ -549,6 +565,7 @@ class TestOutbox:
             channel="hopefx:test",
             payload={"key": "value"},
         )
+        assert "outbox: failed to queue TEST_EVENT" in caplog.text
 
     def test_outbox_relay_importable(self):
         from core.outbox import OutboxRelay, get_relay
@@ -572,9 +589,12 @@ class TestMetricsRegistry:
         from infrastructure.metrics import get_metrics_registry
 
         registry = get_metrics_registry()
-        # Must not raise
-        if hasattr(registry, "record_trade"):
-            registry.record_trade("XAUUSD", "BUY", 0.1, 2050.0)
+        counter = registry.get_collector("trades_total")
+        assert counter is not None
+        labels = {"symbol": "XAUUSD", "side": "BUY", "outcome": "win"}
+        before = counter.get_value(labels)
+        registry.record_trade("XAUUSD", "BUY", 0.1, 2050.0)
+        assert counter.get_value(labels) == before + 1
 
     def test_metrics_registry_get_summary(self):
         from infrastructure.metrics import get_metrics_registry

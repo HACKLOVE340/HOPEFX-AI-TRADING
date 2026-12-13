@@ -21,7 +21,6 @@
   "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py": 1,
   "tests/integration/test_support_desk_end_to_end.py": 1,
   "tests/system/test_connect_to_life.py": 1,
-  "tests/system/test_core_system.py": 7,
   "tests/system/test_docker_smoke.py": 3,
   "tests/system/test_env_consistency.py": 3,
   "tests/system/test_production_wiring.py": 4,
@@ -509,7 +508,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 778
+  "VACUOUS": 771
  },
  "findings": [
   {
@@ -538,69 +537,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_kill_switch_blocks_signal_processing(self):",
    "test": "test_kill_switch_blocks_signal_processing"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 204,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_print_table_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 261,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_event_bus_publish_does_not_raise_without_redis"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 408,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_price_broadcaster_task_can_be_created"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 423,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_sharpe_circuit_breaker_runnable"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 448,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_startup_validator_runs_in_test_mode(self):",
-   "test": "test_startup_validator_runs_in_test_mode"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 541,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_outbox_write_event_degrades_gracefully_without_db(self):",
-   "test": "test_outbox_write_event_degrades_gracefully_without_db"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 571,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_metrics_registry_record_trade(self):",
-   "test": "test_metrics_registry_record_trade"
   },
   {
    "extra": {},
