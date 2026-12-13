@@ -12772,7 +12772,7 @@ FINDINGS: list[Finding] = [
         "OPEN",
         "ML",
         "2026-11-14 — found while building the paper-evidence campaign; the blocker is real, not a campaign bug",
-        "**UPDATED 2026-12-12 — current state.** The active v1 model still fails the feature contract. A distinct, tracked feature-set-2 candidate `xgb_horizon5_fs2_clean_candidate` is now wired as a paper-only registry fallback with artifact/sidecar SHA-256 agreement and a test that loads it through the registry, verifies feature compatibility, and refuses live mode. Its measured OOS accuracy (0.5206) is below its majority baseline (0.6508), AUC is 0.481, and trade Sharpe is unmeasured; it remains staging and is not a trading-edge claim. The old root `xgb_horizon5_fs2` record and its separate evidence identity remain unchanged.\n\n"
+        "**UPDATED 2026-12-13 — current state.** The active v1 model still fails the feature contract. On 2026-12-12 a distinct, tracked feature-set-2 candidate `xgb_horizon5_fs2_clean_candidate` was wired as the paper-only registry fallback; its OOS accuracy (0.5206) is below its majority baseline (0.6508) and AUC is 0.481. On 2026-12-13 the owner decided to go back: paper serving points at `xgb_horizon5_v3` again, which the feature contract refuses, so no current-feature model is wired to paper scoring. The candidate stays registered as `staging` with its committed, hash-bound files; it is not served, promoted or deleted.\n\n"
         "Historical discovery: building a paper campaign surfaced this: the model could not be fed.\n\n"
         "`scripts/run_paper_evidence_campaign.py` first used `build_advanced_features` and got "
         '"The feature names should match those that were passed during fit": the served model was '
@@ -12799,7 +12799,7 @@ FINDINGS: list[Finding] = [
         "the model values it was never trained on — turning a loud refusal into a quiet number that "
         "describes nothing. The repair is a retrain, and a retrain must clear the promotion gate on "
         "its own measurements; that is an owner decision about compute and expectation, not a patch.",
-        "The candidate integration is verified by `tests/unit/test_feature_set_2_paper_candidate_is_integrity_bound.py`: it loads the distinct committed candidate through ModelRegistry, checks the sidecar and registry digest against the bytes, asserts feature-set compatibility, and verifies paper mode only plus staging. The metrics are below baseline and do not support promotion.\n\n"
+        "`tests/unit/test_feature_set_2_paper_candidate_is_integrity_bound.py` checks that the candidate stays registered, staging, hash-bound to its sidecar and feature-set compatible, and that it is neither served nor promoted. Its metrics are below baseline and do not support promotion.\n\n"
         "The campaign now runs end to end: 83 realised paper trades over the 764-bar out-of-sample "
         "window 2023-10-24 onward, win rate 0.5904. Validated against `validate_trade_evidence` and "
         "refused for exactly one reason — 83 < 600. That is now a pure sample-size limit at 0.1086 "

@@ -322,12 +322,12 @@
   "authoritative_version": "xgb_horizon5_v3",
   "serving": {
     "promoted": null,
-    "reason": "No version passes the promotion gate. A distinct feature-set-2 candidate is available for local/mock paper diagnostics only; it underperforms baseline and is not promotable.",
+    "reason": "No version passes the promotion gate. The base-rate gate requires strictly beating the same-window always-majority baseline AND an AUC lower bound above 0.5; 62 configurations have been scored and 0 pass (eight-symbol panel: 0.5081 and 0.4994 against a 0.5214 baseline, AUC lower bounds 0.4932 and 0.4963).",
     "assessed_at": "2026-11-05T00:00:00+00:00",
     "paper": {
-      "version": "xgb_horizon5_fs2_clean_candidate",
-      "label": "paper-only: feature-set-compatible diagnostic candidate; below-baseline OOS performance",
-      "caveat": "This distinct candidate is feature set 2 and hash-verified. OOS accuracy 0.5206 is below its 0.6508 majority baseline, AUC 0.481, and realized-trade Sharpe is unmeasured. It is allowed only for local/mock paper diagnostics; not a promotion, not evidence of edge, and never for live risk sizing.",
+      "version": "xgb_horizon5_v3",
+      "label": "paper-only: evaluation is leakage-contaminated; not evidence of edge",
+      "caveat": "xgb_horizon5_v3 has state=quarantined: its recorded OOS accuracy 0.5734 comes from a window containing synthetic flat bars, its clean-data accuracy 0.534 sits below the 0.5578 baseline of that window, and no AUC confidence bound exists. It is served to paper inference only so the platform runs with a labelled model rather than none. It must not be treated as promotable, must not size live risk, and must not be quoted as evidence of edge.",
       "modes": [
         "paper"
       ]

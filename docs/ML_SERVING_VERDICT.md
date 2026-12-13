@@ -1,16 +1,16 @@
-# ML Serving Verdict — original analysis 2026-11-14; re-measured 2026-12-12
+# ML Serving Verdict — original analysis 2026-11-14; re-measured 2026-12-12; paper serving reverted 2026-12-13
 
-**Current status: no ML model is promoted or allowed to make trading decisions. Live trading remains NO-GO.** A feature-set-2 model is now available as an explicitly local/mock paper-scoring diagnostic only; its measured performance is below baseline and it is not an edge candidate.
+**Current status: no ML model is promoted or allowed to make trading decisions. Live trading remains NO-GO.** On 2026-12-13 the owner decided to go back to the previous paper model, `xgb_horizon5_v3`. The feature contract refuses it, so paper scoring has no servable model. The feature-set-2 candidate stays registered as staging and is not served.
 
 ## Current remeasurement — 2026-12-12 (supersedes any conflicting figures below)
 
-The active `xgb_horizon5_v3` still cannot produce a prediction because its feature contract is version 1 while the builder is version 2. The registry now points paper-only scoring at the distinct, tracked `xgb_horizon5_fs2_clean_candidate` artifact. It is hash-verified and feature-set-compatible, but its own OOS accuracy is **0.5206** versus a **0.6508** majority baseline (AUC **0.481**); its realized-trade Sharpe is unmeasured. It is staging, not promoted, and the registry permits only `paper` mode.
+The active `xgb_horizon5_v3` still cannot produce a prediction because its feature contract is version 1 while the builder is version 2. On 2026-12-12 the registry pointed paper-only scoring at the distinct, tracked `xgb_horizon5_fs2_clean_candidate` artifact. It is hash-verified and feature-set-compatible, but its own OOS accuracy is **0.5206** versus a **0.6508** majority baseline (AUC **0.481**); its realized-trade Sharpe is unmeasured. On 2026-12-13 the owner decided to go back: the registry's paper serving names `xgb_horizon5_v3` again. The candidate stays registered as staging with its committed, hash-bound files; it is not served, promoted or deleted.
 
 The committed Gate M report (`ml/saved_models/ab_baseline_report.json`, 756 OOS bars, horizon 5, window ending 2024-07-09) measures baseline accuracy **0.5079**, ML accuracy **0.5026**, lift **−0.53 percentage points** (**−0.5 pp** at the table's one-decimal precision), and `ml_beats_baseline: false`. Raw predictions pass the prediction-health check (66.53% up, 756 distinct outputs); the calibrated output is refused and the raw branch is used. Gate M **fails** its accuracy floor. This measures classifier behavior; it does not establish trading edge, promotion, or readiness.
 
 **The three historical sections below explain the original finding. Where their numbers or serving description conflict with this dated remeasurement, use this section and the current registry/report instead.**
 
-**Live trading NO-GO. Local/mock paper diagnostics only; never use the candidate for live sizing or a trading decision.**
+**Live trading NO-GO. The candidate is not served; never use it for live sizing or a trading decision.**
 
 This document exists because the three things wrong with the ML path were recorded
 in three different places, in three different vocabularies, and each read as a

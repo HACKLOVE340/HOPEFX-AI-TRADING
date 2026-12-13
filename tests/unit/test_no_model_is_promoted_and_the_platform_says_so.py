@@ -59,10 +59,9 @@ def test_the_paper_substitute_is_recorded_with_its_caveat():
 
     paper = ModelRegistry(REGISTRY).paper_serving(mode="paper")
     assert paper is not None
-    assert paper["version"] == "xgb_horizon5_fs2_clean_candidate"
-    assert "0.5206" in paper["caveat"] and "0.6508" in paper["caveat"]
-    assert "AUC 0.481" in paper["caveat"]
-    assert "never for live risk sizing" in paper["caveat"]
+    assert paper["version"] == "xgb_horizon5_v3"
+    assert "synthetic flat bars" in paper["caveat"]
+    assert "must not size live risk" in paper["caveat"]
 
 
 def test_the_paper_substitute_is_unreachable_in_live_mode():
@@ -127,8 +126,8 @@ def test_the_predictor_serves_the_paper_model_with_its_caveat_attached():
     from ml.live_inference import AdvancedModelPredictor
 
     predictor = AdvancedModelPredictor()
-    assert predictor.version == "xgb_horizon5_fs2_clean_candidate"
-    assert "0.5206" in predictor.evidence_caveat and "0.6508" in predictor.evidence_caveat
+    assert predictor.version == "xgb_horizon5_v3"
+    assert "synthetic flat bars" in predictor.evidence_caveat
     assert predictor.target_horizon_bars == 5
 
 
@@ -166,7 +165,7 @@ def test_the_council_says_no_model_is_promoted_and_names_the_substitute():
     assert (r.stance, r.severity) == ("concern", "warning")
     assert "no model is promoted" in r.summary
     assert "xgb_horizon5_v3 is quarantined" in r.summary
-    assert "Paper inference uses xgb_horizon5_fs2_clean_candidate" in r.summary
+    assert "Paper inference uses xgb_horizon5_v3" in r.summary
     assert ".." not in r.summary, "the reason and the sentence were concatenated twice"
 
 
@@ -285,7 +284,7 @@ def test_ml_health_payload_carries_the_serving_answer():
     assert serving["pointer"] == "xgb_horizon5_v3"
     assert serving["pointer_state"] == "quarantined"
     assert "gate" in serving["reason"].lower()
-    assert serving["paper"]["version"] == "xgb_horizon5_fs2_clean_candidate"
+    assert serving["paper"]["version"] == "xgb_horizon5_v3"
 
 
 def test_ml_health_response_schema_accepts_the_serving_block():
