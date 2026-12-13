@@ -184,9 +184,18 @@ and re-charges a flat 4.106 bp round trip (plus a 6 bp stress). Result in
 | Buy and hold over the window | +19.5% (strategy compounded +14.9%) | |
 
 The model's direction added nothing (every pre-seal trade was long) and its entry
-timing is not distinguishable from random long entries. It is a re-score of the
-original causal campaign's fills, not a fresh model run: xgboost, scikit-learn and
-scipy were not installed where it ran.
+timing is not distinguishable from random long entries.
+
+**Fresh replay, same day.** `scripts/replay_paper_campaign_pre_seal.py` ran the model
+again (xgboost 3.4.1, scikit-learn 1.9.1, scipy 1.18.1, Python 3.12, the
+`requirements.lock` pins) on the pre-seal bars only, with the paper broker as a
+cross-check. It produced the same 20 trades on the same bars and the same figures
+(`ml/saved_models/paper_evidence_pre_seal_replay.json`); a 21st position was still
+open at the seal and is not scored. Over the window the model's probability of "up"
+stayed between 0.477 and 0.560, so at the 0.55 threshold it could only ever buy. The
+look-ahead check found none: all 193 model columns and the probabilities are
+identical on shared bars whether the series ends on 2023-12-29, 2024-03-28 or
+2024-07-09.
 
 ## The single verdict
 
