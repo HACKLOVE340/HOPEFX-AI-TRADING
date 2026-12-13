@@ -7,6 +7,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -84,11 +86,8 @@ def test_the_connection_refuses_writes(tmp_path):
     _make_db(db, [("u1", "deposit", 10.0, 10.0, "subscription")])
     conn = dry._open_read_only(db)
     try:
-        try:
+        with pytest.raises(sqlite3.OperationalError):
             conn.execute("INSERT INTO wallet_transactions (user_id) VALUES ('x')")
-        except sqlite3.OperationalError:
-            return
-        raise AssertionError("the connection accepted a write")
     finally:
         conn.close()
 
