@@ -643,3 +643,19 @@ def test_compose_base_references_dockerfile() -> None:
         f"Dockerfile referenced in docker-compose.yml not found: {dockerfile}\n"
         "Ensure the Dockerfile exists at the project root."
     )
+
+
+def test_smoke_env_files_carry_a_valid_root_key() -> None:
+    """Both smoke workflows run the stack with APP_ENV=production, where
+    security/key_manager.py refuses to start without HOPEFX_MASTER_KEY. Neither
+    .env block set it, so the REQUIRED key_manager component aborted startup
+    (stack smoke test on 908a2946). The key must decode to at least 32 bytes."""
+    import base64
+
+    root = Path(__file__).resolve().parents[2]
+    for name in ("docker-smoke.yml", "docker-compose-smoke-test.yml"):
+        text = (root / ".github" / "workflows" / name).read_text()
+        assert "APP_ENV=production" in text, name
+        match = re.search(r"^\s*HOPEFX_MASTER_KEY=([A-Za-z0-9_\-=]+)", text, re.M)
+        assert match, f"{name} sets no HOPEFX_MASTER_KEY"
+        assert len(base64.urlsafe_b64decode(match.group(1))) >= 32, name
