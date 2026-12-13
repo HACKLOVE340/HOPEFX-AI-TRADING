@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "1a077030",
+  "head": "38506964",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6581,7 +6581,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 550,
+      "assertions_in_citing_files": 560,
       "cited_via": "path",
       "key": "route:GET /login",
       "kind": "route",
@@ -6590,7 +6590,7 @@
       "real_boundary": true,
       "source": "api/pages.py:117",
       "status": "COVERED",
-      "test_count": 24,
+      "test_count": 25,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -8415,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48920,
+      "assertions_in_citing_files": 48930,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8424,7 +8424,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1953,
+      "test_count": 1954,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -9524,7 +9524,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 1008,
+      "test_count": 1009,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -17810,7 +17810,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48920,
+      "assertions_in_citing_files": 48930,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17819,7 +17819,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1954,
+      "test_count": 1955,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -21838,7 +21838,7 @@
       "real_boundary": true,
       "source": "api/backtesting.py:614",
       "status": "COVERED",
-      "test_count": 78,
+      "test_count": 79,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
@@ -22140,7 +22140,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 78,
+      "assertions_in_citing_files": 88,
       "cited_via": "path",
       "key": "route:POST /setup",
       "kind": "route",
@@ -22149,7 +22149,7 @@
       "real_boundary": true,
       "source": "api/two_factor.py:251",
       "status": "COVERED",
-      "test_count": 18,
+      "test_count": 19,
       "test_files": [
         "tests/unit/test_a_lost_second_factor_can_be_cleared.py",
         "tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py",
@@ -24054,7 +24054,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 733,
+      "test_count": 734,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
