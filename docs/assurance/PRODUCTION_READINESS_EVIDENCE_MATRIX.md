@@ -72,6 +72,6 @@ Mock and fake identification lives where the double is installed: every fake in 
 suite is named and commented at its seam, and `tests/support/` holds the shared ones so a
 stub cannot be mistaken for a dependency.
 
-- weak-test inventory at generation time: 1000 findings over 2273 modules
+- weak-test inventory at generation time: 1000 findings over 2280 modules
 - route-truthfulness findings still open: 0
 
