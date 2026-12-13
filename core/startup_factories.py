@@ -1167,6 +1167,17 @@ async def init_vol_target_trimmer(s: Any) -> Any:
     return task
 
 
+async def init_vol_target_engine_feed(s: Any) -> Any:
+    """ADR 0072: daily bars and the shared paper book for the engine's portfolio vol target.
+
+    Wires providers on ``s.risk_manager``; the refresher fetches nothing while
+    VOL_TARGET_PAPER_ENABLED is off. Gold keeps refusing (no fresh daily source).
+    """
+    from core.vol_target_engine_feed import wire
+
+    return wire(s)
+
+
 async def init_ai_triggered_tasks(s: Any) -> Any:
     """Drain reviewed agent-bus triggers into the bounded JobRunner.
 
@@ -4175,6 +4186,9 @@ def build_component_registry(app: Any, feature_flags: Any) -> Any:
         )
         .register("shared_rl_advisory", F.init_shared_rl_advisory, required=False, deps=["database"])
         .register("vol_target_trimmer", F.init_vol_target_trimmer, required=False, deps=["risk_manager", "broker"])
+        .register(
+            "vol_target_engine_feed", F.init_vol_target_engine_feed, required=False, deps=["risk_manager", "broker"]
+        )
         .register(
             "signal_engine",
             F.init_signal_engine,

@@ -10783,10 +10783,18 @@ separate owner step (ADR 0072). Open, in order:
 
 1. **No fresh daily feed for XAUUSD.** With the flag on, gold orders refuse `vol_target:stale:XAUUSD`:
    the approved export is frozen and gold has no yfinance ticker by design. Needs a licensed daily source.
-2. **Engine path unwired.** Nothing passes `vol_target_bar_provider` / `vol_target_book_provider` to the
-   shared engine's `RiskManager`, so with the flag on it refuses `vol_target:no_bar_provider`.
-3. **Not run here:** `tests/unit/test_vol_target_api_paths.py` and `api/vol_target_trim_runner.py` need
-   fastapi; the authoring environment lacked the project's dependencies and installing them needs the
-   owner's yes. Run them in CI before switching either flag on.
-4. HAR shadow logging (D6), phase-2 `PreTradeGate` check, T6 spies and T8 inventory are not built.
+2. ~~**Engine path unwired.**~~ Wired 2026-12-13 by `core/vol_target_engine_feed.py` (startup component
+   `vol_target_engine_feed`): daily bars from a cache refreshed every 600 s, only while the flag is on,
+   through the order route's source; the book from the shared paper broker at sizing time. EURUSD, BTCUSD
+   and the other symbols with a fresh source are sized; gold still refuses (item 1).
+3. **Not run here:** `tests/unit/test_vol_target_api_paths.py`, `tests/unit/test_vol_target_trim_release_route.py`,
+   `api/vol_target_trim_runner.py` and `wire()` need fastapi; the authoring environment lacked the project's
+   dependencies and installing them needs the owner's yes. On PR #444 every hosted test shard stops at
+   collection on main's two Alembic heads (fixed by #441/#442), so CI has not run them either.
+4. HAR shadow logging (D6), the phase-2 `PreTradeGate` check and T8 inventory are not built. T6 is built
+   (`tests/unit/test_vol_target_engine_feed_and_tracing.py`), and a stopped trimmer can be released with
+   `POST /api/superadmin/risk/vol-target/trim/release` (superadmin + 2FA, audited first).
 5. No paper account has run with the flags on, so the drawdown effect is unobserved.
+6. **Fixed 2026-12-13:** both engines sized every decision as long (signal engine passed no `direction`;
+   the root engine's brain decision carries `action`). A short was sized, stopped and token-bound as a long,
+   and the vol target read a short added to a short book as a reduction.

@@ -450,16 +450,26 @@ Built to sections 3–9a, with these differences, each stated rather than hidden
   XAUUSD has no yfinance ticker by design, so with the flag on gold orders refuse
   `vol_target:stale:XAUUSD` until a fresh licensed daily feed exists.
 * **Engine path (`size_order`)**: reads through injected
-  `vol_target_bar_provider` / `vol_target_book_provider`. Nothing in production
-  wires them yet, so with the flag on the shared engine refuses
-  `vol_target:no_bar_provider` (fail closed, section 4). A known-empty book
-  (open-position count 0) is measured without a book provider.
+  `vol_target_bar_provider` / `vol_target_book_provider`, wired at startup by
+  `core/vol_target_engine_feed.py` (component `vol_target_engine_feed`). Bars come
+  from a cache that a background task refreshes every 600 s through the order
+  route's source (`api.trading._vol_target_daily_bars`), only while the flag is
+  on; sizing never waits on the network, a symbol not fetched yet refuses
+  `insufficient_history`, and an entry older than 3 h is not served. The book is
+  the shared paper broker's open positions, read at sizing time; any other broker
+  or a failed read refuses `book_unmeasured`. Gold keeps refusing
+  `vol_target:stale:XAUUSD`: its only daily history is the frozen export and no
+  source was added. A known-empty book (open-position count 0) is measured
+  without a book provider.
 * **Trimmer cadence:** every `VOL_TARGET_TRIM_MIN_INTERVAL_HOURS` (default 4)
   per personal paper account, not tied to the D1 close; the per-position interval,
   the daily cap and the per-bar idempotency key bound it. The quote gate is the
   sizing tick-staleness limit (`_MAX_TICK_STALENESS_S`) on the paper broker's own
   quote timestamp. An operator releases a suspension with
-  `scripts/vol_target_trim_release.py`.
+  `POST /api/superadmin/risk/vol-target/trim/release` (superadmin + 2FA; the
+  actor is the token's subject; the audit row is written first and a 503 releases
+  nothing if it is not persisted) or `scripts/vol_target_trim_release.py`;
+  `GET /api/superadmin/risk/vol-target/trim/suspended` lists them.
 * **Config writes:** a bad value for either key is a 422 on both routes and
   nothing is saved; a valid change is written to the decision ledger as
   `vol_target_config_changed` with old and new values, actor and route, emits a
@@ -470,11 +480,20 @@ Not built:
 * HAR shadow logging and the TimesFM peer (D6). Their weights are code constants
   at 0.0 and recorded on every decision; nothing computes them yet.
 * Phase 2, a refuse-only `PreTradeGate` check (ADR 0071 option (b)).
-* T6 (call-count spies on `hopefx_engine.py` and `core/signal_engine.py`) and T8
-  (route-inventory classification): both size through `size_order`, which the
-  hook covers, but no spy test was added.
-* A superadmin route to release a suspended trimmer (the script does it).
+* T8 (route-inventory classification). T6 is built:
+  `tests/unit/test_vol_target_engine_feed_and_tracing.py` proves that
+  `core/signal_engine.py::_assess_risk_and_size` sizes through
+  `calculate_position_size` -> `size_order` and returns no order when the cap
+  refuses, and that `HopeFXEngine._execute_decision` sends nothing to the
+  execution engine on a refusal and sends the capped quantity otherwise.
+* **Fixed with this:** both engine paths sized every decision as long.
+  `_assess_risk_and_size` did not pass `direction` to `calculate_position_size`,
+  and the root engine's brain decision carries `action`, not `direction`, so a
+  SELL was sized, stopped and token-bound as a long, and the vol target read a
+  short added to a short book as a reduction (no cap). The signal engine now
+  passes its side and the root engine sizes a `_SizedAs(decision, side)` view.
 
 Not verified: no paper account has run with either flag on, so no drawdown change
-has been observed. `test_vol_target_api_paths.py` and the runner need fastapi,
+has been observed. `test_vol_target_api_paths.py`,
+`test_vol_target_trim_release_route.py`, the runner and `wire()` need fastapi,
 which the authoring environment did not have; they have not been run.

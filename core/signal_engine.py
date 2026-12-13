@@ -1726,6 +1726,10 @@ async def _assess_risk_and_size(
 
     sizing = risk_manager.calculate_position_size(
         symbol=symbol,
+        # The side matters: without it a SELL was sized, stopped and token-bound as
+        # a long (the parameter defaults to "long"), and the portfolio vol target
+        # read a short that adds to a short book as a reduction.
+        direction=direction,
         signal_strength=signal_strength,
         entry_price=entry,
         stop_loss_price=sl_price,
