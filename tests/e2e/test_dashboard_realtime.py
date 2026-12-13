@@ -338,9 +338,11 @@ class TestRealtimePositionUpdates:
             "/api/trading/positions",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 503, 500)
-        if r.status_code == 200:
-            assert isinstance(r.json(), list)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
     def test_risk_metrics_api_returns_dict(self, client):
         """Risk metrics endpoint returns a dict for authenticated traders."""
@@ -349,10 +351,11 @@ class TestRealtimePositionUpdates:
             "/api/trading/risk",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 503, 500)
-        if r.status_code == 200:
-            body = r.json()
-            assert isinstance(body, dict)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
     def test_account_metrics_api_returns_dict(self, client):
         """Account endpoint returns a dict for authenticated traders."""
@@ -361,10 +364,11 @@ class TestRealtimePositionUpdates:
             "/api/trading/account",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 503, 500)
-        if r.status_code == 200:
-            body = r.json()
-            assert isinstance(body, dict)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
     def test_signals_api_returns_list_or_dict(self, client):
         """Signals endpoint returns a list or dict for authenticated traders."""
@@ -373,9 +377,11 @@ class TestRealtimePositionUpdates:
             "/api/trading/signals",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 503, 500)
-        if r.status_code == 200:
-            assert isinstance(r.json(), list | dict)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
 
 # ── 6. Alert system real-time tests ──────────────────────────────────────────
@@ -388,7 +394,11 @@ class TestAlertSystem:
             "/api/alerts/",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 403, 404, 503, 500)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
     def test_alerts_active_endpoint(self, client):
         token = _mint_token("trader")
@@ -396,7 +406,11 @@ class TestAlertSystem:
             "/api/alerts/active",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 403, 404, 503, 500)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
     def test_create_alert_requires_auth(self, client):
         r = client.post("/api/alerts/", json={})
@@ -414,7 +428,11 @@ class TestAlertSystem:
             },
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 201, 400, 403, 422, 503)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
     def test_signals_alerts_endpoint(self, client):
         token = _mint_token("trader")
@@ -422,7 +440,11 @@ class TestAlertSystem:
             "/api/signals/alerts",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert r.status_code in (200, 404, 503, 500)
+        assert r.status_code == 503
+        assert (
+            r.json()["detail"]
+            == "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+        )
 
 
 # ── 7. Frontend asset serving ─────────────────────────────────────────────────

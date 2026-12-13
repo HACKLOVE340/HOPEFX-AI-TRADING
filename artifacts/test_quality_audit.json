@@ -2,7 +2,7 @@
  "audited_files": 2271,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
-  "tests/e2e/test_dashboard_realtime.py": 16,
+  "tests/e2e/test_dashboard_realtime.py": 8,
   "tests/e2e/test_e2e_wiring.py": 3,
   "tests/e2e/test_full_pipeline_wiring.py": 2,
   "tests/e2e/test_websocket_e2e.py": 1,
@@ -524,7 +524,7 @@
   "MOCK-ONLY": 290,
   "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 109,
-  "RANGE-OK-5XX": 45,
+  "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
@@ -7913,165 +7913,6 @@
   {
    "extra": {
     "severe": [
-     500,
-     503
-    ],
-    "statuses": [
-     200,
-     500,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 341,
-   "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 503, 500)",
-   "test": "test_positions_api_returns_list"
-  },
-  {
-   "extra": {
-    "severe": [
-     500,
-     503
-    ],
-    "statuses": [
-     200,
-     500,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 352,
-   "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 503, 500)",
-   "test": "test_risk_metrics_api_returns_dict"
-  },
-  {
-   "extra": {
-    "severe": [
-     500,
-     503
-    ],
-    "statuses": [
-     200,
-     500,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 364,
-   "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 503, 500)",
-   "test": "test_account_metrics_api_returns_dict"
-  },
-  {
-   "extra": {
-    "severe": [
-     500,
-     503
-    ],
-    "statuses": [
-     200,
-     500,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 376,
-   "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 503, 500)",
-   "test": "test_signals_api_returns_list_or_dict"
-  },
-  {
-   "extra": {
-    "severe": [
-     500,
-     503
-    ],
-    "statuses": [
-     200,
-     403,
-     404,
-     500,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 391,
-   "note": "passing on [403, 404, 500, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 403, 404, 503, 500)",
-   "test": "test_alerts_list_endpoint"
-  },
-  {
-   "extra": {
-    "severe": [
-     500,
-     503
-    ],
-    "statuses": [
-     200,
-     403,
-     404,
-     500,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 399,
-   "note": "passing on [403, 404, 500, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 403, 404, 503, 500)",
-   "test": "test_alerts_active_endpoint"
-  },
-  {
-   "extra": {
-    "severe": [
-     503
-    ],
-    "statuses": [
-     200,
-     201,
-     400,
-     403,
-     422,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 417,
-   "note": "passing on [400, 403, 422, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 201, 400, 403, 422, 503)",
-   "test": "test_create_price_alert"
-  },
-  {
-   "extra": {
-    "severe": [
-     500,
-     503
-    ],
-    "statuses": [
-     200,
-     404,
-     500,
-     503
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-5XX",
-   "line": 425,
-   "note": "passing on [404, 500, 503] \u2014 the route refusing to serve is counted as a success",
-   "snippet": "r.status_code in (200, 404, 503, 500)",
-   "test": "test_signals_alerts_endpoint"
-  },
-  {
-   "extra": {
-    "severe": [
      500
     ],
     "statuses": [
@@ -14407,7 +14248,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-4XX",
-   "line": 403,
+   "line": 399,
    "note": "passing on [401, 403, 422]",
    "snippet": "r.status_code in (401, 403, 422)",
    "test": "test_create_alert_requires_auth"
