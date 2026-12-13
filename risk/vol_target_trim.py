@@ -192,7 +192,8 @@ class TrimState:
     """A small JSON file; every write is atomic (write, fsync, rename). Unreadable = no trims."""
 
     def __init__(self, path: str | Path | None = None) -> None:
-        self.path = Path(path or os.getenv("VOL_TARGET_TRIM_STATE", "data/vol_target_trim_state.json"))
+        default = os.getenv("VOL_TARGET_TRIM_STATE") or "data/vol_target_trim_state.json"
+        self.path = Path(path) if path else Path(default)
         self._lock = threading.Lock()
 
     def _load(self) -> dict[str, Any]:
