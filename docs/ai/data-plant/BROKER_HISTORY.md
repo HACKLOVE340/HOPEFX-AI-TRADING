@@ -37,24 +37,56 @@ Tests: `pytest --noconftest tests/unit/test_broker_history_store_and_backfill.py
   boundary. Every two-source difference above the tolerance is listed in `disagreements`. Each consolidated bar keeps
   its source. Research pins one broker with `HistoryStore.bars(..., source=...)`.
 
-## How far each adapter reaches (from the brokers' documentation, not measured)
+## How far each source reaches, and what its terms say (official docs, read 2026-12-13)
 
-| Source | Call | Basis | Depth |
-|---|---|---|---|
-| OANDA | `OandaBroker.get_ohlcv_candles` | mid | per instrument; no fixed start published; 5,000 bars a request |
-| ccxt exchange | `exchange.fetch_ohlcv(since=…)` | last | from listing where the exchange serves it; many cap 1m depth |
-| MT5 | `MetaTrader5.copy_rates_range` | bid | what the broker's server lets the terminal download |
+None of these sources documents a fixed start date per timeframe, so the depth
+has to be measured: the backfill walks back until the source has nothing more,
+and `store.bounds()` then records what was reached. Nothing below has been
+measured against a real account yet. Quotes are from the providers' own pages;
+they are facts, not legal advice.
 
-Not built: IBKR (`reqHistoricalData` pacing and depth rules), Alpaca, prop-firm platforms, a broker's pre-HOPEFX trade
-history.
+| Source | Adapter call | Basis | Per request | Pacing | Depth stated in the docs |
+|---|---|---|---|---|---|
+| OANDA v20 | `OandaBroker.get_ohlcv_candles` | mid | max 5,000 candles ([instrument-ep](https://developer.oanda.com/rest-live-v20/instrument-ep)) | recommended 2/s on new, 100/s on established connections ([best practices](https://developer.oanda.com/rest-live-v20/best-practices)); adapter uses 0.6 s | not stated |
+| IBKR TWS API | `ib.reqHistoricalDataAsync` | mid (MIDPOINT) by default | per bar size: 1 min/1 day, 5 and 15 min/1 week, 30 min to 4 h/1 month ([valid durations](https://interactivebrokers.github.io/tws-api/historical_limitations.html)) | over 60 requests in 10 min is a violation ([limitations](https://www.interactivebrokers.com/docs/tws-api/doc/md/market-data-limitations.md)); adapter uses 10.5 s | bars of 30 s or less: six months; expired futures: two years after expiry; otherwise per contract via `reqHeadTimeStamp` ([earliest data point](https://www.interactivebrokers.com/docs/tws-api/doc/md/earliest-data-point.md)). Needs a Level 1 market-data subscription ([historical data](https://interactivebrokers.github.io/tws-api/historical_data.html)) |
+| MetaTrader 5 | `MetaTrader5.copy_rates_range` | bid | terminal limit "Max. bars in chart" ([copy_rates_range](https://mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py)) | none stated | only what the broker's server lets the terminal hold; not stated |
+| Binance spot (ccxt) | `exchange.fetch_ohlcv` | last | max 1,000 klines, weight 2 ([market data endpoints](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)) | 6,000 weight a minute per IP (WebSocket API page; REST pooling not stated) | not stated |
+| Bybit V5 (ccxt) | `exchange.fetch_ohlcv` | last | max 1,000 ([kline](https://bybit-exchange.github.io/docs/v5/market/kline)) | not verified | not stated |
+
+IBKR daily, weekly and monthly bars follow the exchange session, so the IBKR
+adapter serves M1 to H4 only. Bars of 30 seconds or less are not used.
+
+**Data terms, quoted:**
+
+- **OANDA** (OANDA Corporation API Licence Agreement; other OANDA entities have their own):
+  "for Internal Use only" (§3.2(g)); not to "transmit, publish, disseminate ... the OANDA Trading
+  System Rates to any third party" (§3.2(i)); "make no more copies of the Licensed Materials than
+  are necessary" (§3.2(a)); on termination "destroy or return to OANDA all Licensed Materials"
+  (§11.3(b)). [legal.oanda.com](https://legal.oanda.com/oc/api_license_agreement_oc/en)
+- **IBKR:** "Yes, you can store or save market data locally for your own trading-related use"; not
+  to put it "into any other system accessible by any third party"; the licence lasts "during the
+  term of the Agreement" ([FAQ](https://www.interactivebrokers.com/support/faq/content/store-save-market-data-locally-1698661958));
+  "You may not create or distribute derived works based on the data" ([market data FAQ](https://www.interactivebrokers.com/docs/market-data/faq)).
+- **MT5:** prices come from each broker's server, so each MT5 broker's own client agreement
+  applies. Not read.
+- **Binance:** the API's Product Terms of Use did not load (not verified). The separate bulk
+  dataset at data.binance.vision is CC BY-NC-SA 4.0 and says "Commercial licensing is strictly
+  excluded" and not for "live proprietary trading execution" ([terms PDF](https://data.binance.vision/Binance_Vision-Terms_of_Use.pdf)); the adapter does not use it.
+- **Bybit:** API terms page returned no text. Not verified.
+
+What this means for the store, stated as facts rather than a legal conclusion: OANDA's and
+IBKR's terms tie stored data to internal use and to the life of the account, and OANDA's
+termination clause asks for its materials to be destroyed or returned. Keeping a broker's
+bars after the account ends is therefore a question for each broker's terms, which the owner
+should read before switching a source on. The store never deletes on its own; it records the
+source of every bar, so one broker's bars can be removed later if its terms require it.
 
 ## Limits and open items
 
 - `OandaBroker.get_ohlcv_candles` returns `[]` on an HTTP or network error as well as on no data. Three empty windows
   in a row are needed before the start is recorded; `--recheck-earliest` clears it. Changing that method to raise is a
   separate fix.
-- **Data terms.** Each broker's terms may limit storing or reusing its prices. Internal use only; nothing is
-  redistributed. The owner should check each broker's terms before switching a source on. No paid vendor is used.
+- No paid vendor is used. Not built: Alpaca, prop-firm platforms, a broker's pre-HOPEFX trade history.
 - **Sealed window.** Bars from 2024-07-10 on are stored like any other. The ML trainers do not read this store; any
   future research reader must apply `ml.benchmark.data.FROZEN_TEST_START`.
 - Higher timeframes are not derived from M1 here; a derive-and-compare check is not built.

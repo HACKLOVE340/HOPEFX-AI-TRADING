@@ -132,7 +132,7 @@ class Backfiller:
         stop = floor_open(self.now(), tf)
         cursor = step(bounds[1], tf)
         while cursor < stop:
-            end = min(cursor + approx_span(tf, source.max_bars), stop)
+            end = min(cursor + approx_span(tf, source.bars_per_request(tf)), stop)
             bars = await self._ask(source, symbol, raw, tf, cursor, end, rep)
             cursor = step(bars[-1].open_time, tf) if bars else end
 
@@ -147,7 +147,7 @@ class Backfiller:
             cursor = bounds[0]
         empty = 0 if recheck else state.empty_windows
         while empty < self.empty_windows_to_stop:
-            start = cursor - approx_span(tf, source.max_bars)
+            start = cursor - approx_span(tf, source.bars_per_request(tf))
             if start.year < 1971:
                 break
             bars = await self._ask(source, symbol, raw, tf, start, cursor, rep)
@@ -161,6 +161,6 @@ class Backfiller:
         for gap in find_gaps(self.store.bars(symbol, tf, source=source.name), tf, self.session_for(symbol)):
             cursor = gap.start
             while cursor < gap.end:
-                end = min(cursor + approx_span(tf, source.max_bars), gap.end)
+                end = min(cursor + approx_span(tf, source.bars_per_request(tf)), gap.end)
                 await self._ask(source, symbol, raw, tf, cursor, end, rep)
                 cursor = end

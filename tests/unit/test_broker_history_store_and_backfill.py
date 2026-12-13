@@ -343,3 +343,36 @@ def test_one_empty_window_does_not_end_the_backfill(tmp_path):
     store = HistoryStore(tmp_path / "h.sqlite3")
     [rep] = _run(_bf(store).run(FakeBroker("oanda", first, missing=halt), {"X": "X"}, ["H1"]))
     assert rep.earliest == first
+
+
+def test_ibkr_adapter_reads_history_on_its_own_connection_and_respects_the_window():
+    from types import SimpleNamespace
+
+    from data_layer.history import IbkrHistory
+
+    calls = []
+
+    class FakeIB:
+        async def reqHistoricalDataAsync(self, contract, **kw):
+            calls.append((contract, kw))
+            end = kw["endDateTime"]
+            return [
+                SimpleNamespace(date=end - timedelta(minutes=m), open=2, high=3, low=1, close=2.5, volume=-1)
+                for m in (1, 2, 3)
+            ]
+
+    src = IbkrHistory(FakeIB(), contract_for=lambda raw: f"contract:{raw}")
+    assert src.bars_per_request(Timeframe.M1) == 1440 and src.bars_per_request(Timeframe.H1) == 720
+    assert Timeframe.D1 not in src.timeframes  # IBKR daily bars follow the exchange session
+    end = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    bars = _run(src.fetch("XAUUSD", "XAUUSD", Timeframe.M1, end - timedelta(minutes=2), end))
+    assert [b.open_time for b in bars] == [end - timedelta(minutes=2), end - timedelta(minutes=1)]
+    assert all(b.volume is None and b.basis == "mid" for b in bars)
+    contract, kw = calls[0]
+    assert contract == "contract:XAUUSD"
+    assert (kw["barSizeSetting"], kw["durationStr"], kw["whatToShow"]) == ("1 min", "1 D", "MIDPOINT")
+    assert src.min_interval_s >= 10  # 60 requests per ten minutes
+    with pytest.raises(SourceError):
+        _run(src.fetch("XAUUSD", "XAUUSD", Timeframe.D1, end - timedelta(days=2), end))
+    with pytest.raises(ValueError):
+        IbkrHistory(FakeIB(), contract_for=str, what_to_show="BID_ASK")

@@ -4,7 +4,7 @@
 
 * :mod:`.store` — append-only SQLite store; each bar names its broker; survives
   the broker being disconnected or removed.
-* :mod:`.sources` — read-only adapters (OANDA, ccxt exchanges, MT5).
+* :mod:`.sources` — read-only adapters (OANDA, ccxt exchanges, MT5, IBKR).
 * :mod:`.backfill` — resumable backfill back to the broker's first bar, forward
   to now, and gap repair. Off unless ``BAR_BACKFILL_ENABLED=true``.
 * :mod:`.consolidate` — one longer series across brokers, raw bars untouched.
@@ -16,7 +16,7 @@ from .backfill import Backfiller, BackfillDisabled, SeriesReport
 from .consolidate import Consolidated, consolidate
 from .gaps import Gap, find_gaps
 from .model import ALL_TIMEFRAMES, Bar, Timeframe, make_bar
-from .sources import CcxtHistory, HistorySource, Mt5History, OandaHistory, SourceError
+from .sources import CcxtHistory, HistorySource, IbkrHistory, Mt5History, OandaHistory, SourceError
 from .store import HistoryStore
 
 __all__ = [
@@ -29,6 +29,7 @@ __all__ = [
     "Gap",
     "HistorySource",
     "HistoryStore",
+    "IbkrHistory",
     "Mt5History",
     "OandaHistory",
     "SeriesReport",

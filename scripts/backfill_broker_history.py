@@ -11,7 +11,8 @@ Dry run by default: prints what would be asked for and what is already stored.
     python scripts/backfill_broker_history.py --consolidate XAUUSD --timeframes H1
 
 Sources: ``oanda`` (OANDA_ACCOUNT_ID / OANDA_API_KEY, practice by default,
-``OANDA_ENV``), ``ccxt:<exchange>`` (public candles, no key). Read only: no
+``OANDA_ENV``), ``ibkr`` (read-only data connection to IBKR_HOST / IBKR_PORT
+with IBKR_DATA_CLIENT_ID, intraday only), ``ccxt:<exchange>`` (public candles, no key). Read only: no
 order is placed. Check each broker's market-data terms before storing its data.
 """
 
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -31,6 +33,7 @@ from data_layer.history import (
     BackfillDisabled,
     CcxtHistory,
     HistoryStore,
+    IbkrHistory,
     OandaHistory,
     Timeframe,
     consolidate,
@@ -47,12 +50,38 @@ async def _source(name: str):
         if not await broker.connect():
             raise SystemExit("OANDA did not connect; check OANDA_ACCOUNT_ID, OANDA_API_KEY and OANDA_ENV")
         return OandaHistory(broker), broker
+    if name == "ibkr":
+        import ib_insync  # type: ignore[import-not-found]
+
+        ib = ib_insync.IB()
+        # A data-only connection with its own client id, never the execution broker's.
+        await ib.connectAsync(
+            os.getenv("IBKR_HOST", "127.0.0.1"),
+            int(os.getenv("IBKR_PORT", "7497")),
+            clientId=int(os.getenv("IBKR_DATA_CLIENT_ID", "91")),
+            readonly=True,
+        )
+
+        def contract_for(raw: str):
+            if len(raw) == 6 and raw.isalpha() and not raw.startswith("XA"):
+                return ib_insync.Forex(raw)
+            return ib_insync.CFD(raw, "SMART", "USD")
+
+        return IbkrHistory(ib, contract_for), _IbClose(ib)
     if name.startswith("ccxt:"):
         import ccxt  # type: ignore[import-not-found]
 
         exchange = getattr(ccxt, name.split(":", 1)[1])({"enableRateLimit": True})
         return CcxtHistory(exchange, name), None
-    raise SystemExit(f"unknown source {name!r}; use oanda or ccxt:<exchange>")
+    raise SystemExit(f"unknown source {name!r}; use oanda, ibkr or ccxt:<exchange>")
+
+
+class _IbClose:
+    def __init__(self, ib) -> None:
+        self._ib = ib
+
+    async def disconnect(self) -> None:
+        self._ib.disconnect()
 
 
 def main() -> int:

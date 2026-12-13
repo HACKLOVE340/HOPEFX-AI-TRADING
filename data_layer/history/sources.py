@@ -23,8 +23,16 @@ What each adapter can reach is the broker's limit, not ours:
   is only as deep as the broker's server lets the terminal download. Bid
   candles.
 
-Not built: IBKR (``reqHistoricalData`` has per-bar-size depth rules and pacing
-limits that need their own adapter), Alpaca, prop-firm platforms.
+* **IBKR** (``ib_insync`` ``IB.reqHistoricalDataAsync`` on a connection of its
+  own, not ``brokers.ibkr.IBKRBroker``, which is execution only and refuses
+  market data by design). Intraday only (M1..H4): IBKR daily, weekly and
+  monthly bars follow the exchange session, not 00:00 UTC. Pacing: at most 60
+  requests in ten minutes, so one request every 10.5 s. IBKR needs a Level 1
+  market-data subscription to return history. Earliest date per contract comes
+  from ``reqHeadTimeStamp``; nothing documented fixes it per timeframe.
+
+Not built: Alpaca, prop-firm platforms. Depth and data terms quoted from each
+broker's own documentation: ``docs/ai/data-plant/BROKER_HISTORY.md``.
 """
 
 from __future__ import annotations
@@ -61,6 +69,10 @@ class HistorySource(abc.ABC):
         if not name:
             raise ValueError("a source needs a name; it is recorded on every bar")
         self.name = name
+
+    def bars_per_request(self, tf: Timeframe) -> int:
+        """Most bars one request returns for ``tf``; sizes the backfill's windows."""
+        return self.max_bars
 
     async def fetch(self, symbol: str, raw_symbol: str, tf: Timeframe, start: datetime, end: datetime) -> list[Bar]:
         """Completed bars with ``start <= open < end``, oldest first."""
@@ -216,3 +228,65 @@ class Mt5History(HistorySource):
             row["tick_volume"],
             self.basis,
         )
+
+
+# IBKR: one request per window. Each duration is the longest that the TWS
+# "valid duration and bar size" table allows for the bar size.
+_IBKR = {
+    Timeframe.M1: ("1 min", "1 D", 1440),
+    Timeframe.M5: ("5 mins", "1 W", 2016),
+    Timeframe.M15: ("15 mins", "1 W", 672),
+    Timeframe.M30: ("30 mins", "1 M", 1440),
+    Timeframe.H1: ("1 hour", "1 M", 720),
+    Timeframe.H4: ("4 hours", "1 M", 180),
+}
+
+
+class IbkrHistory(HistorySource):
+    """Read-only IBKR history over an ``ib_insync.IB`` connection used for data only."""
+
+    min_interval_s = 10.5  # IBKR pacing: no more than 60 historical requests in ten minutes
+    timeframes = frozenset(_IBKR)
+
+    def __init__(
+        self,
+        ib: Any,
+        contract_for: Callable[[str], Any],
+        what_to_show: str = "MIDPOINT",
+        name: str = "ibkr",
+    ) -> None:
+        super().__init__(name)
+        if what_to_show not in ("MIDPOINT", "BID", "ASK", "TRADES"):
+            raise ValueError(f"what_to_show {what_to_show!r} is not one this adapter maps to a price basis")
+        self._read = ib.reqHistoricalDataAsync
+        self._contract_for = contract_for
+        self._what = what_to_show
+        self.basis = {"MIDPOINT": "mid", "BID": "bid", "ASK": "ask", "TRADES": "last"}[what_to_show]
+        self.max_bars = min(v[2] for v in _IBKR.values())
+
+    def bars_per_request(self, tf: Timeframe) -> int:
+        return _IBKR[tf][2] if tf in _IBKR else self.max_bars
+
+    async def _fetch(self, raw_symbol: str, tf: Timeframe, start: datetime, end: datetime) -> list[Any]:
+        bar_size, duration, _ = _IBKR[tf]
+        return list(
+            await self._read(
+                self._contract_for(raw_symbol),
+                endDateTime=end.astimezone(UTC),
+                durationStr=duration,
+                barSizeSetting=bar_size,
+                whatToShow=self._what,
+                useRTH=False,
+                formatDate=2,
+            )
+            or []
+        )
+
+    def _to_bar(self, symbol: str, tf: Timeframe, row: Any) -> Bar:
+        ts = row.date
+        if not isinstance(ts, datetime):
+            raise SourceError(f"{self.name}: intraday bar without a time ({ts!r})")
+        volume = getattr(row, "volume", None)
+        if volume is not None and volume < 0:  # IBKR sends -1 when it has no volume
+            volume = None
+        return make_bar(self.name, symbol, tf, ts, row.open, row.high, row.low, row.close, volume, self.basis)
