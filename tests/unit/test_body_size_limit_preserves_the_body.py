@@ -127,7 +127,7 @@ class TestTheCapStillFires:
     def test_a_malformed_content_length_is_a_400(self):
         resp = _client().post("/echo", content=b"hi", headers={"content-length": "not-a-number"})
 
-        assert resp.status_code in (400, 422)
+        assert resp.status_code == 400
 
 
 class TestExemptPaths:

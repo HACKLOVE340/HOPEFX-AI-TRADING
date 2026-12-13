@@ -71,7 +71,6 @@
   "tests/unit/test_backtesting_ext.py": 1,
   "tests/unit/test_balance_source_dry_run.py": 1,
   "tests/unit/test_billing_webhook.py": 2,
-  "tests/unit/test_body_size_limit_preserves_the_body.py": 1,
   "tests/unit/test_bootstrap_master_key_decodes.py": 1,
   "tests/unit/test_bootstrap_prod_seeds_a_usable_account.py": 1,
   "tests/unit/test_brain.py": 10,
@@ -332,8 +331,6 @@
   "tests/unit/test_online_learning.py": 2,
   "tests/unit/test_oos_skill_probability_bounds.py": 2,
   "tests/unit/test_operative_journal_path_is_writable_in_deployments.py": 1,
-  "tests/unit/test_operator_close_is_allowed_under_a_halt.py": 1,
-  "tests/unit/test_operator_interventions_are_authorized.py": 1,
   "tests/unit/test_orchestrator_symbol_isolation.py": 1,
   "tests/unit/test_order_contamination_pairs.py": 1,
   "tests/unit/test_order_enums_and_broker_registry.py": 1,
@@ -473,7 +470,6 @@
   "tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py": 1,
   "tests/unit/test_the_lint_scope_covers_the_operative_packages.py": 1,
   "tests/unit/test_the_lock_is_installable_where_it_claims.py": 1,
-  "tests/unit/test_the_nuclear_snapshot_requires_a_token.py": 2,
   "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 1,
   "tests/unit/test_tick_feed.py": 4,
   "tests/unit/test_trade_executor_comprehensive.py": 1,
@@ -511,7 +507,7 @@
  "counts": {
   "MOCK-ONLY": 293,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 88,
+  "RANGE-OK-4XX": 83,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
@@ -14694,21 +14690,6 @@
    "extra": {
     "severe": [],
     "statuses": [
-     400,
-     422
-    ]
-   },
-   "file": "tests/unit/test_body_size_limit_preserves_the_body.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 130,
-   "note": "passing on [400, 422]",
-   "snippet": "resp.status_code in (400, 422)",
-   "test": "test_a_malformed_content_length_is_a_400"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      401,
      403
     ]
@@ -14825,36 +14806,6 @@
    "note": "passing on [401, 403, 422]",
    "snippet": "response.status_code in (401, 403, 422)",
    "test": "test_no_authentication_returns_error"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_operator_close_is_allowed_under_a_halt.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 342,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in (401, 403)",
-   "test": "test_an_unauthorized_caller_is_still_refused_under_a_halt"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     403,
-     409
-    ]
-   },
-   "file": "tests/unit/test_operator_interventions_are_authorized.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 286,
-   "note": "passing on [403]",
-   "snippet": "second.status_code in {403, 409}",
-   "test": "test_a_spent_approval_cannot_be_replayed"
   },
   {
    "extra": {
@@ -15096,36 +15047,6 @@
    "note": "passing on [401, 403]",
    "snippet": "response.status_code in (401, 403)",
    "test": "test_every_route_refuses_an_anonymous_caller"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_the_nuclear_snapshot_requires_a_token.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 85,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in (401, 403)",
-   "test": "test_the_snapshot_is_refused_without_a_token"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_the_nuclear_snapshot_requires_a_token.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 114,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in (401, 403)",
-   "test": "test_an_under_privileged_role_is_refused"
   },
   {
    "extra": {

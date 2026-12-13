@@ -339,7 +339,7 @@ def test_an_unauthorized_caller_is_still_refused_under_a_halt(
     client.holder.update(sub="operator-c", role=role, **{"2fa": two_factor})
     response = _execute(client, intervention_id, approval_ref)
 
-    assert response.status_code in (401, 403), response.text
+    assert response.status_code == 403, response.text
     assert broker.close_calls == []
 
 

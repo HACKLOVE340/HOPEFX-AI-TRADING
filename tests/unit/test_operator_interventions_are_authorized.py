@@ -283,7 +283,7 @@ def test_a_spent_approval_cannot_be_replayed(monkeypatch, tmp_path):
         f"/api/superadmin/trading/interventions/{intervention_id}/execute",
         json={"approval_ref": approval_ref},
     )
-    assert second.status_code in {403, 409}, second.text
+    assert second.status_code == 409, second.text
     assert broker.close_calls == ["pos-1"], "a spent approval must not close a second time"
 
 
