@@ -176,7 +176,7 @@ class _FakeRedis:
 
 
 def _bars(prices, start=None):
-    from execution.paper_test_signal import Bar
+    from core.paper_test_signal import Bar
 
     start = start or datetime(2023, 1, 2, tzinfo=UTC)
     out = []
@@ -205,7 +205,7 @@ def _broker(redis=None, namespace="paper-test-signal"):
 
 
 def _runner(broker, risk=None, **kwargs):
-    from execution.paper_test_signal import PaperTestSignalRunner
+    from core.paper_test_signal import PaperTestSignalRunner
     from risk.manager import RiskManager
 
     return PaperTestSignalRunner(
@@ -228,7 +228,7 @@ def _run(runner, bars):
 
 
 def test_it_is_off_unless_enabled():
-    from execution.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
+    from core.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
     from risk.manager import RiskManager
 
     with pytest.raises(PaperTestSignalRefused, match="PAPER_TEST_SIGNAL_ENABLED"):
@@ -240,7 +240,7 @@ def test_it_is_off_unless_enabled():
     [{"TRADING_MODE": "live"}, {"LIVE_TRADING_ENABLED": "true"}, {"FEATURE_LIVE_TRADING": "1"}],
 )
 def test_any_live_switch_refuses_it(live):
-    from execution.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
+    from core.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
     from risk.manager import RiskManager
 
     with pytest.raises(PaperTestSignalRefused, match="paper only"):
@@ -248,7 +248,7 @@ def test_any_live_switch_refuses_it(live):
 
 
 def test_a_broker_that_is_not_the_paper_broker_is_refused():
-    from execution.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
+    from core.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
     from risk.manager import RiskManager
 
     class LooksLikePaper:
@@ -260,7 +260,7 @@ def test_a_broker_that_is_not_the_paper_broker_is_refused():
 
 
 def test_it_never_trades_without_a_risk_manager():
-    from execution.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
+    from core.paper_test_signal import PaperTestSignalRefused, PaperTestSignalRunner
 
     with pytest.raises(PaperTestSignalRefused, match="risk"):
         PaperTestSignalRunner(_broker(), None, SYMBOL, env=ENV)
@@ -270,7 +270,7 @@ def test_it_never_trades_without_a_risk_manager():
 
 
 def test_the_full_paper_lifecycle_runs_on_the_test_signal():
-    from execution.paper_test_signal import TEST_SIGNAL_LABEL, TEST_SIGNAL_SOURCE
+    from core.paper_test_signal import TEST_SIGNAL_LABEL, TEST_SIGNAL_SOURCE
 
     broker = _broker()
     runner = _runner(broker)
@@ -334,7 +334,7 @@ def test_the_full_paper_lifecycle_runs_on_the_test_signal():
 
 
 def _side(position):
-    from execution.paper_test_signal import _side_of
+    from core.paper_test_signal import _side_of
 
     return _side_of(position)
 
@@ -370,7 +370,7 @@ def test_a_halted_risk_manager_refuses_the_order():
 
 
 def test_a_bad_bar_is_refused_before_it_reaches_the_broker():
-    from execution.paper_test_signal import Bar
+    from core.paper_test_signal import Bar
 
     broker = _broker()
     runner = _runner(broker)

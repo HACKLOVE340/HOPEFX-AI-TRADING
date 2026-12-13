@@ -23,6 +23,10 @@ Nothing it produces is evidence of an edge. Every decision it records carries
 as a result. The moving-average cross had no edge in the repository's own
 pre-registered trend studies.
 
+It lives in ``core`` (like ``core/strategy_dry_run.py``) because it composes a
+strategy with the paper broker and the risk manager, and ``execution`` may not
+import ``strategies`` (``package_register.toml``).
+
 It reuses what already exists rather than adding a second execution path:
 ``strategies.ma_crossover.MovingAverageCrossover`` makes the signal,
 ``risk.manager.RiskManager`` approves and sizes it exactly as the signal

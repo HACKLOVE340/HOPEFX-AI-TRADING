@@ -8,7 +8,7 @@
 
 THIS IS A PLUMBING CHECK. It drives the real ``PaperTradingBroker`` and
 ``RiskManager`` with the moving-average-cross test signal
-(``execution/paper_test_signal.py``) over committed history and prints what the
+(``core/paper_test_signal.py``) over committed history and prints what the
 paper book holds at the end. The figures it prints are the paper account's
 arithmetic on a signal with no measured edge. They are not a backtest result,
 not evidence, and must not be shown as performance anywhere.
@@ -48,7 +48,7 @@ def replay_window(symbol: str, end: dt.date | None) -> tuple[dt.date, dt.date]:
 
 async def _replay(args: argparse.Namespace) -> dict:
     from brokers.paper_trading import PaperTradingBroker
-    from execution.paper_test_signal import PaperTestSignalRunner, bars_from_frame
+    from core.paper_test_signal import PaperTestSignalRunner, bars_from_frame
     from ml.cached_series import load_cached_daily
     from risk.manager import RiskManager
 
