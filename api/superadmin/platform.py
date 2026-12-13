@@ -3,6 +3,7 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """SuperAdmin platform config and trading engine sub-router."""
 
+import json
 import logging
 import sys
 import time
@@ -554,6 +555,73 @@ def _save_platform_config(cfg: dict) -> bool:
     return bool(cs.set(_PLATFORM_CONFIG_KEY, json.dumps(cfg)))
 
 
+def _refuse_invalid_vol_target_keys(updates: dict) -> None:
+    """422 before anything is saved when either vol-target key is not a valid, tighten-only value.
+
+    ADR 0072 / D5: ``allocator_target_volatility`` (0.005..0.10) and
+    ``position_sizing_volatility_target`` (0.0005..0.01) are live inputs to the
+    paper sizing layer. Saving a bad value would make every sizing call refuse —
+    closed, but an outage — so both write routes reject it here.
+    """
+    from risk.vol_target import validate_vol_target_keys
+
+    problems = validate_vol_target_keys(updates)
+    if problems:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "vol_target_config_invalid",
+                "message": "volatility target settings must be real numbers inside their range; nothing was saved",
+                "problems": problems,
+            },
+        )
+
+
+def _audit_vol_target_change(before: dict, after: dict, user: TokenPayload, route: str) -> None:
+    """Record old -> new for either vol-target key: actor, time, route (design s.7a)."""
+    from risk.vol_target import PORTFOLIO_KEY, POSITION_KEY, reset_config_cache
+
+    changed = {
+        key: {"old": before.get(key), "new": after.get(key)}
+        for key in (PORTFOLIO_KEY, POSITION_KEY)
+        if before.get(key) != after.get(key)
+    }
+    if not changed:
+        return
+    reset_config_cache()
+    actor = user if isinstance(user, str) else str(getattr(user, "sub", "") or "unknown")
+    try:
+        from ai.ledger import decisions
+
+        decisions.record(
+            actor=f"superadmin:{actor}",
+            actor_kind="human",
+            authority_tier="execute",
+            context="vol_target_config_changed",
+            options=("change the volatility target settings", "leave them"),
+            chosen="change the volatility target settings",
+            prediction="paper order sizes follow the new volatility target settings",
+            evidence={"changes": changed, "route": route, "at": _utcnow().isoformat()},
+        )
+    except Exception as exc:
+        logger.error("vol_target config change was saved but NOT recorded in the decision ledger: %s", exc)
+    try:
+        from risk.manager import _emit_threshold
+
+        _emit_threshold(
+            {
+                "event": "vol_target_config_changed",
+                "changes": changed,
+                "actor": actor,
+                "route": route,
+                "measurement_status": "measured",
+            }
+        )
+    except Exception as exc:
+        logger.error("vol_target config change threshold event failed: %s", exc)
+    _log_superadmin_action(user, "vol_target_config_changed", json.dumps(changed, default=str))
+
+
 @router.get("/platform/config")
 async def get_platform_config(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     return _load_platform_config_for_editor()
@@ -563,10 +631,13 @@ async def get_platform_config(user: TokenPayload = Depends(_require_superadmin))
 async def update_platform_config(body: PlatformConfigBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
     cfg = _load_platform_config_for_editor()
     updates = body.model_dump(exclude_none=True)
+    _refuse_invalid_vol_target_keys(updates)
+    before = dict(cfg)
     cfg.update(updates)
     if not _save_platform_config(cfg):
         raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "update_platform_config", str(list(updates.keys())))
+    _audit_vol_target_change(before, cfg, user, "PATCH /platform/config")
     return {"ok": True}
 
 
@@ -964,11 +1035,16 @@ async def save_full_platform_config(
     are safe.
     """
     body: dict = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="platform configuration must be a JSON object")
+    _refuse_invalid_vol_target_keys(body)
     cfg = _load_platform_config_for_editor()
+    before = dict(cfg)
     cfg.update(body)
     if not _save_platform_config(cfg):
         raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "full_platform_config_save", f"keys={len(body)}")
+    _audit_vol_target_change(before, cfg, user, "PUT /platform/config/full")
     return {"ok": True, "saved_keys": len(body), "saved_at": _utcnow().isoformat()}
 
 
