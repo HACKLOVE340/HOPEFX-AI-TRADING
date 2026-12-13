@@ -1264,3 +1264,17 @@ def _reset_totp_step_ledger(request, monkeypatch):
     reset_for_tests()
     yield
     reset_for_tests()
+
+
+@pytest.fixture
+def paper_broker_in_memory(monkeypatch):
+    """Keep every PaperTradingBroker built in this test off Redis.
+
+    With Redis reachable, each paper operation reloads the account from Redis
+    (``brokers.paper_trading._consistent_account``), so a test that writes
+    ``broker.positions[...]`` directly loses it on the first operation. Pointing
+    REDIS_URL at a closed port makes the broker fall back to in-memory state.
+    Opt in with ``pytestmark = pytest.mark.usefixtures("paper_broker_in_memory")``.
+    """
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
+    yield
