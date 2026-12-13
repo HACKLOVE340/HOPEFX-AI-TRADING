@@ -114,13 +114,18 @@ async def test_the_limit_still_binds():
 
 @pytest.mark.asyncio
 async def test_one_operator_hitting_the_limit_does_not_block_another():
+    from fastapi import HTTPException
+
     import api.safe_agent_platform as sp
 
     a, b = _fresh("req-a"), _fresh("req-b")
     for _ in range(sp._MAX_REQUESTS_PER_MINUTE):
         await sp._enforce_rate_limit(a)
 
-    await sp._enforce_rate_limit(b)  # must not raise
+    with pytest.raises(HTTPException) as exc:
+        await sp._enforce_rate_limit(a)
+    assert exc.value.status_code == 429
+    assert await sp._enforce_rate_limit(b) is None
 
 
 @pytest.mark.asyncio
@@ -139,15 +144,19 @@ async def test_the_research_budget_still_binds():
 
 @pytest.mark.asyncio
 async def test_the_two_limits_do_not_share_a_counter():
-    """A request limit consumed by research calls would refuse ordinary work
-    for a reason nobody could see."""
+    """Exhausting request quota refuses requests but leaves research quota intact."""
+    from fastapi import HTTPException
+
     import api.safe_agent_platform as sp
 
     user = _fresh("mixed")
     for _ in range(sp._MAX_REQUESTS_PER_MINUTE):
         await sp._enforce_rate_limit(user)
 
-    await sp._consume_research_budget(user)  # must not raise
+    with pytest.raises(HTTPException) as exc:
+        await sp._enforce_rate_limit(user)
+    assert exc.value.status_code == 429
+    assert await sp._consume_research_budget(user) is None
 
 
 # ── the trap: an unawaited limiter is no limiter ──────────────────────────────
