@@ -150,12 +150,14 @@ class _SGDAdapter:
             return
         with self._lock:
             try:
-                self._recent_labels.append(y)
+                # Include this candidate label when calculating the weight,
+                # but only retain it after partial_fit succeeds.
+                candidate_labels = (*self._recent_labels, y)
                 # Adaptive sample weight: upweight minority class to prevent
                 # drift toward loss-prediction under imbalanced fill outcomes
-                n_labels = len(self._recent_labels)
+                n_labels = len(candidate_labels)
                 if n_labels >= 10:
-                    n_pos = sum(self._recent_labels)
+                    n_pos = sum(candidate_labels)
                     n_neg = n_labels - n_pos
                     if y == 1 and n_pos > 0:
                         _sw = n_neg / n_pos  # upweight wins if they're rarer
@@ -167,9 +169,12 @@ class _SGDAdapter:
                 else:
                     _sw = 1.0
                 self._clf.partial_fit(X.reshape(1, -1), [y], classes=[0, 1], sample_weight=[_sw])
+                self._recent_labels.append(y)
                 self._n_updates += 1
                 logger.debug("SGD adapter updated (n=%d sw=%.2f)", self._n_updates, _sw)
             except Exception as exc:
+                # A failed fit is not training evidence and is never retained
+                # in the rolling class-weight window.
                 logger.warning("SGD adapter update failed: %s", exc)
 
     def predict_proba(self, X: np.ndarray) -> float | None:

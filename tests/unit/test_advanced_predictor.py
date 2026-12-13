@@ -172,12 +172,17 @@ class TestSGDAdapter:
         assert result is not None
         assert 0.0 <= result <= 1.0
 
-    def test_update_exception_does_not_raise(self, monkeypatch):
+    def test_update_exception_does_not_count_untrained_sample(self, monkeypatch, caplog):
         monkeypatch.setattr(ap_mod, "ONLINE_LEARNING_ENABLED", True)
         adapter = _SGDAdapter(n_features=10)
         adapter._clf = MagicMock()
         adapter._clf.partial_fit.side_effect = RuntimeError("fit error")
-        adapter.update(np.random.randn(10), 1)  # must not raise
+
+        adapter.update(np.random.randn(10), 1)
+
+        assert adapter.n_updates == 0
+        assert list(adapter._recent_labels) == []
+        assert "SGD adapter update failed: fit error" in caplog.text
 
     def test_sklearn_unavailable_clf_is_none(self, monkeypatch):
         """When SGDClassifier import fails, _clf stays None."""
