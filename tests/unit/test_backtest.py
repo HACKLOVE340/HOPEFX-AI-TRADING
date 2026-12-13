@@ -109,8 +109,26 @@ class TestTradeExecution(unittest.TestCase):
         self.assertEqual(self.engine.balance, initial_balance)
 
     def test_position_closing(self):
-        """Test closing position"""
-        # Test closing logic
+        """A flat signal closes an open long at that bar's close."""
+        dates = pd.date_range("2024-01-01", periods=3, freq="D")
+        data = pd.DataFrame(
+            {
+                "open": [100.0, 101.0, 102.0],
+                "high": [100.0, 101.0, 102.0],
+                "low": [100.0, 101.0, 102.0],
+                "close": [100.0, 101.0, 102.0],
+                "volume": [1000, 1000, 1000],
+            },
+            index=dates,
+        )
+        signals = pd.Series([1, 0, 0], index=dates)
+
+        result = self.engine.run_backtest(data, signals)
+
+        self.assertEqual(result.total_trades, 1)
+        self.assertEqual(result.trades[0]["entry_price"], 101.0)
+        self.assertEqual(result.trades[0]["exit_price"], 102.0)
+        self.assertGreater(result.trades[0]["pnl"], 0.0)
 
 
 if __name__ == "__main__":
