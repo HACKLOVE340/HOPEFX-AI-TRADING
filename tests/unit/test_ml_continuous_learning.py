@@ -223,7 +223,11 @@ class TestDriftReport:
         assert payload["affected_features"] == []
 
     def test_it_is_json_serialisable(self):
-        json.dumps(self._report().to_dict())
+        payload = self._report().to_dict()
+        decoded = json.loads(json.dumps(payload))
+
+        assert decoded["drift_type"] == "feature_drift"
+        assert decoded["score"] == pytest.approx(0.31)
 
 
 class TestPredictionDriftPayload:
@@ -239,10 +243,18 @@ class TestPredictionDriftPayload:
         assert type(self._report().is_drifted) is bool
 
     def test_a_drifted_report_serialises(self):
-        json.dumps(self._report(shifted=True).to_dict())
+        report = self._report(shifted=True)
+        decoded = json.loads(json.dumps(report.to_dict()))
+
+        assert decoded["is_drifted"] is True
+        assert decoded["score"] > decoded["threshold"]
 
     def test_a_stable_report_serialises(self):
-        json.dumps(self._report(shifted=False).to_dict())
+        report = self._report(shifted=False)
+        decoded = json.loads(json.dumps(report.to_dict()))
+
+        assert decoded["is_drifted"] is False
+        assert decoded["score"] <= decoded["threshold"]
 
     def test_a_shifted_distribution_is_detected(self):
         assert self._report(shifted=True).is_drifted is True
@@ -462,7 +474,11 @@ class TestDriftDetectorPsi:
         assert detector._last_check is not None
 
     def test_the_report_is_serialisable(self):
-        json.dumps(DriftDetector().check_drift().to_dict())
+        report = DriftDetector().check_drift()
+        decoded = json.loads(json.dumps(report.to_dict()))
+
+        assert decoded["drift_type"] == report.drift_type.value
+        assert decoded["is_drifted"] is report.is_drifted
 
 
 # ── shadow deployment ─────────────────────────────────────────────────────────
@@ -485,7 +501,11 @@ class TestShadowDeployment:
         assert shadow._shadow_models == {}
 
     def test_removing_an_unknown_version_is_not_an_error(self):
-        ShadowDeployment().remove_shadow("never-deployed")
+        shadow = ShadowDeployment()
+        shadow.remove_shadow("never-deployed")
+
+        assert shadow.get_shadow_results() == {}
+        assert shadow._shadow_models == {}
 
     def test_the_results_view_is_a_copy(self):
         shadow = ShadowDeployment()
@@ -575,7 +595,12 @@ class TestShadowDeployment:
         assert result.champion_pnl == pytest.approx(10.0)
 
     def test_recording_pnl_for_an_unknown_version_is_ignored(self):
-        ShadowDeployment().record_pnl("nope", 1.0, 1.0)
+        shadow = ShadowDeployment()
+
+        shadow.record_pnl("nope", 1.0, 1.0)
+
+        assert shadow.get_shadow_results() == {}
+        assert shadow._shadow_models == {}
 
 
 class TestPromotionEligibility:
@@ -713,7 +738,9 @@ class TestPromoteIfReady:
         cc = ChampionChallenger(model_registry=MagicMock())
         await cc.promote_if_ready(self._ready_shadow(), "v2", approved_run=_APPROVED_RUN)
 
-        json.dumps(cc.promotion_history)
+        decoded = json.loads(json.dumps(cc.promotion_history))
+
+        assert decoded == cc.promotion_history
 
 
 # ── the pipeline surface ──────────────────────────────────────────────────────
@@ -729,7 +756,11 @@ class TestPipeline:
         assert health["latest_drift"] is None
 
     def test_health_is_json_serialisable(self):
-        json.dumps(ContinuousLearningPipeline().health())
+        health = ContinuousLearningPipeline().health()
+        decoded = json.loads(json.dumps(health))
+
+        assert decoded["running"] is False
+        assert decoded["retraining_state"] == RetrainingState.IDLE.value
 
     def test_health_reports_shadow_models(self):
         pipeline = ContinuousLearningPipeline()

@@ -121,8 +121,13 @@ class TestRedisLatchPaths:
 
     def test_clear_redis_latch_no_redis_non_fatal(self, tmp_path):
         ks = _ks(tmp_path)
+        ks._active = True
+        ks._reason = "still locally halted"
         with patch.object(ks, "_get_latch_redis", return_value=None):
-            ks._clear_redis_latch()  # should not raise
+            ks._clear_redis_latch()
+
+        assert ks.is_active()
+        assert ks._reason == "still locally halted"
 
     def test_clear_redis_latch_exception_non_fatal(self, tmp_path, caplog):
         caplog.set_level("DEBUG", logger="kill_switch")
@@ -341,6 +346,8 @@ class TestWriteK8sConfigmapSync:
         mock_k8s_sync = MagicMock()
         mock_k8s_sync.CoreV1Api.return_value = mock_v1
         mock_k8s_sync_config = MagicMock()
+        mock_k8s_sync.config = mock_k8s_sync_config
+        mock_k8s_sync.client = mock_k8s_sync
 
         with (
             patch.dict(os.environ, {"KUBERNETES_SERVICE_HOST": "10.0.0.1"}),
@@ -357,23 +364,32 @@ class TestWriteK8sConfigmapSync:
         ):
             ks._write_k8s_configmap("sync test reason")
 
-    def test_write_k8s_configmap_sync_exception_non_fatal(self, tmp_path):
+        mock_k8s_sync_config.load_incluster_config.assert_called_once()
+        body = mock_v1.patch_namespaced_config_map.call_args.args[2]
+        assert body["data"]["kill_switch_active"] == "true"
+        assert body["data"]["kill_switch_reason"] == "sync test reason"
+
+    def test_write_k8s_configmap_sync_exception_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         mock_k8s_sync_config = MagicMock()
         mock_k8s_sync_config.load_incluster_config.side_effect = Exception("no config")
+        mock_k8s_sync = MagicMock(config=mock_k8s_sync_config, client=MagicMock())
         with (
             patch.dict(os.environ, {"KUBERNETES_SERVICE_HOST": "10.0.0.1"}),
             patch.dict(
                 __import__("sys").modules,
                 {
-                    "kubernetes": MagicMock(),
-                    "kubernetes.client": MagicMock(),
+                    "kubernetes": mock_k8s_sync,
+                    "kubernetes.client": mock_k8s_sync.client,
                     "kubernetes.config": mock_k8s_sync_config,
                 },
             ),
             patch("asyncio.get_running_loop", side_effect=RuntimeError("no loop")),
         ):
-            ks._write_k8s_configmap("error path")  # should not raise
+            ks._write_k8s_configmap("error path")
+
+        assert "K8s ConfigMap sync patch failed: no config" in caplog.text
+        mock_k8s_sync_config.load_incluster_config.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -434,10 +450,12 @@ class TestActivateInternalNotifications:
             ),
         ):
             ks.activate("sentry test")
-        # Sentry may or may not be called depending on import path; no crash is the key assertion
+        mock_capture.assert_called_once_with(reason="sentry test", triggered_by="system")
+        assert ks.is_active()
         _clean(ks)
 
-    def test_sentry_exception_non_fatal(self, tmp_path):
+    def test_sentry_exception_non_fatal(self, tmp_path, caplog):
+        caplog.set_level("DEBUG", logger="kill_switch")
         ks = _ks(tmp_path)
         with patch.dict(
             __import__("sys").modules,
@@ -448,10 +466,14 @@ class TestActivateInternalNotifications:
                 ),
             },
         ):
-            ks.activate("sentry error test")  # should not raise
+            ks.activate("sentry error test")
+
+        assert ks.is_active()
+        assert "Sentry kill-switch alert failed: sentry down" in caplog.text
         _clean(ks)
 
-    def test_email_alert_exception_non_fatal(self, tmp_path):
+    def test_email_alert_exception_non_fatal(self, tmp_path, caplog):
+        caplog.set_level("DEBUG", logger="kill_switch")
         ks = _ks(tmp_path)
         with patch.dict(
             __import__("sys").modules,
@@ -462,7 +484,10 @@ class TestActivateInternalNotifications:
                 ),
             },
         ):
-            ks.activate("email error test")  # should not raise
+            ks.activate("email error test")
+
+        assert ks.is_active()
+        assert "Risk halt email skipped (non-critical): smtp down" in caplog.text
         _clean(ks)
 
 
@@ -734,12 +759,16 @@ class TestGetLatchRedisFallbackException:
 
 
 class TestClearStateOSError:
-    def test_clear_state_oserror_non_fatal(self, tmp_path):
+    def test_clear_state_oserror_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         ks.activate("test")
         # Make unlink raise OSError
         with patch.object(Path, "unlink", side_effect=OSError("permission denied")):
-            ks._clear_state()  # should not raise
+            ks._clear_state()
+
+        assert ks._state_file.exists()
+        assert ks._flag_file.exists()
+        assert caplog.text.count("Could not remove kill switch file") == 2
 
 
 # ---------------------------------------------------------------------------
@@ -873,11 +902,16 @@ class TestWriteK8sConfigmapAsync:
             ),
         ):
             ks._write_k8s_configmap("async test")
-            # Let the created task run
             await asyncio.sleep(0.05)
 
+        mock_k8s_mod.config.load_incluster_config.assert_awaited_once()
+        mock_v1.patch_namespaced_config_map.assert_awaited_once()
+        body = mock_v1.patch_namespaced_config_map.await_args.args[2]
+        assert body["data"]["kill_switch_reason"] == "async test"
+        assert body["data"]["kill_switch_active"] == "true"
+
     @pytest.mark.asyncio
-    async def test_write_k8s_configmap_async_patch_exception(self, tmp_path):
+    async def test_write_k8s_configmap_async_patch_exception(self, tmp_path, caplog):
         """Cover the async _async_patch exception path (lines 825→841)."""
         ks = _ks(tmp_path)
 
@@ -896,7 +930,10 @@ class TestWriteK8sConfigmapAsync:
             ),
         ):
             ks._write_k8s_configmap("async error test")
-            await asyncio.sleep(0.05)  # let task run and hit exception
+            await asyncio.sleep(0.05)
+
+        assert "K8s ConfigMap patch failed (k8s error)" in caplog.text
+        mock_k8s_mod.config.load_incluster_config.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------
