@@ -295,7 +295,7 @@ class TestAuthFlow:
     @pytest.mark.asyncio
     async def test_me_without_token_rejected(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/auth/me")
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_logout_invalidates_session(self, client: AsyncClient):
@@ -373,7 +373,7 @@ class TestBillingFlow:
     @pytest.mark.asyncio
     async def test_subscription_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/billing/subscription")
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_new_user_has_free_plan(self, client: AsyncClient):
@@ -405,7 +405,7 @@ class TestBillingFlow:
         # Authentication precedes the payments configuration check for both
         # money-moving endpoints, even on deployments without provider keys.
         res = await anon_client.post(path, json=payload)
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_checkout_invalid_plan_rejected(self, client: AsyncClient):
@@ -421,7 +421,7 @@ class TestBillingFlow:
     @pytest.mark.asyncio
     async def test_payment_methods_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/billing/payment-methods")
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_payment_methods_refuses_when_stripe_did_not_answer(self, client: AsyncClient):
@@ -504,7 +504,7 @@ class TestTradingFlow:
     @pytest.mark.asyncio
     async def test_account_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/trading/account")
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_account_returns_balance(self, client: AsyncClient):
@@ -518,7 +518,7 @@ class TestTradingFlow:
     @pytest.mark.asyncio
     async def test_positions_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/trading/positions")
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_positions_returns_list(self, client: AsyncClient):
@@ -539,7 +539,7 @@ class TestTradingFlow:
                 "size": 0.01,
             },
         )
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_place_market_order(self, client: AsyncClient):
@@ -595,7 +595,7 @@ class TestTradingFlow:
     @pytest.mark.asyncio
     async def test_emergency_stop_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.post("/api/trading/emergency-stop")
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_risk_metrics_endpoint(self, client: AsyncClient):
@@ -615,7 +615,7 @@ class TestWhitelabelFlow:
     @pytest.mark.asyncio
     async def test_list_tenants_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/whitelabel/tenants")
-        assert res.status_code in (401, 403)
+        assert res.status_code == 401
 
     @pytest.mark.asyncio
     async def test_list_tenants_returns_structure(self, client: AsyncClient):

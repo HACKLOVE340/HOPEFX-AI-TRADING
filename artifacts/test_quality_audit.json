@@ -1,7 +1,7 @@
 {
  "audited_files": 2271,
  "by_file": {
-  "tests/e2e/test_auth_billing_trading.py": 20,
+  "tests/e2e/test_auth_billing_trading.py": 11,
   "tests/e2e/test_dashboard_realtime.py": 8,
   "tests/e2e/test_e2e_wiring.py": 3,
   "tests/e2e/test_full_pipeline_wiring.py": 2,
@@ -523,7 +523,7 @@
  "counts": {
   "MOCK-ONLY": 290,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 109,
+  "RANGE-OK-4XX": 100,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
@@ -13982,21 +13982,6 @@
    "extra": {
     "severe": [],
     "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 298,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_me_without_token_rejected"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      400,
      422
     ]
@@ -14007,96 +13992,6 @@
    "note": "passing on [400, 422]",
    "snippet": "res.status_code in (400, 422)",
    "test": "test_weak_password_rejected"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 376,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_subscription_requires_auth"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 408,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_checkout_requires_auth"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 424,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_payment_methods_requires_auth"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 507,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_account_requires_auth"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 521,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_positions_requires_auth"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 542,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_place_order_requires_auth"
   },
   {
    "extra": {
@@ -14135,21 +14030,6 @@
    "extra": {
     "severe": [],
     "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 598,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_emergency_stop_requires_auth"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      200,
      404
     ]
@@ -14160,21 +14040,6 @@
    "note": "passing on [404]",
    "snippet": "res.status_code in (200, 404)",
    "test": "test_risk_metrics_endpoint"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/e2e/test_auth_billing_trading.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 618,
-   "note": "passing on [401, 403]",
-   "snippet": "res.status_code in (401, 403)",
-   "test": "test_list_tenants_requires_auth"
   },
   {
    "extra": {
@@ -14248,7 +14113,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-4XX",
-   "line": 399,
+   "line": 417,
    "note": "passing on [401, 403, 422]",
    "snippet": "r.status_code in (401, 403, 422)",
    "test": "test_create_alert_requires_auth"
