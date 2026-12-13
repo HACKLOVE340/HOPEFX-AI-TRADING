@@ -1,5 +1,5 @@
 {
- "audited_files": 2273,
+ "audited_files": 2274,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -379,6 +379,7 @@
   "tests/unit/test_position_reconciler_gates.py": 5,
   "tests/unit/test_position_size_recommendations.py": 2,
   "tests/unit/test_pre_trade_gate_risk_per_trade_cap.py": 2,
+  "tests/unit/test_precommit_ci_job_checks_changed_files.py": 1,
   "tests/unit/test_price_engine_tick_flush_retry.py": 1,
   "tests/unit/test_price_engine_tick_persistence_and_validation.py": 4,
   "tests/unit/test_price_feeds_websocket_and_rest.py": 1,
@@ -525,7 +526,7 @@
  },
  "counts": {
   "MOCK-ONLY": 293,
-  "NO-PRODUCTION": 97,
+  "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 106,
   "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 34,
@@ -14008,6 +14009,24 @@
    "extra": {
     "roots": [
      "__future__",
+     "os",
+     "pathlib",
+     "pytest",
+     "subprocess",
+     "yaml"
+    ]
+   },
+   "file": "tests/unit/test_precommit_ci_job_checks_changed_files.py",
+   "kind": "NO-PRODUCTION",
+   "line": 11,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "__future__, subprocess, yaml",
+   "test": "7 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
      "json",
      "pathlib",
      "subprocess"
@@ -16586,5 +16605,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38250
+ "test_functions": 38257
 }
