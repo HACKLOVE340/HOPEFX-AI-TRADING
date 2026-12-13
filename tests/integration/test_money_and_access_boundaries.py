@@ -30,29 +30,30 @@ tests the API instead of a file that happens to contain a similar function.
 from __future__ import annotations
 
 import contextlib
-
-import os
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import jwt
 import pytest
 from fastapi.testclient import TestClient
 
 from app import app
 
-JWT_SECRET = os.getenv("SECURITY_JWT_SECRET", "test-only-jwt-secret-key-minimum-32-chars!!")
-JWT_ALG = os.getenv("JWT_ALGORITHM", "HS256")
-
 
 def _headers(sub: str, role: str = "user") -> dict:
-    now = int(time.time())
-    tok = jwt.encode(
-        {"sub": sub, "role": role, "type": "access", "iat": now, "exp": now + 3600},
-        JWT_SECRET,
-        algorithm=JWT_ALG,
-    )
+    """Bearer headers for ``sub``, minted the way production issues an access token.
+
+    This used to sign with a secret read once, at import, from ``SECURITY_JWT_SECRET``. The
+    route verifies with whatever that variable holds at request time, and other test modules
+    set it at import (``test_api_db_flow.py`` force-sets its own value), so in a shard that
+    collected one of them after this file every token here failed signature verification and
+    each route answered 401 before its handler ran (hosted CI, 2026-12-13: "Signature
+    verification failed"). ``auth.jwt.create_access_token`` reads the secret when it signs and
+    carries every claim the stricter decoders require (``jti``, ``iss``, ``aud``), so the token
+    is valid for exactly the reason a real one is.
+    """
+    from auth.jwt import create_access_token
+
+    tok = create_access_token({"sub": sub, "role": role}, expires_delta=timedelta(hours=1))
     return {"Authorization": f"Bearer {tok}"}
 
 
