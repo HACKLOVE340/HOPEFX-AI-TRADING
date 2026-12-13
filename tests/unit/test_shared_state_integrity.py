@@ -18,8 +18,32 @@ import types
 
 import pytest
 
+# Imported before any fixture below swaps it, so the last test in this file can check that the
+# module every other importer already holds is the one still registered.
+import core.config_store as _REAL_CONFIG_STORE_MODULE
 
 # ── Fixtures: mock config_store ─────────────────────────────────────────────
+
+
+def _restore_modules(prefixes: tuple[str, ...], before: dict[str, types.ModuleType]) -> None:
+    """Put ``sys.modules`` back exactly as it was for every name under ``prefixes``.
+
+    These fixtures used to DELETE the entries at teardown instead of restoring them. Deleting
+    ``core.config_store`` meant the next ``from core.config_store import config_store`` built a
+    second ``ConfigStore``, while ``api.state_store`` (imported earlier) kept reading the first.
+    ``tests/unit/conftest.py::safe_platform_store`` then patched the new instance, the state store
+    read the old, empty one, and the supervisor-task tests that ran later in the same shard saw no
+    tasks at all (hosted CI, 2026-12-13: ``[] == ['alice-task']``, and 404 for 409). Deleting real
+    ``devices.*`` / ``persistence.*`` modules splits module identity the same way.
+    """
+    for name in list(sys.modules):
+        if name.startswith(prefixes) and name not in before:
+            del sys.modules[name]
+    sys.modules.update(before)
+
+
+def _snapshot_modules(prefixes: tuple[str, ...]) -> dict[str, types.ModuleType]:
+    return {name: mod for name, mod in sys.modules.items() if name.startswith(prefixes)}
 
 
 @pytest.fixture()
@@ -44,15 +68,20 @@ def mock_config_store():
 
     instance = _Store()
     store.config_store = instance
+    prefixes = ("core.config_store",)
+    before = _snapshot_modules(prefixes)
     sys.modules["core.config_store"] = store
-    yield instance
-    if "core.config_store" in sys.modules:
-        del sys.modules["core.config_store"]
+    try:
+        yield instance
+    finally:
+        _restore_modules(prefixes, before)
 
 
 @pytest.fixture()
 def mock_devices_package():
     """Mock the devices package and its submodules for OperationLedger tests."""
+    prefixes = ("devices", "persistence")
+    before = _snapshot_modules(prefixes)
     devices = types.ModuleType("devices")
     devices.__path__ = []  # mark as package
     sys.modules["devices"] = devices
@@ -141,11 +170,10 @@ def mock_devices_package():
         "persistence.operative_action_store"
     )
 
-    yield devices
-
-    for name in list(sys.modules):
-        if name.startswith("devices") or name.startswith("persistence"):
-            del sys.modules[name]
+    try:
+        yield devices
+    finally:
+        _restore_modules(prefixes, before)
 
 
 def _load_module(name: str, path: str):
@@ -508,3 +536,18 @@ class TestOperationLedgerDurability:
         record_end = source.index("def ", record_start + 10)
         record_body = source[record_start:record_end]
         assert "_persist()" in record_body, "record() must call _persist()"
+
+
+# ── Fixture hygiene: runs last in this file ─────────────────────────────────
+
+
+def test_the_fixtures_leave_the_real_config_store_registered():
+    """After every test above, ``core.config_store`` is the module importers already hold.
+
+    Failed before the teardown restored ``sys.modules``: the fixture deleted the entry, so the
+    next import created a second ``ConfigStore`` that ``api.state_store`` never read.
+    """
+    import core.config_store as now
+
+    assert sys.modules["core.config_store"] is _REAL_CONFIG_STORE_MODULE
+    assert now.config_store is _REAL_CONFIG_STORE_MODULE.config_store
