@@ -152,7 +152,7 @@ const StatCard = ({
 }) => (
   <div className="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-start gap-3">
     <div className="p-2 bg-[var(--surface-hover)] rounded-lg mt-0.5">
-      <Icon className="w-4 h-4 text-slate-300" />
+      <Icon className="w-4 h-4 text-ink" />
     </div>
     <div>
       <div className={`text-xl font-bold ${color}`}>{value}</div>
@@ -172,7 +172,7 @@ const BreakerCard = ({ cb }: { cb: CircuitBreaker }) => {
         onClick={() => setExpanded(e => !e)}
       >
         <Shield className={`w-4 h-4 flex-shrink-0 ${BREAKER_COLOR[state]}`} />
-        <span className="flex-1 font-medium text-slate-200 text-sm">{cb.name}</span>
+        <span className="flex-1 font-medium text-ink text-sm">{cb.name}</span>
         <span className={`text-xs font-bold tracking-wide ${BREAKER_COLOR[state]}`}>
           {BREAKER_LABEL[state]}
         </span>
@@ -183,15 +183,15 @@ const BreakerCard = ({ cb }: { cb: CircuitBreaker }) => {
       {expanded && (
         <div className="px-4 pb-4 grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs border-t border-white/5 pt-3">
           <span className="text-slate-500">Failures</span>
-          <span className="text-slate-200 font-mono">{cb.failure_count} / {cb.config.failure_threshold}</span>
+          <span className="text-ink font-mono">{cb.failure_count} / {cb.config.failure_threshold}</span>
           <span className="text-slate-500">Successes (half-open)</span>
-          <span className="text-slate-200 font-mono">{cb.success_count} / {cb.config.success_threshold}</span>
+          <span className="text-ink font-mono">{cb.success_count} / {cb.config.success_threshold}</span>
           <span className="text-slate-500">Timeout</span>
-          <span className="text-slate-200 font-mono">{cb.config.timeout_seconds}s</span>
+          <span className="text-ink font-mono">{cb.config.timeout_seconds}s</span>
           <span className="text-slate-500">Last failure</span>
-          <span className="text-slate-200">{fmtAgo(cb.last_failure_at)}</span>
+          <span className="text-ink">{fmtAgo(cb.last_failure_at)}</span>
           <span className="text-slate-500">State changed</span>
-          <span className="text-slate-200">{fmtAgo(cb.last_state_change)}</span>
+          <span className="text-ink">{fmtAgo(cb.last_state_change)}</span>
         </div>
       )}
     </div>
@@ -201,7 +201,7 @@ const BreakerCard = ({ cb }: { cb: CircuitBreaker }) => {
 const ProbeRow = ({ probe }: { probe: ComponentProbe }) => (
   <div className="flex items-center gap-3 py-2.5 border-b border-slate-700/50 last:border-0">
     <div className="flex-shrink-0">{HEALTH_ICON[probe.status] ?? HEALTH_ICON.unknown}</div>
-    <span className="flex-1 text-sm text-slate-200 capitalize">{probe.name.replace(/_/g, ' ')}</span>
+    <span className="flex-1 text-sm text-ink capitalize">{probe.name.replace(/_/g, ' ')}</span>
     <span className={`text-xs font-semibold ${HEALTH_COLOR[probe.status]}`}>
       {probe.status.toUpperCase()}
     </span>
@@ -217,7 +217,7 @@ const RollbackRow = ({ ev }: { ev: RollbackEvent }) => (
       {ev.success ? <CheckCircle className="w-3.5 h-3.5 mt-0.5" /> : <XCircle className="w-3.5 h-3.5 mt-0.5" />}
     </span>
     <div className="flex-1 min-w-0">
-      <div className="text-slate-200 font-medium truncate">{ev.service}</div>
+      <div className="text-ink font-medium truncate">{ev.service}</div>
       <div className="text-slate-500 mt-0.5 truncate">{ev.reason}</div>
     </div>
     <div className="text-right flex-shrink-0">
@@ -354,7 +354,7 @@ export default function ReliabilityDashboard() {
           label="Rollbacks (7d)"
           value={metrics?.rollbacks_7d ?? rollback?.total_rollbacks ?? 0}
           icon={RotateCcw}
-          color="text-slate-200"
+          color="text-ink"
         />
         <StatCard
           label="Standby role"
@@ -414,7 +414,7 @@ export default function ReliabilityDashboard() {
           <div key={label} className="flex items-center gap-2">
             <Icon className="w-4 h-4 text-slate-500 flex-shrink-0" />
             <div>
-              <div className="text-slate-200 font-medium">{value}</div>
+              <div className="text-ink font-medium">{value}</div>
               <div className="text-xs text-slate-500">{label}</div>
             </div>
           </div>

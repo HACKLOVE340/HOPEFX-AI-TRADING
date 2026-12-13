@@ -151,12 +151,15 @@ class DatabaseManager:
 
     @staticmethod
     def _normalise_sync_url(url: str) -> str:
-        """Strip async driver prefixes so create_engine (sync) can open the URL."""
-        if url.startswith("sqlite+aiosqlite://"):
-            return url.replace("sqlite+aiosqlite://", "sqlite://", 1)
-        if url.startswith("postgresql+asyncpg://"):
-            return url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
-        return url
+        """Give the URL a driver the sync create_engine can open.
+
+        Async drivers become sync ones, and a PostgreSQL URL that names no driver
+        gets psycopg2 — SQLAlchemy 2.1 would otherwise pick psycopg 3, which is
+        not installed (``database/dsn.py`` has the full rule).
+        """
+        from database.dsn import sync_database_url
+
+        return sync_database_url(url)
 
     def _initialize(self):
         """Initialize database engine with event listeners"""

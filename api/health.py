@@ -566,17 +566,9 @@ def _sync_migration_database_url(db_url: str) -> str:
     psycopg2 explicitly keeps the migration health probe aligned with the
     driver used by the synchronous database manager.
     """
-    if db_url.startswith("sqlite+aiosqlite://"):
-        return db_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
-    if db_url.startswith("postgresql+asyncpg://"):
-        return db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
-    if db_url.startswith("postgresql+aiopg://"):
-        return db_url.replace("postgresql+aiopg://", "postgresql+psycopg2://", 1)
-    if db_url.startswith("postgres://"):
-        return db_url.replace("postgres://", "postgresql+psycopg2://", 1)
-    if db_url.startswith("postgresql://"):
-        return db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
-    return db_url
+    from database.dsn import sync_database_url
+
+    return sync_database_url(db_url)
 
 
 async def _check_db_migrations() -> ComponentStatus:

@@ -92,7 +92,7 @@ export function RiskGauge({
         </text>
       </svg>
       <div className="text-center">
-        <div className="text-xs font-medium text-slate-300">{label}</div>
+        <div className="text-xs font-medium text-ink">{label}</div>
         {sublabel && <div className="text-xs text-slate-500">{sublabel}</div>}
       </div>
     </div>
@@ -152,7 +152,7 @@ export function RiskBar({
     <div>
       <div className="flex justify-between text-xs mb-1">
         <span className="text-slate-400">{label}</span>
-        <span className={value === null ? 'text-slate-600' : 'text-slate-200'}>
+        <span className={value === null ? 'text-slate-600' : 'text-ink'}>
           {displayValue}
           {value !== null && ` / ${displayMax}`}
         </span>

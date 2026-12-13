@@ -32,6 +32,7 @@ sys.path.insert(0, str(project_root))
 
 from cache import MarketDataCache
 from config import initialize_config
+from database.dsn import sync_database_url
 from database.models import Base
 
 # Setup logging
@@ -49,7 +50,7 @@ def cmd_init(args):
         logger.info("✓ Configuration initialized: %s", config.environment)
 
         # Create database
-        connection_string = config.database.get_connection_string()
+        connection_string = sync_database_url(config.database.get_connection_string())
         engine = create_engine(connection_string)
         from database.schema_state import create_all_for_local_use
 
@@ -87,7 +88,7 @@ def cmd_status(args):
         logger.info("  Debug: %s", config.debug)
 
         # Check database
-        connection_string = config.database.get_connection_string()
+        connection_string = sync_database_url(config.database.get_connection_string())
         engine = create_engine(connection_string)
         engine.connect()
         logger.info("✓ Database: Connected (%s)", config.database.db_type)
@@ -218,7 +219,7 @@ def cmd_db(args):
     """Manage database"""
     try:
         config = initialize_config()
-        connection_string = config.database.get_connection_string()
+        connection_string = sync_database_url(config.database.get_connection_string())
         engine = create_engine(connection_string)
 
         if args.action == "create":
