@@ -127,13 +127,20 @@ def test_a_failing_subscriber_does_not_block_or_propagate():
 
 
 def test_unsubscribe_removes_a_callback_and_tolerates_unknown_ones():
-    def cb(_env):
-        raise AssertionError("must not be called after unsubscribe")
+    class UnsubscribeEvent(te.BaseModel):
+        value: str
 
-    te.subscribe(te.SignalEvent, cb)
-    te.unsubscribe(te.SignalEvent, cb)
-    te.unsubscribe(te.SignalEvent, cb)  # second removal is suppressed, not raised
-    asyncio.run(te.publish(te.EventEnvelope.wrap(source="t", payload=_signal())))
+    received = []
+
+    def cb(env):
+        received.append(env.payload.value)
+
+    te.subscribe(UnsubscribeEvent, cb)
+    te.unsubscribe(UnsubscribeEvent, cb)
+    te.unsubscribe(UnsubscribeEvent, cb)
+    asyncio.run(te.publish(te.EventEnvelope.wrap(source="t", payload=UnsubscribeEvent(value="x"))))
+    assert received == []
+    assert cb not in te._subscribers["UnsubscribeEvent"]
 
 
 def test_publish_sync_runs_to_completion_without_a_running_loop():

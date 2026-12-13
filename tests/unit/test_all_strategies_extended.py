@@ -1544,8 +1544,9 @@ class TestStrategyBrain:
         assert perf["correct_signals"] == 0
         assert perf["win_rate"] == 0.0
 
-    def test_update_nonexistent_strategy_no_error(self, brain):
+    def test_update_nonexistent_strategy_does_not_create_performance(self, brain):
         brain.update_strategy_performance("ghost", signal_correct=True, pnl=0.0)
+        assert "ghost" not in brain.strategy_performance
 
     # Statistics
 
