@@ -14,13 +14,6 @@ be shown to never reach it.
 import pytest
 
 
-@pytest.fixture(autouse=True)
-def _allow_clean_durable_fill_store(monkeypatch):
-    from execution import unreconciled_fills
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
-
-
 from execution.engine import ExecutionStatus
 from risk.pre_trade_gate import RiskManagerError, TradeBlockedError
 from tests.unit.test_execution_engine import (  # noqa: F401 - autouse safety fixture

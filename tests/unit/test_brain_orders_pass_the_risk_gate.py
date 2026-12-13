@@ -47,13 +47,6 @@ from risk.manager import RiskConfig, RiskManager
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture(autouse=True)
-def isolate_shared_fill_store(monkeypatch):
-    from execution import unreconciled_fills
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
-
-
 def a_brain(*, risk_manager, broker):
     brain = HOPEFXBrain(config={"max_decision_history": 10})
     brain.inject_components(

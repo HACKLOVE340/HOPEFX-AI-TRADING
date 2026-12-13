@@ -329,10 +329,10 @@ class AsyncExecutionEngine:
 
         return [oid for oid in order_ids if isinstance(oid, str)]
 
-    async def get_positions(self) -> list[dict[str, Any]]:
-        """Get current positions with caching"""
+    async def get_positions(self, *, fresh: bool = False) -> list[dict[str, Any]]:
+        """Get current positions with caching; ``fresh=True`` always reads the venues."""
         # Return cached if recent
-        if time.time() - self._position_cache_time < 1.0:  # 1 second cache
+        if not fresh and time.time() - self._position_cache_time < 1.0:  # 1 second cache
             return list(self.position_cache.values())
 
         # Fetch fresh. A venue that cannot be read makes the whole view unknown:
@@ -739,16 +739,27 @@ class AsyncExecutionEngine:
 
     async def _pre_trade_check(self, order: Order) -> tuple[bool, str]:
         """Risk check before submission, including the shared durable-fill barrier."""
-        # Explicit risk-reducing orders (close/protective exits) must remain
-        # available while entries are frozen. All other submissions are entries.
-        if not (order.metadata.get("reduce_only") or order.metadata.get("protective_exit")):
-            try:
-                from execution.unreconciled_fills import ensure_symbol_unblocked
+        # Risk-reducing orders (reduce-only, protective exits, flattens) stay
+        # available while entries are frozen only when the venues' actual
+        # positions, read fresh, prove they reduce exposure. A flag alone is
+        # not proof (PR #442 review); every other order is an entry.
+        try:
+            from execution.unreconciled_fills import EXIT_REQUEST_KEYS, ensure_entry_allowed
 
-                ensure_symbol_unblocked(order.symbol)
-            except Exception as exc:
-                logger.critical("Order %s refused by durable fill barrier: %s", order.id, exc)
-                return False, f"unreconciled_fill_gate_refused: {exc}"
+            async def read_positions() -> list[dict[str, Any]]:
+                return await self.get_positions(fresh=True)
+
+            await ensure_entry_allowed(
+                symbol=order.symbol,
+                side=order.side,
+                quantity=order.quantity,
+                metadata=order.metadata,
+                read_positions=read_positions,
+                exit_keys=(*EXIT_REQUEST_KEYS, "flatten"),
+            )
+        except Exception as exc:
+            logger.critical("Order %s refused by durable fill barrier: %s", order.id, exc)
+            return False, f"unreconciled_fill_gate_refused: {exc}"
 
         # Position limit check
         current = self.position_cache.get(order.symbol, {}).get("quantity", 0)

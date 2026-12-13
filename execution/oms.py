@@ -206,6 +206,9 @@ class OrderLifecycleManager:
         self.event_bus = event_bus
         self._broker = broker  # BrokerConnector instance; None = paper/backtest mode
         self._callbacks: dict[OrderStatus, list[Callable[..., Any]]] = {status: [] for status in OrderStatus}
+        # Orders on a frozen symbol that asked for the exit exemption. Each must
+        # be proven a reduction against the broker's positions before it is sent.
+        self._exit_proof_required: dict[str, str] = {}
 
     def register_callback(self, status: OrderStatus, callback: Callable[..., Any]) -> None:
         """Register callback for status changes"""
@@ -364,22 +367,34 @@ class OrderLifecycleManager:
 
         # Durable unknown-price fills freeze new exposure across direct OMS
         # callers too. Paper/backtest OMS instances without a broker do not
-        # consult the shared live-account store. Explicit risk-reducing exits
-        # remain available while the entry barrier is active.
-        if self._broker is not None and not (
-            order.metadata.get("reduce_only") or order.metadata.get("protective_exit")
-        ):
+        # consult the shared live-account store. A ``reduce_only`` or
+        # ``protective_exit`` flag is a request, not proof: on a frozen symbol
+        # the order is sent only after _async_submit proves, from the broker's
+        # actual positions, that it reduces exposure (PR #442 review).
+        exit_barrier: str | None = None
+        if self._broker is not None:
             try:
                 from execution.unreconciled_fills import ensure_symbol_unblocked
 
                 ensure_symbol_unblocked(order.symbol)
             except Exception as _fill_exc:
-                logger.critical(
-                    "OMS.submit_order BLOCKED by unreconciled-fill barrier (order=%s): %s",
-                    order_id,
-                    _fill_exc,
-                )
-                return False
+                from execution.unreconciled_fills import exit_requested
+
+                if exit_requested(order.metadata) and callable(getattr(self._broker, "get_positions", None)):
+                    exit_barrier = str(_fill_exc)
+                    logger.warning(
+                        "OMS.submit_order: order=%s on a frozen symbol asks for the exit exemption; "
+                        "it is sent only if the broker position proves a reduction (%s)",
+                        order_id,
+                        _fill_exc,
+                    )
+                else:
+                    logger.critical(
+                        "OMS.submit_order BLOCKED by unreconciled-fill barrier (order=%s): %s",
+                        order_id,
+                        _fill_exc,
+                    )
+                    return False
 
         # ── Order-authorization gate (feature-flagged, fail-safe) ────────────
         # No order may reach a broker without proof it passed the risk gate
@@ -427,11 +442,15 @@ class OrderLifecycleManager:
             )
             return False
 
+        if exit_barrier is not None:
+            self._exit_proof_required[order.id] = exit_barrier
         success = self._transition(order, OrderStatus.PENDING_NEW)
         if success:
             # Simulate async submission
             _t = asyncio.create_task(self._async_submit(order))
             _t.add_done_callback(self._log_submit_task_failure)
+        else:
+            self._exit_proof_required.pop(order.id, None)
         return success
 
     @staticmethod
@@ -455,6 +474,21 @@ class OrderLifecycleManager:
             # No broker wired — accept immediately (paper/backtest mode)
             self._transition(order, OrderStatus.NEW)
             self.active_orders.add(order.id)
+            return
+
+        barrier = self._exit_proof_required.pop(order.id, None)
+        if barrier is not None and not await self._exit_is_proven(broker, order):
+            logger.critical(
+                "OMS: order %s refused by unreconciled-fill barrier; the broker position does not prove "
+                "it reduces exposure (%s)",
+                order.id,
+                barrier,
+            )
+            self._transition(
+                order,
+                OrderStatus.REJECTED,
+                reason=f"UNRECONCILED_FILL_BARRIER:exit_exemption_unproven:{barrier}",
+            )
             return
 
         try:
@@ -517,6 +551,19 @@ class OrderLifecycleManager:
                 reason=f"BROKER_EXCEPTION:{type(exc).__name__}:{exc}",
             ):
                 self.active_orders.add(order.id)
+
+    @staticmethod
+    async def _exit_is_proven(broker: Any, order: Order) -> bool:
+        """True only when the broker's actual positions prove *order* reduces exposure."""
+        from execution.broker_call import call_broker
+        from execution.unreconciled_fills import reduction_is_proven
+
+        try:
+            positions = await call_broker(broker.get_positions)
+        except Exception as exc:
+            logger.error("OMS: broker positions unreadable for exit proof of %s: %s", order.id, exc)
+            return False
+        return reduction_is_proven(symbol=order.symbol, side=order.side, quantity=order.quantity, positions=positions)
 
     def fill_order(self, order_id: str, fill_qty: Decimal, fill_price: Decimal) -> bool:
         """Process order fill"""

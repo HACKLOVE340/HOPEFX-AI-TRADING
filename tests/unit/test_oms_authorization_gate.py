@@ -54,23 +54,32 @@ def test_direct_live_oms_submission_obeys_durable_fill_barrier(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_direct_live_oms_still_allows_explicit_reduce_only_order(monkeypatch):
+async def test_direct_live_oms_still_allows_a_proven_reduce_only_order(monkeypatch):
     from execution import unreconciled_fills
     from execution.oms import OrderLifecycleManager
 
-    def should_not_run(_symbol):
-        pytest.fail("reduce-only order must bypass the new-entry fill barrier")
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", should_not_run)
+    monkeypatch.setattr(
+        unreconciled_fills,
+        "ensure_symbol_unblocked",
+        lambda _symbol: (_ for _ in ()).throw(unreconciled_fills.UnreconciledFillBlocked("ord-1 unresolved")),
+    )
+    sent = []
 
     class Broker:
-        async def place_order(self, _request):
+        async def get_positions(self):
+            return [{"symbol": "XAUUSD", "side": "SELL", "quantity": 2}]
+
+        async def place_order(self, request):
+            sent.append(request)
             return {"status": "accepted"}
 
     oms = OrderLifecycleManager(broker=Broker())
     order = _new_order(oms, metadata={"reduce_only": True})
     assert oms.submit_order(order.id) is True
     await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    # The BUY reduces the broker's 2-lot short, so the frozen symbol does not stop it.
+    assert len(sent) == 1
 
 
 @pytest.mark.asyncio

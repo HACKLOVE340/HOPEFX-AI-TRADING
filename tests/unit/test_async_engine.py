@@ -23,13 +23,6 @@ from execution.async_engine import (
 UTC = timezone.utc
 
 
-@pytest.fixture(autouse=True)
-def _allow_clean_durable_fill_store(monkeypatch):
-    from execution import unreconciled_fills
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
-
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
@@ -50,14 +43,20 @@ async def test_durable_fill_barrier_blocks_new_async_engine_orders(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_durable_fill_barrier_allows_explicit_risk_reducing_order(monkeypatch):
+async def test_durable_fill_barrier_allows_a_proven_risk_reducing_order(monkeypatch):
     from execution import unreconciled_fills
 
-    def must_not_be_called(_symbol):
-        pytest.fail("risk-reducing exit must not consult the new-entry barrier")
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", must_not_be_called)
+    monkeypatch.setattr(
+        unreconciled_fills,
+        "ensure_symbol_unblocked",
+        lambda _symbol: (_ for _ in ()).throw(unreconciled_fills.UnreconciledFillBlocked("ord-1 unresolved")),
+    )
     engine = _engine()
+
+    async def short_two(*, fresh=False):
+        return [{"symbol": "EUR/USD", "quantity": -2.0}]
+
+    engine.get_positions = short_two
     order = _market_order()
     order.metadata["reduce_only"] = True
     allowed, reason = await engine._pre_trade_check(order)

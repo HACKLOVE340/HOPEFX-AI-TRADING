@@ -14,13 +14,6 @@ from brokers.paper_trading import PaperTradingBroker
 from core import signal_engine
 
 
-@pytest.fixture(autouse=True)
-def allow_clean_store(monkeypatch):
-    from execution import unreconciled_fills
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mark,balance", [(1980, 9960), (2050, 10100)])
 async def test_signal_fill_keeps_brackets_and_closes_with_realized_outcome(monkeypatch, mark, balance):
