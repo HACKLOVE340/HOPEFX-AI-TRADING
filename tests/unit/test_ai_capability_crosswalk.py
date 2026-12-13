@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from scripts import ai_capability_crosswalk as cw
 from scripts import ai_domain_capabilities as dom
 
@@ -82,11 +84,8 @@ def test_wrong_row_count_blocks(tmp_path):
 def test_declared_entry_count_mismatch_is_refused(tmp_path):
     (tmp_path / "exists.py").write_text("", encoding="utf-8")
     reg = _write(tmp_path, [_row(i) for i in range(1, 321)], entries=319)
-    try:
+    with pytest.raises(cw.CrosswalkBroken):
         cw.load(reg)
-    except cw.CrosswalkBroken:
-        return
-    raise AssertionError("a count that disagrees with the rows must be refused")
 
 
 def test_a_domain_with_the_wrong_capability_count_blocks(tmp_path):
@@ -99,11 +98,8 @@ def test_duplicate_id_is_refused(tmp_path):
     (tmp_path / "exists.py").write_text("", encoding="utf-8")
     rows = [_row(i) for i in range(1, 321)] + [_row(1)]
     reg = _write(tmp_path, rows, entries=321)
-    try:
+    with pytest.raises(cw.CrosswalkBroken):
         cw.load(reg)
-    except cw.CrosswalkBroken:
-        return
-    raise AssertionError("two rows with one id must be refused")
 
 
 def test_duplicate_title_in_a_domain_blocks(tmp_path):
@@ -161,8 +157,5 @@ def test_unknown_status_blocks(tmp_path):
 
 
 def test_a_missing_file_is_refused_not_passed(tmp_path):
-    try:
+    with pytest.raises(cw.CrosswalkBroken):
         cw.load(tmp_path / "absent.toml")
-    except cw.CrosswalkBroken:
-        return
-    raise AssertionError("a missing crosswalk must be refused")
