@@ -185,3 +185,28 @@ hypothesis that needs its own pre-registration and data it was not drawn from.
 ## Results
 
 Not run. Results are appended below this line by the run, and nothing above the separator changes.
+
+### Run of 2026-12-13 (commit f714fcca, `run_session_test.py`, PREREG + AMENDMENT_1 + AMENDMENT_2)
+
+Run once, by the owner's main cloud session, on the hourly bid file named in Amendment 1. Every
+integrity check passed before any return was computed: file sha256 `15fee08a14f83f477ba478da…`,
+50,392 rows, last bar 2024-07-09 23:00 UTC (sealed window untouched), most-missing NY hour 17:00
+(1,736 of the weekday dates). 2,198 scored dates, 2016-01-04 to 2024-07-09; NIGHT skipped on 0.05% and
+DAY on 3.0% of dates, so the coverage rule did not trigger. No trades; nothing registered or promoted.
+
+| trial | rule | net bp/date at 4.1 bp | gross bp/date | Holm p | DSR (used) | net at 6 bp | Sharpe (ann., net) | break-even bp/RT | units/date | verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| T1 | R-A long NIGHT | +0.10 | +4.20 | 1.00 | 0.011 | -1.80 | 0.03 | 4.20 | 2.00 | FAIL |
+| T2 | R-B long NIGHT, short DAY | -2.11 | +5.96 | 1.00 | 0.0002 | -5.86 | -0.39 | 3.03 | 3.94 | FAIL |
+| T3 | R-C short DAY | -2.29 | +1.81 | 1.00 | 0.0001 | -4.19 | -0.53 | 1.81 | 2.00 | FAIL |
+
+All five pass conditions fail for all three trials. Buy-and-hold over the same span: +3.2 bp/date, Sharpe 0.58.
+
+Descriptive, gross: NIGHT +4.2 bp/date (95% CI 2.0 to 6.0), DAY -1.8 bp (-4.8 to +0.9), NIGHT minus DAY
++6.0 bp (2.7 to 9.2). The overnight premium is present in this sample but no larger than the 4.1 bp round
+trip, so costs erase it. Realised session sd 61.8 bp; minimum detectable net mean at 80% power 3.9 bp/date.
+
+Trial count: the run appended T1-T3 (ledger chain verifies, 75 distinct trials on this branch). The run's
+cross-branch check saw only this branch (union N 75) because the other branches were not fetched in that
+session. Rechecked afterwards from summary moments with every fetched branch (union N 86): DSR 0.003,
+0.00003 and 0.00001, lower still. The verdict does not depend on it.
