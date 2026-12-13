@@ -532,6 +532,9 @@ def _make_executor():
     rm.daily_starting_equity = 100_000.0
     rm.update_equity = MagicMock()
     pt = MagicMock()
+    # The executor refuses to trade unless the tracker answers its unreconciled-fill read
+    # with a dict (a MagicMock answer is unreadable, so it fails closed). Declare none.
+    pt.unreconciled_fills.return_value = {}
     pt.get_position = MagicMock(return_value=None)
     pt.add_position = AsyncMock()
     pt.close_position = AsyncMock(

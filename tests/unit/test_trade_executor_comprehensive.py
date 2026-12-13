@@ -63,6 +63,9 @@ def _mock_risk_manager(
 
 def _mock_position_tracker(has_position=True, position_id="pos_1"):
     pt = MagicMock()
+    # The executor refuses to trade unless the tracker answers its unreconciled-fill read
+    # with a dict (a MagicMock answer is unreadable, so it fails closed). Declare none.
+    pt.unreconciled_fills.return_value = {}
     pos = MagicMock()
     pos.id = position_id
     pos.symbol = "XAUUSD"

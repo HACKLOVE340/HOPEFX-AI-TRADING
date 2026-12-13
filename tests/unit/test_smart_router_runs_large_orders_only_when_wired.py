@@ -264,6 +264,12 @@ def test_the_root_engine_reads_algo_submitted_as_handed_off_not_refused(monkeypa
     booked: list = []
     e = HopeFXEngine.__new__(HopeFXEngine)
     e._execution_engine = None
+    # The live fallback is unreachable while `_execution_binding_is_safe` refuses a live
+    # order that has no canonical ExecutionEngine bound to the broker (commit 2c18518f).
+    # These tests pin the fallback's own booking rules, so they hold that check open; the
+    # refusal itself is pinned in test_router_policy_denial_is_terminal.py by
+    # test_a_live_order_without_a_bound_canonical_engine_is_refused.
+    e._execution_binding_is_safe = lambda: True
     e._smart_router = _Router()
     e._broker = _Direct()
     e.trading_mode = "live"

@@ -62,6 +62,9 @@ def _executor(order):
     broker.place_market_order = AsyncMock(return_value=order)
 
     tracker = MagicMock()
+    # The executor refuses to trade unless the tracker answers its unreconciled-fill read
+    # with a dict (a MagicMock answer is unreadable, so it fails closed). Declare none.
+    tracker.unreconciled_fills.return_value = {}
     tracker.add_position = AsyncMock()
 
     return TradeExecutor(broker=broker, risk_manager=risk, position_tracker=tracker), tracker

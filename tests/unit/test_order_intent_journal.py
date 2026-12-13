@@ -114,6 +114,9 @@ def _make_executor(store=None, *, fill_status="filled", require_durable_intent=F
     rm = _passing_risk_manager()
 
     pt = MagicMock()
+    # The executor refuses to trade unless the tracker answers its unreconciled-fill read
+    # with a dict (a MagicMock answer is unreadable, so it fails closed). Declare none.
+    pt.unreconciled_fills.return_value = {}
     pt.add_position = AsyncMock()
     pt.get_position = MagicMock(return_value=None)
     pt.get_all_positions = MagicMock(return_value={})

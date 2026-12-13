@@ -42,6 +42,9 @@ def _make_broker_filled(fill_price=2350.0):
 
 def _make_pt(has_position=False, current_price=2360.0):
     pt = MagicMock()
+    # The executor refuses to trade unless the tracker answers its unreconciled-fill read
+    # with a dict (a MagicMock answer is unreadable, so it fails closed). Declare none.
+    pt.unreconciled_fills.return_value = {}
     if has_position:
         pos = MagicMock()
         pos.quantity = 0.01

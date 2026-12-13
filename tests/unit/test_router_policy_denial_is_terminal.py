@@ -103,6 +103,12 @@ def _engine(router, broker):
 
     e = HopeFXEngine.__new__(HopeFXEngine)
     e._execution_engine = None  # the condition that selects the fallback path
+    # The live fallback is unreachable while `_execution_binding_is_safe` refuses a live
+    # order that has no canonical ExecutionEngine bound to the broker (commit 2c18518f).
+    # These tests pin the fallback's own booking rules, so they hold that check open; the
+    # refusal itself is pinned in test_router_policy_denial_is_terminal.py by
+    # test_a_live_order_without_a_bound_canonical_engine_is_refused.
+    e._execution_binding_is_safe = lambda: True
     e._smart_router = router
     e._broker = broker
     e.trading_mode = "live"
@@ -117,6 +123,17 @@ def _engine(router, broker):
     e._oms = None
     e._order_listeners = []
     return e
+
+
+def _use_canonical(engine, canonical):
+    """Bind a canonical engine the way production does: to the very broker the engine uses.
+
+    Drops the fallback helper's held-open binding check, so these tests run the real one.
+    """
+    engine.__dict__.pop("_execution_binding_is_safe", None)
+    canonical._broker = engine._broker
+    engine._execution_engine = canonical
+    return canonical
 
 
 def _decide(engine):
@@ -243,7 +260,7 @@ class TestCanonicalDecisionIsTerminal:
         canonical = _Canonical(
             ExecutionReport(request_id="req-1", status=ExecutionStatus[status], message="[KILL_SWITCH] halted")
         )
-        engine._execution_engine = canonical
+        _use_canonical(engine, canonical)
 
         _decide(engine)
 
@@ -269,14 +286,17 @@ class TestCanonicalDecisionIsTerminal:
         opened = []
         engine._trade_logger.log_fill = lambda **kw: fills.append((kw["lots"], kw["fill_price"]))
         engine._risk_manager.notify_position_opened = opened.append
-        engine._execution_engine = _Canonical(
-            ExecutionReport(
-                request_id="req-1",
-                status=ExecutionStatus[status],
-                order_id="broker-order-1",
-                filled_quantity=filled,
-                average_price=price,
-            )
+        _use_canonical(
+            engine,
+            _Canonical(
+                ExecutionReport(
+                    request_id="req-1",
+                    status=ExecutionStatus[status],
+                    order_id="broker-order-1",
+                    filled_quantity=filled,
+                    average_price=price,
+                )
+            ),
         )
 
         _decide(engine)
@@ -342,8 +362,11 @@ class TestCanonicalDecisionIsTerminal:
         )
         engine = _engine(None, _Spy())
         engine.primary_symbol = "XAUUSD"
-        engine._execution_engine = _Canonical(
-            ExecutionReport(request_id="nuclear-1", status=ExecutionStatus.SUBMITTED, order_id="broker-order-2")
+        _use_canonical(
+            engine,
+            _Canonical(
+                ExecutionReport(request_id="nuclear-1", status=ExecutionStatus.SUBMITTED, order_id="broker-order-2")
+            ),
         )
         fills = []
         opened = []
@@ -416,3 +439,34 @@ class TestThePredicateIsTiedToTheRouter:
 
         for stem in ("unauthorized", "spread_too_wide", "sentiment_blackout", "macro_impact_blackout", "fia_throttle"):
             assert stem in source, f"{stem!r} is not a reason this router produces — the test is fiction"
+
+
+def test_a_live_order_without_a_bound_canonical_engine_is_refused():
+    """The real binding check, not the held-open one: with no canonical ExecutionEngine bound to
+    the active broker, a live decision reaches neither the router nor the broker."""
+    broker = _Spy()
+    router = _Router({"status": "filled", "fill_price": 1.0, "filled_quantity": 1.0})
+    engine = _engine(router, broker)
+    engine.__dict__.pop("_execution_binding_is_safe", None)
+
+    _decide(engine)
+
+    assert router.calls == 0
+    assert broker.orders == []
+
+
+def test_a_canonical_engine_bound_to_another_broker_is_refused():
+    """Binding is identity: an ExecutionEngine wired to a different broker object is refused."""
+    from execution.engine import ExecutionReport, ExecutionStatus
+
+    broker = _Spy()
+    engine = _engine(_Router({"status": "rejected", "reason": "no_brokers_available"}), broker)
+    canonical = _use_canonical(
+        engine, _Canonical(ExecutionReport(request_id="req-x", status=ExecutionStatus.FILLED, filled_quantity=1.0))
+    )
+    canonical._broker = _Spy()
+
+    _decide(engine)
+
+    assert canonical.calls == 0
+    assert broker.orders == []
