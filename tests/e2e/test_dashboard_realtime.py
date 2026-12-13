@@ -300,7 +300,8 @@ class TestLiveConnectionManager:
         except Exception as e:
             pytest.skip(f"ws_live import failed: {e}")
         manager = get_live_manager()
-        await manager.broadcast("prices", {"type": "price_tick", "data": {}})
+        result = await manager.broadcast("prices", {"type": "price_tick", "data": {}})
+        assert result is None
 
     @pytest.mark.asyncio
     async def test_manager_send_to_user_does_not_raise_for_unknown_user(self):
@@ -310,7 +311,8 @@ class TestLiveConnectionManager:
         except Exception as e:
             pytest.skip(f"ws_live import failed: {e}")
         manager = get_live_manager()
-        await manager.send_to_user("nonexistent-user", "prices", {"type": "test"})
+        result = await manager.send_to_user("nonexistent-user", "prices", {"type": "test"})
+        assert result is None
 
 
 # ── 4. Price tick structure validation ───────────────────────────────────────
