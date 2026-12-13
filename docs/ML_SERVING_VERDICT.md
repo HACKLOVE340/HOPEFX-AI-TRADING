@@ -84,7 +84,7 @@ skill.
 ## 3. The pipeline, as a whole, loses to a rule baseline
 
 `ml/saved_models/ab_baseline_report.json`, Gate M, 756 OOS bars, horizon 5, 2.5 bps
-per trade, window ending 2026-10-30. **Re-measured 2026-11-14 on the validated
+per trade, window ending 2026-10-30 (historical: the current report ends 2024-07-09 and is summarised at the top). **Re-measured 2026-11-14 on the validated
 artifact** — the first run of this comparison was computed on `data/XAUUSD_40Y.csv`,
 which fails two of its own blocking dataset checks (463 bars, 7.01%, with impossible
 OHLC geometry and 31 weekend bars). Both runs are shown because the difference is
@@ -94,7 +94,7 @@ itself a finding: the contaminated input was flattering the ML arm.
 |---|---|---|---|---|
 | raw `XAUUSD_40Y.csv` (superseded) | 0.595 / 0.583 | **−1.2 pp** | 2.72 / 2.89 | DEGENERATE — 97.0% up, 15 distinct |
 | frozen artifact, before the calibration fix | 0.586 / 0.578 | **−0.8 pp** (−0.79) | 2.57 / 2.76 | DEGENERATE — 97.4% up, 18 distinct |
-| **frozen artifact, after the calibration fix (current)** | **0.586 / 0.581** | **−0.5 pp** (−0.53) | **2.57 / 2.97** | **HEALTHY — 55.3% up, 756 distinct** |
+| frozen artifact, after the calibration fix (2026-11-14; superseded by the 2026-12-12 re-measurement at the top of this file) | 0.586 / 0.581 | −0.5 pp (−0.53) | 2.57 / 2.97 | HEALTHY — 55.3% up, 756 distinct |
 
 Three runs, each isolating one defect, and each one narrows the deficit without
 ever reversing it:

@@ -19,14 +19,40 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _isolate_durable_unreconciled_fill_store(monkeypatch):
-    """Unit tests start from a known clean shared-account barrier.
+    """Point the durable unreconciled-fill store at a private, empty database.
 
-    Barrier-specific tests replace this helper to exercise blocked and
-    unavailable-store states explicitly.
+    The guard itself stays real: every unit test that places an order runs the
+    actual ``ensure_symbol_unblocked`` against this store, so a guard that
+    stopped reading persisted fills, or stopped failing closed when the store
+    cannot be read, is caught (PR #442 review). The store starts empty, so the
+    barrier is clear unless a test records a fill. Only the read seam -- the
+    session factory -- is replaced, and the in-memory database is created on
+    first use. A test that needs another state records fills here, or replaces
+    ``ensure_symbol_unblocked`` explicitly.
     """
-    from execution import unreconciled_fills
+    import finance.unreconciled_fills as store
 
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+    state: dict = {}
+
+    def factory():
+        if "factory" not in state:
+            from sqlalchemy import create_engine
+            from sqlalchemy.orm import sessionmaker
+            from sqlalchemy.pool import StaticPool
+
+            from database.models import UnreconciledFill
+
+            engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+            UnreconciledFill.__table__.create(engine)
+            state["engine"] = engine
+            state["factory"] = sessionmaker(bind=engine)
+        return state["factory"]
+
+    monkeypatch.setattr(store, "_session_factory", factory)
+    yield
+    engine = state.get("engine")
+    if engine is not None:
+        engine.dispose()
 
 
 @pytest.fixture(autouse=True)

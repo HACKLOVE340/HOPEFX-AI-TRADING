@@ -29,13 +29,6 @@ from execution.async_engine import (
 UTC = timezone.utc
 
 
-@pytest.fixture(autouse=True)
-def _allow_clean_durable_fill_store(monkeypatch):
-    from execution import unreconciled_fills
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
-
-
 _PAPER_CFG = [{"name": "paper", "rate_limit": 5, "symbols": ["XAUUSD"]}]
 
 

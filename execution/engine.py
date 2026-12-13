@@ -809,15 +809,29 @@ class ExecutionEngine:
         Returns a blocked ExecutionReport on the first failed guard, or None.
         """
         # Freeze new exposure when durable fill reconciliation is unresolved.
-        # Explicit reduce-only/protective exits remain available by policy.
-        if not (request.metadata.get("reduce_only") or request.metadata.get("protective_exit")):
-            try:
-                from execution.unreconciled_fills import ensure_symbol_unblocked
+        # A reduce_only/protective_exit flag is only a request: on a frozen
+        # symbol it is honoured when the broker's actual positions prove the
+        # order reduces exposure; otherwise it is refused like an entry.
+        try:
+            from execution.unreconciled_fills import ensure_entry_allowed
 
-                ensure_symbol_unblocked(request.symbol)
-            except Exception as exc:
-                await self._inc_blocks()
-                return self._blocked_report(request, f"[UNRECONCILED_FILL] {exc}", t0)
+            broker = self._broker
+            read_positions = None
+            if broker is not None and callable(getattr(broker, "get_positions", None)):
+
+                async def read_positions() -> Any:
+                    return await call_broker(broker.get_positions)
+
+            await ensure_entry_allowed(
+                symbol=request.symbol,
+                side=request.side,
+                quantity=request.quantity,
+                metadata=request.metadata,
+                read_positions=read_positions,
+            )
+        except Exception as exc:
+            await self._inc_blocks()
+            return self._blocked_report(request, f"[UNRECONCILED_FILL] {exc}", t0)
 
         if self._kill_switch and self._kill_switch.is_active():
             reason = getattr(self._kill_switch, "_reason", "kill switch active")

@@ -16,13 +16,6 @@ from tests.unit.test_router_authorization_gate import _order, _router_with_broke
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture(autouse=True)
-def _allow_clean_durable_fill_store(monkeypatch):
-    from execution import unreconciled_fills
-
-    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["off", "monitor", "enforce"])
 @pytest.mark.parametrize("error", [RuntimeError, ImportError, AttributeError])
