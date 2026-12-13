@@ -1475,6 +1475,10 @@ is always empty); and tokens issued through `/authority/approval` live in a stor
 why no test saw it. Owner decision 2026-12-06: record it and wire it at the live milestone; nothing
 changed here. MASTER_OUTSTANDING §A31.
 
+**Update 2026-12-13:** the gate is now wired, and stricter than "a token": see "A live order needs a second
+person's single-use approval for that exact order — 2026-12-13" at the end of this file. Live orders are still
+refused in practice, because nothing issues the two-person token yet.
+
 
 ## The market-data WebSocket needs a token like the REST routes beside it — 2026-12-06
 
@@ -2075,3 +2079,35 @@ refused `vol_target:no_bar_provider` until `core/vol_target_engine_feed.py` wire
 `docs/GATE_EVIDENCE.toml`. Not run here: `test_vol_target_api_paths.py`, `test_vol_target_trim_release_route.py`, the runner and `wire()` (need fastapi); T6 is `tests/unit/test_vol_target_engine_feed_and_tracing.py`. Not built:
 HAR shadow (D6), phase-2 `PreTradeGate` check, T8. No paper or broker run.
 
+
+## A live order needs a second person's single-use approval for that exact order — 2026-12-13
+
+Measured before: `api/trading.py::_check_authority_ladder` built a fresh `AuthorityGate` whose token table was
+empty, so a token genuinely issued by `POST /api/nucleus/authority/approval` was refused, and `OrderRequest` had no
+field for one. Not a bypass: every live order was refused. Wired naively it would have been weak: the action named
+the symbol only (one token passes any size or side), and a token records no approver (self-approval, against
+directive 16).
+
+Now `ai/authority/order_approval.py::authorize_live_order` takes the token atomically out of the same store
+`/authority/execute` uses (`api.nucleus._consume_approval`, via `_consume_order_approval`) and refuses unless the
+record is `restricted`, its action is exactly `place_order:<SYMBOL>:<side>:<quantity>`, its operator is the placer,
+its `approver_id` is a different account, and it has not expired. A refused token is already spent. The proved
+second factor is checked first, so an unproved session does not spend a token. `OrderRequest.approval_token` is
+excluded from `model_dump` and `repr`. Paper orders are unchanged.
+
+**Still refused in practice:** `/authority/approval` binds the token to the issuer and writes no `approver_id`, so
+no token it issues can pass. A two-person issuance route (a superadmin approving a named trader's exact order) is
+the owner's decision and is not built. GraphQL `placeOrder` and the hedge route carry no token, so live orders there
+stay refused. The engine, SmartRouter and copy-trading paths use their own approval tokens and were not changed.
+Evidence: `tests/unit/test_live_order_needs_a_second_persons_single_use_approval.py` (27 pass here; the 4 route tests
+need FastAPI, which is not installed in this session, and were not run).
+
+**Open risk (recorded 2026-12-13, not changed):** this second-person approval guards `POST /api/trading/orders`
+only (and through it the REST hedge route). Automated engine orders never reach `_check_authority_ladder`: no caller
+outside `api/trading.py` calls it. Engine orders carry the risk manager's own
+approval tokens (`risk/approval_tokens`), which prove a risk check ran, not that a second person agreed. Once
+`ENGINE_AUTOSTART` and auto-trading are on against a live venue, no human approves an engine order (the root
+engine and `execution/trade_executor.py` require `risk_approval_token` from `RiskManager.size_order`; the signal
+engine and copy-trading order paths were not traced here). The live
+deployment gates and the kill switch still apply there. Whether engine trading needs a separate live activation
+approval (for example a session-level, expiring two-person grant) is an owner decision.

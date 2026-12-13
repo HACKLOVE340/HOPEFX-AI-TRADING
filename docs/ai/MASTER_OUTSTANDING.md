@@ -3370,6 +3370,10 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     only by `/authority/execute`, so every non-paper order is refused. Wiring it is live-milestone work (owner decision
     2026-12-06). `tests/unit/test_live_orders_need_a_proved_second_factor.py` patches `AuthorityGate.check` and so did
     not see it. Item 9 (proved 2FA on every user-initiated live order path) is related and equally open.
+    **2026-12-13, in a draft PR, not merged:** the gate now spends a token from the shared
+    store and requires the exact order (symbol, side, quantity), the placer, a different approver, `restricted` and an
+    unexpired time (`ai/authority/order_approval.py`). Still open, owner decision: a two-person issuance route; until
+    it exists no token can pass, so live orders stay refused.
 25. **Two tick writers do not stamp provenance**, so live non-gold orders are refused (the guard fails closed on a tick
     that does not prove it is real): `data_feed/redis_tick_writer.py` and `cache/market_data_cache.py`. Evidence:
     `tests/unit/test_synthetic_provenance_survives_the_tick_cache.py`, gate row `synthetic_provenance_survives_tick_cache`.
