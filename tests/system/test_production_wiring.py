@@ -251,30 +251,49 @@ class TestSentryConfig:
             result = init_sentry()
         assert result is False
 
-    def test_capture_ml_fallback_no_crash(self):
+    def test_capture_ml_fallback_no_crash(self, monkeypatch):
+        from unittest.mock import MagicMock
         from monitoring.sentry_config import capture_ml_fallback_event
 
-        # Should not raise even without sentry-sdk initialised
-        capture_ml_fallback_event(
-            reason="model not found",
-            fallback_model="xgb_macro.pkl",
-            fallback_accuracy=0.503,
-        )
+        sdk, scope = MagicMock(), MagicMock()
+        sdk.new_scope.return_value.__enter__.return_value = scope
+        monkeypatch.setitem(sys.modules, "sentry_sdk", sdk)
+        capture_ml_fallback_event(reason="model not found", fallback_model="xgb_macro.pkl", fallback_accuracy=0.503)
+        scope.set_tag.assert_any_call("alert_type", "ml_fallback_activated")
+        sdk.capture_message.assert_called_once()
 
-    def test_capture_paper_clock_alert_no_crash(self):
+    def test_capture_paper_clock_alert_no_crash(self, monkeypatch):
+        from unittest.mock import MagicMock
         from monitoring.sentry_config import capture_paper_clock_alert
 
+        sdk, scope = MagicMock(), MagicMock()
+        sdk.new_scope.return_value.__enter__.return_value = scope
+        monkeypatch.setitem(sys.modules, "sentry_sdk", sdk)
         capture_paper_clock_alert(elapsed_days=5.0, remaining_days=25.0)
+        scope.set_tag.assert_any_call("alert_type", "paper_clock_gate")
+        sdk.capture_message.assert_called_once()
 
-    def test_capture_sharpe_gate_alert_no_crash(self):
+    def test_capture_sharpe_gate_alert_no_crash(self, monkeypatch):
+        from unittest.mock import MagicMock
         from monitoring.sentry_config import capture_sharpe_gate_alert
 
+        sdk, scope = MagicMock(), MagicMock()
+        sdk.new_scope.return_value.__enter__.return_value = scope
+        monkeypatch.setitem(sys.modules, "sentry_sdk", sdk)
         capture_sharpe_gate_alert(n_trades=48, sharpe=1.52, se=0.21)
+        scope.set_tag.assert_any_call("alert_type", "sharpe_gate_blocked")
+        sdk.capture_message.assert_called_once()
 
-    def test_capture_kill_switch_alert_no_crash(self):
+    def test_capture_kill_switch_alert_no_crash(self, monkeypatch):
+        from unittest.mock import MagicMock
         from monitoring.sentry_config import capture_kill_switch_alert
 
+        sdk, scope = MagicMock(), MagicMock()
+        sdk.new_scope.return_value.__enter__.return_value = scope
+        monkeypatch.setitem(sys.modules, "sentry_sdk", sdk)
         capture_kill_switch_alert(reason="drawdown exceeded", triggered_by="system")
+        scope.set_tag.assert_any_call("alert_type", "kill_switch_triggered")
+        sdk.capture_message.assert_called_once()
 
 
 # ─────────────────────────────────────────────────────────────────────────────

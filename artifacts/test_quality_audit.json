@@ -23,7 +23,6 @@
   "tests/system/test_connect_to_life.py": 1,
   "tests/system/test_docker_smoke.py": 3,
   "tests/system/test_env_consistency.py": 3,
-  "tests/system/test_production_wiring.py": 4,
   "tests/system/test_proof_artifacts.py": 5,
   "tests/system/test_smoke_critical.py": 1,
   "tests/unit/bug_fixes/test_bug_fixes.py": 1,
@@ -50,7 +49,7 @@
   "tests/unit/test_analysis_modules.py": 2,
   "tests/unit/test_anatomy_drilldown_join.py": 1,
   "tests/unit/test_anomaly_weighting.py": 1,
-  "tests/unit/test_api.py": 3,
+  "tests/unit/test_api.py": 1,
   "tests/unit/test_api_exception_leak_fixes.py": 7,
   "tests/unit/test_approval_db_adapter.py": 1,
   "tests/unit/test_async_engine.py": 3,
@@ -508,7 +507,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 764
+  "VACUOUS": 758
  },
  "findings": [
   {
@@ -537,42 +536,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_kill_switch_blocks_signal_processing(self):",
    "test": "test_kill_switch_blocks_signal_processing"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_production_wiring.py",
-   "kind": "VACUOUS",
-   "line": 254,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_capture_ml_fallback_no_crash(self):",
-   "test": "test_capture_ml_fallback_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_production_wiring.py",
-   "kind": "VACUOUS",
-   "line": 264,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_capture_paper_clock_alert_no_crash(self):",
-   "test": "test_capture_paper_clock_alert_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_production_wiring.py",
-   "kind": "VACUOUS",
-   "line": 269,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_capture_sharpe_gate_alert_no_crash(self):",
-   "test": "test_capture_sharpe_gate_alert_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_production_wiring.py",
-   "kind": "VACUOUS",
-   "line": 274,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_capture_kill_switch_alert_no_crash(self):",
-   "test": "test_capture_kill_switch_alert_no_crash"
   },
   {
    "extra": {},
@@ -753,24 +716,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_save_load_roundtrip(self, tmp_path):",
    "test": "test_save_load_roundtrip"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_api.py",
-   "kind": "VACUOUS",
-   "line": 1174,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_disconnect_nonexistent_is_noop(self):",
-   "test": "test_disconnect_nonexistent_is_noop"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_api.py",
-   "kind": "VACUOUS",
-   "line": 1215,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "async def test_subscribe_unknown_connection_is_noop(self):",
-   "test": "test_subscribe_unknown_connection_is_noop"
   },
   {
    "extra": {},
