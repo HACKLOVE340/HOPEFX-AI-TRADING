@@ -7655,3 +7655,11 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "PROPOSED, not accepted: the owner's 2026-12-07 direction that the chat AI may run code in the gVisor terminal sandbox, as a separate superadmin spec with drafts-only output and live 2FA-verified turns only. Supersedes ADR 0059 guardrail 4 in part if accepted. Nothing built."
+
+[[document]]
+path = "docs/ai/research/PREREGISTRATION_RERUN_RULE_2026-12-13.md"
+tier = "T3"
+subject = "prereg_rerun_rule_2026_12_13"
+owner = "hacklove340"
+state = "draft"
+note = "Relayed owner rule: an interrupted pre-registered run that is redone counts once under the same trial id, only when no result was seen and the trial definition is unchanged. Names the ledger gap (code_sha256 in the hashed config); Gate M mechanics unchanged."
