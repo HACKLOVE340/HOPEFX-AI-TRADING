@@ -79,6 +79,11 @@ def _broker_with(position, live=None):
     from brokers.paper_trading import PaperTradingBroker
 
     broker = PaperTradingBroker(initial_balance=100_000.0, slippage_model="zero")
+    # These tests put positions straight into memory to model a book the spec
+    # cannot price. With a reachable Redis (CI has one) every account operation
+    # first restores the shared snapshot, which never held them, so they vanish
+    # and the test measures an empty book. Margin is under test, not persistence.
+    broker._redis_state = None
     broker.positions[position.symbol] = position
     broker._get_positions_sync = lambda: list(broker.positions.values())  # type: ignore[method-assign]
     for sym, px in (live or {}).items():

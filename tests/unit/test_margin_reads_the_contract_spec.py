@@ -42,6 +42,11 @@ def test_a_position_the_spec_cannot_price_leaves_no_free_margin():
     from brokers.paper_trading import PaperTradingBroker
 
     broker = PaperTradingBroker(initial_balance=100_000.0, slippage_model="zero")
+    # These tests put positions straight into memory to model a book the spec
+    # cannot price. With a reachable Redis (CI has one) every account operation
+    # first restores the shared snapshot, which never held them, so they vanish
+    # and the test measures an empty book. Margin is under test, not persistence.
+    broker._redis_state = None
     broker.positions["DOGEUSD"] = SimpleNamespace(
         symbol="DOGEUSD", quantity=1.0, current_price=1.0, entry_price=1.0, unrealized_pnl=0.0, side="BUY"
     )
