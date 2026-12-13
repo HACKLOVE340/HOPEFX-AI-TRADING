@@ -438,10 +438,15 @@ def test_register_celery_health_is_a_no_op_without_celery(monkeypatch) -> None:
     monkeypatch.setattr(celery_app, "_CELERY_AVAILABLE", False)
 
     class _Redis:
-        def set(self, *a, **k):  # pragma: no cover - must not be called
-            raise AssertionError("should not register")
+        def __init__(self):
+            self.calls = []
 
-    celery_app.register_celery_health(_Redis())
+        def set(self, *a, **k):
+            self.calls.append((a, k))
+
+    redis = _Redis()
+    celery_app.register_celery_health(redis)
+    assert redis.calls == []
 
 
 def test_register_celery_health_writes_and_clears_the_heartbeat(monkeypatch) -> None:
@@ -468,7 +473,8 @@ def test_register_celery_health_writes_and_clears_the_heartbeat(monkeypatch) -> 
     assert deletes == ["celery:active_workers"]
 
 
-def test_register_celery_health_survives_redis_errors(monkeypatch) -> None:
+def test_register_celery_health_survives_redis_errors(monkeypatch, caplog) -> None:
+    caplog.set_level("WARNING")
     monkeypatch.setattr(celery_app, "_CELERY_AVAILABLE", True)
     ready, shutdown = [], []
     signals = types.ModuleType("celery.signals")
@@ -484,8 +490,11 @@ def test_register_celery_health_survives_redis_errors(monkeypatch) -> None:
             raise ConnectionError("down")
 
     celery_app.register_celery_health(_Down())
-    ready[0](sender=None)  # must not raise
-    shutdown[0](sender=None)  # must not raise
+    assert len(ready) == 1
+    assert len(shutdown) == 1
+    ready[0](sender=None)
+    shutdown[0](sender=None)
+    assert "Failed to register Celery worker in Redis: down" in caplog.text
 
 
 # ── Celery absent: the no-op stand-in ────────────────────────────────────────
@@ -551,7 +560,12 @@ def test_without_celery_tasks_are_plain_functions_that_reraise(without_celery, m
 
 def test_without_celery_the_health_registration_does_nothing(without_celery) -> None:
     class _Redis:
-        def set(self, *a, **k):  # pragma: no cover - must not be called
-            raise AssertionError("no signals without celery")
+        def __init__(self):
+            self.calls = []
 
-    without_celery.register_celery_health(_Redis())
+        def set(self, *a, **k):
+            self.calls.append((a, k))
+
+    redis = _Redis()
+    without_celery.register_celery_health(redis)
+    assert redis.calls == []
