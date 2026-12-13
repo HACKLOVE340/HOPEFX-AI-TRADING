@@ -6,7 +6,7 @@ ways a response can be disconnected from what happened. Run it with
 zero is `tests/integration/test_route_truthfulness_ratchet.py`.
 
 - unexplained findings: **0**
-- handlers exempted by name, each with a recorded reason: **33**
+- handlers exempted by name, each with a recorded reason: **35**
 
 A finding is an open defect. An exemption is a decision somebody made and wrote down. The
 list is not a way of hiding failures: the ratchet test fails if an exemption stops describing a
@@ -22,6 +22,8 @@ improves.
 | `api.billing::get_transactions` |
 | `api.billing::seed_wallet` |
 | `api.brain::generate_strategy` |
+| `api.chat::ai_chat` |
+| `api.chat::ai_chat_stream` |
 | `api.journal::get_stats` |
 | `api.ml::get_feature_importances` |
 | `api.ml::predict` |

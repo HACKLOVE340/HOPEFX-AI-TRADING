@@ -148,8 +148,16 @@ class TestTheLiveOrderGateRunsIt:
         assert "stress" in exc.value.detail
 
     def test_a_passing_stress_check_lets_the_other_gates_decide(self, trading, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(vm, "live_cost_stress_failures", lambda **_k: [])
-        trading._check_live_deployment_gates()  # must not raise
+        calls: list[dict[str, object]] = []
+
+        def passing(**kwargs: object) -> list[str]:
+            calls.append(kwargs)
+            return []
+
+        monkeypatch.setattr(vm, "live_cost_stress_failures", passing)
+        assert trading._check_live_deployment_gates() is None  # must not raise
+        # The stress check was reached and passed; it did not pass by being skipped.
+        assert len(calls) == 1
 
     def test_paper_orders_are_not_affected(self, trading, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("BROKER_TYPE", "paper")

@@ -118,8 +118,14 @@ def test_the_gate_refuses_a_ledger_that_picks_its_own_factor(tmp_path, factor):
 
 
 def test_factor_ten_reaches_the_sharpe_check_and_the_shipped_ledger_fails_it(tmp_path):
-    """With the gate's own factor the ledger is judged on its Sharpe, which is 0.68 < 1.0."""
+    """With the gate's own factor the ledger is judged on its cost-charged Sharpe, below 1.0.
+
+    Since ADR 0076 the gate charges the measured cost per trade (4.11 bps), so the shipped
+    ledger reads 0.6262 here, not the 0.6822 gross figure in the module docstring.
+    """
     ok, reason, metrics = _gate_with_factor(tmp_path, 10)
     assert ok is False
-    assert reason.startswith("verified trade Sharpe=0.6822")
-    assert metrics["sharpe"] == pytest.approx(0.6822, abs=5e-5)
+    assert reason.startswith(f"verified trade Sharpe={metrics['sharpe']:.4f} at ")
+    assert "does not meet gate" in reason
+    assert metrics["sharpe"] < 1.0
+    assert metrics["sharpe"] == pytest.approx(0.6262, abs=5e-5)

@@ -1,5 +1,5 @@
 {
- "audited_files": 2263,
+ "audited_files": 2273,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -15,10 +15,8 @@
   "tests/integration/test_ledger_guards_on_real_postgres.py": 1,
   "tests/integration/test_mcc_signal_pipeline.py": 1,
   "tests/integration/test_modify_order_risk_gate.py": 1,
-  "tests/integration/test_money_and_access_boundaries.py": 5,
   "tests/integration/test_p0_read_routes_and_an_upload.py": 1,
   "tests/integration/test_profiles_relation_routes.py": 2,
-  "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py": 1,
   "tests/integration/test_support_desk_end_to_end.py": 1,
   "tests/system/test_connect_to_life.py": 4,
   "tests/system/test_core_system.py": 7,
@@ -92,19 +90,16 @@
   "tests/unit/test_bug_fixes_session2.py": 3,
   "tests/unit/test_bug_fixes_session3.py": 1,
   "tests/unit/test_cache_config.py": 5,
-  "tests/unit/test_card_ui_events_are_audited_without_content.py": 1,
   "tests/unit/test_celery_app_tasks.py": 3,
   "tests/unit/test_change_record_gate_injections.py": 1,
   "tests/unit/test_chaos.py": 7,
   "tests/unit/test_chart_analysis.py": 1,
   "tests/unit/test_chart_history_and_training_data.py": 4,
   "tests/unit/test_chart_shared_scaling.py": 1,
-  "tests/unit/test_chat_is_fast_on_a_slow_local_model.py": 2,
   "tests/unit/test_child_order_fill_aggregation.py": 1,
   "tests/unit/test_chip_spacing_token.py": 1,
   "tests/unit/test_ci_checkout_prerequisites.py": 1,
   "tests/unit/test_ci_lock_carries_published_security_fixes.py": 1,
-  "tests/unit/test_ci_lock_honours_every_security_floor.py": 1,
   "tests/unit/test_ci_postgres_driver_contract.py": 1,
   "tests/unit/test_ci_workflow_capacity.py": 1,
   "tests/unit/test_ci_workflow_parity.py": 1,
@@ -113,7 +108,6 @@
   "tests/unit/test_cme_comex_connector.py": 1,
   "tests/unit/test_committed_eval_cases.py": 1,
   "tests/unit/test_committed_registry_matches_committed_bytes.py": 1,
-  "tests/unit/test_community_foundation.py": 1,
   "tests/unit/test_compliance_all.py": 1,
   "tests/unit/test_compliance_coverage_ext.py": 4,
   "tests/unit/test_compliance_full.py": 2,
@@ -276,7 +270,6 @@
   "tests/unit/test_ml_training_manager.py": 1,
   "tests/unit/test_ml_training_pipeline.py": 1,
   "tests/unit/test_mobile.py": 1,
-  "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py": 1,
   "tests/unit/test_model_accuracy_assertion.py": 5,
   "tests/unit/test_model_card.py": 1,
   "tests/unit/test_model_output_cannot_leak_credentials.py": 3,
@@ -404,7 +397,6 @@
   "tests/unit/test_setup_py_metadata.py": 1,
   "tests/unit/test_shared_paper_tick_bridge.py": 3,
   "tests/unit/test_shared_rl_candidate_lifecycle.py": 1,
-  "tests/unit/test_shared_state_integrity.py": 1,
   "tests/unit/test_sharpe_circuit_breaker.py": 8,
   "tests/unit/test_signal_engine_shared_rl_advisory.py": 1,
   "tests/unit/test_simple_backtesting_modules.py": 3,
@@ -439,7 +431,6 @@
   "tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py": 1,
   "tests/unit/test_the_lint_scope_covers_the_operative_packages.py": 1,
   "tests/unit/test_the_lock_is_installable_where_it_claims.py": 1,
-  "tests/unit/test_the_nuclear_snapshot_requires_a_token.py": 2,
   "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 1,
   "tests/unit/test_tick_feed.py": 4,
   "tests/unit/test_trade_executor_comprehensive.py": 1,
@@ -460,7 +451,6 @@
   "tests/unit/test_withdrawal_is_screened_by_aml.py": 1,
   "tests/unit/test_worker_count_fits_the_cpu_quota.py": 1,
   "tests/unit/test_workflows_trigger_on_any_feature_branch.py": 2,
-  "tests/unit/test_workspace_pins_are_owner_scoped.py": 2,
   "tests/unit/test_write_route_reachability_is_measured.py": 1,
   "tests/unit/test_ws_backpressure.py": 1,
   "tests/unit/test_ws_broadcaster_bodies.py": 10,
@@ -474,9 +464,9 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 242,
-  "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 77,
+  "MOCK-ONLY": 240,
+  "NO-PRODUCTION": 96,
+  "RANGE-OK-4XX": 64,
   "RANGE-OK-5XX": 34,
   "SKIP-SKIPIF": 28,
   "SKIP-XFAIL": 1,
@@ -5619,7 +5609,7 @@
    "extra": {},
    "file": "tests/system/test_env_consistency.py",
    "kind": "TAUTOLOGY",
-   "line": 366,
+   "line": 370,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert ENV_EXAMPLE.exists(), f'.env.example not found at {ENV_EXAMPLE}'",
    "test": "test_env_example_exists"
@@ -5628,7 +5618,7 @@
    "extra": {},
    "file": "tests/system/test_env_consistency.py",
    "kind": "TAUTOLOGY",
-   "line": 371,
+   "line": 375,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert DOCKER_COMPOSE.exists(), f'docker-compose.yml not found at {DOCKER_COMPOSE}'",
    "test": "test_docker_compose_exists"
@@ -6736,28 +6726,6 @@
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "app_state.broker.place_market_order.assert_not_called()",
    "test": "test_invalid_direction_blocks_trade"
-  },
-  {
-   "extra": {
-    "assertions": 2
-   },
-   "file": "tests/unit/test_chat_is_fast_on_a_slow_local_model.py",
-   "kind": "MOCK-ONLY",
-   "line": 104,
-   "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "assert '<tool_call>' not in server.calls[-1].prompt",
-   "test": "test_the_tool_protocol_is_withheld_from_a_question_that_cannot_use_it"
-  },
-  {
-   "extra": {
-    "assertions": 4
-   },
-   "file": "tests/unit/test_chat_is_fast_on_a_slow_local_model.py",
-   "kind": "MOCK-ONLY",
-   "line": 128,
-   "note": "all 4 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "assert len(server.calls) >= 2",
-   "test": "test_every_local_call_carries_keep_alive_and_the_same_num_ctx"
   },
   {
    "extra": {
@@ -8875,6 +8843,7 @@
    "extra": {
     "roots": [
      "__future__",
+     "base64",
      "pathlib",
      "pytest",
      "re",
@@ -8885,8 +8854,8 @@
    "kind": "NO-PRODUCTION",
    "line": 56,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
-   "snippet": "__future__, re, yaml",
-   "test": "17 test(s)"
+   "snippet": "__future__, base64, re, yaml",
+   "test": "19 test(s)"
   },
   {
    "extra": {
@@ -9094,22 +9063,6 @@
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, packaging, re",
    "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "packaging",
-     "pathlib",
-     "re"
-    ]
-   },
-   "file": "tests/unit/test_ci_lock_honours_every_security_floor.py",
-   "kind": "NO-PRODUCTION",
-   "line": 19,
-   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
-   "snippet": "__future__, packaging, re",
-   "test": "2 test(s)"
   },
   {
    "extra": {
@@ -10211,7 +10164,7 @@
    "line": 3,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, deployments, subprocess",
-   "test": "6 test(s)"
+   "test": "7 test(s)"
   },
   {
    "extra": {
@@ -10292,26 +10245,6 @@
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, math, numpy, pandas, sqlalchemy, types",
    "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "dataclasses",
-     "datetime",
-     "importlib",
-     "pytest",
-     "sys",
-     "types",
-     "typing"
-    ]
-   },
-   "file": "tests/unit/test_shared_state_integrity.py",
-   "kind": "NO-PRODUCTION",
-   "line": 13,
-   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
-   "snippet": "__future__, dataclasses, datetime, importlib, types",
-   "test": "22 test(s)"
   },
   {
    "extra": {
@@ -10846,81 +10779,6 @@
    "extra": {
     "severe": [],
     "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/integration/test_money_and_access_boundaries.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 181,
-   "note": "passing on [401, 403]",
-   "snippet": "client.delete('/api/auth/account').status_code in (401, 403)",
-   "test": "test_anonymous_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/integration/test_money_and_access_boundaries.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 185,
-   "note": "passing on [401, 403]",
-   "snippet": "r.status_code in (401, 403)",
-   "test": "test_the_bare_prefix_is_the_api_and_not_the_spa_catchall"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/integration/test_money_and_access_boundaries.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 223,
-   "note": "passing on [401, 403]",
-   "snippet": "anon.status_code in (401, 403)",
-   "test": "test_the_v1_alias_reaches_the_same_deletion_handler"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/integration/test_money_and_access_boundaries.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 327,
-   "note": "passing on [401, 403]",
-   "snippet": "client.delete('/api/auth/sessions/anything').status_code in (401, 403)",
-   "test": "test_anonymous_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/integration/test_money_and_access_boundaries.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 409,
-   "note": "passing on [401, 403]",
-   "snippet": "r.status_code in (401, 403)",
-   "test": "test_anonymous_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      200,
      404
     ]
@@ -10946,21 +10804,6 @@
    "note": "passing on [401, 403]",
    "snippet": "client.post(FOLLOW.format(trader_id=TRADER)).status_code in (401, 403)",
    "test": "test_anonymous_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 82,
-   "note": "passing on [401, 403]",
-   "snippet": "r.status_code in (401, 403)",
-   "test": "test_every_conversation_route_refuses_a_caller_without_a_token"
   },
   {
    "extra": {
@@ -11252,36 +11095,6 @@
    "extra": {
     "severe": [],
     "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_card_ui_events_are_audited_without_content.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 102,
-   "note": "passing on [401, 403]",
-   "snippet": "_client(None).post('/api/chat/ui-events', json=EVENT).status_code in (401, 403)",
-   "test": "test_an_unauthenticated_event_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     403,
-     422
-    ]
-   },
-   "file": "tests/unit/test_community_foundation.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 236,
-   "note": "passing on [403, 422]",
-   "snippet": "c.post('/api/chat/rooms/general/slow-mode', json={'seconds': 0, 'reason': 'x'}, headers=h(BOB)).status_code in (403, 422)",
-   "test": "test_slow_mode_spaces_members_but_not_moderators"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      200,
      404
     ]
@@ -11352,21 +11165,6 @@
    "note": "passing on [401, 403]",
    "snippet": "client.get('/api/ai-memory').status_code in (401, 403)",
    "test": "test_memory_routes_reject_unauthenticated_and_unknown_roles"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 115,
-   "note": "passing on [401, 403]",
-   "snippet": "r.status_code in (401, 403)",
-   "test": "test_a_viewer_token_cannot_close"
   },
   {
    "extra": {
@@ -11659,36 +11457,6 @@
    "extra": {
     "severe": [],
     "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_the_nuclear_snapshot_requires_a_token.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 85,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in (401, 403)",
-   "test": "test_the_snapshot_is_refused_without_a_token"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_the_nuclear_snapshot_requires_a_token.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 114,
-   "note": "passing on [401, 403]",
-   "snippet": "response.status_code in (401, 403)",
-   "test": "test_an_under_privileged_role_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
      307,
      401,
      403
@@ -11700,36 +11468,6 @@
    "note": "passing on [401, 403]",
    "snippet": "r.status_code in (307, 401, 403)",
    "test": "test_no_api_route_is_reachable_only_with_a_trailing_slash"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_workspace_pins_are_owner_scoped.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 113,
-   "note": "passing on [401, 403]",
-   "snippet": "client.get('/api/chat/workspace/pins').status_code in (401, 403)",
-   "test": "test_an_unauthenticated_call_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_workspace_pins_are_owner_scoped.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 114,
-   "note": "passing on [401, 403]",
-   "snippet": "_pin(client, 'a' * 32, 'b' * 32).status_code in (401, 403)",
-   "test": "test_an_unauthenticated_call_is_refused"
   }
  ],
  "skips": [
@@ -11995,5 +11733,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38165
+ "test_functions": 38256
 }

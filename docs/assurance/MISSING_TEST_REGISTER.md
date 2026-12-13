@@ -3,7 +3,7 @@
 What the branch does not test, measured rather than remembered. Derived from
 `artifacts/requirements_traceability.json` (`scripts/requirements_traceability.py --generate`).
 
-- requirements indexed: **1499**
+- requirements indexed: **1530**
 
 ## By kind and status
 
@@ -12,17 +12,17 @@ What the branch does not test, measured rather than remembered. Derived from
 | constraint | COVERED | 41 |
 | gate | COVERED | 24 |
 | invariant | COVERED | 345 |
-| route | ABSENT | 257 |
-| route | COVERED | 630 |
-| route | WEAK | 202 |
+| route | ABSENT | 261 |
+| route | COVERED | 646 |
+| route | WEAK | 213 |
 
 ## P0 routes
 
-- **P0 WEAK: 0** · **P0 ABSENT: 0** · route COVERED: 630
+- **P0 WEAK: 0** · **P0 ABSENT: 0** · route COVERED: 646
 
-Every P0 route is cited at its declared path by a test that runs it. That is the recent work: 202 P1 routes are still WEAK and 257 ABSENT, and the gap between those words is the gap between "a test names the handler" and "a test calls the endpoint".
+Every P0 route is cited at its declared path by a test that runs it. That is the recent work: 213 P1 routes are still WEAK and 261 ABSENT, and the gap between those words is the gap between "a test names the handler" and "a test calls the endpoint".
 
-WEAK, all levels: **202** · ABSENT: **257** · indexed items: **1499**.
+WEAK, all levels: **213** · ABSENT: **261** · indexed items: **1530**.
 
 `ABSENT` is dominated by static pages, admin conveniences and read-only feeds, and it is kept
 listed rather than re-classified as unimportant: "absent" is the number the release decision
@@ -35,10 +35,10 @@ turns on. The full table is `docs/TESTING_TRACEABILITY.md`.
 | `DELETE /alerting/fired/{event_id}/acknowledge` | `test_an_acknowledgement_is_recorded_or_refused.py` |
 | `DELETE /api/settings/api-keys/{key_id}` | `test_a_superadmin_control_without_a_store_does_not_claim_success.py`, `test_whitelabel_api_auth.py` |
 | `DELETE /register-push` | `test_device_tokens_survive_a_restart.py` |
-| `DELETE /reporting/reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_redis_cache_manager.py` |
-| `DELETE /reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_redis_cache_manager.py` |
+| `DELETE /reporting/reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_db_store_delete_keys_and_failures.py` |
+| `DELETE /reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_db_store_delete_keys_and_failures.py` |
 | `DELETE /security/blocked-ips/{ip}` | `test_a_superadmin_control_without_a_store_does_not_claim_success.py` |
-| `DELETE /teams/{team_id}/members/{member_id}` | `test_phases_17_26_extended.py`, `test_teams_router.py` |
+| `DELETE /teams/{team_id}/members/{member_id}` | `test_community_store_rules.py`, `test_phases_17_26_extended.py` |
 | `DELETE /tenants/{tenant_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_phase_20_26.py` |
 | `DELETE /tenants/{tenant_id}/features/{feature}` | `test_phase_20_26.py` |
 | `DELETE /whitelabel/tenants/{tenant_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_phase_20_26.py` |

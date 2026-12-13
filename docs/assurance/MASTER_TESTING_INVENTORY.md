@@ -7,8 +7,8 @@ was deleted or renamed is downgraded to `NOT RUN` instead of quietly surviving.
 
 ## What the branch has
 
-- test functions the weak-test register read inside: **38165** across 2263 modules — read a test count as this number, not as a collection total, because only these bodies were examined
-- requirements indexed: **1499** · route verdicts: COVERED 630 · WEAK 202 · ABSENT 257 · P0 WEAK/ABSENT: 0/0
+- test functions the weak-test register read inside: **38256** across 2273 modules — read a test count as this number, not as a collection total, because only these bodies were examined
+- requirements indexed: **1530** · route verdicts: COVERED 646 · WEAK 213 · ABSENT 261 · P0 WEAK/ABSENT: 0/0
 
 ## The testing catalogue, assessed against this architecture
 

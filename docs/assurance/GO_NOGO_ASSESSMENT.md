@@ -14,7 +14,7 @@ The default, and the assessment this branch earns. Three reasons, in order of we
    `--ci-quarantine` was deliberately **not** wired into the sweep to make the gate read green.
 3. **A large part of the test base cannot fail.**
    474 vacuous assertions and 34 status-range-accepting ones across
-   2263 audited modules. Route-truthfulness findings still open: 0 —
+   2273 audited modules. Route-truthfulness findings still open: 0 —
    every one on the money or safety path was repaired in this programme, and a ratchet now
    keeps that at zero. A green dashboard over the rest of that base is not proof.
 
@@ -28,7 +28,7 @@ The default, and the assessment this branch earns. Three reasons, in order of we
 - **Authorization.** The 2FA claim no longer doubles as an owner policy decision, the
   superadmin development hatch is loud, and the nuclear controls report the venue rather than
   their own flag.
-- **Traceability.** 1499 requirements indexed; routes COVERED 630, P0 WEAK 0, P0 ABSENT 0, regenerated on the branch.
+- **Traceability.** 1530 requirements indexed; routes COVERED 646, P0 WEAK 0, P0 ABSENT 0, regenerated on the branch.
 
 ## What must happen before a GO is discussable
 
