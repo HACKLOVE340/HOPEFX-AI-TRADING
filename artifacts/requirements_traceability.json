@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "38506964",
+  "head": "70e5bf8f",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8415,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48930,
+      "assertions_in_citing_files": 48933,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -11825,7 +11825,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1687,
+      "assertions_in_citing_files": 1690,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -12342,7 +12342,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 852,
+      "assertions_in_citing_files": 855,
       "cited_via": "path",
       "key": "route:GET /live",
       "kind": "route",
@@ -17810,7 +17810,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48930,
+      "assertions_in_citing_files": 48933,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -21838,14 +21838,14 @@
       "real_boundary": true,
       "source": "api/backtesting.py:614",
       "status": "COVERED",
-      "test_count": 79,
+      "test_count": 80,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
         "tests/integration/test_database_restore_postgres.py",
         "tests/integration/test_runner_control_plane_boundary.py",
-        "tests/system/test_production_wiring.py",
-        "tests/unit/test_a_venue_typo_cannot_choose_the_venue.py"
+        "tests/system/test_env_consistency.py",
+        "tests/system/test_production_wiring.py"
       ]
     },
     {
