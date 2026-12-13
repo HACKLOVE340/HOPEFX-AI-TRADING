@@ -16,6 +16,7 @@ turns it into UTC. Adapters never log payloads.
 
 from __future__ import annotations
 
+import abc
 import asyncio
 import inspect
 from typing import Any, Callable
@@ -53,7 +54,7 @@ def _num(value: Any) -> float | None:
         raise AdapterError(f"non-numeric field: {type(value).__name__}") from None
 
 
-class QuoteAdapter:
+class QuoteAdapter(abc.ABC):
     #: Short source name used in symbol maps and records.
     source: str = ""
     #: The broker attribute names this adapter reads; nothing else is reachable.
@@ -82,8 +83,9 @@ class QuoteAdapter:
         if not self.broker.has(self.quote_method):
             raise AdapterUnsupported(f"{self.source}: broker {type(broker).__name__} has no '{self.quote_method}' read")
 
+    @abc.abstractmethod
     async def read(self, raw_symbol: str) -> QuoteFields | None:
-        raise NotImplementedError
+        """Return the source's quote fields for *raw_symbol*, or None when it has none."""
 
     def describe(self) -> dict[str, Any]:
         return {
