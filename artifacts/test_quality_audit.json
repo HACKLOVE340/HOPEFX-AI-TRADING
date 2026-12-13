@@ -39,7 +39,6 @@
   "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
   "tests/unit/test_ai_operations_surface_api.py": 3,
-  "tests/unit/test_ai_rate_limit_is_shared_across_workers.py": 2,
   "tests/unit/test_alert_engine.py": 1,
   "tests/unit/test_alert_engine_extended.py": 1,
   "tests/unit/test_alertmanager_config.py": 1,
@@ -497,7 +496,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 728
+  "VACUOUS": 726
  },
  "findings": [
   {
@@ -580,24 +579,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_onnxruntime_real_session_on_a_verified_model(tmp_path):",
    "test": "test_onnxruntime_real_session_on_a_verified_model"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ai_rate_limit_is_shared_across_workers.py",
-   "kind": "VACUOUS",
-   "line": 116,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_one_operator_hitting_the_limit_does_not_block_another"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ai_rate_limit_is_shared_across_workers.py",
-   "kind": "VACUOUS",
-   "line": 141,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_the_two_limits_do_not_share_a_counter"
   },
   {
    "extra": {},
