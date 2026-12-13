@@ -3,7 +3,6 @@
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 11,
   "tests/e2e/test_dashboard_realtime.py": 8,
-  "tests/e2e/test_e2e_wiring.py": 3,
   "tests/e2e/test_full_pipeline_wiring.py": 2,
   "tests/e2e/test_websocket_e2e.py": 1,
   "tests/integration/test_api.py": 7,
@@ -32,7 +31,6 @@
   "tests/system/test_smoke_critical.py": 1,
   "tests/unit/bug_fixes/test_bug_fixes.py": 1,
   "tests/unit/test_a0_feature_defects.py": 3,
-  "tests/unit/test_a0_feature_set_compat.py": 2,
   "tests/unit/test_a_refused_order_leaves_a_record.py": 1,
   "tests/unit/test_action_dispatcher.py": 3,
   "tests/unit/test_action_journal_install_is_retried.py": 1,
@@ -40,7 +38,7 @@
   "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
   "tests/unit/test_agent_network_agents_delegate_and_never_invent.py": 1,
-  "tests/unit/test_agent_scaler_budget_recovery.py": 12,
+  "tests/unit/test_agent_scaler_budget_recovery.py": 5,
   "tests/unit/test_agentphone_adapter.py": 1,
   "tests/unit/test_ai_cache.py": 1,
   "tests/unit/test_ai_capability_crosswalk.py": 3,
@@ -518,36 +516,9 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 800
+  "VACUOUS": 788
  },
  "findings": [
-  {
-   "extra": {},
-   "file": "tests/e2e/test_e2e_wiring.py",
-   "kind": "VACUOUS",
-   "line": 78,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_dev_mode_passes_with_only_jwt_secret(self, monkeypatch):",
-   "test": "test_dev_mode_passes_with_only_jwt_secret"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_e2e_wiring.py",
-   "kind": "VACUOUS",
-   "line": 124,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_jwt_secret_key_alias_accepted(self, monkeypatch):",
-   "test": "test_jwt_secret_key_alias_accepted"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_e2e_wiring.py",
-   "kind": "VACUOUS",
-   "line": 605,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_startup_validator_passes_in_dev_with_jwt_only(self, monkeypatch):",
-   "test": "test_startup_validator_passes_in_dev_with_jwt_only"
-  },
   {
    "extra": {},
    "file": "tests/e2e/test_full_pipeline_wiring.py",
@@ -793,24 +764,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_a0_feature_set_compat.py",
-   "kind": "VACUOUS",
-   "line": 152,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_legacy_model_that_consumes_no_changed_feature_is_allowed():",
-   "test": "test_a_legacy_model_that_consumes_no_changed_feature_is_allowed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_a0_feature_set_compat.py",
-   "kind": "VACUOUS",
-   "line": 167,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_model_stamped_with_the_current_version_is_allowed():",
-   "test": "test_a_model_stamped_with_the_current_version_is_allowed"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_advanced_predictor.py",
    "kind": "VACUOUS",
    "line": 175,
@@ -831,70 +784,7 @@
    "extra": {},
    "file": "tests/unit/test_agent_scaler_budget_recovery.py",
    "kind": "VACUOUS",
-   "line": 92,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_scaler_persists_state_after_spawn(self) -> None:",
-   "test": "test_scaler_persists_state_after_spawn"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 104,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_scaler_persists_state_after_complete(self) -> None:",
-   "test": "test_scaler_persists_state_after_complete"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 213,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_spawn_without_registry_creates_synthetic(self) -> None:",
-   "test": "test_spawn_without_registry_creates_synthetic"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 223,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_start_refuses_unapproved_instance(self) -> None:",
-   "test": "test_start_refuses_unapproved_instance"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 274,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_reserve_returns_rejected_when_over_cap(self) -> None:",
-   "test": "test_reserve_returns_rejected_when_over_cap"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 294,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_reserve_validates_parameters(self) -> None:",
-   "test": "test_reserve_validates_parameters"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 356,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_settle_validates_actual(self) -> None:",
-   "test": "test_settle_validates_actual"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 441,
+   "line": 443,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_reserve_with_shared_store(self) -> None:",
    "test": "test_reserve_with_shared_store"
@@ -903,7 +793,7 @@
    "extra": {},
    "file": "tests/unit/test_agent_scaler_budget_recovery.py",
    "kind": "VACUOUS",
-   "line": 456,
+   "line": 458,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_reserve_fails_closed_without_shared_store(self) -> None:",
    "test": "test_reserve_fails_closed_without_shared_store"
@@ -9143,7 +9033,7 @@
    },
    "file": "tests/unit/test_agent_scaler_budget_recovery.py",
    "kind": "MOCK-ONLY",
-   "line": 324,
+   "line": 326,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_redis.eval.assert_called_once()",
    "test": "test_reserve_uses_lua_script_for_atomicity"
@@ -9154,7 +9044,7 @@
    },
    "file": "tests/unit/test_agent_scaler_budget_recovery.py",
    "kind": "MOCK-ONLY",
-   "line": 348,
+   "line": 350,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_redis.eval.assert_called_once()",
    "test": "test_settle_uses_lua_script"
@@ -9165,7 +9055,7 @@
    },
    "file": "tests/unit/test_agent_scaler_budget_recovery.py",
    "kind": "MOCK-ONLY",
-   "line": 372,
+   "line": 374,
    "note": "all 4 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_redis.pipeline.assert_called_once()",
    "test": "test_add_spend_uses_pipeline"

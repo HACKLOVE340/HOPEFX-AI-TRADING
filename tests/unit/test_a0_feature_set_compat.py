@@ -153,7 +153,8 @@ def test_a_legacy_model_that_consumes_no_changed_feature_is_allowed():
     """Unaffected by the change, so there is nothing to refuse."""
     from ml.feature_set import assert_feature_set_compatible
 
-    assert_feature_set_compatible(_FakeModel(["mom_20", "rvol_20", "inst_dist_poc"]))
+    result = assert_feature_set_compatible(_FakeModel(["mom_20", "rvol_20", "inst_dist_poc"]))
+    assert result is None
 
 
 @pytest.mark.parametrize("name", ["inst_poc", "ri_regime_mom", "ri_signal_alignment"])
@@ -167,9 +168,10 @@ def test_a_legacy_model_that_consumes_one_changed_feature_is_refused(name):
 def test_a_model_stamped_with_the_current_version_is_allowed():
     from ml.feature_set import FEATURE_SET_VERSION, assert_feature_set_compatible
 
-    assert_feature_set_compatible(
+    result = assert_feature_set_compatible(
         _FakeModel(["ri_regime_mom", "inst_poc_dist_atr"], version=FEATURE_SET_VERSION),
     )
+    assert result is None
 
 
 def test_a_model_from_a_newer_feature_set_is_refused():
