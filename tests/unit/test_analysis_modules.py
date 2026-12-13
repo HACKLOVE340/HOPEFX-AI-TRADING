@@ -1013,6 +1013,15 @@ class TestOrderFlowDashboard:
 
         return create_dashboard()
 
+    @staticmethod
+    def _dashboard_with_fresh_tape():
+        """Dashboard with an isolated tape to avoid cross-test singleton state."""
+        from analysis.order_flow_dashboard import OrderFlowDashboard
+        from data.time_and_sales import TimeAndSalesService
+
+        tape = TimeAndSalesService()
+        return OrderFlowDashboard(time_and_sales=tape), tape
+
     # ── initialization ────────────────────────────────────────────────────
 
     def test_empty_dashboard_initialization(self):
@@ -1050,34 +1059,46 @@ class TestOrderFlowDashboard:
 
     def test_add_trade_empty_dashboard_no_error(self):
         dashboard = self._empty_dashboard()
-        dashboard.add_trade("XAUUSD", 1950.0, 1.0, "buy")  # should not raise
+        assert dashboard.add_trade("XAUUSD", 1950.0, 1.0, "buy") is None
+        assert dashboard._ts is None
+        assert dashboard._ofa is None
+        assert dashboard._adv is None
 
     def test_add_trade_full_dashboard_buy(self):
-        dashboard = self._full_dashboard()
+        dashboard, tape = self._dashboard_with_fresh_tape()
         dashboard.add_trade("XAUUSD", 1950.0, 1.0, "buy")
+        assert tape.get_trade_count("XAUUSD") == 1
+        assert tape.get_recent_trades("XAUUSD")[0].side == "buy"
 
     def test_add_trade_full_dashboard_sell(self):
-        dashboard = self._full_dashboard()
+        dashboard, tape = self._dashboard_with_fresh_tape()
         dashboard.add_trade("XAUUSD", 1950.0, 1.0, "sell")
+        assert tape.get_recent_trades("XAUUSD")[0].side == "sell"
 
     def test_add_trade_with_explicit_timestamp(self):
-        dashboard = self._full_dashboard()
+        dashboard, tape = self._dashboard_with_fresh_tape()
         ts = datetime.now(UTC)
         dashboard.add_trade("XAUUSD", 1950.0, 2.0, "buy", timestamp=ts)
+        assert tape.get_recent_trades("XAUUSD")[0].timestamp == ts
 
     def test_add_trade_with_trade_id(self):
-        dashboard = self._full_dashboard()
+        dashboard, tape = self._dashboard_with_fresh_tape()
         dashboard.add_trade("XAUUSD", 1950.0, 1.0, "buy", trade_id="trade-001")
+        assert tape.get_recent_trades("XAUUSD")[0].trade_id == "trade-001"
 
     def test_add_trade_multiple_symbols(self):
-        dashboard = self._full_dashboard()
+        dashboard, tape = self._dashboard_with_fresh_tape()
         for sym, price in [("XAUUSD", 1950.0), ("EURUSD", 1.09), ("GBPUSD", 1.25)]:
             dashboard.add_trade(sym, price, 1.0, "buy")
+            trades = tape.get_recent_trades(sym)
+            assert len(trades) == 1
+            assert trades[0].price == price
 
     def test_add_trade_naive_timestamp_no_error(self):
-        dashboard = self._full_dashboard()
+        dashboard, tape = self._dashboard_with_fresh_tape()
         naive_ts = datetime(2024, 1, 15, 12, 0, 0)  # no tzinfo
         dashboard.add_trade("XAUUSD", 1950.0, 1.0, "sell", timestamp=naive_ts)
+        assert tape.get_recent_trades("XAUUSD")[0].timestamp == naive_ts
 
     # ── get_complete_analysis ─────────────────────────────────────────────
 

@@ -331,7 +331,7 @@ class OrderFlowDashboard:
         """
         if self._ts is not None:
             try:
-                self._ts.add_trade(symbol, price, volume, side, timestamp)
+                self._ts.add_trade(symbol, price, volume, side, timestamp, trade_id=trade_id)
             except Exception as exc:
                 logger.warning("Time & Sales add_trade error for %s: %s", symbol, exc)
 

@@ -47,7 +47,7 @@
   "tests/unit/test_alert_engine_extended.py": 1,
   "tests/unit/test_alertmanager_config.py": 1,
   "tests/unit/test_all_strategies_extended.py": 1,
-  "tests/unit/test_analysis_modules.py": 9,
+  "tests/unit/test_analysis_modules.py": 2,
   "tests/unit/test_anatomy_drilldown_join.py": 1,
   "tests/unit/test_anomaly_weighting.py": 1,
   "tests/unit/test_api.py": 3,
@@ -508,7 +508,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 771
+  "VACUOUS": 764
  },
  "findings": [
   {
@@ -731,70 +731,7 @@
    "extra": {},
    "file": "tests/unit/test_analysis_modules.py",
    "kind": "VACUOUS",
-   "line": 1051,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_empty_dashboard_no_error(self):",
-   "test": "test_add_trade_empty_dashboard_no_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1055,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_full_dashboard_buy(self):",
-   "test": "test_add_trade_full_dashboard_buy"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1059,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_full_dashboard_sell(self):",
-   "test": "test_add_trade_full_dashboard_sell"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1063,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_with_explicit_timestamp(self):",
-   "test": "test_add_trade_with_explicit_timestamp"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1068,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_with_trade_id(self):",
-   "test": "test_add_trade_with_trade_id"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1072,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_multiple_symbols(self):",
-   "test": "test_add_trade_multiple_symbols"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1077,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_naive_timestamp_no_error(self):",
-   "test": "test_add_trade_naive_timestamp_no_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1240,
+   "line": 1261,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_add_trade_ts_exception_handled(self):",
    "test": "test_add_trade_ts_exception_handled"
@@ -803,7 +740,7 @@
    "extra": {},
    "file": "tests/unit/test_analysis_modules.py",
    "kind": "VACUOUS",
-   "line": 1248,
+   "line": 1269,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_add_trade_ofa_exception_handled(self):",
    "test": "test_add_trade_ofa_exception_handled"
