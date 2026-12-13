@@ -298,12 +298,16 @@ def test_an_unavailable_check_raises_no_observation():
 def test_the_new_watchers_survive_a_run_with_no_live_services():
     """CI has no feed, no news manager, no notification history. Nothing may
     throw — a watcher that raises takes the whole awareness pass with it."""
-    from ai.awareness.watchers import install_default_watchers, reset_for_testing, run_all
+    from ai.awareness import watchers
+    from ai.awareness.watchers import Observation, install_default_watchers, reset_for_testing, run_all
 
     reset_for_testing()
     install_default_watchers()
     try:
-        run_all()
+        before = watchers._RUN_COUNT
+        observations = run_all()
+        assert before + 1 == watchers._RUN_COUNT
+        assert all(isinstance(observation, Observation) for observation in observations)
     finally:
         reset_for_testing()
 
