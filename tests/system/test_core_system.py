@@ -265,8 +265,21 @@ class TestEventBusLocalFallback:
         bus = EventBus()
         await bus.connect()
 
-        # Must not raise even in degraded mode
-        await bus.publish("hopefx:test", {"type": "test", "value": 42})
+        # publish() re-attempts Redis while degraded; where CI provides a Redis
+        # that attempt succeeds and routes the message to Redis, not the local
+        # bus. Keep the bus degraded so this measures the no-Redis contract.
+        async def _stay_degraded():
+            return False
+
+        bus._maybe_recover = _stay_degraded
+
+        received = []
+        handler = received.append
+        bus.subscribe_local("hopefx:test", handler)
+        message = {"type": "test", "value": 42}
+        await bus.publish("hopefx:test", message)
+        assert received == [message]
+        bus.unsubscribe_local("hopefx:test", handler)
         await bus.close()
 
     @pytest.mark.asyncio
