@@ -47,7 +47,7 @@
   "tests/unit/test_backtesting_ext.py": 1,
   "tests/unit/test_billing_webhook.py": 2,
   "tests/unit/test_bootstrap_prod_seeds_a_usable_account.py": 1,
-  "tests/unit/test_brain.py": 9,
+  "tests/unit/test_brain.py": 6,
   "tests/unit/test_brain_api_endpoints.py": 1,
   "tests/unit/test_brain_control_loop.py": 2,
   "tests/unit/test_brain_decisions_and_regimes.py": 4,
@@ -93,7 +93,6 @@
   "tests/unit/test_connect_to_life_supervisor.py": 6,
   "tests/unit/test_connector_hub.py": 3,
   "tests/unit/test_core_acceleration_engines.py": 1,
-  "tests/unit/test_core_all.py": 7,
   "tests/unit/test_core_event_bus.py": 2,
   "tests/unit/test_core_event_bus_legacy.py": 1,
   "tests/unit/test_core_main_loop.py": 2,
@@ -286,7 +285,7 @@
   "tests/unit/test_no_stdlib_package_shadowing.py": 1,
   "tests/unit/test_notifications.py": 3,
   "tests/unit/test_nuclear_streamer.py": 8,
-  "tests/unit/test_nuclear_supervisor_rl.py": 13,
+  "tests/unit/test_nuclear_supervisor_rl.py": 4,
   "tests/unit/test_nuclear_ws_server.py": 2,
   "tests/unit/test_oanda_paper_clock_full.py": 3,
   "tests/unit/test_ohlc_clamp_and_clean_window.py": 1,
@@ -455,14 +454,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 278,
+  "MOCK-ONLY": 275,
   "NO-PRODUCTION": 96,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 462
+  "VACUOUS": 446
  },
  "findings": [
   {
@@ -514,34 +513,7 @@
    "extra": {},
    "file": "tests/unit/test_brain.py",
    "kind": "VACUOUS",
-   "line": 276,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_assess_risk_no_risk_manager"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_brain.py",
-   "kind": "VACUOUS",
-   "line": 391,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_dominate_exits_on_shutdown_event"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_brain.py",
-   "kind": "VACUOUS",
-   "line": 411,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_safe_notify_no_manager"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_brain.py",
-   "kind": "VACUOUS",
-   "line": 465,
+   "line": 471,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_publish_to_signal_service_no_service(self, brain):",
    "test": "test_publish_to_signal_service_no_service"
@@ -550,7 +522,7 @@
    "extra": {},
    "file": "tests/unit/test_brain.py",
    "kind": "VACUOUS",
-   "line": 469,
+   "line": 475,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_publish_to_signal_service_with_service(self, brain):",
    "test": "test_publish_to_signal_service_with_service"
@@ -896,69 +868,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_batch_processor_with_an_empty_queue_processes_nothing"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_all.py",
-   "kind": "VACUOUS",
-   "line": 53,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_stop_no_crash(self):",
-   "test": "test_stop_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_all.py",
-   "kind": "VACUOUS",
-   "line": 63,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_load_from_env(self):",
-   "test": "test_load_from_env"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_all.py",
-   "kind": "VACUOUS",
-   "line": 73,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_refresh_env_backend"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_all.py",
-   "kind": "VACUOUS",
-   "line": 133,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_reconcile_once_no_positions"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_all.py",
-   "kind": "VACUOUS",
-   "line": 139,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_reconcile_once_with_broker_no_positions"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_all.py",
-   "kind": "VACUOUS",
-   "line": 182,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_relay_batch_no_db_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_all.py",
-   "kind": "VACUOUS",
-   "line": 203,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_write_no_db_no_crash(self):",
-   "test": "test_write_no_db_no_crash"
   },
   {
    "extra": {},
@@ -3151,61 +3060,7 @@
    "extra": {},
    "file": "tests/unit/test_nuclear_supervisor_rl.py",
    "kind": "VACUOUS",
-   "line": 431,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_resuming_announces_itself"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "VACUOUS",
-   "line": 505,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_it_cuts_risk_and_opens_a_hedge"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "VACUOUS",
-   "line": 518,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_a_failing_orchestrator_is_survivable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "VACUOUS",
-   "line": 527,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_with_no_orchestrator_it_is_a_no_op"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "VACUOUS",
-   "line": 552,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_the_deactivation_token_is_passed_to_the_kill_switch"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "VACUOUS",
-   "line": 563,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_a_refused_deactivation_aborts_the_resume"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "VACUOUS",
-   "line": 583,
+   "line": 630,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_an_inactive_kill_switch_is_not_deactivated_again"
@@ -3214,7 +3069,7 @@
    "extra": {},
    "file": "tests/unit/test_nuclear_supervisor_rl.py",
    "kind": "VACUOUS",
-   "line": 594,
+   "line": 641,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_it_restores_the_full_risk_budget_and_closes_hedges"
@@ -6177,7 +6032,7 @@
    },
    "file": "tests/unit/test_brain.py",
    "kind": "MOCK-ONLY",
-   "line": 417,
+   "line": 423,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "nm.send_alert.assert_called_once()",
    "test": "test_safe_notify_calls_manager"
@@ -6188,7 +6043,7 @@
    },
    "file": "tests/unit/test_brain.py",
    "kind": "MOCK-ONLY",
-   "line": 453,
+   "line": 459,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_sleep.assert_called_once_with(5.0)",
    "test": "test_handle_circuit_open_sleeps_when_not_recovered"
@@ -8025,40 +7880,7 @@
    },
    "file": "tests/unit/test_nuclear_supervisor_rl.py",
    "kind": "MOCK-ONLY",
-   "line": 431,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "notif.send_critical_alert.assert_awaited_once()",
-   "test": "test_resuming_announces_itself"
-  },
-  {
-   "extra": {
-    "assertions": 2
-   },
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "MOCK-ONLY",
-   "line": 505,
-   "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "ro.set_max_risk.assert_awaited_once_with(0.15)",
-   "test": "test_it_cuts_risk_and_opens_a_hedge"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "MOCK-ONLY",
-   "line": 552,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "ks.deactivate.assert_called_once_with(token='secret')",
-   "test": "test_the_deactivation_token_is_passed_to_the_kill_switch"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_nuclear_supervisor_rl.py",
-   "kind": "MOCK-ONLY",
-   "line": 583,
+   "line": 630,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "ks.deactivate.assert_not_called()",
    "test": "test_an_inactive_kill_switch_is_not_deactivated_again"
@@ -8069,7 +7891,7 @@
    },
    "file": "tests/unit/test_nuclear_supervisor_rl.py",
    "kind": "MOCK-ONLY",
-   "line": 594,
+   "line": 641,
    "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "ro.set_max_risk.assert_awaited_once_with(1.0)",
    "test": "test_it_restores_the_full_risk_budget_and_closes_hedges"
@@ -12148,5 +11970,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38238
+ "test_functions": 38239
 }

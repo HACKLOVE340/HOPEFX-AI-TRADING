@@ -52,7 +52,11 @@ class TestSecretsManager:
 
     def test_stop_no_crash(self):
         sm = SecretsManager()
-        sm.stop()  # should not raise
+        sm._running = True
+
+        sm.stop()
+
+        assert sm._running is False
 
     def test_on_rotation_registers_callback(self):
         sm = SecretsManager()
@@ -63,16 +67,22 @@ class TestSecretsManager:
     def test_load_from_env(self):
         with patch.dict(
             os.environ,
-            {"SECURITY_JWT_SECRET": "jwt-val-32-chars-long-enough!!"},  # pragma: allowlist secret
+            {"JWT_SECRET_KEY": "jwt-val-32-chars-long-enough!!"},  # pragma: allowlist secret
         ):
             sm = SecretsManager()
+            sm._cache.clear()
             sm._load_from_env()
-            # Should not raise
+
+        assert sm.get("jwt_secret_key") == "jwt-val-32-chars-long-enough!!"
 
     @pytest.mark.asyncio
     async def test_refresh_env_backend(self):
         sm = SecretsManager()
-        await sm.refresh()  # env backend — no HTTP calls
+        sm._cache.clear()
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": "rotated-test-key"}):
+            await sm.refresh()
+
+        assert sm.get("jwt_secret_key") == "rotated-test-key"
 
     def test_get_secret_module_function(self):
         val = get_secret("nonexistent_xyz_key", default="default_val")
@@ -133,7 +143,10 @@ class TestPositionReconciler:
     async def test_reconcile_once_no_positions(self):
         sf = _mock_session_factory(positions=[])
         rec = PositionReconciler(session_factory=sf)
-        await rec._reconcile_once()  # should not raise
+        await rec._reconcile_once()
+
+        assert rec._cycles == 1
+        assert rec._mismatches == 0
 
     @pytest.mark.asyncio
     async def test_reconcile_once_with_broker_no_positions(self):
@@ -142,6 +155,10 @@ class TestPositionReconciler:
         broker.get_positions = AsyncMock(return_value=[])
         rec = PositionReconciler(session_factory=sf, broker=broker)
         await rec._reconcile_once()
+
+        broker.get_positions.assert_awaited_once()
+        assert rec._cycles == 1
+        assert rec._mismatches == 0
 
     def test_calc_pnl_buy(self):
         pos = MagicMock()
@@ -181,8 +198,11 @@ class TestOutboxRelay:
     @pytest.mark.asyncio
     async def test_relay_batch_no_db_no_crash(self):
         relay = OutboxRelay()
-        # No DB configured — should handle gracefully
-        await relay._relay_batch()
+        with patch("core.outbox._get_db_session", return_value=None):
+            result = await relay._relay_batch()
+
+        assert result is None
+        assert relay._running is False
 
     @pytest.mark.asyncio
     async def test_run_stops_on_stop(self):
@@ -200,13 +220,16 @@ class TestOutboxRelay:
 
 
 class TestWriteOutboxEventStandalone:
-    def test_write_no_db_no_crash(self):
-        # Without a DB session, should log and return gracefully
-        write_outbox_event_standalone(
-            event_type="KILL_SWITCH",
-            channel="hopefx:breach",
-            payload={"reason": "test"},
-        )
+    def test_write_no_db_no_crash(self, caplog):
+        with patch("core.outbox._get_db_session", return_value=None):
+            result = write_outbox_event_standalone(
+                event_type="KILL_SWITCH",
+                channel="hopefx:breach",
+                payload={"reason": "test"},
+            )
+
+        assert result is False
+        assert "DB unavailable — event KILL_SWITCH not persisted" in caplog.text
 
 
 # ---------------------------------------------------------------------------

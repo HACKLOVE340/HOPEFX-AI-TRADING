@@ -440,6 +440,9 @@ class TestAutoResume:
         await s._maybe_auto_resume()
 
         notif.send_critical_alert.assert_awaited_once()
+        assert s.trading_paused is False
+        assert s.nuclear_level == 0
+        assert s._pause_since_ts == 0.0
 
 
 # ── nuclear and hedge triggers ────────────────────────────────────────────────
@@ -502,10 +505,11 @@ class TestTriggerNuclearMode:
 
 class TestTriggerHedgeMode:
     @pytest.mark.asyncio
-    async def test_it_cuts_risk_and_opens_a_hedge(self, isolated, tmp_path, monkeypatch):
+    async def test_it_cuts_risk_and_opens_a_hedge(self, isolated, tmp_path, monkeypatch, caplog):
+        caplog.set_level("WARNING", logger="brain.nuclear_supervisor")
         ro = MagicMock()
         ro.set_max_risk = AsyncMock()
-        ro.activate_hedge_mode = AsyncMock()
+        ro.activate_hedge_mode = AsyncMock(return_value=True)
         monkeypatch.setattr(ns, "_get_risk_orchestrator", lambda: ro)
         s = NuclearHopeFXSupervisor(model_path=tmp_path / "none.zip")
 
@@ -513,19 +517,27 @@ class TestTriggerHedgeMode:
 
         ro.set_max_risk.assert_awaited_once_with(0.15)
         ro.activate_hedge_mode.assert_awaited_once_with(symbol="XAU_USD")
+        assert "HEDGE MODE ACTIVE" in caplog.text
 
     @pytest.mark.asyncio
-    async def test_a_failing_orchestrator_is_survivable(self, isolated, tmp_path, monkeypatch):
+    async def test_a_failing_orchestrator_is_survivable(self, isolated, tmp_path, monkeypatch, caplog):
+        caplog.set_level("ERROR", logger="brain.nuclear_supervisor")
         ro = MagicMock()
         ro.set_max_risk = AsyncMock(side_effect=RuntimeError("bus down"))
         monkeypatch.setattr(ns, "_get_risk_orchestrator", lambda: ro)
         s = NuclearHopeFXSupervisor(model_path=tmp_path / "none.zip")
 
-        await s.trigger_hedge_mode()  # must not raise
+        await s.trigger_hedge_mode()
+
+        assert "risk_orchestrator hedge failed: bus down" in caplog.text
+        assert "HEDGE MODE REQUESTED BUT NOT HEDGED" in caplog.text
 
     @pytest.mark.asyncio
-    async def test_with_no_orchestrator_it_is_a_no_op(self, supervisor):
-        await supervisor.trigger_hedge_mode()  # must not raise
+    async def test_with_no_orchestrator_it_is_a_no_op(self, supervisor, caplog):
+        caplog.set_level("ERROR", logger="brain.nuclear_supervisor")
+        await supervisor.trigger_hedge_mode()
+
+        assert "HEDGE MODE REQUESTED BUT NOT HEDGED" in caplog.text
 
 
 # ── manual resume ─────────────────────────────────────────────────────────────
@@ -554,10 +566,16 @@ class TestManualResume:
         ks.is_active.return_value = True
         monkeypatch.setattr(ns, "_get_kill_switch", lambda: ks)
         s = NuclearHopeFXSupervisor(model_path=tmp_path / "none.zip")
+        s.nuclear_level = 2
+        s.trading_paused = True
+        s._monitoring_only = True
 
         await s.manual_resume(deactivation_token="secret")
 
         ks.deactivate.assert_called_once_with(token="secret")
+        assert s.nuclear_level == 0
+        assert s.trading_paused is False
+        assert s._monitoring_only is False
 
     @pytest.mark.asyncio
     async def test_a_refused_deactivation_aborts_the_resume(self, isolated, tmp_path, monkeypatch):
@@ -574,9 +592,38 @@ class TestManualResume:
         monkeypatch.setattr(ns, "_get_kill_switch", lambda: ks)
         monkeypatch.setattr(ns, "_get_risk_orchestrator", lambda: ro)
         s = NuclearHopeFXSupervisor(model_path=tmp_path / "none.zip")
+        s.nuclear_level = 3
+        s.trading_paused = True
+        s._monitoring_only = True
+        s._pause_since_ts = 12.0
 
         await s.manual_resume()
 
+        ro.set_max_risk.assert_not_awaited()
+        assert s.nuclear_level == 3
+        assert s.trading_paused is True
+        assert s._monitoring_only is True
+        assert s._pause_since_ts == 12.0
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_deactivation_failure_keeps_the_supervisor_halted(self, isolated, tmp_path, monkeypatch):
+        ks = MagicMock()
+        ks.is_active.return_value = True
+        ks.deactivate.side_effect = RuntimeError("storage unavailable")
+        ro = MagicMock()
+        ro.set_max_risk = AsyncMock()
+        monkeypatch.setattr(ns, "_get_kill_switch", lambda: ks)
+        monkeypatch.setattr(ns, "_get_risk_orchestrator", lambda: ro)
+        s = NuclearHopeFXSupervisor(model_path=tmp_path / "none.zip")
+        s.nuclear_level = 2
+        s.trading_paused = True
+        s._monitoring_only = True
+
+        await s.manual_resume()
+
+        assert s.nuclear_level == 2
+        assert s.trading_paused is True
+        assert s._monitoring_only is True
         ro.set_max_risk.assert_not_awaited()
 
     @pytest.mark.asyncio

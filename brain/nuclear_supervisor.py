@@ -744,13 +744,9 @@ class NuclearHopeFXSupervisor:
             HOPEFX_KILL_SWITCH_TOKEN.  If None, deactivation is attempted
             without a token (works when no token is configured).
         """
-        self.nuclear_level = 0
-        self.trading_paused = False
-        self._monitoring_only = False
-        self._pause_since_ts = 0.0
-        self._last_trigger_ts = 0.0
-
-        # Deactivate kill switch so the engine can place orders again
+        # Deactivate the kill switch before declaring the supervisor resumed.
+        # A refused token must leave every local halt indicator intact; otherwise
+        # status would claim trading is live while the authoritative switch is on.
         ks = _get_kill_switch()
         if ks is not None and ks.is_active():
             try:
@@ -765,6 +761,13 @@ class NuclearHopeFXSupervisor:
                 return
             except Exception as exc:
                 logger.error("KillSwitch deactivation failed: %s", exc)
+                return
+
+        self.nuclear_level = 0
+        self.trading_paused = False
+        self._monitoring_only = False
+        self._pause_since_ts = 0.0
+        self._last_trigger_ts = 0.0
 
         ro = _get_risk_orchestrator()
         if ro is not None:

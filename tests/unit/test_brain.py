@@ -275,8 +275,10 @@ class TestRiskAssessment:
     @pytest.mark.asyncio
     async def test_assess_risk_no_risk_manager(self, brain):
         brain.risk_manager = None
-        # Should not raise
         await brain._assess_risk()
+
+        assert brain._emergency_stop is False
+        assert brain.state.system_state != SystemState.EMERGENCY_STOP
 
     @pytest.mark.asyncio
     async def test_assess_risk_checks_drawdown(self, brain):
@@ -392,8 +394,10 @@ class TestStartStop:
         brain._running = True
         brain.state.system_state = SystemState.RUNNING
         brain._shutdown_event.set()
-        # Should return quickly without hanging
         await asyncio.wait_for(brain.dominate(), timeout=2.0)
+
+        assert brain.state.system_state == SystemState.SHUTDOWN
+        assert brain._running is True
 
     @pytest.mark.asyncio
     async def test_shutdown_graceful(self, brain):
@@ -410,8 +414,10 @@ class TestSafeNotify:
     @pytest.mark.asyncio
     async def test_safe_notify_no_manager(self, brain):
         brain.notification_manager = None
-        # Should not raise
         await brain._safe_notify("info", "test message", {})
+
+        assert brain.notification_manager is None
+        assert len(brain.error_history) == 0
 
     @pytest.mark.asyncio
     async def test_safe_notify_calls_manager(self, brain):
