@@ -250,3 +250,102 @@ class TestTheGateScriptItself:
             f"a tree the checker cannot read must not report PASS; got {result.returncode}\n"
             f"stdout: {result.stdout}\nstderr: {result.stderr}"
         )
+
+
+class TestMountedUrlsAndTheGapRatchet:
+    """A request to a route's mounted URL is evidence; the untested surface may only shrink."""
+
+    def _mounted_tree(self, tmp_path: Path, test_body: str) -> Path:
+        tree = _tree(tmp_path)
+        (tree / "api" / "trading.py").write_text(
+            "from fastapi import APIRouter\n"
+            'router = APIRouter(prefix="/api/trading")\n\n'
+            '@router.post("/orders")\n'
+            "async def place_order():\n    return {}\n\n"
+            '@router.get("/healthz")\n'
+            "async def healthz():\n    return {}\n\n"
+            '@router.delete("/orders/{order_id}")\n'
+            "async def cancel_order(order_id):\n    return {}\n\n"
+            '@router.get("/orders/history")\n'
+            "async def order_history():\n    return {}\n",
+            encoding="utf-8",
+        )
+        (tree / "docs").mkdir(parents=True, exist_ok=True)
+        (tree / "docs" / "ROUTE_AUTH_MATRIX.json").write_text(
+            '{"routes": {"POST /api/trading/orders": {}, "GET /api/trading/healthz": {},'
+            ' "DELETE /api/trading/orders/{order_id}": {}, "GET /api/trading/orders/history": {}}}',
+            encoding="utf-8",
+        )
+        (tree / "tests" / "unit" / "test_calls.py").write_text(test_body, encoding="utf-8")
+        return tree
+
+    def _status(self, mod, tree: Path) -> dict[str, str]:
+        reqs = mod.collect(tree)
+        evidence = mod.measure(tree)
+        return {r.name: evidence[r.key].status for r in reqs if r.kind == "route"}
+
+    def test_a_request_to_the_mounted_url_covers_a_parametrised_route(self, tmp_path) -> None:
+        mod = _load()
+        tree = self._mounted_tree(
+            tmp_path,
+            "def test_cancel(client):\n"
+            '    r = client.delete(f"/api/trading/orders/{1}")\n'
+            "    assert r.status_code == 200\n",
+        )
+        status = self._status(mod, tree)
+        assert status["DELETE /orders/{order_id}"] == "COVERED"
+        # the literal sibling is not credited by a request to the parametrised path
+        assert status["GET /orders/history"] == "ABSENT"
+
+    def test_a_literal_segment_beats_a_parameter(self, tmp_path) -> None:
+        mod = _load()
+        tree = self._mounted_tree(
+            tmp_path,
+            'def test_history(client):\n    assert client.get("/api/trading/orders/history").status_code == 200\n',
+        )
+        status = self._status(mod, tree)
+        assert status["GET /orders/history"] == "COVERED"
+        assert status["DELETE /orders/{order_id}"] == "ABSENT"
+
+    def test_the_wrong_verb_is_not_evidence(self, tmp_path) -> None:
+        mod = _load()
+        tree = self._mounted_tree(
+            tmp_path,
+            'def test_get_one(client):\n    assert client.get("/api/trading/orders/abc").status_code == 405\n',
+        )
+        assert self._status(mod, tree)["DELETE /orders/{order_id}"] == "ABSENT"
+
+    def test_a_url_without_an_assertion_is_weak(self, tmp_path) -> None:
+        mod = _load()
+        tree = self._mounted_tree(
+            tmp_path,
+            'def test_no_check(client):\n    client.delete("/api/trading/orders/abc")\n',
+        )
+        assert self._status(mod, tree)["DELETE /orders/{order_id}"] == "WEAK"
+
+    def test_a_route_the_app_does_not_mount_is_listed_apart(self, tmp_path) -> None:
+        mod = _load()
+        tree = self._mounted_tree(tmp_path, "def test_nothing():\n    assert True\n")
+        payload = mod.generate(root=tree)
+        assert payload["totals"]["routes_not_mounted_at_import"] == []
+        (tree / "docs" / "ROUTE_AUTH_MATRIX.json").write_text(
+            '{"routes": {"POST /api/trading/orders": {}}}', encoding="utf-8"
+        )
+        payload = mod.generate(root=tree)
+        assert "route:DELETE /orders/{order_id}" in payload["totals"]["routes_not_mounted_at_import"]
+        assert "route:POST /orders" not in payload["totals"]["routes_not_mounted_at_import"]
+
+    def test_a_weak_route_that_becomes_absent_trips_the_ratchet(self, tmp_path) -> None:
+        """No COVERED row changes, so the regression check alone is silent; the ratchet is not."""
+        mod = _load()
+        tree = self._mounted_tree(
+            tmp_path,
+            "def test_handler():\n    assert order_history\n",  # names the handler only: WEAK
+        )
+        mod.generate(root=tree)
+        assert mod.check(root=tree)[0] == 0
+        assert self._status(mod, tree)["GET /orders/history"] == "WEAK"
+        (tree / "tests" / "unit" / "test_calls.py").write_text("def test_other():\n    assert True\n", encoding="utf-8")
+        code, message = mod.check(root=tree)
+        assert code == 1, message
+        assert "RATCHET" in message and "route ABSENT" in message, message

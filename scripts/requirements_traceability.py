@@ -41,7 +41,9 @@ the ability to claim "well tested" without naming a file.
 requirement class loses coverage, or when the artifact is older than any of its four sources
 (a matrix that has not been regenerated is a matrix about a different tree). It does not
 demand zero `ABSENT` rows: the repository has routes nobody has ever tested, and the first
-honest release of a measurement is a measurement, not a red build that everyone mutes.
+honest release of a measurement is a measurement, not a red build that everyone mutes. It does
+demand that the gap never grows: per kind, the `ABSENT` and `WEAK` counts, and the P0 absent and
+weak lists, may only fall against the committed artifact (added 2026-12-13).
 """
 
 from __future__ import annotations
@@ -108,6 +110,10 @@ class Requirement:
     #: code the endpoint does, and deserves to be found — but it does not prove the URL is
     #: mounted, guarded, or serialised, so it cannot lift the row above WEAK.
     alias: str = ""
+    #: For a route: the prefix of the `APIRouter(prefix=...)` its decorator hangs on, when the
+    #: module declares one. Used only to tell apart two modules that declare the same relative
+    #: path (`GET /balance` in billing and in trading) when matching against mounted URLs.
+    router_prefix: str = ""
 
     @property
     def key(self) -> str:
@@ -125,6 +131,10 @@ class Evidence:
     #: before they were separated this tool reported ~400 extra routes as covered, because prose
     #: in a docstring matched. One strong citation outweighs any number of mentions.
     strong: bool = False
+    #: Cited by a request a test sends to the route's mounted URL, rather than by its text.
+    via_url: bool = False
+    #: Cited by the route's own path text (or a guard's name) in runnable test code.
+    via_path: bool = False
 
     @property
     def status(self) -> str:
@@ -139,6 +149,40 @@ class Evidence:
         return "COVERED"
 
 
+#: Route paths that move money, change risk or prove identity, by the words this repository
+#: spells them with. Widened 2026-12-13: the first list tagged refunds, payouts, chargebacks,
+#: wallets, copy trading, hedges, risk overrides, circuit breakers, step-up and backup codes as
+#: P1, so 213 WEAK and 260 ABSENT routes read as "all P1" while dozens of them move money.
+_P0_PATH = re.compile(
+    r"order|position|trade|ledger|deposit|withdraw|transfer|balance|equity"
+    r"|kill|halt|auth|login|token|mfa|2fa|password|settle|margin"
+    r"|refund|payout|chargeback|wallet|payment|invoice|fee-config|reconciliation"
+    r"|copy|copies|hedge|risk|circuit|nuclear|override|step-up|backup-code|kyc|applicant"
+    r"|broker|paper/(?:start|stop)|strateg(?:y|ies)/\{[^}]+\}/(?:start|stop)"
+)
+
+
+def _router_prefixes(tree: ast.AST) -> dict[str, str]:
+    """`name -> prefix` for every `name = APIRouter(prefix="...")` at any level of a module."""
+    out: dict[str, str] = {}
+    for node in ast.walk(tree):
+        value = getattr(node, "value", None)
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or not isinstance(value, ast.Call):
+            continue
+        func = value.func
+        if getattr(func, "id", getattr(func, "attr", "")) != "APIRouter":
+            continue
+        prefix = ""
+        for kw in value.keywords:
+            if kw.arg == "prefix" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                prefix = kw.value.value
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            if isinstance(target, ast.Name):
+                out[target.id] = prefix
+    return out
+
+
 def _routes(root: Path) -> list[Requirement]:
     """Every HTTP path the API declares, from the decorators, not from the docs."""
     out: list[Requirement] = []
@@ -151,6 +195,7 @@ def _routes(root: Path) -> list[Requirement]:
         except SyntaxError as exc:  # pragma: no cover - guarded again below
             raise TraceabilityBroken(f"{path} does not parse: {exc}") from exc
         rel = path.relative_to(root).as_posix()
+        prefixes = _router_prefixes(tree)
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -168,11 +213,8 @@ def _routes(root: Path) -> list[Requirement]:
                 # available without reading every handler body: the blueprint's critical
                 # systems are order, position, ledger, deposit/withdraw, kill switch,
                 # auth, and they are spelled that way in this repository.
-                money = re.search(
-                    r"order|position|trade|ledger|deposit|withdraw|transfer|balance|equity"
-                    r"|kill|halt|withdraw|auth|login|token|mfa|2fa|password|settle|margin",
-                    raw.lower(),
-                )
+                money = _P0_PATH.search(raw.lower())
+                owner = func.value.id if isinstance(func.value, ast.Name) else ""
                 out.append(
                     Requirement(
                         "route",
@@ -180,6 +222,7 @@ def _routes(root: Path) -> list[Requirement]:
                         f"{rel}:{node.lineno}",
                         "P0" if money else "P1",
                         node.name,
+                        prefixes.get(owner, ""),
                     )
                 )
     return out
@@ -240,6 +283,117 @@ def _constraints(root: Path) -> list[Requirement]:
             # from ABSENT to COVERED, instead of a count that can only go up.
             out.append(Requirement("constraint", f"{node.func.id}@{node.lineno}", where, "P1"))
     return out
+
+
+#: The routes the real app mounts, measured by `scripts/route_auth_matrix.py` (full path, verb).
+#: Decorators give a path relative to its router, so `/orders/{order_id}` in `api/trading.py` is
+#: `/api/trading/orders/{order_id}` on the wire, and a test that calls
+#: `client.delete("/api/trading/orders/abc")` never contains the decorator's text. Before this map
+#: was read, every such test was invisible: 117 parametrised routes read ABSENT and 100 read WEAK
+#: although tests sent requests to them.
+ROUTE_MAP: Final = Path("docs") / "ROUTE_AUTH_MATRIX.json"
+
+_URL_CALL = re.compile(r"""\.(get|post|put|patch|delete|websocket_connect)\(\s*(f?)(["'])(/[^"'\s]*)\3""")
+_URL_REQUEST = re.compile(r"""\.request\(\s*["'](GET|POST|PUT|PATCH|DELETE)["']\s*,\s*(f?)(["'])(/[^"'\s]*)\3""")
+
+
+def _mounted(root: Path) -> dict[str, list[str]]:
+    """`verb -> [full path template]` for every route the app mounts at import, or `{}`.
+
+    Absent map, absent evidence: a tree without the measured map (the gate's own fixture trees)
+    keeps the decorator-text rule alone, which is the rule every earlier matrix was built on.
+    """
+    path = root / ROUTE_MAP
+    if not path.is_file():
+        return {}
+    try:
+        routes = json.loads(path.read_text(encoding="utf-8")).get("routes") or {}
+    except (json.JSONDecodeError, OSError) as exc:
+        raise TraceabilityBroken(f"{ROUTE_MAP} cannot be read: {exc}") from exc
+    out: dict[str, list[str]] = defaultdict(list)
+    for key in routes:
+        verb, _, full = key.partition(" ")
+        if verb and full.startswith("/"):
+            out[verb].append(full)
+    return dict(out)
+
+
+def _owned_templates(reqs: list[Requirement], mounted: dict[str, list[str]]) -> dict[str, set[str]]:
+    """Which mounted URLs each declared route is.
+
+    A mounted path ends with the decorator's path; when two modules declare the same relative
+    path, the one whose `APIRouter(prefix=...)` also matches owns it, and a module with a prefix
+    never claims a URL outside that prefix. Ties stay shared: the map has no handler column, so
+    a URL two prefix-less routers could both have mounted is credited to both rather than
+    guessed.
+    """
+    claims: dict[tuple[str, str], list[tuple[int, str]]] = defaultdict(list)
+    for req in reqs:
+        if req.kind != "route":
+            continue
+        verb, _, rel = req.name.partition(" ")
+        full = req.router_prefix + rel if req.router_prefix and not rel.startswith(req.router_prefix) else rel
+        for url in mounted.get(verb, ()):
+            if req.router_prefix and url.endswith(full):
+                claims[(verb, url)].append((1000 + len(full), req.key))
+            elif not req.router_prefix and url.endswith(rel):
+                claims[(verb, url)].append((len(rel), req.key))
+    owned: dict[str, set[str]] = defaultdict(set)
+    for (verb, url), bidders in claims.items():
+        best = max(score for score, _ in bidders)
+        for score, key in bidders:
+            if score == best:
+                owned[key].add(f"{verb} {url}")
+    return dict(owned)
+
+
+def _template_match(url: str, template: str) -> int | None:
+    """Literal segments matched when `url` fits `template`, else None (router semantics)."""
+    path = url.split("?", 1)[0].split("#", 1)[0]
+    got = [seg for seg in path.strip("/").split("/") if seg] if path.strip("/") else []
+    want = [seg for seg in template.strip("/").split("/") if seg] if template.strip("/") else []
+    if want and want[-1].startswith("{") and want[-1].endswith(":path}"):
+        if len(got) < len(want):
+            return None
+        got = got[: len(want) - 1] + ["/".join(got[len(want) - 1 :])]
+    if len(got) != len(want):
+        return None
+    literal = 0
+    for have, need in zip(got, want, strict=True):
+        if need.startswith("{") and need.endswith("}"):
+            continue
+        if have != need:
+            return None
+        literal += 1
+    return literal
+
+
+def _called_urls(active: str, mounted: dict[str, list[str]]) -> set[str]:
+    """`"VERB /full/template"` for each request a test's runnable code sends, resolved like a router.
+
+    Only a call whose verb is visible counts (`client.delete("/api/x/1")`, `.request("PATCH",
+    ...)`): a bare string cannot say which of a path's methods it exercises. Among templates the
+    URL fits, the one with the most literal segments wins, so `/api/trading/orders/history` is
+    the history route and not `/orders/{order_id}`. An f-string's `{expr}` is a concrete segment.
+    """
+    found: set[str] = set()
+    calls = [(m.group(1).upper(), m.group(2), m.group(4)) for m in _URL_CALL.finditer(active)]
+    calls += [(m.group(1), m.group(2), m.group(4)) for m in _URL_REQUEST.finditer(active)]
+    for called_verb, fstring, called_url in calls:
+        verb = "WEBSOCKET" if called_verb == "WEBSOCKET_CONNECT" else called_verb
+        url = re.sub(r"\{[^}]*\}", "x", called_url) if fstring else called_url
+        best: list[str] = []
+        best_literal = -1
+        for template in mounted.get(verb, ()):
+            literal = _template_match(url, template)
+            if literal is None:
+                continue
+            if literal > best_literal:
+                best, best_literal = [template], literal
+            elif literal == best_literal:
+                best.append(template)
+        found.update(f"{verb} {template}" for template in best)
+    return found
 
 
 def collect(root: Path = REPO) -> list[Requirement]:
@@ -401,9 +555,23 @@ def _code_maps(text: str) -> _Code:
     )
 
 
+def mounted_route_keys(root: Path, reqs: list[Requirement]) -> set[str] | None:
+    """Route keys that own at least one URL the app mounts, or None when no map is present."""
+    mounted = _mounted(root)
+    if not mounted:
+        return None
+    return set(_owned_templates(reqs, mounted))
+
+
 def measure(root: Path = REPO) -> dict[str, Evidence]:
     reqs = collect(root)
     evidence: dict[str, Evidence] = {r.key: Evidence() for r in reqs}
+    mounted = _mounted(root)
+    owned = _owned_templates(reqs, mounted)
+    owner_of: dict[str, list[str]] = defaultdict(list)
+    for key, urls in owned.items():
+        for url in urls:
+            owner_of[url].append(key)
     terms_by_req = {r.key: [term for term in _search_terms(r) if term] for r in reqs}
     aliases_by_req = {r.key: [r.alias] if r.alias else [] for r in reqs}
     for d in TEST_DIRS:
@@ -414,6 +582,17 @@ def measure(root: Path = REPO) -> dict[str, Evidence]:
                 continue
             rel = path.relative_to(root).as_posix()
             maps: _Code | None = None
+            if mounted and "/" in text:
+                maps = _code_maps(text)
+                for url in _called_urls(maps.active, mounted):
+                    for key in owner_of.get(url, ()):
+                        ev = evidence[key]
+                        ev.files.append(rel)
+                        ev.asserts += maps.asserts
+                        ev.real = ev.real or maps.real_boundary
+                        ev.skipped_only = False
+                        ev.strong = True
+                        ev.via_url = True
             for req in reqs:
                 terms = terms_by_req[req.key]
                 aliases = aliases_by_req[req.key]
@@ -430,6 +609,7 @@ def measure(root: Path = REPO) -> dict[str, Evidence]:
                     ev.real = ev.real or maps.real_boundary
                     ev.skipped_only = False
                     ev.strong = True
+                    ev.via_path = True
                 elif any(term in maps.refused for term in terms):
                     ev.files.append(rel)  # named, but only from tests that do not run
                 elif any(term in maps.said for term in terms):
@@ -443,7 +623,9 @@ def measure(root: Path = REPO) -> dict[str, Evidence]:
     return evidence
 
 
-def summary(reqs: list[Requirement], evidence: dict[str, Evidence]) -> dict[str, object]:
+def summary(
+    reqs: list[Requirement], evidence: dict[str, Evidence], mounted_keys: set[str] | None = None
+) -> dict[str, object]:
     tally: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for req in reqs:
         tally[req.kind][evidence[req.key].status] += 1
@@ -454,9 +636,19 @@ def summary(reqs: list[Requirement], evidence: dict[str, Evidence]) -> dict[str,
         for r in reqs
         if evidence[r.key].files and not evidence[r.key].real and evidence[r.key].status == "COVERED"
     ]
+    # A declared route the app does not mount at import cannot be called by any client, so an
+    # HTTP test for it cannot exist until it is mounted (or it is dead code). Listed apart so the
+    # gap is not read as "untested" when it is "unreachable" — `route_auth_matrix.py` does not
+    # enumerate routers added during lifespan, so this is "not mounted at import", not "dead".
+    unmounted = (
+        sorted(r.key for r in reqs if r.kind == "route" and r.key not in mounted_keys)
+        if mounted_keys is not None
+        else []
+    )
     return {
         "requirements": len(reqs),
         "by_kind": {k: dict(v) for k, v in sorted(tally.items())},
+        "routes_not_mounted_at_import": unmounted,
         "p0_absent": sorted(p0_absent),
         "p0_weak": sorted(p0_weak),
         "covered_without_real_boundary": sorted(mock_only),
@@ -496,7 +688,7 @@ def _head_sha(root: Path) -> str:
 def generate(root: Path = REPO) -> dict[str, object]:
     reqs = collect(root)
     evidence = measure(root)
-    body = summary(reqs, evidence)
+    body = summary(reqs, evidence, mounted_route_keys(root, reqs))
     payload = {
         "generated_by": "scripts/requirements_traceability.py",
         "head": _head_sha(root),
@@ -511,7 +703,9 @@ def generate(root: Path = REPO) -> dict[str, object]:
                 "status": evidence[r.key].status,
                 "cited_via": (
                     "path"
-                    if evidence[r.key].strong
+                    if evidence[r.key].via_path
+                    else "url"
+                    if evidence[r.key].via_url
                     else (
                         "handler"
                         if r.alias and evidence[r.key].files
@@ -548,6 +742,7 @@ def _markdown(payload: dict[str, object]) -> str:
     p0_absent: list[str] = t["p0_absent"]  # type: ignore[assignment]
     p0_weak: list[str] = t["p0_weak"]  # type: ignore[assignment]
     mock_only: list[str] = t["covered_without_real_boundary"]  # type: ignore[assignment]
+    unmounted: list[str] = t.get("routes_not_mounted_at_import") or []  # type: ignore[assignment]
 
     def block(title: str, items: list[str], limit: int = 18) -> str:
         if not items:
@@ -569,7 +764,8 @@ def _markdown(payload: dict[str, object]) -> str:
 **{t["requirements"]} requirements** enumerated from the code — every FastAPI route in
 `api/**` and `app.py`, every `check_*`/`verify_*` guard in `invariants/`, every named
 constraint in `database/models.py`, every `scripts/ci/gate_*.py` control. A requirement is
-`COVERED` when runnable test code names it and some citing test asserts something;
+`COVERED` when runnable test code names it, or sends a request with its verb to its mounted URL,
+and some citing test asserts something;
 `WEAK` when the only mentions are prose in a docstring or comment, or code with no assertion in
 it; `SKIPPED` when every citing test carries an unconditional skip; `ABSENT` when nothing names
 it. `assertions_in_citing_files` is a file-scoped count, so a shared test file lends its
@@ -584,6 +780,7 @@ mock-only test cannot prove a PostgreSQL, Redis or broker integration.
 {block("P0 requirements with no test evidence at all", p0_absent)}
 {block("P0 requirements whose only evidence does not assert, or is skipped", p0_weak)}
 {block("COVERED only by tests that stub every boundary", mock_only)}
+{block("Declared routes the app does not mount at import (no client can call them)", unmounted)}
 ## Reading this honestly
 
 Three things this matrix cannot say, and does not pretend to: whether a citing test is
@@ -593,7 +790,9 @@ requirement not in these four sources exists at all — a business rule that liv
 spec has no decorator to enumerate, and belongs in the register as a finding instead.
 
 A row's `cited_via` field in `artifacts/requirements_traceability.json` says *how* it was
-cited: `path` (test code contains the route path or guard name), `handler` (only the handler
+cited: `path` (test code contains the route path or guard name), `url` (a test sends a request
+with the route's verb to its mounted URL, resolved against `docs/ROUTE_AUTH_MATRIX.json` the way
+a router resolves it, literal segments before parameters), `handler` (only the handler
 function's name appears, so the code is tested and the HTTP contract is not), `prose` (a
 docstring or comment mentions it), or `nothing`. The distinction was added after the first
 version counted any mention in any file: on that rule 400 routes read COVERED whose only evidence
@@ -617,7 +816,7 @@ def check(root: Path = REPO) -> tuple[int, str]:
         return 2, f"UNMEASURED — the artifact cannot be read ({type(exc).__name__}: {exc})"
     reqs = collect(root)
     evidence = measure(root)
-    now = summary(reqs, evidence)
+    now = summary(reqs, evidence, mounted_route_keys(root, reqs))
     was = recorded.get("totals") or {}
     if was.get("requirements") != now["requirements"]:
         return 1, (
@@ -633,6 +832,28 @@ def check(root: Path = REPO) -> tuple[int, str]:
             regressions.append(f"{key} {prev['status']}->{evidence[key].status}")
     if regressions:
         return 1, f"REGRESSION — {len(regressions)} requirement(s) lost their evidence: {'; '.join(regressions[:5])}"
+    # The ratchet on the gap itself: per kind, ABSENT and WEAK may only fall, and so may the P0
+    # lists. Without it a new untested route merely lands as ABSENT and the matrix, regenerated,
+    # calls itself current; "no COVERED row regressed" says nothing about rows that never were.
+    grew: list[str] = []
+    was_kinds: dict[str, dict[str, int]] = was.get("by_kind") or {}
+    now_kinds: dict[str, dict[str, int]] = now["by_kind"]  # type: ignore[assignment]
+    for kind, counts in now_kinds.items():
+        for state in ("ABSENT", "WEAK"):
+            before, after = (was_kinds.get(kind) or {}).get(state, 0), counts.get(state, 0)
+            if after > before:
+                grew.append(f"{kind} {state} {before}->{after}")
+    for field_name in ("p0_absent", "p0_weak"):
+        before_list = set(was.get(field_name) or [])
+        after_list = set(now[field_name])  # type: ignore[arg-type]
+        if len(after_list) > len(before_list):
+            new_rows = sorted(after_list - before_list)
+            grew.append(f"{field_name} {len(before_list)}->{len(after_list)} (new: {', '.join(new_rows[:3])})")
+    if grew:
+        return 1, (
+            f"RATCHET — the untested surface grew: {'; '.join(grew[:6])}. Add the missing test, or "
+            "regenerate only if the rise is a measurement change you can justify in the commit."
+        )
     return 0, (
         f"traceability: {now['requirements']} requirements · "
         f"P0 absent {len(now['p0_absent'])} · P0 weak {len(now['p0_weak'])} · "
