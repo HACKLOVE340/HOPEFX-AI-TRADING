@@ -2129,6 +2129,9 @@ export const aiAssistantApi = {
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
+  /** Resume: the stored turns of this session's conversation (503 when history is not durable). */
+  conversation: (sessionId?: string) =>
+                  api.get('/chat/conversation', { params: sessionId ? { session_id: sessionId } : {} }),
   /** Readiness / configured backend probe. */
   status:       () => api.get('/chat/status'),
   /** What the assistant raised on its own (risk thresholds) that this user has not seen. */

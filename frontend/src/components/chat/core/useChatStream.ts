@@ -75,6 +75,31 @@ export function describeFailure(err: unknown): string {
 
 export const DEFAULT_IMAGE_QUESTION = 'What does this image show?';
 
+/** One turn as `GET /api/chat/conversation` returns it. */
+export interface StoredTurn {
+  id: string;
+  role: string;
+  content: string;
+  created_at?: string | null;
+  meta?: { mode?: string; provider?: string | null; model?: string | null };
+}
+
+/** A stored turn as the view renders it; anything that is not a question or an answer is skipped. */
+export function restoreTurn(stored: StoredTurn): ChatTurn | null {
+  if (stored.role !== 'user' && stored.role !== 'assistant') return null;
+  if (typeof stored.content !== 'string') return null;
+  const parsed = stored.created_at ? Date.parse(stored.created_at + (stored.created_at.endsWith('Z') ? '' : 'Z')) : NaN;
+  const meta = stored.meta ?? {};
+  return {
+    id: 'stored-' + stored.id,
+    role: stored.role,
+    content: stored.content,
+    ts: Number.isFinite(parsed) ? parsed : Date.now(),
+    servedBy: stored.role === 'assistant' ? servedByOf({ mode: meta.mode, provider: meta.provider, model: meta.model }) : undefined,
+    offline: stored.role === 'assistant' && meta.mode === 'offline',
+  };
+}
+
 function servedByOf(data: ChatReply): string | undefined {
   if (data.mode === 'offline') return 'offline — platform reference';
   return data.provider ? data.provider + (data.model ? ' · ' + data.model : '') : undefined;
@@ -112,6 +137,27 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
       streamAbortRef.current = null;
     };
   }, []);
+
+  // Resume after a reload: the server keeps the conversation
+  // (ai/assistant/transcripts.py), so the stored turns are shown again. Read
+  // only, and only into an empty view: a turn the person has already started
+  // is never replaced. A failure (or 503, history not durable here) is quiet —
+  // the chat works without it, as before.
+  useEffect(() => {
+    let cancelled = false;
+    const load = aiAssistantApi.conversation;
+    if (typeof load !== 'function') return undefined;
+    (async () => {
+      try {
+        const res = await load(sessionId);
+        const stored = (res?.data as { turns?: StoredTurn[] } | undefined)?.turns;
+        if (cancelled || !mountedRef.current || !Array.isArray(stored) || stored.length === 0) return;
+        const restored = stored.map(restoreTurn).filter((t): t is ChatTurn => t !== null);
+        setTurns(prev => (prev.length === 0 ? restored : prev));
+      } catch { /* history is an addition; the chat stands without it */ }
+    })();
+    return () => { cancelled = true; };
+  }, [sessionId]);
 
   // Fetched on open and again whenever one arrives live; a failed fetch is
   // quiet — the chat must work without it.
