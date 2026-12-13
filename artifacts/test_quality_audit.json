@@ -13002,7 +13002,7 @@
    "line": 56,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, base64, re, yaml",
-   "test": "18 test(s)"
+   "test": "19 test(s)"
   },
   {
    "extra": {
@@ -16596,5 +16596,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38249
+ "test_functions": 38250
 }

@@ -659,3 +659,15 @@ def test_smoke_env_files_carry_a_valid_root_key() -> None:
         match = re.search(r"^\s*HOPEFX_MASTER_KEY=([A-Za-z0-9_\-=]+)", text, re.M)
         assert match, f"{name} sets no HOPEFX_MASTER_KEY"
         assert len(base64.urlsafe_b64decode(match.group(1))) >= 32, name
+
+
+def test_app_key_store_is_on_the_writable_state_volume() -> None:
+    """The app service runs on a read-only root. security/vault.py creates its key
+    store at HOPEFX_KEY_STORE_PATH (default data/keys/), so unset it raised EROFS
+    and the REQUIRED key_manager aborted startup (stack smoke test on f1237691)."""
+    root = Path(__file__).resolve().parents[2]
+    app = yaml.safe_load((root / "docker-compose.yml").read_text())["services"]["app"]
+    assert app.get("read_only") is True
+    key_store = app["environment"]["HOPEFX_KEY_STORE_PATH"]
+    mounts = [v.split(":")[1] for v in app["volumes"] if isinstance(v, str) and ":" in v]
+    assert any(key_store.startswith(m.rstrip("/") + "/") for m in mounts), (key_store, mounts)
