@@ -4,13 +4,13 @@ Directive 16 (``docs/ai/OWNER_DIRECTIVES.md``) says owner self-approval does not
 to live trading: a live order, and standing limits for the engine, need a second
 person. The owner, Hop, decided on 2026-12-13 that he is the only owner and admin
 ("I'm the only owner. It's a solo building hub.") and asked for a solo-owner rule in
-its place. That change is proposed in ADR 0075 and is not accepted yet.
+its place. He accepted that change, ADR 0075, the same day.
 
 So this module is the switch for that rule, and it is off. Self-approval of a live
 order or of engine limits is allowed only when **both** hold:
 
 * ``HOPEFX_SOLO_OWNER_APPROVALS=on`` (anything else is off), which the owner sets
-  once he accepts ADR 0075; and
+  when he chooses to; accepting ADR 0075 did not turn it on; and
 * the approving account is the pinned owner account
   (``security/owner_account.py``, ADR 0062 item 6), which nobody is until the
   root-owned pin file names it.
@@ -59,6 +59,6 @@ def self_approval_allowed(actor: str | None) -> bool:
 def refusal_message() -> str:
     return (
         "approving your own live order or engine limits is allowed only for the pinned owner account, with "
-        f"{SWITCH}=on, which waits on ADR 0075 (proposed); until then it needs a second person "
+        f"{SWITCH}=on (ADR 0075); while it is off, it needs a second person "
         "(directive 16)"
     )

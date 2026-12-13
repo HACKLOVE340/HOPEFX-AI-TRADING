@@ -1,6 +1,6 @@
 # 0075. A solo owner approves their own live orders, inside standing limits
 
-- Status: proposed
+- Status: accepted
 - Numbering: 0075 on this branch, the next free number here. Draft PR 441 also adds a 0075 to 0078; when this
   branch is rebased onto it, this record becomes 0079 and every reference to "ADR 0075 (solo owner)" moves with it.
 - Date: 2026-12-13

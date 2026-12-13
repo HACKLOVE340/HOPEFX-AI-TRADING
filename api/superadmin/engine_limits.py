@@ -14,8 +14,8 @@ refused.
 
 An admin proposes limits; approving them needs a TOTP code verified at that moment,
 on top of the session's 2FA claim. The proposer cannot approve their own limits
-(directive 16), except the pinned owner account once the solo-owner rule in ADR 0075
-is accepted and ``HOPEFX_SOLO_OWNER_APPROVALS=on``. Revoking needs only the 2FA
+(directive 16), except the pinned owner account under the solo-owner rule (ADR 0075,
+accepted 2026-12-13) when ``HOPEFX_SOLO_OWNER_APPROVALS=on``. Revoking needs only the 2FA
 session, because it only takes permission away. Every change is in the append-only
 ledger (``persistence/engine_limit_store.py``) and the superadmin audit chain.
 

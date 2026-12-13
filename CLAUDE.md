@@ -2168,10 +2168,10 @@ branch, off by default, not merged.
   `standing_limits`, after the kill switch and the release gates, before the approval is spent).
 * **Setting limits:** `/api/superadmin/trading/engine-limits` (list, propose, approve with a fresh TOTP, reject,
   withdraw, revoke), `require_superadmin_2fa`, audited. The proposer cannot approve their own limits.
-* **Solo owner (proposed ADR 0075, not accepted):** the pinned owner account (`security/owner_account.py`) may approve
+* **Solo owner (ADR 0075, accepted by the owner 2026-12-13; switch still off):** the pinned owner account (`security/owner_account.py`) may approve
   its own live order or its own limits with a fresh TOTP, marked `self_approved`, only when
   `HOPEFX_SOLO_OWNER_APPROVALS=on` (`ai/authority/solo_owner.py`). The switch is re-read when a self-approved order is
-  spent. Off (the default) keeps directive 16 exactly. ADR 0075 becomes 0079 when this branch is rebased onto PR 441.
+  spent. Off (the default) keeps directive 16 exactly. ADR 0075 (and its acceptance, 0076) become 0079 and 0080 when this branch is rebased onto PR 441.
 * **Measured limits of the build:** the FIX router (adapter reports no positions), the OMS and `BrokerManager` (no risk
   manager) cannot measure an input, so their live orders stay refused even with limits. Exposure is gross per symbol
   and the day's loss is account-wide, both conservative. No admin page for limits yet; no weekly self-approval review.

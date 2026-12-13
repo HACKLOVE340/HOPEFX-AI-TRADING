@@ -622,7 +622,7 @@ async def _check_manual_standing_limits(user: Any, order: Any, *, force_live: bo
     """A manual live order must also fit the standing limits kept under ``manual``.
 
     Owner decision 2026-12-13: an approved live order (approved by a second person,
-    or by the pinned owner under the solo-owner rule once ADR 0075 is accepted) still
+    or by the pinned owner under the solo-owner rule of ADR 0075 when its switch is on) still
     has to fit the same standing limits as the engine's orders
     (``ai/authority/engine_limits.py``). With no ``manual`` limits in force, a live
     order is refused. Paper orders and the switch off are unchanged. Checked before
