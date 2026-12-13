@@ -138,14 +138,19 @@ async def test_local_bus_async_handler():
 
 
 @pytest.mark.asyncio
-async def test_local_bus_handler_error_non_fatal():
+async def test_local_bus_handler_error_non_fatal(caplog):
     lb = _LocalBus()
+    received = []
 
     def _bad_handler(msg):
         raise RuntimeError("handler crash")
 
     lb.subscribe_local(CH_ORDER, _bad_handler)
-    await lb.publish_local(CH_ORDER, {"type": "order"})  # must not raise
+    lb.subscribe_local(CH_ORDER, received.append)
+    message = {"type": "order"}
+    await lb.publish_local(CH_ORDER, message)
+    assert received == [message]
+    assert "handler crash" in caplog.text
 
 
 @pytest.mark.asyncio
@@ -161,7 +166,8 @@ async def test_local_bus_multiple_handlers():
 @pytest.mark.asyncio
 async def test_local_bus_unknown_channel():
     lb = _LocalBus()
-    await lb.publish_local("hopefx:unknown", {"x": 1})  # must not raise
+    await lb.publish_local("hopefx:unknown", {"x": 1})
+    assert "hopefx:unknown" not in lb._handlers
 
 
 # ── EventBus — connect ────────────────────────────────────────────────────────
@@ -277,6 +283,7 @@ async def test_publish_tick():
     eb._degraded = True
     eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_tick({"bid": 1900.0, "ask": 1900.5})
+    assert eb.metrics()["published"] == 1
 
 
 @pytest.mark.asyncio
@@ -285,6 +292,7 @@ async def test_publish_signal():
     eb._degraded = True
     eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_signal({"direction": "long", "confidence": 0.8})
+    assert eb.metrics()["published"] == 1
 
 
 @pytest.mark.asyncio
@@ -293,6 +301,7 @@ async def test_publish_order():
     eb._degraded = True
     eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_order({"symbol": "XAUUSD", "side": "buy"})
+    assert eb.metrics()["published"] == 1
 
 
 @pytest.mark.asyncio
@@ -301,6 +310,7 @@ async def test_publish_breach():
     eb._degraded = True
     eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_breach({"reason": "kill_switch"})
+    assert eb.metrics()["published"] == 1
 
 
 # ── EventBus — metrics ────────────────────────────────────────────────────────
