@@ -2102,7 +2102,7 @@ stay refused. The engine, SmartRouter and copy-trading paths use their own appro
 Evidence: `tests/unit/test_live_order_needs_a_second_persons_single_use_approval.py` (27 pass here; the 4 route tests
 need FastAPI, which is not installed in this session, and were not run).
 
-**Open risk (recorded 2026-12-13, not changed):** this second-person approval guards `POST /api/trading/orders`
+**Open risk (recorded 2026-12-13; addressed the same day by the standing limits at the end of this file):** this second-person approval guards `POST /api/trading/orders`
 only (and through it the REST hedge route). Automated engine orders never reach `_check_authority_ladder`: no caller
 outside `api/trading.py` calls it. Engine orders carry the risk manager's own
 approval tokens (`risk/approval_tokens`), which prove a risk check ran, not that a second person agreed. Once
@@ -2147,4 +2147,34 @@ live order gets its second person. Same dual-control shape as `api/superadmin/tr
 * Not done: SQLite is per host, so several API hosts need a shared volume (same limit as the intervention ledger); an
   idempotent retry of a live order that already spent its approval is refused, not replayed; the route-matrix lines were
   written by hand, not measured; engine orders still skip the check (open risk above).
+
+
+## Standing limits for live orders, and a solo-owner approval behind its switch — 2026-12-13
+
+Owner decisions on a call ("Close the gap", standing limits for the engine, "I'm the only owner"). Built on draft PR 448's
+branch, off by default, not merged.
+
+* **Engine live orders.** With `HOPEFX_LIVE_ORDER_APPROVALS=on`, a live order from any of eight engine paths must fit the
+  standing limits in force for its strategy, or nothing is sent (`core/live_order_gate.py::engine_order_refusal`, called
+  right before each broker call and after that path's kill-switch and risk checks): root engine direct path
+  (`root_engine`), `SmartRouter` (the request's `strategy`, else `smart_router`; an unwind is not checked), signal engine,
+  `TradeExecutor`, FIX router, OMS, `BrokerManager`, markets-execution. Limits (`ai/authority/engine_limits.py`, ledger
+  `persistence/engine_limit_store.py`, `HOPEFX_ENGINE_LIMIT_STORE`): symbols, max order size, max gross open position
+  per symbol (read from the venue's `get_positions`), max day's loss (the risk manager's `daily_pnl`), expiry at most
+  7 days. No limits in force (the default), expired or revoked ones, an uncovered symbol, a cap exceeded or an
+  unmeasured input refuses, logged CRITICAL and written to the decision ledger. A paper broker or the switch off is
+  unchanged. A refusal reason starts `engine_limit:`, which the root engine treats as terminal.
+* **Manual live orders** must also fit the limits under `manual` (`api/trading.py::_check_manual_standing_limits`, gate
+  `standing_limits`, after the kill switch and the release gates, before the approval is spent).
+* **Setting limits:** `/api/superadmin/trading/engine-limits` (list, propose, approve with a fresh TOTP, reject,
+  withdraw, revoke), `require_superadmin_2fa`, audited. The proposer cannot approve their own limits.
+* **Solo owner (proposed ADR 0075, not accepted):** the pinned owner account (`security/owner_account.py`) may approve
+  its own live order or its own limits with a fresh TOTP, marked `self_approved`, only when
+  `HOPEFX_SOLO_OWNER_APPROVALS=on` (`ai/authority/solo_owner.py`). The switch is re-read when a self-approved order is
+  spent. Off (the default) keeps directive 16 exactly. ADR 0075 becomes 0079 when this branch is rebased onto PR 441.
+* **Measured limits of the build:** the FIX router (adapter reports no positions), the OMS and `BrokerManager` (no risk
+  manager) cannot measure an input, so their live orders stay refused even with limits. Exposure is gross per symbol
+  and the day's loss is account-wide, both conservative. No admin page for limits yet; no weekly self-approval review.
+* Evidence: `tests/unit/test_engine_standing_limits.py` (45 passed, 1 skipped here without FastAPI; 15 of them failed
+  against the call sites and queue before the change). No broker, venue or browser run; live trading stays off.
 

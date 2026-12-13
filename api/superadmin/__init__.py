@@ -86,6 +86,7 @@ from .security_infra import router as _security_infra_router
 from .system_health import router as _system_health_router
 from .trading_interventions import router as _trading_interventions_router
 from .live_order_approvals import router as _live_order_approvals_router
+from .engine_limits import router as _engine_limits_router
 from .trading_oversight import router as _trading_oversight_router
 from .whitelabel import router as _whitelabel_router
 
@@ -138,6 +139,7 @@ router.include_router(_system_health_router)
 router.include_router(_trading_oversight_router)
 router.include_router(_trading_interventions_router)
 router.include_router(_live_order_approvals_router)  # second person approves one exact live order
+router.include_router(_engine_limits_router)  # standing limits for engine and manual live orders
 router.include_router(_fill_reconciliation_router)  # /trading/unknown-fills — RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE
 router.include_router(_vol_target_trim_router)  # /risk/vol-target/trim — ADR 0072 trimmer release
 router.include_router(_whitelabel_router)

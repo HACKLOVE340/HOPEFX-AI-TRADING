@@ -2108,6 +2108,22 @@ async def _execute_if_approved(
     if quantity is None:
         return "refused:risk_manager"
 
+    # Standing limits (owner decision 2026-12-13): with live-order approvals on, a live
+    # engine order must fit the limits in force for this strategy, or it is refused and
+    # recorded. Paper and the switch off are unchanged (core/live_order_gate.py).
+    from core.live_order_gate import engine_order_refusal
+
+    _limit_refusal = await engine_order_refusal(
+        source="signal_engine",
+        brokers=broker,
+        symbol=symbol,
+        side=direction,
+        quantity=quantity,
+        risk_manager=risk_manager,
+    )
+    if _limit_refusal is not None:
+        return f"refused:{_limit_refusal}"
+
     try:
         await _place_order_and_notify(broker, app_state, symbol, direction, quantity, signal_payload)
     except Exception as exc:

@@ -39,6 +39,7 @@ from typing import Any
 
 from ai.authority.ladder import AuthorityError
 from ai.authority.order_approval import check_order_approval_record, order_approval_action
+from ai.authority.solo_owner import refusal_message, self_approval_allowed
 from persistence.live_order_approval_store import (
     DurableLiveOrderApprovalStore,
     LiveOrderApprovalConflict,
@@ -167,17 +168,25 @@ def approve(
             f"this request is {current['state']!r}; only a request awaiting a decision can be approved",
             status_code=409,
         )
-    if not approver or approver == current["requested_by"]:
+    if not approver:
+        raise QueueRefusal("no_identity", "the approval has no authenticated account", status_code=401)
+    self_approved = approver == current["requested_by"]
+    if self_approved and not self_approval_allowed(approver):
         raise QueueRefusal(
             "self_approval",
-            "the account that asked for a live order cannot approve it; a live order needs a second person "
-            "(owner self-approval does not apply to live trading)",
+            f"the account that asked for a live order cannot approve it: {refusal_message()}",
         )
     ok, message = verify_second_factor()
     if ok is not True:
         raise QueueRefusal("fresh_second_factor", f"approving a live order needs a fresh TOTP code ({message})")
     result: dict[str, Any] = _call(
-        lambda: store().approve(request_id, approver=approver, ttl_seconds=APPROVAL_TTL_SECONDS, note=text)
+        lambda: store().approve(
+            request_id,
+            approver=approver,
+            ttl_seconds=APPROVAL_TTL_SECONDS,
+            note=text,
+            self_approved=self_approved,
+        )
     )
     return result
 

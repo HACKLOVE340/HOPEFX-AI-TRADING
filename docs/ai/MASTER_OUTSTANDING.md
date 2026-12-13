@@ -3377,6 +3377,12 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     **2026-12-13, owner chose the queue:** `ai/authority/live_order_queue.py` lets a trader ask for one exact order and a
     different superadmin approve it with a fresh TOTP code; the order spends it once. Off unless
     `HOPEFX_LIVE_ORDER_APPROVALS=on`, and live orders still meet the release gates first. Open: engine orders skip the check.
+    **2026-12-13, owner: "Close the gap", standing limits, solo owner:** with the switch on, every engine live order
+    (8 paths) and every manual live order must fit standing limits per strategy (`ai/authority/engine_limits.py`,
+    `core/live_order_gate.py`); none in force refuses. The pinned owner may approve their own order or limits with a
+    fresh TOTP only once proposed ADR 0075 (solo owner) is accepted and `HOPEFX_SOLO_OWNER_APPROVALS=on`. Still open:
+    accept or reject ADR 0075; name the owner account; set limits; no admin page for limits yet; the FIX router, OMS
+    and `BrokerManager` cannot measure an input, so their live orders stay refused even with limits.
 25. **Two tick writers do not stamp provenance**, so live non-gold orders are refused (the guard fails closed on a tick
     that does not prove it is real): `data_feed/redis_tick_writer.py` and `cache/market_data_cache.py`. Evidence:
     `tests/unit/test_synthetic_provenance_survives_the_tick_cache.py`, gate row `synthetic_provenance_survives_tick_cache`.

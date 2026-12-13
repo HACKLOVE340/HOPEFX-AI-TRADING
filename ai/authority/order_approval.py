@@ -110,7 +110,15 @@ def check_order_approval_record(
             "approval does not record who approved it; a live order needs an approval from a second person"
         )
     if approver == placer:
-        raise AuthorityError("an account cannot approve its own live order")
+        # Directive 16: no self-approval of live trading. The one exception is the
+        # solo-owner rule proposed in ADR 0075: the pinned owner account, with the
+        # switch on, on an approval the ledger marked self_approved (fresh TOTP).
+        # The switch and the pin are read again here, at spend time, so turning the
+        # switch off also stops self-approvals already given.
+        from ai.authority.solo_owner import refusal_message, self_approval_allowed
+
+        if record.get("self_approved") is not True or not self_approval_allowed(placer):
+            raise AuthorityError(f"an account cannot approve its own live order ({refusal_message()})")
 
     expires_at = record.get("expires_at")
     try:

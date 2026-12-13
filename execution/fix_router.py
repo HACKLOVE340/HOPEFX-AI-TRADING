@@ -266,6 +266,7 @@ class FIXRouter:
         self._fill_count: int = 0
         self._reject_count: int = 0
         self._paper_refused_count: int = 0
+        self._engine_limit_refused_count: int = 0
         self._fix_outcome_unknown_count: int = 0
         self._unknown_fix_order_ids: set[str] = set()
 
@@ -684,6 +685,26 @@ class FIXRouter:
         # landed while it ran.
         if self._stopped_mid_route("after the pre-trade gate"):
             return
+
+        # ── Standing limits on a live route (owner decision 2026-12-13) ─────────
+        # With live-order approvals on, a live order must fit the limits in force
+        # for this router, or nothing is sent. The FIX adapter reports no open
+        # positions, so the position cannot be measured and the order is refused:
+        # the live FIX route stays shut until it can be. Paper mode is unchanged.
+        if not _PAPER_MODE:
+            from core.live_order_gate import engine_order_refusal
+
+            limit_refusal = await engine_order_refusal(
+                source="fix_router",
+                brokers=self._adapter,
+                symbol=symbol,
+                side=direction,
+                quantity=units,
+                risk_manager=getattr(self._gate, "_rm", None),
+            )
+            if limit_refusal is not None:
+                self._engine_limit_refused_count += 1
+                return
 
         # ── Paper trading path (highest priority when PAPER_TRADING=true) ──────
         if _PAPER_MODE:

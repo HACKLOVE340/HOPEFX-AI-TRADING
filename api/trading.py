@@ -618,6 +618,54 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
         ) from exc
 
 
+async def _check_manual_standing_limits(user: Any, order: Any, *, force_live: bool = False) -> None:
+    """A manual live order must also fit the standing limits kept under ``manual``.
+
+    Owner decision 2026-12-13: an approved live order (approved by a second person,
+    or by the pinned owner under the solo-owner rule once ADR 0075 is accepted) still
+    has to fit the same standing limits as the engine's orders
+    (``ai/authority/engine_limits.py``). With no ``manual`` limits in force, a live
+    order is refused. Paper orders and the switch off are unchanged. Checked before
+    the approval is spent, so a refusal here does not use up the approval. The open
+    position is read from the user's own account, today's P&L from the app's risk
+    manager; anything unmeasured refuses.
+    """
+    broker_type = os.getenv("BROKER_TYPE", "paper").lower()
+    if broker_type == "paper" and not force_live:
+        return
+    from core.live_order_gate import open_quantity_of, queue_on
+
+    if not queue_on():
+        return
+    from ai.authority import engine_limits
+
+    try:
+        positions = await _user_broker_call(user.sub, "get_positions")
+        held = open_quantity_of(positions, getattr(order, "symbol", None))
+    except Exception as exc:  # unmeasured, which refuses
+        logger.error("standing limits: positions unreadable for %s: %s", user.sub, exc)
+        held = None
+    risk_manager = getattr(app_state, "risk_manager", None) if app_state is not None else None
+    try:
+        daily_pnl = risk_manager.daily_pnl if risk_manager is not None else None
+    except Exception as exc:  # unmeasured, which refuses
+        logger.error("standing limits: daily P&L unreadable: %s", exc)
+        daily_pnl = None
+    reason = engine_limits.check(
+        strategy="manual",
+        symbol=getattr(order, "symbol", None),
+        quantity=getattr(order, "quantity", None),
+        open_quantity=held,
+        daily_pnl=daily_pnl,
+    )
+    if reason is not None:
+        logger.critical("LIVE MANUAL ORDER REFUSED by standing limits | user=%s reason=%s", user.sub, reason)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Standing limits refusal: {reason}",
+        )
+
+
 def _consume_order_approval(token: str, user: Any) -> dict | None:
     """Take one approval out of the shared approval store, atomically (single use).
 
@@ -3048,6 +3096,11 @@ async def place_order_for_user(
         _run_gate(
             gates, "live_deployment_gates", lambda: _check_live_deployment_gates(force_live=force_live)
         )  # Sharpe gate + CI model guard
+        await _run_gate_async(
+            gates,
+            "standing_limits",
+            lambda: _check_manual_standing_limits(user, order, force_live=force_live),
+        )
         _run_gate(
             gates, "authority_ladder", lambda: _check_authority_ladder(user, order, force_live=force_live)
         )  # RESTRICTED + approval token

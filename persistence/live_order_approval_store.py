@@ -213,6 +213,7 @@ class DurableLiveOrderApprovalStore:
             "decided_by": decided["actor"] if decided else None,
             "decided_at": decided["at"] if decided else None,
             "approval_expires_at": expires_at,
+            "self_approved": bool(approved["detail"].get("self_approved")) if approved else False,
             "events": events,
         }
 
@@ -255,7 +256,15 @@ class DurableLiveOrderApprovalStore:
             raise LiveOrderApprovalConflict("approval request not found")
         return row
 
-    def approve(self, request_id: str, *, approver: str, ttl_seconds: float, note: str = "") -> dict[str, Any]:
+    def approve(
+        self, request_id: str, *, approver: str, ttl_seconds: float, note: str = "", self_approved: bool = False
+    ) -> dict[str, Any]:
+        """Approve one request. *self_approved* is the policy's solo-owner decision (ADR 0075, proposed).
+
+        Without it the requester can never approve their own request; with it the
+        event is marked ``self_approved`` so the record, the spend and any review can
+        tell it from a two-person approval.
+        """
         now = self.clock()
 
         def _do(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -266,7 +275,10 @@ class DurableLiveOrderApprovalStore:
                     f"this request is {view['state']!r}; only a request awaiting a decision can be approved"
                 )
             # The two-person rule is re-checked inside the write, not only by the caller.
-            if not str(approver or "").strip() or approver == row["requested_by"]:
+            if not str(approver or "").strip():
+                raise LiveOrderApprovalConflict("an approval needs an authenticated account")
+            is_self = approver == row["requested_by"]
+            if is_self and self_approved is not True:
                 raise LiveOrderApprovalConflict("the account that asked for a live order cannot approve it")
             self._append(
                 conn,
@@ -278,6 +290,7 @@ class DurableLiveOrderApprovalStore:
                 expires_at=now + ttl_seconds,
                 note=note,
                 fresh_second_factor=True,
+                self_approved=is_self,
             )
             return self._view(conn, row, now)
 
@@ -351,6 +364,7 @@ class DurableLiveOrderApprovalStore:
                 "approver_id": view["decided_by"],
                 "expires_at": view["approval_expires_at"],
                 "request_id": row["id"],
+                "self_approved": view["self_approved"],
             }
             refusal: str | None = None
             try:

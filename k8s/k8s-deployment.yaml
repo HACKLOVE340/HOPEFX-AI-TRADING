@@ -93,6 +93,8 @@ spec:
               value: /app/state/operative_actions.sqlite3
             - name: HOPEFX_LIVE_ORDER_APPROVAL_STORE
               value: /app/state/live_order_approvals.sqlite3
+            - name: HOPEFX_ENGINE_LIMIT_STORE
+              value: /app/state/engine_limits.sqlite3
             - name: HOPEFX_POSITION_UNRESOLVED_PATH
               value: /app/state/position_unresolved.json
             - name: HOPEFX_CONSENT_STORE
