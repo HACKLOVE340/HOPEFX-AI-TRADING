@@ -161,6 +161,23 @@ def _probe_components(app_state: Any, kill_switch: Any) -> dict[str, str]:
         logger.warning("FIX backend probe failed: %s", _fe)
         components["fix_backend"] = "unknown"
 
+    # Portfolio volatility target (ADR 0072): off | on:paper | on:unvalidated_live
+    # | on:refusing:<reason>. The latest refusal is shown here, not DEBUG-logged.
+    try:
+        from risk.vol_target import health_status as _vol_target_health
+
+        components["vol_target"] = _vol_target_health()
+    except Exception as _ve:
+        logger.warning("vol_target health probe failed: %s", _ve)
+        components["vol_target"] = "unknown"
+    try:
+        from risk.vol_target_trim import health_status as _vol_target_trim_health
+
+        components["vol_target_trim"] = _vol_target_trim_health()
+    except Exception as _vte:
+        logger.warning("vol_target_trim health probe failed: %s", _vte)
+        components["vol_target_trim"] = "unknown"
+
     return components
 
 
