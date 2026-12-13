@@ -76,10 +76,15 @@ def _routes(prefix: str) -> list[tuple[str, str]]:
 
 
 @pytest.mark.parametrize("prefix", PREFIXES)
-def test_every_conversation_route_refuses_a_caller_without_a_token(client, prefix):
+def test_every_conversation_route_refuses_a_caller_without_a_token(client, prefix, monkeypatch):
+    # With CSRF protection on, an anonymous write is refused 403 by the double-submit check before
+    # the route runs, and whether it is on depends on which module set it first. The claim is the
+    # route's own auth dependency, so the check is off for these requests (read per request) and
+    # every route, read or write, must answer that dependency's 401.
+    monkeypatch.setenv("CSRF_PROTECTION", "false")
     for method, path in _routes(prefix):
         r = client.request(method, path, json={"title": "t"})
-        assert r.status_code in (401, 403), (method, path, r.status_code, r.text[:200])
+        assert r.status_code == 401, (method, path, r.status_code, r.text[:200])
 
 
 @pytest.mark.parametrize("prefix", PREFIXES)

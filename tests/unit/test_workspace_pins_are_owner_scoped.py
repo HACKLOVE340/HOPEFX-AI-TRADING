@@ -110,8 +110,9 @@ def test_the_owner_comes_from_the_token_never_the_body(stores):
 
 def test_an_unauthenticated_call_is_refused(stores):
     client = _client(None)
-    assert client.get("/api/chat/workspace/pins").status_code in (401, 403)
-    assert _pin(client, "a" * 32, "b" * 32).status_code in (401, 403)
+    # a bare router, no CSRF middleware: the refusal is get_current_user's own 401
+    assert client.get("/api/chat/workspace/pins").status_code == 401
+    assert _pin(client, "a" * 32, "b" * 32).status_code == 401
 
 
 # ── what a pin holds and returns ─────────────────────────────────────────────
