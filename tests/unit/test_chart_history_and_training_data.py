@@ -165,7 +165,7 @@ def test_it_never_mutates_the_frame():
     df = _frame([270.0, 43.0, 272.0])
     before = df.copy()
     detect_price_spikes(df)
-    pd.testing.assert_frame_equal(df, before)
+    assert df.equals(before)
 
 
 def test_it_suggests_where_the_series_becomes_usable():
@@ -289,7 +289,7 @@ def test_integrity_gate_respects_the_deliberate_override(monkeypatch):
     _assert_price_history_is_plausible(df, "synthetic")  # must not raise
 
 
-def test_an_isolated_bad_print_only_warns():
+def test_an_isolated_bad_print_only_warns(caplog):
     """One bad tick in a long series is worth a warning, not a hard stop."""
     from ml.train_advanced import _assert_price_history_is_plausible
 
@@ -299,7 +299,9 @@ def test_an_isolated_bad_print_only_warns():
     frame["open"] = frame["close"]
     frame["high"] = frame["close"] + 1.0  # a real intrabar range: not flat
     frame["low"] = frame["close"] - 1.0
-    _assert_price_history_is_plausible(frame, "synthetic")  # must not raise
+    _assert_price_history_is_plausible(frame, "synthetic")
+    assert "Price history sanity: synthetic" in caplog.text
+    assert "move more than 20% in one bar" in caplog.text
 
 
 def test_the_gate_can_be_overridden_deliberately(monkeypatch):
@@ -495,7 +497,7 @@ def test_it_never_mutates_the_frame_synthetic():
     df = _flat_frame(50, flat_at={5, 10, 15})
     before = df.copy()
     detect_synthetic_bars(df)
-    pd.testing.assert_frame_equal(df, before)
+    assert df.equals(before)
 
 
 @pytest.mark.parametrize(
