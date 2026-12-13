@@ -790,6 +790,12 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
           DB_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
           REDIS_URL: redis://localhost:6379/0
+          # The job's redis:7 service has no password, and this says so. The booted app runs the dev
+          # bootstrap when no .env exists (app.py), which writes a random REDIS_PASSWORD into a new
+          # .env; load_dotenv(override=False) then added it, every Redis client sent AUTH to a server
+          # with none configured, and 101 routes answered 503 (shard 0, 2026-12-13). An empty value
+          # set here wins over that file.
+          REDIS_PASSWORD: ""
           CONFIG_ENCRYPTION_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"  # pragma: allowlist secret
           CONFIG_SALT: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"  # pragma: allowlist secret
           SECURITY_JWT_SECRET: "ci-test-secret-key-minimum-32-characters-long"  # pragma: allowlist secret
