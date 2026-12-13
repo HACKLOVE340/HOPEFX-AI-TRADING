@@ -73,7 +73,7 @@
   "tests/unit/test_change_record_gate_injections.py": 1,
   "tests/unit/test_chaos.py": 6,
   "tests/unit/test_chart_analysis.py": 1,
-  "tests/unit/test_chart_history_and_training_data.py": 6,
+  "tests/unit/test_chart_history_and_training_data.py": 3,
   "tests/unit/test_chart_shared_scaling.py": 1,
   "tests/unit/test_chat_is_fast_on_a_slow_local_model.py": 2,
   "tests/unit/test_child_order_fill_aggregation.py": 1,
@@ -484,7 +484,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 680
+  "VACUOUS": 677
  },
  "findings": [
   {
@@ -833,15 +833,6 @@
    "extra": {},
    "file": "tests/unit/test_chart_history_and_training_data.py",
    "kind": "VACUOUS",
-   "line": 162,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_it_never_mutates_the_frame():",
-   "test": "test_it_never_mutates_the_frame"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chart_history_and_training_data.py",
-   "kind": "VACUOUS",
    "line": 274,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_integrity_check_does_not_apply_the_xau_absolute_band():",
@@ -860,28 +851,10 @@
    "extra": {},
    "file": "tests/unit/test_chart_history_and_training_data.py",
    "kind": "VACUOUS",
-   "line": 292,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_an_isolated_bad_print_only_warns():",
-   "test": "test_an_isolated_bad_print_only_warns"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chart_history_and_training_data.py",
-   "kind": "VACUOUS",
-   "line": 305,
+   "line": 307,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_the_gate_can_be_overridden_deliberately(monkeypatch):",
    "test": "test_the_gate_can_be_overridden_deliberately"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chart_history_and_training_data.py",
-   "kind": "VACUOUS",
-   "line": 492,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_it_never_mutates_the_frame_synthetic():",
-   "test": "test_it_never_mutates_the_frame_synthetic"
   },
   {
    "extra": {},

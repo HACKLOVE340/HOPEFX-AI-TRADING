@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "59a7054",
+  "head": "7f94b0c",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8432,7 +8432,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49076,
+      "assertions_in_citing_files": 49080,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -11402,7 +11402,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 325,
+      "assertions_in_citing_files": 329,
       "cited_via": "path",
       "key": "route:GET /features",
       "kind": "route",
@@ -15255,7 +15255,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 304,
+      "assertions_in_citing_files": 308,
       "cited_via": "path",
       "key": "route:GET /services",
       "kind": "route",
@@ -17832,7 +17832,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49076,
+      "assertions_in_citing_files": 49080,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -21522,7 +21522,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 500,
+      "assertions_in_citing_files": 504,
       "cited_via": "path",
       "key": "route:POST /retrain",
       "kind": "route",
