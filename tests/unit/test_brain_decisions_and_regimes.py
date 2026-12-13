@@ -97,9 +97,11 @@ def test_both_detectors_read_a_steady_rise_as_a_trend(brain):
 async def test_analyze_regimes_is_skipped_inside_the_check_interval(brain):
     brain.price_engine = MagicMock(symbols=["XAUUSD"])
     brain._detect_regime = AsyncMock(return_value=MarketRegime.UNKNOWN)
-    brain.last_regime_check = time.time()  # just checked
+    checked_at = time.time()
+    brain.last_regime_check = checked_at
     await brain._analyze_market_regimes()
-    brain._detect_regime.assert_not_awaited()
+    assert brain._detect_regime.await_count == 0
+    assert brain.last_regime_check == checked_at
 
 
 @pytest.mark.asyncio
