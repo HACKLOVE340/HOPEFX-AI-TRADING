@@ -75,6 +75,19 @@ def a_broker():
 BUY = {"action": "buy", "symbol": "XAUUSD", "size": 1.0}
 
 
+def a_real_risk_manager(monkeypatch):
+    """The real RiskManager, with only the process-wide kill switch read held clear.
+
+    `validate_trade` consults the global kill switch before its own limits, and
+    whether that switch is readable depends on the environment (it fails closed
+    when its module cannot be imported). Holding it clear here makes the refusal
+    the test observes the limit the test is about; the switch has tests of its own.
+    """
+    risk = RiskManager(config=RiskConfig())
+    monkeypatch.setattr(risk, "_kill_switch_refusal", lambda: None)
+    return risk
+
+
 # ── the method the old gate looked for does not exist ────────────────────────
 
 
@@ -109,49 +122,69 @@ def test_the_brain_no_longer_gates_on_a_method_that_does_not_exist():
 
 
 @pytest.mark.asyncio
-async def test_a_halted_risk_manager_stops_the_order():
-    risk = RiskManager(config=RiskConfig())
+async def test_a_halted_risk_manager_stops_the_order(monkeypatch, caplog):
+    risk = a_real_risk_manager(monkeypatch)
     risk.halt_trading("test halt") if hasattr(risk, "halt_trading") else setattr(risk, "_halt", True)
     broker = a_broker()
+    brain = a_brain(risk_manager=risk, broker=broker)
 
-    await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
+    # Priced, so the only thing standing between this order and the broker is the halt.
+    with caplog.at_level("ERROR", logger="brain.brain"):
+        await brain._execute_signal({**BUY, "entry_price": 2000.0})
 
     broker.place_market_order.assert_not_called()
+    assert "Brain: risk gate refused BUY 1.0 XAUUSD — halted:" in caplog.text
+    assert len(brain.decision_history) == 0
 
 
 @pytest.mark.asyncio
-async def test_an_oversized_order_is_refused():
+async def test_an_oversized_order_is_refused(monkeypatch, caplog):
     """The size limit is a risk gate; the brain must be behind it."""
-    risk = RiskManager(config=RiskConfig())
+    risk = a_real_risk_manager(monkeypatch)
     broker = a_broker()
+    brain = a_brain(risk_manager=risk, broker=broker)
 
-    await a_brain(risk_manager=risk, broker=broker)._execute_signal(
-        {"action": "buy", "symbol": "XAUUSD", "size": 1_000_000_000.0}
-    )
+    with caplog.at_level("ERROR", logger="brain.brain"):
+        await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": 1_000_000_000.0})
+        # The same order with a price: now it is the dollar size limit that refuses it.
+        await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": 1_000_000_000.0, "price": 2000.0})
 
     broker.place_market_order.assert_not_called()
+    # Unpriced, the order cannot be bounded and is refused for that; priced,
+    # its notional is over the limit.
+    assert "— no_price:None" in caplog.text
+    assert "— size_too_large:notional 2000000000000.00>" in caplog.text
+    assert len(brain.decision_history) == 0
 
 
 @pytest.mark.asyncio
-async def test_no_risk_manager_means_no_order():
+async def test_no_risk_manager_means_no_order(caplog):
     """Fail closed. "Nothing to filter with, carry on" is the dangerous reading."""
     broker = a_broker()
+    brain = a_brain(risk_manager=None, broker=broker)
 
-    await a_brain(risk_manager=None, broker=broker)._execute_signal(dict(BUY))
+    with caplog.at_level("ERROR", logger="brain.brain"):
+        await brain._execute_signal({**BUY, "entry_price": 2000.0})
 
     broker.place_market_order.assert_not_called()
+    assert brain._risk_permits("XAUUSD", 1.0, "buy", 2000.0) == (False, "no_risk_manager")
+    assert "Brain: risk gate refused BUY 1.0 XAUUSD — no_risk_manager. No order placed." in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_a_risk_manager_that_raises_refuses_rather_than_permits():
+async def test_a_risk_manager_that_raises_refuses_rather_than_permits(caplog):
     """A gate that errors must not become a gate that waves the trade through."""
     risk = MagicMock()
     risk.validate_trade.side_effect = RuntimeError("risk subsystem down")
     broker = a_broker()
+    brain = a_brain(risk_manager=risk, broker=broker)
 
-    await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
+    with caplog.at_level("ERROR", logger="brain.brain"):
+        await brain._execute_signal(dict(BUY))
 
     broker.place_market_order.assert_not_called()
+    assert "— risk_check_failed: risk subsystem down. No order placed." in caplog.text
+    assert len(brain.decision_history) == 0
 
 
 # ── permitted trades must still get through ──────────────────────────────────
@@ -163,10 +196,16 @@ async def test_a_permitted_trade_still_reaches_the_broker():
     risk = MagicMock()
     risk.validate_trade.return_value = (True, "")
     broker = a_broker()
+    brain = a_brain(risk_manager=risk, broker=broker)
 
-    await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
+    await brain._execute_signal(dict(BUY))
 
     broker.place_market_order.assert_awaited_once()
+    # The order sent is the order approved, and the brain records the fill it got back.
+    assert broker.place_market_order.await_args.kwargs == {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0}
+    (decision,) = brain.decision_history
+    assert (decision["order_id"], decision["fill_price"], decision["status"]) == ("ord-1", 2000.0, "filled")
+    assert decision["signal"] == BUY
 
 
 @pytest.mark.asyncio
@@ -185,31 +224,37 @@ async def test_the_risk_manager_is_asked_about_the_actual_order():
 
 
 @pytest.mark.asyncio
-async def test_missing_broker_fails_closed_after_risk_approval():
+async def test_missing_broker_fails_closed_after_risk_approval(caplog):
     risk = MagicMock()
     risk.validate_trade.return_value = (True, "")
     brain = a_brain(risk_manager=risk, broker=None)
 
-    await brain._execute_signal(dict(BUY))
+    with caplog.at_level("ERROR", logger="brain.brain"):
+        await brain._execute_signal(dict(BUY))
 
     risk.validate_trade.assert_not_called()
+    assert "No broker is available; refusing buy signal for XAUUSD" in caplog.text
+    assert len(brain.decision_history) == 0
 
 
 @pytest.mark.asyncio
-async def test_malformed_quantity_never_reaches_risk_or_broker():
+async def test_malformed_quantity_never_reaches_risk_or_broker(caplog):
     risk = MagicMock()
     risk.validate_trade.return_value = (True, "")
     broker = a_broker()
     brain = a_brain(risk_manager=risk, broker=broker)
 
-    await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": float("nan")})
+    with caplog.at_level("WARNING", logger="brain.brain"):
+        await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": float("nan")})
 
     risk.validate_trade.assert_not_called()
     broker.place_market_order.assert_not_called()
+    assert "Invalid size: nan" in caplog.text
+    assert len(brain.decision_history) == 0
 
 
 @pytest.mark.asyncio
-async def test_closing_a_position_is_still_allowed_when_trading_is_halted():
+async def test_closing_a_position_is_still_allowed_when_trading_is_halted(caplog):
     """Reducing exposure must not be blocked by the gate that stops opening it.
 
     A halt that also prevents closing turns a risk control into a trap: the
@@ -218,9 +263,13 @@ async def test_closing_a_position_is_still_allowed_when_trading_is_halted():
     risk = RiskManager(config=RiskConfig())
     risk._halt = True
     broker = a_broker()
+    brain = a_brain(risk_manager=risk, broker=broker)
 
-    await a_brain(risk_manager=risk, broker=broker)._execute_signal(
-        {"action": "close", "symbol": "XAUUSD", "size": 1.0, "position_id": "pos-1"}
-    )
+    with caplog.at_level("INFO", logger="brain.brain"):
+        await brain._execute_signal({"action": "close", "symbol": "XAUUSD", "size": 1.0, "position_id": "pos-1"})
 
     broker.close_position.assert_awaited_once_with("pos-1")
+    # The halt really is in force for opening, and it did not touch the close.
+    assert brain._risk_permits("XAUUSD", 1.0, "buy", 2000.0)[0] is False
+    assert "Closed position pos-1" in caplog.text
+    assert "risk gate refused" not in caplog.text

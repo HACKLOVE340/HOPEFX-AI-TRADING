@@ -148,11 +148,18 @@ class TestOrderGateway:
         gw.handle_rejection("o7", "price moved")
         assert gw.orders["o7"].is_rejected
 
-    def test_handle_rejection_unknown_order(self):
+    def test_handle_rejection_unknown_order(self, caplog):
         from execution.order_gateway import OrderGateway
 
         gw = OrderGateway()
-        gw.handle_rejection("nonexistent", "test")  # should not raise
+        gw.create_order("o8", 1.0, 2350.0, 0.001)
+        with caplog.at_level("WARNING", logger="execution.order_gateway"):
+            result = gw.handle_rejection("nonexistent", "test")  # should not raise
+        assert result is None
+        # An unknown id neither creates a phantom order nor touches a real one.
+        assert list(gw.orders) == ["o8"]
+        assert gw.orders["o8"].is_rejected is False
+        assert "order nonexistent not found in registry" in caplog.text
 
     def test_track_commissions(self):
         from execution.order_gateway import OrderGateway
@@ -413,7 +420,43 @@ class TestAlgoOrders:
         assert order.remaining_quantity == pytest.approx(10.0)
 
 
+class _FakeRedis:
+    """Dict-backed stand-in for the Redis calls RedisStateStore makes; keeps state."""
+
+    def __init__(self):
+        self.kv = {}
+        self.sets = {}
+
+    def set(self, key, value, ex=None):
+        self.kv[key] = value
+        return True
+
+    def get(self, key):
+        return self.kv.get(key)
+
+    def delete(self, key):
+        return int(self.kv.pop(key, None) is not None)
+
+    def sadd(self, key, member):
+        self.sets.setdefault(key, set()).add(member)
+        return 1
+
+    def srem(self, key, member):
+        self.sets.get(key, set()).discard(member)
+        return 1
+
+    def smembers(self, key):
+        return set(self.sets.get(key, set()))
+
+
 class TestRedisStateStore:
+    @staticmethod
+    def _live_store():
+        from execution.redis_state import RedisStateStore
+
+        fake = _FakeRedis()
+        return RedisStateStore(fake), fake
+
     def _make_store(self):
         from execution.redis_state import RedisStateStore
 
@@ -431,21 +474,42 @@ class TestRedisStateStore:
         store, mock_r = self._make_store()
         store.save_order({"id": "o1", "symbol": "XAUUSD", "status": "pending"})
         mock_r.set.assert_called()
+        live, _ = self._live_store()
+        live.save_order({"id": "o1", "symbol": "XAUUSD", "status": "pending"})
+        (restored,) = live.load_orders()
+        assert {k: restored[k] for k in ("id", "symbol", "status")} == {
+            "id": "o1",
+            "symbol": "XAUUSD",
+            "status": "pending",
+        }
 
     def test_save_order_no_id_skipped(self):
         store, mock_r = self._make_store()
         store.save_order({"symbol": "XAUUSD"})
         mock_r.set.assert_not_called()
+        live, fake = self._live_store()
+        live.save_order({"symbol": "XAUUSD"})
+        assert fake.kv == {} and fake.sets == {}
+        assert live.load_orders() == []
 
     def test_remove_order(self):
         store, mock_r = self._make_store()
         store.remove_order("o1")
         mock_r.delete.assert_called()
+        live, _ = self._live_store()
+        live.save_order({"id": "o1", "symbol": "XAUUSD"})
+        live.save_order({"id": "o2", "symbol": "XAUUSD"})
+        live.remove_order("o1")
+        assert [o["id"] for o in live.load_orders()] == ["o2"]
 
-    def test_save_order_redis_error_non_fatal(self):
+    def test_save_order_redis_error_non_fatal(self, caplog):
         store, mock_r = self._make_store()
         mock_r.set.side_effect = ConnectionError("redis down")
-        store.save_order({"id": "o1", "symbol": "XAUUSD"})  # should not raise
+        with caplog.at_level("ERROR", logger="execution.redis_state"):
+            store.save_order({"id": "o1", "symbol": "XAUUSD"})  # should not raise
+        assert "RedisStateStore.save_order error: redis down" in caplog.text
+        # The failed SET stops the write before the order is indexed.
+        assert mock_r.sadd.call_args is None
 
     def test_load_orders_returns_list(self):
         store, mock_r = self._make_store()
@@ -457,6 +521,10 @@ class TestRedisStateStore:
         store, mock_r = self._make_store()
         store.save_position({"symbol": "XAUUSD", "qty": 1.0, "entry": 2350.0})
         mock_r.set.assert_called()
+        live, _ = self._live_store()
+        live.save_position({"symbol": "XAUUSD", "qty": 1.0, "entry": 2350.0})
+        (restored,) = live.load_positions()
+        assert (restored["symbol"], restored["qty"], restored["entry"]) == ("XAUUSD", 1.0, 2350.0)
 
     def test_load_orders_empty(self):
         store, mock_r = self._make_store()
@@ -530,9 +598,11 @@ class TestSLTPMonitor:
         """No positions, no orders. Previously asserted nothing (S12-01)."""
         monitor, pm, broker, tick_cache = self._make_monitor()
         pm.get_all_positions = MagicMock(return_value={})
-        await monitor._check_all_positions()
+        result = await monitor._check_all_positions()
         await _drain_tasks()
         broker.place_order.assert_not_called()
+        assert result is None
+        assert monitor._closing == set()
 
     @pytest.mark.asyncio
     async def test_check_positions_no_tick_skips(self):
@@ -543,6 +613,9 @@ class TestSLTPMonitor:
         await monitor._check_all_positions()  # no tick — should skip
         await _drain_tasks()
         broker.place_order.assert_not_called()
+        # The monitor read no price, so it marked nothing as closing.
+        assert monitor._get_mid("XAUUSD") is None
+        assert monitor._closing == set()
 
     @pytest.mark.asyncio
     async def test_stale_tick_does_not_trigger_a_stop(self):
@@ -555,6 +628,11 @@ class TestSLTPMonitor:
         await monitor._check_all_positions()
         await _drain_tasks()
         broker.place_order.assert_not_called()
+        # The price is through the stop, but it is an hour old: the monitor
+        # reports no price at all rather than the stale one.
+        assert monitor._check_breach(self._long_position(), stale.mid) == "stop_loss"
+        assert monitor._get_mid("XAUUSD") is None
+        assert monitor._closing == set()
 
     @pytest.mark.asyncio
     async def test_check_positions_tp_triggered(self):
@@ -567,6 +645,15 @@ class TestSLTPMonitor:
         # broker. `await_count` is the assertion that matters, not `called` —
         # see the stop-loss test below for why.
         assert broker.place_order.await_count == 1, "take-profit did not close the position"
+        from brokers.base import OrderSide, OrderType
+
+        sent = broker.place_order.await_args.kwargs
+        assert sent["side"] is OrderSide.SELL, "closing a long must sell"
+        assert sent["order_type"] is OrderType.MARKET
+        assert sent["quantity"] == pytest.approx(1.0)
+        assert (sent["symbol"], sent["price"]) == ("XAUUSD", None)
+        # The close finished, so the position is released for later checks.
+        assert monitor._closing == set()
 
     @pytest.mark.asyncio
     async def test_check_positions_sl_triggered(self):

@@ -329,14 +329,21 @@ class TestAnAbsentFieldIsTheOneThingTheseHandlersExistFor:
         assert _get_fix_field(message, fake_fix.fix.Text(), "ctx") == "hello"
         assert _get_fix_field(message, fake_fix.fix.CxlRejReason(), "ctx") == ""
 
-    def test_a_logout_with_no_text_is_logged_not_raised(self, app, fake_fix) -> None:
+    def test_a_logout_with_no_text_is_logged_not_raised(self, app, fake_fix, caplog) -> None:
         """IBKR sends a bare Logout on an ordinary disconnect. Tag 58 is
         optional; before this was fixed, the absence of it took down the
         callback instead of logging the disconnect."""
-        app.fromAdmin(_FakeMessage({}, header={35: "5"}), "SESSION-1")
+        with caplog.at_level(logging.WARNING, logger="execution.fix_adapter"):
+            app.fromAdmin(_FakeMessage({}, header={35: "5"}), "SESSION-1")
+        assert "fix.fromAdmin: Logout received session=SESSION-1 text=''" in caplog.text
+        assert "error processing admin message" not in caplog.text
 
-    def test_a_session_reject_with_no_reason_or_text_is_logged_not_raised(self, app) -> None:
-        app.fromAdmin(_FakeMessage({45: "7"}, header={35: "3"}), "SESSION-1")
+    def test_a_session_reject_with_no_reason_or_text_is_logged_not_raised(self, app, caplog) -> None:
+        with caplog.at_level(logging.WARNING, logger="execution.fix_adapter"):
+            app.fromAdmin(_FakeMessage({45: "7"}, header={35: "3"}), "SESSION-1")
+        # The tag that is present is reported; the two absent ones read as empty.
+        assert "fix.fromAdmin: session Reject ref_seq=7 reason= text=''" in caplog.text
+        assert "error processing admin message" not in caplog.text
 
     def test_an_exec_report_missing_a_required_field_rejects_the_pending_order(
         self, app, captured: list[FIXFillReport]
@@ -508,10 +515,16 @@ class TestInboundAdminMessages:
             app.fromAdmin(_FakeMessage({}), "SESSION-1")
         assert "error processing admin message" in caplog.text
 
-    def test_no_backend_means_fromadmin_is_inert(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_no_backend_means_fromadmin_is_inert(self, monkeypatch: pytest.MonkeyPatch, caplog) -> None:
         monkeypatch.setattr(fa, "fix", None)
-        app = _QuickfixApp(on_exec_report=lambda r: None, circuit_breaker=CircuitBreaker())
-        app.fromAdmin(_FakeMessage({}, header={35: "5"}), "SESSION-1")
+        reports: list[FIXFillReport] = []
+        app = _QuickfixApp(on_exec_report=reports.append, circuit_breaker=CircuitBreaker())
+        with caplog.at_level(logging.DEBUG, logger="execution.fix_adapter"):
+            result = app.fromAdmin(_FakeMessage({}, header={35: "5"}), "SESSION-1")
+        # Returns before touching the message: no logout logged, no error, no report.
+        assert result is None
+        assert caplog.text == ""
+        assert reports == []
 
 
 class TestTheSendPathRecordsWhenAnOrderLeft:
@@ -948,8 +961,14 @@ class TestStartingAndStopping:
                 thread.join(timeout=5.0)
         assert "circuit=OPEN" in caplog.text
 
-    def test_stop_is_safe_before_start(self) -> None:
-        FIXAdapter().stop()
+    def test_stop_is_safe_before_start(self, caplog) -> None:
+        adapter = FIXAdapter()
+        with caplog.at_level(logging.INFO, logger="execution.fix_adapter"):
+            adapter.stop()
+        assert adapter._running is False
+        # No heartbeat thread ever ran, so there was no stop event to set.
+        assert adapter._hb_stop_event is None
+        assert "fix_adapter.stopped" in caplog.text
 
     def test_stop_is_idempotent(self, clean_env, monkeypatch) -> None:
         monkeypatch.setenv("APP_ENV", "development")
@@ -1640,11 +1659,29 @@ class TestParsingAnInboundMessage:
             adapter._handle_pyfixmsg_message(_raw_exec_report(**{"54": "7"}))
         assert "parse error" in caplog.text
 
-    def test_undecodable_bytes_do_not_kill_the_reader(self, adapter) -> None:
-        adapter._handle_pyfixmsg_message(b"\xff\xfe\x00 not fix at all")
+    def test_undecodable_bytes_do_not_kill_the_reader(self, adapter, monkeypatch, caplog) -> None:
+        seen = self._dispatched(adapter, monkeypatch)
+        with caplog.at_level(logging.DEBUG, logger="execution.fix_adapter"):
+            adapter._handle_pyfixmsg_message(b"\xff\xfe\x00 not fix at all")
+        # Not FIX: nothing dispatched, and no parse error raised on the reader.
+        assert seen == []
+        assert "parse error" not in caplog.text
+        # An undecodable byte inside a real report's Text still lets the report
+        # through, with the byte replaced rather than the reader dying on it.
+        frame = _raw_exec_report(**{"58": "REPLACE_ME"}).replace(b"REPLACE_ME", b"bad \xff text")
+        adapter._handle_pyfixmsg_message(frame)
+        (report,) = seen
+        assert (report.cl_ord_id, report.cum_qty, report.avg_px) == ("CL-1", 1.5, 1950.25)
+        assert report.text == "bad \ufffd text"
+        assert "parse error" not in caplog.text
 
-    def test_an_empty_frame_is_ignored(self, adapter) -> None:
-        adapter._handle_pyfixmsg_message(b"")
+    def test_an_empty_frame_is_ignored(self, adapter, monkeypatch, caplog) -> None:
+        seen = self._dispatched(adapter, monkeypatch)
+        with caplog.at_level(logging.DEBUG, logger="execution.fix_adapter"):
+            result = adapter._handle_pyfixmsg_message(b"")
+        assert result is None
+        assert seen == []
+        assert caplog.text == ""
 
 
 # ---------------------------------------------------------------------------
@@ -1877,7 +1914,7 @@ class TestResolvingTheCallersFuture:
             )
         assert "unsolicited exec report" in caplog.text
 
-    def test_a_second_report_for_the_same_order_finds_nothing_to_resolve(self) -> None:
+    def test_a_second_report_for_the_same_order_finds_nothing_to_resolve(self, caplog) -> None:
         """A partial fill followed by a fill is two reports for one ClOrdID.
         The second must not raise InvalidStateError on the reader thread."""
 
@@ -1887,9 +1924,15 @@ class TestResolvingTheCallersFuture:
             report = FIXFillReport("CL-1", "B-1", FIXExecType.FILL, "XAUUSD", FIXSide.BUY, 1.0, 1950.0, 0.0, 1.0)
             adapter._dispatch_exec_report(report)
             adapter._dispatch_exec_report(report)
-            await future
+            resolved = await future
+            # The first report resolved the order; the second found it gone.
+            assert resolved is report
+            assert adapter._pending == {}
+            return adapter
 
-        asyncio.run(_run())
+        with caplog.at_level(logging.DEBUG, logger="execution.fix_adapter"):
+            asyncio.run(_run())
+        assert "unsolicited exec report cl_ord_id=CL-1" in caplog.text
 
     def test_an_already_cancelled_future_is_left_alone(self) -> None:
         async def _run() -> None:
@@ -1899,6 +1942,11 @@ class TestResolvingTheCallersFuture:
             adapter._dispatch_exec_report(
                 FIXFillReport("CL-1", "B-1", FIXExecType.FILL, "XAUUSD", FIXSide.BUY, 1.0, 1950.0, 0.0, 1.0)
             )
+            await asyncio.sleep(0)
+            # The caller gave up; the report neither revives the future nor
+            # leaves the order pending.
+            assert future.cancelled() is True
+            assert adapter._pending == {}
 
         asyncio.run(_run())
 

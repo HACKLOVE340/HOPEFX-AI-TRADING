@@ -196,9 +196,13 @@ class TestRoleEnforcement:
             resp = getattr(client, method.lower())(path, headers=_user_headers())
         else:
             resp = getattr(client, method.lower())(path, headers=_user_headers(), json={})
-        assert resp.status_code in (403, 422), (
+        # Every route here takes `Depends(require_role("admin"))`; FastAPI solves
+        # dependencies before it validates the body, so the empty POST body can
+        # never turn the refusal into a 422 -- the answer is exactly 403.
+        assert resp.status_code == 403, (
             f"{method} {path} with user token returned {resp.status_code}, expected 403"
         )
+        assert resp.json()["detail"] == "Role 'admin' required, caller has 'user'", resp.text[:200]
 
     @pytest.mark.parametrize("method,path", ADMIN_ONLY_ROUTES)
     def test_trader_token_returns_403(self, client: TestClient, method: str, path: str) -> None:
@@ -207,9 +211,10 @@ class TestRoleEnforcement:
             resp = getattr(client, method.lower())(path, headers=_trader_headers())
         else:
             resp = getattr(client, method.lower())(path, headers=_trader_headers(), json={})
-        assert resp.status_code in (403, 422), (
+        assert resp.status_code == 403, (
             f"{method} {path} with trader token returned {resp.status_code}, expected 403"
         )
+        assert resp.json()["detail"] == "Role 'admin' required, caller has 'trader'", resp.text[:200]
 
 
 # ---------------------------------------------------------------------------
@@ -353,8 +358,14 @@ class TestKycEndpoints:
     def test_sanctions_screen_requires_admin(self, client: TestClient) -> None:
         body = {"full_name": "John Doe"}
         assert client.post("/kyc/sanctions/screen", json=body).status_code == 401
-        assert client.post("/kyc/sanctions/screen", json=body, headers=_user_headers()).status_code in (403, 422)
-        assert client.post("/kyc/sanctions/screen", json=body, headers=_trader_headers()).status_code in (403, 422)
+        # require_role("admin") is a dependency, solved before the body model,
+        # so the refusal is exactly 403 for both lower roles.
+        as_user = client.post("/kyc/sanctions/screen", json=body, headers=_user_headers())
+        assert as_user.status_code == 403, as_user.text[:200]
+        assert as_user.json()["detail"] == "Role 'admin' required, caller has 'user'"
+        as_trader = client.post("/kyc/sanctions/screen", json=body, headers=_trader_headers())
+        assert as_trader.status_code == 403, as_trader.text[:200]
+        assert as_trader.json()["detail"] == "Role 'admin' required, caller has 'trader'"
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +380,10 @@ class TestTcaEndpoints:
 
     def test_report_with_auth(self, client: TestClient) -> None:
         resp = client.get("/api/tca/report", headers=_user_headers())
-        assert resp.status_code in (200, 503)
+        # get_all_reports has no unavailable branch: it serialises whatever the
+        # in-process recorder holds, so an authenticated read is exactly 200.
+        assert resp.status_code == 200, resp.text[:200]
+        assert isinstance(resp.json(), list)
 
     def test_records_requires_auth(self, client: TestClient) -> None:
         assert client.get("/api/tca/records").status_code == 401
@@ -382,11 +396,18 @@ class TestTcaEndpoints:
 
     def test_flush_requires_admin(self, client: TestClient) -> None:
         assert client.delete("/api/tca/records").status_code == 401
-        assert client.delete("/api/tca/records", headers=_user_headers()).status_code in (403, 422)
+        refused = client.delete("/api/tca/records", headers=_user_headers())
+        assert refused.status_code == 403, refused.text[:200]
+        assert refused.json()["detail"] == "Role 'admin' required, caller has 'user'"
 
     def test_flush_succeeds_for_admin(self, client: TestClient) -> None:
+        from execution.tca_recorder import get_tca_recorder
+
         resp = client.delete("/api/tca/records", headers=_admin_headers())
-        assert resp.status_code in (200, 503)
+        assert resp.status_code == 200, resp.text[:200]
+        assert resp.json() == {"status": "flushed"}
+        # The flush is real: the recorder the route serves is now empty.
+        assert len(get_tca_recorder()._all_records) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -404,19 +425,37 @@ class TestChaosEndpoints:
 
     def test_run_requires_admin(self, client: TestClient) -> None:
         assert client.post("/api/chaos/run").status_code == 401
-        assert client.post("/api/chaos/run", headers=_user_headers()).status_code in (403, 422)
+        # The role dependency is declared before the controller dependency, so a
+        # user is refused 403 before the absent controller can answer 503.
+        refused = client.post("/api/chaos/run", headers=_user_headers())
+        assert refused.status_code == 403, refused.text[:200]
+        assert refused.json()["detail"] == "Role 'admin' required, caller has 'user'"
 
     def test_mutation_run_requires_admin(self, client: TestClient) -> None:
         assert client.post("/api/chaos/mutation/run").status_code == 401
-        assert client.post("/api/chaos/mutation/run", headers=_user_headers()).status_code in (403, 422)
+        refused = client.post("/api/chaos/mutation/run", headers=_user_headers())
+        assert refused.status_code == 403, refused.text[:200]
+        assert refused.json()["detail"] == "Role 'admin' required, caller has 'user'"
 
     def test_results_accessible_to_user(self, client: TestClient) -> None:
         resp = client.get("/api/chaos/results", headers=_user_headers())
-        assert resp.status_code in (200, 503)
+        # The route reads module state only (no controller dependency): exactly
+        # 200 with a list, empty until a run has happened.
+        assert resp.status_code == 200, resp.text[:200]
+        assert isinstance(resp.json(), list)
 
     def test_status_accessible_to_user(self, client: TestClient) -> None:
         resp = client.get("/api/chaos/status", headers=_user_headers())
-        assert resp.status_code in (200, 503)
+        assert resp.status_code == 200, resp.text[:200]
+        assert set(resp.json()) == {
+            "chaos_last_run",
+            "chaos_passed",
+            "chaos_failed",
+            "mutation_score",
+            "mutation_passed",
+            "mutation_engine",
+            "mutation_last_run",
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -492,10 +531,18 @@ class TestDataLayerAuth:
         assert client.get(path).status_code == 401
 
     @pytest.mark.parametrize("path", DATA_LAYER_ROUTES)
-    def test_accessible_with_auth(self, client: TestClient, path: str) -> None:
+    def test_accessible_with_auth(self, client: TestClient, path: str, monkeypatch) -> None:
+        # Whether a live orchestrator exists depends on the environment, so it is
+        # fixed here: with `data_layer.orchestrator` unimportable, every one of
+        # these routes calls `_get_orchestrator()` first (outside any try) and
+        # must fail CLOSED with exactly 503 -- never 401/403 (auth passed) and
+        # never a 200 built from nothing.
+        import sys
+
+        monkeypatch.setitem(sys.modules, "data_layer.orchestrator", None)
         resp = client.get(path, headers=_user_headers())
-        # 200 = data available, 503 = data layer not wired in test env — both acceptable
-        assert resp.status_code in (200, 503), f"{path} returned {resp.status_code}"
+        assert resp.status_code == 503, f"{path} returned {resp.status_code}: {resp.text[:200]}"
+        assert resp.json()["detail"] == "Data layer unavailable — check server logs"
 
 
 # ---------------------------------------------------------------------------
@@ -524,24 +571,73 @@ class TestSettingsAuth:
     def test_user_settings_require_auth(self, client: TestClient, method: str, path: str) -> None:
         assert getattr(client, method.lower())(path).status_code == 401
 
+    # A key each settings GET always returns: a stored section is merged over
+    # the defaults, and an unreadable store falls back to the defaults, so none
+    # of these routes has an unavailable (503) branch. Integrations has no
+    # defaults (it may be `{}`), so only its shape is checked.
+    _ALWAYS_PRESENT_KEY = {
+        "/api/settings/preferences": "timezone",
+        "/api/settings/appearance": "theme",
+        "/api/settings/trading": "kill_switch_enabled",
+        "/api/settings/privacy": "data_retention_days",
+        "/api/settings/integrations": None,
+        "/api/settings/accessibility": "font_size",
+        "/api/settings/api-keys": "api_keys",
+    }
+
     @pytest.mark.parametrize("method,path", USER_SETTINGS)
     def test_user_settings_accessible_with_auth(self, client: TestClient, method: str, path: str) -> None:
         resp = getattr(client, method.lower())(path, headers=_user_headers())
-        assert resp.status_code in (200, 503)
+        assert resp.status_code == 200, f"{method} {path} returned {resp.status_code}: {resp.text[:200]}"
+        body = resp.json()
+        assert isinstance(body, dict), body
+        key = self._ALWAYS_PRESENT_KEY[path]
+        if key is not None:
+            assert key in body, f"{path} lost its default field {key!r}: {body}"
 
     @pytest.mark.parametrize("method,path", ADMIN_SETTINGS)
     def test_admin_settings_require_admin(self, client: TestClient, method: str, path: str) -> None:
         assert getattr(client, method.lower())(path).status_code == 401
         # GET does not accept a request body; POST/PUT/PATCH do.
         if method == "GET":
-            assert getattr(client, method.lower())(path, headers=_user_headers()).status_code in (403, 422)
+            refused = getattr(client, method.lower())(path, headers=_user_headers())
         else:
-            assert getattr(client, method.lower())(path, headers=_user_headers(), json={}).status_code in (403, 422)
+            refused = getattr(client, method.lower())(path, headers=_user_headers(), json={})
+        assert refused.status_code == 403, f"{method} {path} returned {refused.status_code}"
+        assert refused.json()["detail"] == "Role 'admin' required, caller has 'user'"
 
-    def test_kill_switch_admin_only(self, client: TestClient) -> None:
+    def test_kill_switch_admin_only(self, client: TestClient, monkeypatch, tmp_path) -> None:
+        # The route activates the process kill switch. Hand it a fresh switch on
+        # a temporary flag file so the outcome is deterministic and the test
+        # does not leave the shared process switch halted for every later test.
+        from kill_switch import KillSwitch
+
+        switch = KillSwitch(flag_file=tmp_path / "global_ks.flag")
+        monkeypatch.setattr("kill_switch.get_kill_switch", lambda: switch)
+        assert switch.is_active() is False
+
         resp = client.post("/api/admin/kill-switch/global", headers=_admin_headers())
-        # 200 = activated, 503 = config store unavailable — both acceptable
-        assert resp.status_code in (200, 503)
+        assert resp.status_code == 200, resp.text[:200]
+        body = resp.json()
+        assert body["status"] == "activated"
+        assert body["kill_switch_active"] is True
+        # The response is not just words: the switch the route was handed is on.
+        assert switch.is_active() is True
+
+    def test_kill_switch_refuses_when_activation_does_not_take(self, client: TestClient, monkeypatch) -> None:
+        """The 503 branch, pinned on its own rather than accepted beside 200."""
+
+        class _InertSwitch:
+            def activate(self, reason: str) -> None:
+                pass
+
+            def is_active(self) -> bool:
+                return False
+
+        monkeypatch.setattr("kill_switch.get_kill_switch", lambda: _InertSwitch())
+        resp = client.post("/api/admin/kill-switch/global", headers=_admin_headers())
+        assert resp.status_code == 503, resp.text[:200]
+        assert "did not read active" in resp.json()["detail"]
 
 
 # ---------------------------------------------------------------------------
@@ -554,23 +650,39 @@ class TestMonetizationAdminRoutes:
     def test_pending_submissions_requires_admin(self, client: TestClient) -> None:
         path = "/api/monetization/marketplace/submissions/pending"
         assert client.get(path).status_code == 401
-        assert client.get(path, headers=_user_headers()).status_code in (403, 422)
-        assert client.get(path, headers=_admin_headers()).status_code in (200, 503)
+        refused = client.get(path, headers=_user_headers())
+        assert refused.status_code == 403, refused.text[:200]
+        assert refused.json()["detail"] == "Role 'admin' required, caller has 'user'"
+        # The admin read has no unavailable branch: it lists the in-process queue.
+        allowed = client.get(path, headers=_admin_headers())
+        assert allowed.status_code == 200, allowed.text[:200]
+        body = allowed.json()
+        assert body["total"] == len(body["submissions"])
 
     def test_process_payouts_requires_admin(self, client: TestClient) -> None:
         path = "/api/monetization/marketplace/payouts/process"
         assert client.post(path).status_code == 401
-        assert client.post(path, headers=_user_headers()).status_code in (403, 422)
+        refused = client.post(path, headers=_user_headers())
+        assert refused.status_code == 403, refused.text[:200]
+        assert refused.json()["detail"] == "Role 'admin' required, caller has 'user'"
 
     def test_platform_revenue_requires_admin(self, client: TestClient) -> None:
         path = "/api/monetization/marketplace/platform/revenue"
         assert client.get(path).status_code == 401
-        assert client.get(path, headers=_user_headers()).status_code in (403, 422)
+        refused = client.get(path, headers=_user_headers())
+        assert refused.status_code == 403, refused.text[:200]
+        assert refused.json()["detail"] == "Role 'admin' required, caller has 'user'"
 
     def test_pricing_requires_auth(self, client: TestClient) -> None:
         assert client.get("/api/monetization/pricing").status_code == 401
         resp = client.get("/api/monetization/pricing", headers=_user_headers())
-        assert resp.status_code in (200, 503)
+        # get_pricing reads the in-process pricing table: exactly 200, one entry
+        # per tier, each carrying its price.
+        assert resp.status_code == 200, resp.text[:200]
+        tiers = resp.json()
+        assert isinstance(tiers, list) and tiers, tiers
+        for tier in tiers:
+            assert {"tier", "name", "monthly_price", "annual_price", "commission_rate", "features"} <= set(tier)
 
 
 # ---------------------------------------------------------------------------
@@ -589,8 +701,10 @@ class TestPublicEndpoints:
 
     def test_shared_backtest_is_public(self, client: TestClient) -> None:
         resp = client.get("/api/backtesting/shared/nonexistent-slug")
-        assert resp.status_code in (404, 200)
-        assert resp.status_code != 401
+        # No auth dependency, and no share was ever made under this slug: the
+        # public route answers exactly 404 (not 401, which would mean auth ran).
+        assert resp.status_code == 404, resp.text[:200]
+        assert resp.json()["detail"] == "Shared backtest not found"
 
     def test_kyc_sumsub_webhook_is_public(self, client: TestClient) -> None:
         resp = client.post("/kyc/webhooks/sumsub", json={})

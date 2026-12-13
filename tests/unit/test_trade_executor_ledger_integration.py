@@ -76,14 +76,36 @@ class _IsolatedLedgerDatabase(unittest.TestCase):
         engine = create_engine(f"sqlite:///{db}")
         self.addCleanup(engine.dispose)
         factory = sessionmaker(bind=engine)
+        self._factory = factory
         factory_patch = patch.object(fp, "_default_session_factory", lambda: factory)
         factory_patch.start()
         self.addCleanup(factory_patch.stop)
-        env_patch = patch.dict(
-            os.environ, {"HOPEFX_UNCONFIRMED_FILLS_PATH": os.path.join(workdir, "unconfirmed.jsonl")}
-        )
+        self._unconfirmed_path = os.path.join(workdir, "unconfirmed.jsonl")
+        env_patch = patch.dict(os.environ, {"HOPEFX_UNCONFIRMED_FILLS_PATH": self._unconfirmed_path})
         env_patch.start()
         self.addCleanup(env_patch.stop)
+
+    def _traces(self) -> list[dict]:
+        """The unconfirmed-fill traces the writer appended for reconciliation."""
+        import json
+
+        if not os.path.exists(self._unconfirmed_path):
+            return []
+        with open(self._unconfirmed_path, encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle if line.strip()]
+
+    def _trade(self, order_ref: str) -> dict | None:
+        """The trade row the writer left for *order_ref*, read back from the database."""
+        from database.models import Trade
+
+        session = self._factory()
+        try:
+            row = session.query(Trade).filter(Trade.client_order_id == order_ref).first()
+            if row is None:
+                return None
+            return {"is_open": row.is_open, "exit_price": row.exit_price, "realized_pnl": row.realized_pnl}
+        finally:
+            session.close()
 
     def _open_first(self, executor, mock_ledger, *, order_ref, quantity, price, account_id="acc-1"):
         """A close updates the open it closes, so the open has to exist first."""
@@ -220,7 +242,7 @@ class TestTradeExecutorLedgerOpen(_IsolatedLedgerDatabase):
             mock_ledger.create_transaction.side_effect = RuntimeError("DB down")
 
             # Should not raise
-            executor._post_trade_to_ledger(
+            state, error = executor._post_trade_to_ledger(
                 order_ref="ord-fail",
                 account_id="acc-1",
                 symbol="BTCUSD",
@@ -230,6 +252,20 @@ class TestTradeExecutorLedgerOpen(_IsolatedLedgerDatabase):
                 commission=None,
                 entry_type="trade_open",
             )
+
+        # Not raised, but not hidden either: the fill is reported unconfirmed
+        # with the ledger's own error, the trade row rolled back with the failed
+        # post, and a trace left for reconciliation.
+        assert state.value == "unconfirmed"
+        assert error == "RuntimeError: DB down"
+        assert self._trade("ord-fail") is None
+        (trace,) = self._traces()
+        assert (trace["order_ref"], trace["reason"], trace["quantity"], trace["price"]) == (
+            "ord-fail",
+            "RuntimeError: DB down",
+            1.0,
+            50000.0,
+        )
 
 
 class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
@@ -265,7 +301,7 @@ class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
             }
             self._open_first(executor, mock_ledger, order_ref="pos-1", quantity=1.0, price=50000.0)
 
-            executor._post_trade_to_ledger(
+            state, error = executor._post_trade_to_ledger(
                 order_ref="pos-1",
                 account_id="acc-test-2",
                 symbol="BTCUSD",
@@ -277,6 +313,7 @@ class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
                 entry_type="trade_close",
             )
 
+            assert state.value == "posted", error
             mock_ledger.create_transaction.assert_called_once()
             call_args = mock_ledger.create_transaction.call_args
             entries = call_args.kwargs["entries"]
@@ -292,6 +329,24 @@ class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
             total_debit = sum(Decimal(str(e["amount"])) for e in debits)
             total_credit = sum(Decimal(str(e["amount"])) for e in credits)
             self.assertEqual(total_debit, total_credit)
+
+            # The exact lines: margin released at the notional, the gain booked
+            # to realized_pnl, and the exit fee as its own pair.
+            lines = sorted((e["entry_type"], e["ledger_account"], e["amount"]) for e in entries)
+            assert lines == sorted(
+                [
+                    ("debit", "trading_capital", Decimal("55000")),
+                    ("credit", "position_margin", Decimal("55000")),
+                    ("debit", "trading_capital", Decimal("500")),
+                    ("credit", "realized_pnl", Decimal("500")),
+                    ("debit", "commission", Decimal("5")),
+                    ("credit", "trading_capital", Decimal("5")),
+                ]
+            )
+            assert all(isinstance(e["amount"], Decimal) for e in entries)
+
+        # The row the open created is now closed, at the exit price, with the P&L.
+        assert self._trade("pos-1") == {"is_open": False, "exit_price": 55000.0, "realized_pnl": 500.0}
 
     def test_close_with_negative_pnl(self) -> None:
         """A losing close posts balanced P&L entries."""
@@ -357,7 +412,9 @@ class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
             mock_ledger_cls.return_value = mock_ledger
             mock_ledger.create_transaction.side_effect = RuntimeError("DB down")
 
-            executor._post_trade_to_ledger(
+            # Without an open there is nothing to close, so the ledger is never
+            # asked; the refusal is reported and traced, not raised.
+            orphan_state, orphan_error = executor._post_trade_to_ledger(
                 order_ref="pos-4",
                 account_id="acc-1",
                 symbol="BTCUSD",
@@ -368,6 +425,32 @@ class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
                 realized_pnl=100.0,
                 entry_type="trade_close",
             )
+            assert orphan_state.value == "unconfirmed"
+            assert "no open trade record for 'pos-4'" in orphan_error
+            assert mock_ledger.create_transaction.call_args is None
+
+            # With an open, the close reaches the ledger, the ledger fails, and
+            # the failure is reported without raising and without closing the row.
+            mock_ledger.create_transaction.side_effect = None
+            self._open_first(executor, mock_ledger, order_ref="pos-5", quantity=1.0, price=50000.0)
+            mock_ledger.create_transaction.side_effect = RuntimeError("DB down")
+            state, error = executor._post_trade_to_ledger(
+                order_ref="pos-5",
+                account_id="acc-1",
+                symbol="BTCUSD",
+                side="long",
+                quantity=1.0,
+                price=50000.0,
+                commission=None,
+                realized_pnl=100.0,
+                entry_type="trade_close",
+            )
+
+        assert state.value == "unconfirmed"
+        assert error == "RuntimeError: DB down"
+        row = self._trade("pos-5")
+        assert row is not None and row["is_open"] is True and row["exit_price"] is None
+        assert [t["order_ref"] for t in self._traces()] == ["pos-4", "pos-5"]
 
 
 class TestTradeExecutorLedgerDecimal(_IsolatedLedgerDatabase):
@@ -443,6 +526,13 @@ class TestTradeExecutorLedgerDecimal(_IsolatedLedgerDatabase):
             self.assertEqual(state.value, "unconfirmed")
             self.assertIn("zero notional", error)
             mock_ledger.create_transaction.assert_not_called()
+
+        # Refused before anything was written, and traced for reconciliation.
+        assert self._trade("ord-zero") is None
+        (trace,) = self._traces()
+        assert trace["order_ref"] == "ord-zero"
+        assert trace["reason"] == error
+        assert "zero notional" in trace["reason"]
 
 
 if __name__ == "__main__":

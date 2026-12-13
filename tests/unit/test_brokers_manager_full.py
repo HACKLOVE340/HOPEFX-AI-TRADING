@@ -8,6 +8,7 @@ Targets the 75% → 90%+ branch coverage gap.
 
 from __future__ import annotations
 
+import logging
 import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -90,36 +91,64 @@ class TestConnectDisconnect:
         results = mgr.connect_all()
         assert results["paper"] is False
 
-    def test_disconnect_all_calls_each_broker(self):
+    def test_disconnect_all_calls_each_broker(self, caplog):
         mgr, broker = _manager_with_broker()
-        mgr.disconnect_all()
+        second = _mock_broker()
+        mgr.register("oanda", second)
+        with caplog.at_level(logging.INFO, logger="brokers.manager"):
+            mgr.disconnect_all()
         broker.disconnect.assert_called_once()
+        second.disconnect.assert_called_once()
+        disconnected = [r.getMessage() for r in caplog.records if "disconnected" in r.getMessage()]
+        assert disconnected == [
+            "BrokerManager: 'paper' disconnected.",
+            "BrokerManager: 'oanda' disconnected.",
+        ]
 
-    def test_disconnect_all_handles_exception(self):
+    def test_disconnect_all_handles_exception(self, caplog):
         mgr, broker = _manager_with_broker()
         broker.disconnect.side_effect = RuntimeError("disc failed")
-        mgr.disconnect_all()  # must not raise
+        second = _mock_broker()
+        mgr.register("oanda", second)
+        with caplog.at_level(logging.ERROR, logger="brokers.manager"):
+            mgr.disconnect_all()  # must not raise
+        # One broker raising must not leave the others connected.
+        second.disconnect.assert_called_once()
+        errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+        assert errors == ["BrokerManager: 'paper' disconnect() raised: disc failed"]
 
-    def test_connect_all_starts_fix_bridge(self):
+    def test_connect_all_starts_fix_bridge(self, caplog):
         mgr, _ = _manager_with_broker()
         mock_fix = MagicMock()
         mgr._fix_bridge = mock_fix
-        mgr.connect_all()
+        with caplog.at_level(logging.INFO, logger="brokers.manager"):
+            results = mgr.connect_all()
         mock_fix.start.assert_called_once()
+        assert results == {"paper": True}
+        assert "BrokerManager: FIX bridge started." in caplog.text
 
-    def test_connect_all_handles_fix_bridge_exception(self):
+    def test_connect_all_handles_fix_bridge_exception(self, caplog):
         mgr, _ = _manager_with_broker()
         mock_fix = MagicMock()
         mock_fix.start.side_effect = RuntimeError("fix failed")
         mgr._fix_bridge = mock_fix
-        mgr.connect_all()  # must not raise
+        with caplog.at_level(logging.INFO, logger="brokers.manager"):
+            results = mgr.connect_all()  # must not raise
+        # The broker results survive a FIX failure, and the failure is
+        # reported as such rather than as a successful start.
+        assert results == {"paper": True}
+        assert "BrokerManager: FIX bridge start failed: fix failed" in caplog.text
+        assert "FIX bridge started." not in caplog.text
 
-    def test_disconnect_all_stops_fix_bridge(self):
-        mgr, _ = _manager_with_broker()
+    def test_disconnect_all_stops_fix_bridge(self, caplog):
+        mgr, broker = _manager_with_broker()
         mock_fix = MagicMock()
         mgr._fix_bridge = mock_fix
-        mgr.disconnect_all()
+        with caplog.at_level(logging.INFO, logger="brokers.manager"):
+            mgr.disconnect_all()
         mock_fix.stop.assert_called_once()
+        broker.disconnect.assert_called_once()
+        assert "BrokerManager: 'paper' disconnected." in caplog.text
 
     def test_connect_primary_returns_true(self):
         mgr, broker = _manager_with_broker()
@@ -403,16 +432,22 @@ class TestPlaceOrderFix:
 
 
 class TestContextManager:
-    def test_enter_calls_connect_all(self):
+    def test_enter_calls_connect_all(self, caplog):
         mgr, broker = _manager_with_broker()
-        with mgr:
-            broker.connect.assert_called()
+        with caplog.at_level(logging.INFO, logger="brokers.manager"):
+            with mgr as entered:
+                broker.connect.assert_called_once()
+                broker.disconnect.assert_not_called()
+                assert entered is mgr
+                assert "BrokerManager: 'paper' connected." in caplog.text
 
-    def test_exit_calls_disconnect_all(self):
+    def test_exit_calls_disconnect_all(self, caplog):
         mgr, broker = _manager_with_broker()
-        with mgr:
-            pass
-        broker.disconnect.assert_called()
+        with caplog.at_level(logging.INFO, logger="brokers.manager"):
+            with mgr:
+                assert "disconnected" not in caplog.text
+        broker.disconnect.assert_called_once()
+        assert "BrokerManager: 'paper' disconnected." in caplog.text
 
 
 # ── from_env ──────────────────────────────────────────────────────────────────

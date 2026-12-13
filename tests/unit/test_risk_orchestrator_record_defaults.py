@@ -307,9 +307,17 @@ class TestDeactivateHedgeMode:
         broker.place_order = AsyncMock(return_value={"id": "h1"})
         orch = _make_orch(tmp_path, broker=broker)
         await orch.activate_hedge_mode("XAU_USD")
+        assert orch._state_file.exists()
         broker.place_order.reset_mock()
-        await orch.deactivate_hedge_mode()
-        broker.place_order.assert_called_once()
+        fully_closed = await orch.deactivate_hedge_mode()
+        # The close buys back the short it opened: the same symbol, positive units.
+        broker.place_order.assert_called_once_with(
+            symbol="XAU_USD", units=1_000.0, order_type="MARKET", label="NUCLEAR_HEDGE_CLOSE"
+        )
+        assert fully_closed is True
+        assert orch._hedge_active is False
+        assert orch._hedge_positions == []
+        assert not orch._state_file.exists(), "a fully closed hedge leaves no state to restore"
 
     @pytest.mark.asyncio
     async def test_broker_close_failure_keeps_the_hedge_tracked(self, tmp_path):
@@ -462,10 +470,15 @@ class TestStatePersistence:
         orch = _make_orch(tmp_path, state_file=str(f))
         assert orch is not None
 
-    def test_persist_os_error_no_crash(self, tmp_path):
+    def test_persist_os_error_no_crash(self, tmp_path, caplog):
         orch = _make_orch(tmp_path)
         orch._state_file = Path("/nonexistent_dir/state.json")
-        orch._persist_state()  # should not raise
+        with caplog.at_level("WARNING", logger="risk.orchestrator"):
+            assert orch._persist_state() is None
+        assert not orch._state_file.exists()
+        # The failure is reported, not silent, and in-memory state is untouched.
+        assert [r.levelname for r in caplog.records if "could not persist state" in r.getMessage()] == ["WARNING"]
+        assert orch.get_max_risk() == pytest.approx(1.0)
 
     def test_clear_state_removes_file(self, tmp_path):
         f = tmp_path / "state.json"
@@ -475,9 +488,14 @@ class TestStatePersistence:
         orch._clear_state()
         assert not f.exists()
 
-    def test_clear_state_no_crash_when_missing(self, tmp_path):
+    def test_clear_state_no_crash_when_missing(self, tmp_path, caplog):
         orch = _make_orch(tmp_path)
-        orch._clear_state()  # file doesn't exist — should not raise
+        assert not orch._state_file.exists()
+        with caplog.at_level("WARNING", logger="risk.orchestrator"):
+            assert orch._clear_state() is None  # file doesn't exist — should not raise
+        assert not orch._state_file.exists()
+        # Nothing to remove is not a failure: no warning is raised for it.
+        assert not [r for r in caplog.records if "could not clear state file" in r.getMessage()]
 
     @pytest.mark.asyncio
     async def test_restore_hedge_positions_from_file(self, tmp_path):
@@ -639,14 +657,22 @@ class TestConcurrentAccess:
 
 @pytest.mark.unit
 class TestClearStateOSError:
-    def test_clear_state_oserror_no_crash(self, tmp_path):
+    def test_clear_state_oserror_no_crash(self, tmp_path, caplog):
         """OSError during unlink is swallowed."""
         orch = _make_orch(tmp_path)
         orch._persist_state()
         # Make the file read-only so unlink fails on some systems,
         # or just patch Path.unlink to raise OSError
-        with patch.object(orch._state_file.__class__, "unlink", side_effect=OSError("permission denied")):
-            orch._clear_state()  # should not raise
+        with (
+            caplog.at_level("WARNING", logger="risk.orchestrator"),
+            patch.object(orch._state_file.__class__, "unlink", side_effect=OSError("permission denied")),
+        ):
+            assert orch._clear_state() is None  # should not raise
+        # The file the unlink could not remove is still there, and the failure is logged.
+        assert orch._state_file.exists()
+        assert [r.getMessage() for r in caplog.records] == [
+            "RiskOrchestrator: could not clear state file: permission denied"
+        ]
 
 
 # ---------------------------------------------------------------------------

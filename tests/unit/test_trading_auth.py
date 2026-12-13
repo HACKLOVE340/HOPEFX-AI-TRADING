@@ -245,12 +245,16 @@ def client(app):
 
 class TestAuthRejection:
     def test_place_order_no_token(self, client):
-        # HTTPBearer(auto_error=True) returns 403 when Authorization header is absent
+        # api/auth.py builds HTTPBearer(auto_error=False) and get_current_user
+        # raises 401 "Not authenticated" itself when no header, X-Access-Token
+        # or cookie carries a token -- so absence is exactly 401, never 403.
         resp = client.post(
             "/api/trading/order",
             json={"symbol": "XAUUSD", "side": "buy", "quantity": 1.0},
         )
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Not authenticated"
+        assert resp.headers.get("www-authenticate") == "Bearer"
 
     def test_place_order_invalid_token(self, client):
         resp = client.post(
@@ -271,15 +275,19 @@ class TestAuthRejection:
 
     def test_get_positions_no_token(self, client):
         resp = client.get("/api/trading/positions")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Not authenticated"
 
     def test_close_position_no_token(self, client):
         resp = client.delete("/api/trading/positions/POS-1")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Not authenticated"
 
-    def test_emergency_stop_no_token(self, client):
+    def test_emergency_stop_no_token(self, client, mock_brain):
         resp = client.post("/api/trading/emergency-stop")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Not authenticated"
+        assert not mock_brain.stop_was_called
 
 
 # ---------------------------------------------------------------------------
@@ -355,13 +363,16 @@ class TestRoleEnforcement:
 
 class TestSymbolValidation:
     def test_disallowed_symbol_rejected(self, client):
-        # validate_order_symbol raises HTTPException(400); FastAPI surfaces it as 400
+        # OrderRequest's symbol validator calls validate_order_symbol, which
+        # raises HTTPException(400). It is not a ValueError, so pydantic does
+        # not turn it into a 422: the client sees exactly 400.
         resp = client.post(
             "/api/trading/order",
             json={"symbol": "AAPL", "side": "buy", "quantity": 1.0},
             headers=_auth("trader"),
         )
-        assert resp.status_code in (400, 422)
+        assert resp.status_code == 400
+        assert "Symbol 'AAPL' is not permitted" in resp.json()["detail"]
 
     def test_sql_injection_in_symbol_rejected(self, client):
         resp = client.post(
@@ -408,13 +419,15 @@ class TestQuantityValidation:
         assert resp.status_code == 422
 
     def test_quantity_exceeds_max_rejected(self, client):
-        # validate_order_quantity raises HTTPException(400); FastAPI surfaces it as 400
+        # validate_order_quantity raises HTTPException(400) from the quantity
+        # validator (gt=0 passes first), so the refusal is exactly 400.
         resp = client.post(
             "/api/trading/order",
             json={"symbol": "XAUUSD", "side": "buy", "quantity": 999.0},
             headers=_auth("trader"),
         )
-        assert resp.status_code in (400, 422)
+        assert resp.status_code == 400
+        assert "Quantity 999.0 exceeds maximum allowed" in resp.json()["detail"]
 
     def test_quantity_at_max_accepted(self, client):
         resp = client.post(
