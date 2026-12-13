@@ -32,7 +32,7 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
-      - seccomp:default
+      - seccomp:builtin
     cap_drop:
       - ALL
     pids_limit: 256
@@ -190,7 +190,7 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
-      - seccomp:default
+      - seccomp:builtin
     cap_drop:
       - ALL
     pids_limit: 256
@@ -298,7 +298,7 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
-      - seccomp:default
+      - seccomp:builtin
     cap_drop:
       - ALL
     pids_limit: 256
@@ -385,7 +385,7 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
-      - seccomp:default
+      - seccomp:builtin
     cap_drop:
       - ALL
     pids_limit: 256

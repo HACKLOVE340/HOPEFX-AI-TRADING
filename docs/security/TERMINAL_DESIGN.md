@@ -136,7 +136,7 @@ terminal-runner:
   cap_drop: [ALL]
   security_opt:
     - no-new-privileges:true
-    - seccomp=default                                # runtime default profile
+    - seccomp=builtin                                # runtime default profile
     - apparmor=docker-default
   pids_limit: 128
   mem_limit: 1g

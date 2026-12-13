@@ -106,8 +106,11 @@ def _compose_security(service: str, config: dict[str, Any], evidence: Evidence) 
     )
     evidence.add(
         f"{prefix}:seccomp",
-        any(item in security_opt for item in {"seccomp:default", "seccomp=default"}),
-        "default seccomp profile must be explicit",
+        # `builtin` is Docker's own default profile. `default` is NOT a keyword:
+        # Compose reads any other value as a profile FILE and refuses to create
+        # the container when `./default` is absent (measured in CI 2026-12-13).
+        any(item in security_opt for item in {"seccomp:builtin", "seccomp=builtin"}),
+        "the built-in seccomp profile must be explicit (seccomp:builtin)",
     )
     dropped = {str(item).upper() for item in config.get("cap_drop", [])}
     evidence.add(f"{prefix}:capabilities", "ALL" in dropped, "all Linux capabilities must be dropped")

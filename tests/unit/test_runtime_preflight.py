@@ -42,6 +42,22 @@ def test_compose_preflight_refuses_injected_root_filesystem_weakening(tmp_path: 
     assert "compose:app:read-only-root" in _refusals(evidence)
 
 
+def test_compose_preflight_refuses_a_seccomp_value_compose_reads_as_a_file(tmp_path: Path) -> None:
+    """`seccomp:default` is not a Docker keyword: Compose opens a file named `default`.
+
+    CI's stack smoke test failed on exactly that ("opening seccomp profile (default)
+    failed: open .../default: no such file or directory"), so the preflight must not
+    accept it as the explicit default profile. `builtin` is the keyword.
+    """
+    text = COMPOSE.read_text(encoding="utf-8")
+    assert "seccomp:builtin" in text and "seccomp:default" not in text
+    weakened = tmp_path / "default_as_file.yml"
+    weakened.write_text(text.replace("seccomp:builtin", "seccomp:default", 1), encoding="utf-8")
+    evidence = Evidence()
+    verify_compose(weakened, evidence, ("app",))
+    assert "compose:app:seccomp" in _refusals(evidence)
+
+
 def test_kubernetes_preflight_refuses_injected_seccomp_weakening(tmp_path: Path) -> None:
     weakened = tmp_path / "weakened.yaml"
     weakened.write_text(
