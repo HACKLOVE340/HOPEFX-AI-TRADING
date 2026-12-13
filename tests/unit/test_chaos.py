@@ -162,7 +162,9 @@ class TestCircuitBreakerFaultInjection:
 
     @pytest.mark.asyncio
     async def test_check_passes_when_closed(self, cb) -> None:
-        await cb.check()  # must not raise
+        await cb.check()
+        assert cb.is_open is False
+        assert cb._failures == []
 
     @pytest.mark.asyncio
     async def test_check_raises_when_open(self, cb) -> None:
