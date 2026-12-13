@@ -437,10 +437,11 @@ python scripts/frontend_data_reachability.py          # the report
 python scripts/frontend_data_reachability.py --json   # machine-readable
 ```
 
-Measured 2026-09-15: **70 of 73 routed pages reach live data** — 67 in their own
-file, 3 through a child or the store. The three with nothing behind them are
-`DocsPage`, `PrivacyPolicy` and `TermsAndRiskDisclosure`, and all three are
-correctly static: they are documents.
+Measured 2026-12-13: **83 of 87 routed pages reach live data** — 78 in their own
+file, 5 through a child or the store. The four with nothing behind them are
+`DocsPage`, `PrivacyPolicy` and `TermsAndRiskDisclosure`, which are documents,
+and `WorkspacePrototype`, a dev-only layout prototype whose values are
+placeholders. (2026-09-15 read 70 of 73, with the three documents static.)
 
 It does **not** block and is not a ratchet, deliberately. A static page is a
 legitimate page, and a gate that pushed a privacy policy to fetch something
@@ -455,6 +456,12 @@ as tests in `tests/unit/test_frontend_data_reachability.py`:
 * it reported `DocsPage`, whose only state is a search box, as reaching live
   data, because every page reaches `hooks/useApi.ts` through `PageShell`.
   Importing the module that *defines* `tradingApi` is not calling it.
+* it reported `DocsPage` and `WorkspacePrototype` as wired again on 2026-12-13,
+  through type-only imports: `store/index.ts` annotates `turns` with
+  `import('../components/chat/core/types').ChatTurn[]`, and that file does
+  `import type { ChatToolOutcome }` from a module that reaches a chat card
+  calling `aiAssistantApi`. TypeScript erases both before anything runs, so the
+  walk no longer follows `import type` / `export type` or a type query.
 
 Comments and string bodies are stripped before the markers are matched — F255,
 the fifth time a checker in this repository has been caught reading prose as

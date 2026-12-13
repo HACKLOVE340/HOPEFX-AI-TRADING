@@ -25,6 +25,8 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
+from ai.supply_chain.sbom import parse_requirements
+
 ROOT = Path(__file__).resolve().parents[2]
 _ADVISORY = re.compile(r"\b(CVE-\d{4}-\d+|GHSA-[0-9a-z]{4}-|PYSEC-\d{4}-\d+)", re.IGNORECASE)
 _PIN = re.compile(r"^([A-Za-z0-9_.\-]+)==([^\s;\\]+)")
@@ -51,6 +53,13 @@ def _security_floors() -> dict[str, list[Requirement]]:
 
 
 def _ci_lock_pins() -> list[tuple[str, str]]:
+    """The CI lock's exact pins as the platform's own SBOM reads them (hash lines, markers)."""
+    components = parse_requirements(ROOT / "requirements-ci.lock.txt")
+    return [(canonicalize_name(c["name"]), c["version"]) for c in components if "version" in c]
+
+
+def _ci_lock_pins_by_line() -> list[tuple[str, str]]:
+    """The same pins read line by line, independently of the SBOM parser."""
     out = []
     for line in (ROOT / "requirements-ci.lock.txt").read_text().splitlines():
         m = _PIN.match(line)
@@ -80,3 +89,10 @@ def test_ci_lock_honours_every_security_floor():
     pins = _ci_lock_pins()
     assert pins, "requirements-ci.lock.txt parsed to no pins"
     assert _violations(pins) == []
+
+
+def test_the_sbom_reads_every_pin_of_the_ci_lock():
+    # The floor check reads the lock through ai.supply_chain.sbom; a pin that parser
+    # dropped (a hash continuation, a marker) would escape the check, so both readings
+    # must agree pin for pin.
+    assert _ci_lock_pins() == _ci_lock_pins_by_line()

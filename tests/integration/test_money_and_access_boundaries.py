@@ -175,15 +175,28 @@ def user_row():
         _delete_user(mgr, sub)
 
 
+@pytest.fixture
+def no_csrf(monkeypatch):
+    """Let an anonymous write reach the route's own auth dependency.
+
+    With ``CSRF_PROTECTION`` on, the double-submit check answers an anonymous write 403 before
+    any route runs, and whether it is on in a shared pytest process depends on which module set
+    the variable first. The claim in the tests that use this is about the route's dependency,
+    so the check is switched off (``core/middleware.py`` reads the variable per request) and the
+    answer is exactly that dependency's 401 — a CSRF 403 can no longer stand in for it.
+    """
+    monkeypatch.setenv("CSRF_PROTECTION", "false")
+
+
 class TestAccountDeletion:
     """``DELETE /api/auth/account`` — a destructive route, so the control is the row."""
 
-    def test_anonymous_is_refused(self, client):
-        assert client.delete("/api/auth/account").status_code in (401, 403)
+    def test_anonymous_is_refused(self, client, no_csrf):
+        assert client.delete("/api/auth/account").status_code == 401
 
-    def test_the_bare_prefix_is_the_api_and_not_the_spa_catchall(self, client):
+    def test_the_bare_prefix_is_the_api_and_not_the_spa_catchall(self, client, no_csrf):
         r = client.delete("/api/auth/account")
-        assert r.status_code in (401, 403), r.text[:200]
+        assert r.status_code == 401, r.text[:200]
         assert "text/html" not in r.headers.get("content-type", ""), (
             "DELETE /api/auth/account is answered by the SPA fallback, so the route is not mounted"
         )
@@ -211,7 +224,7 @@ class TestAccountDeletion:
         assert r.status_code == 404, (r.status_code, r.text[:200])
         assert "deleted" not in r.text and "Account deletion" not in r.text, r.text[:200]
 
-    def test_the_v1_alias_reaches_the_same_deletion_handler(self, client):
+    def test_the_v1_alias_reaches_the_same_deletion_handler(self, client, no_csrf):
         """``/api/v1/auth/account`` is the deletion route under a second URL. Pinned as it is.
 
         ``core/router_registry.py`` re-registers every ``/api/*`` route under ``/api/v1``, and it
@@ -221,7 +234,7 @@ class TestAccountDeletion:
         decision. This test pins the current behaviour so that any change to it is a visible one.
         """
         anon = client.delete("/api/v1/auth/account")
-        assert anon.status_code in (401, 403), anon.text[:200]
+        assert anon.status_code == 401, anon.text[:200]
         assert "text/html" not in anon.headers.get("content-type", "")
         bare = client.delete("/api/auth/account", headers=_headers("nobody"))
         alias = client.delete("/api/v1/auth/account", headers=_headers("nobody"))
@@ -324,8 +337,8 @@ class TestSessionRevocation:
         finally:
             db.close()
 
-    def test_anonymous_is_refused(self, client):
-        assert client.delete("/api/auth/sessions/anything").status_code in (401, 403)
+    def test_anonymous_is_refused(self, client, no_csrf):
+        assert client.delete("/api/auth/sessions/anything").status_code == 401
 
     def test_the_owner_revocation_flips_the_database_row(self, client, user_row):
         sub, headers = user_row
@@ -405,9 +418,9 @@ class TestAffiliateWithdrawal:
     refused would be asserting a bug against a documented carve-out.
     """
 
-    def test_anonymous_is_refused(self, client):
+    def test_anonymous_is_refused(self, client, no_csrf):
         r = client.post("/api/v1/monetization/affiliate/aff_x/withdraw", json={"amount": 10})
-        assert r.status_code in (401, 403), r.text[:160]
+        assert r.status_code == 401, r.text[:160]
 
     def test_a_foreign_affiliate_id_is_refused_before_any_payment_call(self, client, user_row, monkeypatch):
         """404 from the ownership check — and the payment manager is never touched.

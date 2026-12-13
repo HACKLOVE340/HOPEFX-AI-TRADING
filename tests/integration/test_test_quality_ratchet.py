@@ -191,11 +191,6 @@ CEILINGS = {
 #: test below deletes a waiver whose finding has gone away, so fixing the underlying test cannot
 #: leave a stale allowance behind.
 CLEAN_LIST_WAIVERS = {
-    "tests/integration/test_money_and_access_boundaries.py": {
-        "RANGE-OK-4XX": "the anonymous-refusal cases accept 401 or 403 because which of the two the "
-        "auth layer answers is its policy, not the contract; the contract is that nothing was "
-        "authorised, and the assertions beside these lines check the store afterwards",
-    },
     "tests/integration/test_declared_route_paths_for_money_and_halt.py": {
         "RANGE-OK-4XX": "the workspace-gate case is the same shape — an unauthenticated write must be "
         "refused by the real `_superadmin` dependency, and both 401 and 403 are refusals",

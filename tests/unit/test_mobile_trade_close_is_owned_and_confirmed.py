@@ -112,7 +112,9 @@ def test_a_viewer_token_cannot_close(monkeypatch):
 
     monkeypatch.setattr(oh, "mobile_close_handler", close, raising=False)
     r = _post(monkeypatch, MagicMock(), role="viewer")
-    assert r.status_code in (401, 403), r.text
+    # The token verifies (a trader's identical token closes above); the role gate refuses it.
+    assert r.status_code == 403, r.text
+    assert r.json()["detail"] == "Role 'trader' required"
     assert called == []
 
 

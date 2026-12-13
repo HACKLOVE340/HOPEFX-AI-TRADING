@@ -117,6 +117,12 @@ ALREADY_HONEST: dict[str, str] = {
     "api.social_feed::_copy_performance": "the statistics default to None; only follower and trade counts default to 0, which is the true count of nothing",
     "api.superadmin.diagnostics::get_diagnostics_summary": "`measured` distinguishes no checks run from every check failing",
     "api.monetization::get_affiliate": "metrics is null with metrics_available: false when there is no ledger row, and the breakdown carries its own error",
+    # Read 2026-12-13. The classifier sees `mode='offline'` and `notice=notice`, but not the text the
+    # `notice` variable holds; that text is the admission ("The AI model did not answer within Ns." /
+    # "The AI model failed to answer; this is the platform's own reference."), and the turn is saved
+    # with mode="offline" and the same notice.
+    "api.chat::ai_chat": "the model-failure path answers mode='offline' with a notice saying the model timed out or failed; the reply is the platform's own reference, labelled as such",
+    "api.chat::ai_chat_stream": "the flagged return is the inner invoke()'s ('offline', ...) tuple; the handler turns it into a done frame with mode='offline' and the timeout/failure notice",
 }
 
 ROUTE_DECORATORS = ("get", "post", "put", "patch", "delete", "websocket", "api_route", "route")
