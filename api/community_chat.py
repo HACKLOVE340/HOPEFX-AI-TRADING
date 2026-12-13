@@ -1203,9 +1203,7 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
         # is still registered here was not evicted: that RuntimeError is
         # unexpected and is logged where operators see it.
         if websocket in _CHAT_CONNECTIONS.get(key, []):
-            logger.warning(
-                "community chat: socket in room %s failed outside an eviction: %s", key, type(exc).__name__
-            )
+            logger.warning("community chat: socket in room %s failed outside an eviction: %s", key, type(exc).__name__)
         else:
             logger.debug("community chat: evicted socket in room %s closed under the receive loop", key)
     finally:

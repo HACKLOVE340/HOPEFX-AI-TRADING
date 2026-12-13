@@ -555,9 +555,10 @@ def guard_index() -> dict[str, dict[str, Any]]:
     # earlier test in the same process happened to import: `database.community_models` arrives
     # only through `api.community_store`, and `database.assistant_models` only through `api.chat`,
     # so without this the guard set — and EXPECTED_GUARD_NAMES' verdict — depended on test order.
-    import database.assistant_models  # noqa: F401
-    import database.community_models  # noqa: F401
-    import database.user_models  # noqa: F401
+    import importlib
+
+    for module in ("database.assistant_models", "database.community_models", "database.user_models"):
+        importlib.import_module(module)
 
     out: dict[str, dict[str, Any]] = {}
     for table in Base.metadata.sorted_tables:
