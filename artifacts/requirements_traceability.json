@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "b0abb98c",
+  "head": "ad3e172a",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6802,16 +6802,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 399,
+      "assertions_in_citing_files": 400,
       "cited_via": "path",
       "key": "route:GET /trades",
       "kind": "route",
       "name": "GET /trades",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/journal.py:213",
+      "source": "api/journal.py:228",
       "status": "COVERED",
-      "test_count": 13,
+      "test_count": 14,
       "test_files": [
         "tests/e2e/test_trading_flow.py",
         "tests/integration/test_api_routing.py",
@@ -6844,12 +6844,13 @@
       "name": "GET /trades/{trade_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/journal.py:326",
+      "source": "api/journal.py:341",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 5,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_record_routes_resolve.py",
+        "tests/unit/test_journal_missing_table_is_unavailable_on_postgres.py",
         "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py",
         "tests/unit/test_the_journal_can_store_and_return_an_entry.py"
       ]
@@ -7074,16 +7075,16 @@
       "name": "PATCH /trades/{trade_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/journal.py:355",
+      "source": "api/journal.py:376",
       "status": "COVERED",
-      "test_count": 7,
+      "test_count": 8,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_record_routes_resolve.py",
         "tests/unit/test_ai_durability_acknowledgement.py",
         "tests/unit/test_bug_fixes_session3.py",
-        "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py",
-        "tests/unit/test_operator_memory_durability.py"
+        "tests/unit/test_journal_missing_table_is_unavailable_on_postgres.py",
+        "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py"
       ]
     },
     {
@@ -7602,16 +7603,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 399,
+      "assertions_in_citing_files": 400,
       "cited_via": "path",
       "key": "route:POST /trades",
       "kind": "route",
       "name": "POST /trades",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/journal.py:250",
+      "source": "api/journal.py:265",
       "status": "COVERED",
-      "test_count": 14,
+      "test_count": 15,
       "test_files": [
         "tests/e2e/test_trading_flow.py",
         "tests/integration/test_api_routing.py",
@@ -7629,7 +7630,7 @@
       "name": "POST /trades/{trade_id}/screenshot",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/journal.py:715",
+      "source": "api/journal.py:736",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -8081,7 +8082,7 @@
       "name": "DELETE /rooms/{room_id}/messages/{msg_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:665",
+      "source": "api/community_chat.py:668",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -8099,7 +8100,7 @@
       "name": "DELETE /rooms/{room_id}/messages/{msg_id}/reactions/{emoji}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:694",
+      "source": "api/community_chat.py:697",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -8414,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48885,
+      "assertions_in_citing_files": 48912,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8423,7 +8424,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1948,
+      "test_count": 1951,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -9523,7 +9524,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 1006,
+      "test_count": 1008,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -10310,7 +10311,7 @@
       "name": "GET /community/status",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:896",
+      "source": "api/community_chat.py:899",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -10419,14 +10420,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 228,
+      "assertions_in_citing_files": 231,
       "cited_via": "path",
       "key": "route:GET /components",
       "kind": "route",
       "name": "GET /components",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/health.py:1005",
+      "source": "api/health.py:997",
       "status": "COVERED",
       "test_count": 10,
       "test_files": [
@@ -10719,7 +10720,7 @@
       "name": "GET /deep",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/health.py:1478",
+      "source": "api/health.py:1470",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -10927,7 +10928,7 @@
       "name": "GET /dm/{target_user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:824",
+      "source": "api/community_chat.py:827",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -11121,7 +11122,7 @@
       "name": "GET /emotion-stats",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/journal.py:546",
+      "source": "api/journal.py:567",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -11285,7 +11286,7 @@
       "name": "GET /export",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/journal.py:648",
+      "source": "api/journal.py:669",
       "status": "COVERED",
       "test_count": 10,
       "test_files": [
@@ -11824,7 +11825,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1680,
+      "assertions_in_citing_files": 1687,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -11833,7 +11834,7 @@
       "real_boundary": true,
       "source": "api/advanced_orders.py:338",
       "status": "COVERED",
-      "test_count": 67,
+      "test_count": 68,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -12348,7 +12349,7 @@
       "name": "GET /live",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/health.py:940",
+      "source": "api/health.py:932",
       "status": "COVERED",
       "test_count": 50,
       "test_files": [
@@ -12757,7 +12758,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2508,
+      "assertions_in_citing_files": 2512,
       "cited_via": "path",
       "key": "route:GET /me",
       "kind": "route",
@@ -12784,7 +12785,7 @@
       "name": "GET /metrics",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/health.py:1032",
+      "source": "api/health.py:1024",
       "status": "COVERED",
       "test_count": 25,
       "test_files": [
@@ -12849,7 +12850,7 @@
       "name": "GET /mistakes",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/journal.py:497",
+      "source": "api/journal.py:518",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -13126,7 +13127,7 @@
       "name": "GET /moderation/actions",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:977",
+      "source": "api/community_chat.py:980",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -13143,7 +13144,7 @@
       "name": "GET /moderation/grants",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:990",
+      "source": "api/community_chat.py:993",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -13160,7 +13161,7 @@
       "name": "GET /moderation/me",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:914",
+      "source": "api/community_chat.py:917",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -13177,7 +13178,7 @@
       "name": "GET /moderation/reports",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:919",
+      "source": "api/community_chat.py:922",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -13189,14 +13190,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 300,
+      "assertions_in_citing_files": 301,
       "cited_via": "path",
       "key": "route:GET /moderation/sanctions",
       "kind": "route",
       "name": "GET /moderation/sanctions",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:941",
+      "source": "api/community_chat.py:944",
       "status": "COVERED",
       "test_count": 8,
       "test_files": [
@@ -13409,7 +13410,7 @@
       "name": "GET /online",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:863",
+      "source": "api/community_chat.py:866",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -13487,7 +13488,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 565,
+      "assertions_in_citing_files": 568,
       "cited_via": "path",
       "key": "route:GET /page",
       "kind": "route",
@@ -14159,7 +14160,7 @@
       "name": "GET /ready",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/health.py:968",
+      "source": "api/health.py:960",
       "status": "COVERED",
       "test_count": 38,
       "test_files": [
@@ -14830,14 +14831,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 452,
+      "assertions_in_citing_files": 453,
       "cited_via": "path",
       "key": "route:GET /rooms",
       "kind": "route",
       "name": "GET /rooms",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:615",
+      "source": "api/community_chat.py:618",
       "status": "COVERED",
       "test_count": 14,
       "test_files": [
@@ -14857,7 +14858,7 @@
       "name": "GET /rooms/{room_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:629",
+      "source": "api/community_chat.py:632",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -14873,7 +14874,7 @@
       "name": "GET /rooms/{room_id}/members",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:726",
+      "source": "api/community_chat.py:729",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -14886,7 +14887,7 @@
       "name": "GET /rooms/{room_id}/messages",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:634",
+      "source": "api/community_chat.py:637",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -14959,7 +14960,7 @@
       "name": "GET /search",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:790",
+      "source": "api/community_chat.py:793",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -15472,7 +15473,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 26,
+      "assertions_in_citing_files": 27,
       "cited_via": "path",
       "key": "route:GET /snapshot",
       "kind": "route",
@@ -15525,16 +15526,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 413,
+      "assertions_in_citing_files": 420,
       "cited_via": "path",
       "key": "route:GET /startup",
       "kind": "route",
       "name": "GET /startup",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/health.py:1149",
+      "source": "api/health.py:1141",
       "status": "COVERED",
-      "test_count": 55,
+      "test_count": 57,
       "test_files": [
         "tests/unit/test_advanced_orders_report_custody.py",
         "tests/unit/test_alembic_url_with_percent_encoding.py",
@@ -15569,7 +15570,7 @@
       "name": "GET /stats",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/journal.py:416",
+      "source": "api/journal.py:437",
       "status": "COVERED",
       "test_count": 54,
       "test_files": [
@@ -15582,7 +15583,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2176,
+      "assertions_in_citing_files": 2189,
       "cited_via": "path",
       "key": "route:GET /status",
       "kind": "route",
@@ -15591,7 +15592,7 @@
       "real_boundary": true,
       "source": "api/admin.py:294",
       "status": "COVERED",
-      "test_count": 62,
+      "test_count": 63,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -16202,7 +16203,7 @@
       "name": "GET /tags",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/journal.py:518",
+      "source": "api/journal.py:539",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -16912,7 +16913,7 @@
       "name": "GET /weekly-report",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/journal.py:588",
+      "source": "api/journal.py:609",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -17809,7 +17810,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48885,
+      "assertions_in_citing_files": 48912,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17818,7 +17819,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1949,
+      "test_count": 1952,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -18874,7 +18875,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1310,
+      "assertions_in_citing_files": 1314,
       "cited_via": "path",
       "key": "route:POST /chat",
       "kind": "route",
@@ -19284,7 +19285,7 @@
       "name": "POST /dm/{target_user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:840",
+      "source": "api/community_chat.py:843",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -20287,7 +20288,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 7,
+      "assertions_in_citing_files": 10,
       "cited_via": "path",
       "key": "route:POST /me/avatar",
       "kind": "route",
@@ -20399,7 +20400,7 @@
       "name": "POST /moderation/moderators/{target_user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:1054",
+      "source": "api/community_chat.py:1057",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -20412,7 +20413,7 @@
       "name": "POST /moderation/moderators/{target_user_id}/revoke",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:1061",
+      "source": "api/community_chat.py:1064",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -20425,20 +20426,20 @@
       "name": "POST /moderation/reports/{report_id}/resolve",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:927",
+      "source": "api/community_chat.py:930",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 300,
+      "assertions_in_citing_files": 301,
       "cited_via": "path",
       "key": "route:POST /moderation/sanctions",
       "kind": "route",
       "name": "POST /moderation/sanctions",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:947",
+      "source": "api/community_chat.py:950",
       "status": "COVERED",
       "test_count": 8,
       "test_files": [
@@ -20458,7 +20459,7 @@
       "name": "POST /moderation/sanctions/{sanction_id}/lift",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:972",
+      "source": "api/community_chat.py:975",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -20471,7 +20472,7 @@
       "name": "POST /moderation/support-staff/{target_user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:1068",
+      "source": "api/community_chat.py:1071",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -20484,7 +20485,7 @@
       "name": "POST /moderation/support-staff/{target_user_id}/revoke",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:1075",
+      "source": "api/community_chat.py:1078",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -21656,14 +21657,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 452,
+      "assertions_in_citing_files": 453,
       "cited_via": "path",
       "key": "route:POST /rooms",
       "kind": "route",
       "name": "POST /rooms",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:622",
+      "source": "api/community_chat.py:625",
       "status": "COVERED",
       "test_count": 14,
       "test_files": [
@@ -21683,7 +21684,7 @@
       "name": "POST /rooms/{room_id}/invite",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:752",
+      "source": "api/community_chat.py:755",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -21700,7 +21701,7 @@
       "name": "POST /rooms/{room_id}/join",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:736",
+      "source": "api/community_chat.py:739",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -21713,7 +21714,7 @@
       "name": "POST /rooms/{room_id}/leave",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:742",
+      "source": "api/community_chat.py:745",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -21726,7 +21727,7 @@
       "name": "POST /rooms/{room_id}/members/{target_user_id}/remove",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:769",
+      "source": "api/community_chat.py:772",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -21743,7 +21744,7 @@
       "name": "POST /rooms/{room_id}/messages",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:647",
+      "source": "api/community_chat.py:650",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -21759,7 +21760,7 @@
       "name": "POST /rooms/{room_id}/messages/{msg_id}/reactions",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:685",
+      "source": "api/community_chat.py:688",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -21774,7 +21775,7 @@
       "name": "POST /rooms/{room_id}/messages/{msg_id}/report",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:702",
+      "source": "api/community_chat.py:705",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -21789,7 +21790,7 @@
       "name": "POST /rooms/{room_id}/moderators/{target_user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:779",
+      "source": "api/community_chat.py:782",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -21805,7 +21806,7 @@
       "name": "POST /rooms/{room_id}/read",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:710",
+      "source": "api/community_chat.py:713",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -21820,7 +21821,7 @@
       "name": "POST /rooms/{room_id}/slow-mode",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:717",
+      "source": "api/community_chat.py:720",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -22487,7 +22488,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 405,
+      "assertions_in_citing_files": 408,
       "cited_via": "path",
       "key": "route:POST /stream",
       "kind": "route",
@@ -24053,7 +24054,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 730,
+      "test_count": 732,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
@@ -24107,7 +24108,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2508,
+      "assertions_in_citing_files": 2512,
       "cited_via": "path",
       "key": "route:PUT /me",
       "kind": "route",
@@ -24232,7 +24233,7 @@
       "name": "WEBSOCKET /ws/chat/{room_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:1085",
+      "source": "api/community_chat.py:1088",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
