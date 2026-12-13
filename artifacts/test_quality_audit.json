@@ -34,10 +34,8 @@
   "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
   "tests/unit/test_agent_network_agents_delegate_and_never_invent.py": 1,
-  "tests/unit/test_agent_scaler_budget_recovery.py": 5,
-  "tests/unit/test_agentphone_adapter.py": 1,
+  "tests/unit/test_agent_scaler_budget_recovery.py": 3,
   "tests/unit/test_ai_cache.py": 1,
-  "tests/unit/test_ai_capability_crosswalk.py": 3,
   "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
   "tests/unit/test_ai_operations_surface_api.py": 3,
@@ -51,16 +49,12 @@
   "tests/unit/test_api.py": 1,
   "tests/unit/test_api_exception_leak_fixes.py": 7,
   "tests/unit/test_approval_db_adapter.py": 1,
-  "tests/unit/test_async_engine.py": 3,
-  "tests/unit/test_async_engine_comprehensive.py": 2,
-  "tests/unit/test_async_engine_delayed_fill.py": 5,
   "tests/unit/test_audit_log_hash_chain.py": 1,
   "tests/unit/test_authorized_scan.py": 1,
   "tests/unit/test_authorized_scan_is_mounted_in_production.py": 1,
   "tests/unit/test_auto_heal_github_pr.py": 6,
   "tests/unit/test_auto_rollback_strategies.py": 2,
   "tests/unit/test_background_task_references_only_fall.py": 1,
-  "tests/unit/test_backtest.py": 7,
   "tests/unit/test_backtest_cannot_see_the_future.py": 1,
   "tests/unit/test_backtesting_ext.py": 1,
   "tests/unit/test_balance_source_dry_run.py": 1,
@@ -499,14 +493,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 291,
+  "MOCK-ONLY": 289,
   "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 756
+  "VACUOUS": 735
  },
  "findings": [
   {
@@ -583,60 +577,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 443,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_reserve_with_shared_store(self) -> None:",
-   "test": "test_reserve_with_shared_store"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_scaler_budget_recovery.py",
-   "kind": "VACUOUS",
-   "line": 458,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_reserve_fails_closed_without_shared_store(self) -> None:",
-   "test": "test_reserve_fails_closed_without_shared_store"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agentphone_adapter.py",
-   "kind": "VACUOUS",
-   "line": 66,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_valid_signature_passes():",
-   "test": "test_valid_signature_passes"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ai_capability_crosswalk.py",
-   "kind": "VACUOUS",
-   "line": 82,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_declared_entry_count_mismatch_is_refused(tmp_path):",
-   "test": "test_declared_entry_count_mismatch_is_refused"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ai_capability_crosswalk.py",
-   "kind": "VACUOUS",
-   "line": 98,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_duplicate_id_is_refused(tmp_path):",
-   "test": "test_duplicate_id_is_refused"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ai_capability_crosswalk.py",
-   "kind": "VACUOUS",
-   "line": 163,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_missing_file_is_refused_not_passed(tmp_path):",
-   "test": "test_a_missing_file_is_refused_not_passed"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_ai_frameworks.py",
    "kind": "VACUOUS",
    "line": 741,
@@ -709,78 +649,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_async_engine.py",
-   "kind": "VACUOUS",
-   "line": 611,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_apply_fill_triggers_callbacks"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_async_engine.py",
-   "kind": "VACUOUS",
-   "line": 627,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_apply_fill_callback_error_swallowed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_async_engine_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 562,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_apply_fill_on_fill_callback_error_handled"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_async_engine_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 727,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_simulate_fill_limit_order_no_fill_path"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_async_engine_delayed_fill.py",
-   "kind": "VACUOUS",
-   "line": 78,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_delayed_fill_does_nothing_once_the_order_has_left_submitted"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_async_engine_delayed_fill.py",
-   "kind": "VACUOUS",
-   "line": 92,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_delayed_fill_does_nothing_without_market_data"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_async_engine_delayed_fill.py",
-   "kind": "VACUOUS",
-   "line": 122,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_a_sell_limit_fills_when_the_market_is_at_or_above_it"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_async_engine_delayed_fill.py",
-   "kind": "VACUOUS",
-   "line": 150,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_an_unreached_limit_stays_open_when_the_chance_fill_does_not_fire"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_audit_log_hash_chain.py",
    "kind": "VACUOUS",
    "line": 367,
@@ -823,69 +691,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_soft_rollback_leaves_a_closed_broker_breaker_alone(sandbox, monkeypatch: pytest.MonkeyPatch) -> None:",
    "test": "test_soft_rollback_leaves_a_closed_broker_breaker_alone"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_backtest.py",
-   "kind": "VACUOUS",
-   "line": 47,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_backtest_execution(self):",
-   "test": "test_backtest_execution"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_backtest.py",
-   "kind": "VACUOUS",
-   "line": 54,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_return_calculation(self):",
-   "test": "test_return_calculation"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_backtest.py",
-   "kind": "VACUOUS",
-   "line": 62,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_sharpe_ratio(self):",
-   "test": "test_sharpe_ratio"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_backtest.py",
-   "kind": "VACUOUS",
-   "line": 70,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_max_drawdown(self):",
-   "test": "test_max_drawdown"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_backtest.py",
-   "kind": "VACUOUS",
-   "line": 78,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_win_rate(self):",
-   "test": "test_win_rate"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_backtest.py",
-   "kind": "VACUOUS",
-   "line": 87,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_monte_carlo_analysis(self):",
-   "test": "test_monte_carlo_analysis"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_backtest.py",
-   "kind": "VACUOUS",
-   "line": 111,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_position_closing(self):",
-   "test": "test_position_closing"
   },
   {
    "extra": {},
@@ -8794,28 +8599,6 @@
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert provider.calls == 0, 'the prompt reached a provider before being screened'",
    "test": "test_an_injection_in_the_prompt_is_refused_before_anything_is_spent"
-  },
-  {
-   "extra": {
-    "assertions": 2
-   },
-   "file": "tests/unit/test_async_engine.py",
-   "kind": "MOCK-ONLY",
-   "line": 611,
-   "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "fill_cb.assert_called_once_with(fill)",
-   "test": "test_apply_fill_triggers_callbacks"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/unit/test_async_engine_delayed_fill.py",
-   "kind": "MOCK-ONLY",
-   "line": 122,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "apply.assert_awaited_once()",
-   "test": "test_a_sell_limit_fills_when_the_market_is_at_or_above_it"
   },
   {
    "extra": {
