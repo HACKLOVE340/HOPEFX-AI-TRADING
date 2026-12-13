@@ -69,7 +69,12 @@ if db_url:
     # URL (password with %40, unix-socket host=%2Ftmp) must be escaped.
     config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
 
-if config.config_file_name is not None:
+# alembic.ini's logging is for the `alembic` command line. A caller that runs the
+# upgrade inside its own process (the API's startup, core/startup_factories.py)
+# sets configure_logger=False: fileConfig removes every root handler and sets the
+# root level to WARNING, so after the startup migration the process's own log
+# handlers were gone and every INFO record of a NOTSET logger was dropped.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata

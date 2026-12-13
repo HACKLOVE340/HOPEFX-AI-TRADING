@@ -524,6 +524,8 @@ async def _migrate_or_refuse(engine: Any, conn_str: str, base: Any) -> Any:
         return _schema_fallback_or_refuse(engine, base, exc, what="alembic is not installed", current=None, head=None)
 
     alembic_cfg = AlembicConfig("alembic.ini")
+    # The process has its own logging; alembic.ini's would replace it (alembic/env.py).
+    alembic_cfg.attributes["configure_logger"] = False
     # Escape "%" for ConfigParser interpolation (see alembic/env.py).
     alembic_cfg.set_main_option("sqlalchemy.url", conn_str.replace("%", "%%"))
     current_rev = head_rev = None
