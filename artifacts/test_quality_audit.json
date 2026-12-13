@@ -57,9 +57,7 @@
   "tests/unit/test_background_task_references_only_fall.py": 1,
   "tests/unit/test_backtest_cannot_see_the_future.py": 1,
   "tests/unit/test_backtesting_ext.py": 1,
-  "tests/unit/test_balance_source_dry_run.py": 1,
   "tests/unit/test_billing_webhook.py": 2,
-  "tests/unit/test_bootstrap_master_key_decodes.py": 1,
   "tests/unit/test_bootstrap_prod_seeds_a_usable_account.py": 1,
   "tests/unit/test_brain.py": 10,
   "tests/unit/test_brain_api_endpoints.py": 1,
@@ -499,7 +497,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 733
+  "VACUOUS": 731
  },
  "findings": [
   {
@@ -690,24 +688,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_soft_rollback_leaves_a_closed_broker_breaker_alone(sandbox, monkeypatch: pytest.MonkeyPatch) -> None:",
    "test": "test_soft_rollback_leaves_a_closed_broker_breaker_alone"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_balance_source_dry_run.py",
-   "kind": "VACUOUS",
-   "line": 82,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_the_connection_refuses_writes(tmp_path):",
-   "test": "test_the_connection_refuses_writes"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_bootstrap_master_key_decodes.py",
-   "kind": "VACUOUS",
-   "line": 31,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_generated_master_key_passes_the_application_check():",
-   "test": "test_generated_master_key_passes_the_application_check"
   },
   {
    "extra": {},
