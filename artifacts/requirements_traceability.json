@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "de856ddb",
+  "head": "e130f2a4",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -594,17 +594,18 @@
       ]
     },
     {
-      "assertions_in_citing_files": 16,
+      "assertions_in_citing_files": 30,
       "cited_via": "path",
       "key": "constraint:uq_unreconciled_fill_account_order",
       "kind": "constraint",
       "name": "uq_unreconciled_fill_account_order",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "database/models.py:1126",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/integration/test_schema_constraints_enforced_on_real_postgres.py",
         "tests/unit/test_schema_guards_and_approval_invariants.py"
       ]
     },
@@ -24476,7 +24477,6 @@
       }
     },
     "covered_without_real_boundary": [
-      "constraint:uq_unreconciled_fill_account_order",
       "gate:gate_b_env_consistency",
       "gate:gate_c_docker_compose",
       "gate:gate_f_doc_consistency",
