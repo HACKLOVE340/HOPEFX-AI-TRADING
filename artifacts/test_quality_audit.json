@@ -38,7 +38,6 @@
   "tests/unit/test_action_journal_install_is_retried.py": 1,
   "tests/unit/test_adaptive_edge_selector_batch1.py": 1,
   "tests/unit/test_adaptive_edge_selector_batch2.py": 1,
-  "tests/unit/test_admin_improve_route.py": 3,
   "tests/unit/test_advanced_ai_is_superseded.py": 1,
   "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
@@ -47,12 +46,10 @@
   "tests/unit/test_agentphone_adapter.py": 1,
   "tests/unit/test_ai_cache.py": 1,
   "tests/unit/test_ai_capability_crosswalk.py": 3,
-  "tests/unit/test_ai_core_tasks.py": 2,
   "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
   "tests/unit/test_ai_hub_is_superadmin_only.py": 1,
   "tests/unit/test_ai_operations_surface_api.py": 5,
-  "tests/unit/test_ai_presence_signals.py": 1,
   "tests/unit/test_ai_rate_limit_is_shared_across_workers.py": 2,
   "tests/unit/test_alert_engine.py": 1,
   "tests/unit/test_alert_engine_extended.py": 1,
@@ -336,7 +333,6 @@
   "tests/unit/test_nuclear_streamer_protocols.py": 16,
   "tests/unit/test_nuclear_supervisor_rl.py": 13,
   "tests/unit/test_nuclear_ws_server.py": 2,
-  "tests/unit/test_nucleus_routes_and_approval_store.py": 1,
   "tests/unit/test_oanda_paper_clock_full.py": 3,
   "tests/unit/test_ohlc_clamp_and_clean_window.py": 1,
   "tests/unit/test_oms_comprehensive.py": 3,
@@ -523,7 +519,7 @@
  "counts": {
   "MOCK-ONLY": 290,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 100,
+  "RANGE-OK-4XX": 93,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
@@ -14670,81 +14666,6 @@
      403
     ]
    },
-   "file": "tests/unit/test_admin_improve_route.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 74,
-   "note": "passing on [401, 403]",
-   "snippet": "c.get('/api/admin/improve/status').status_code in (401, 403)",
-   "test": "test_routes_refuse_without_superadmin_2fa"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_admin_improve_route.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 75,
-   "note": "passing on [401, 403]",
-   "snippet": "c.post('/api/admin/improve/run-once').status_code in (401, 403)",
-   "test": "test_routes_refuse_without_superadmin_2fa"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_admin_improve_route.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 76,
-   "note": "passing on [401, 403]",
-   "snippet": "c.post('/api/admin/improve/halt', json={'halted': True}).status_code in (401, 403)",
-   "test": "test_routes_refuse_without_superadmin_2fa"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_ai_core_tasks.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 79,
-   "note": "passing on [401, 403]",
-   "snippet": "bare.post('/api/ai-core/tasks', json={'kind': 'platform_health_sweep'}).status_code in (401, 403)",
-   "test": "test_unauthenticated_caller_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_ai_core_tasks.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 80,
-   "note": "passing on [401, 403]",
-   "snippet": "bare.get('/api/ai-core/tasks').status_code in (401, 403)",
-   "test": "test_unauthenticated_caller_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
    "file": "tests/unit/test_ai_hub_is_superadmin_only.py",
    "kind": "RANGE-OK-4XX",
    "line": 81,
@@ -14827,21 +14748,6 @@
    "note": "passing on [401, 403]",
    "snippet": "rollback.status_code in {401, 403, 409}",
    "test": "test_an_observation_has_nothing_to_checkpoint_or_roll_back"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_ai_presence_signals.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 39,
-   "note": "passing on [401, 403]",
-   "snippet": "_client(None).get('/api/ai/presence/signals').status_code in (401, 403)",
-   "test": "test_requires_authentication"
   },
   {
    "extra": {
@@ -15083,21 +14989,6 @@
    "note": "passing on [401, 403]",
    "snippet": "anonymous.get('/api/nocode/node-types').status_code in (401, 403)",
    "test": "test_node_types_requires_authentication"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_nucleus_routes_and_approval_store.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 33,
-   "note": "passing on [401, 403]",
-   "snippet": "r.status_code in (401, 403)",
-   "test": "test_the_routes_refuse_an_anonymous_caller"
   },
   {
    "extra": {

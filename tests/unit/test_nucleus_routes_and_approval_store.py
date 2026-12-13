@@ -30,7 +30,7 @@ def test_the_routes_refuse_an_anonymous_caller():
     app = FastAPI()
     app.include_router(nucleus.router)
     r = TestClient(app).get(_p("/classify"), params={"request": "hello"})
-    assert r.status_code in (401, 403)
+    assert r.status_code == 401
 
 
 def test_classify_and_agents_answer_for_a_request(client):

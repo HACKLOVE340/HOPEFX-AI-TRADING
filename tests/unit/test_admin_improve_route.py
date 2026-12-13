@@ -71,9 +71,9 @@ def test_routes_refuse_without_superadmin_2fa() -> None:
     app = FastAPI()
     app.include_router(admin_improve.router)
     c = TestClient(app)
-    assert c.get("/api/admin/improve/status").status_code in (401, 403)
-    assert c.post("/api/admin/improve/run-once").status_code in (401, 403)
-    assert c.post("/api/admin/improve/halt", json={"halted": True}).status_code in (401, 403)
+    assert c.get("/api/admin/improve/status").status_code == 401
+    assert c.post("/api/admin/improve/run-once").status_code == 401
+    assert c.post("/api/admin/improve/halt", json={"halted": True}).status_code == 401
 
 
 def test_status_reports_schedule_off_by_default(client, monkeypatch) -> None:

@@ -76,8 +76,8 @@ def test_unauthenticated_caller_is_refused():
     app = FastAPI()
     app.include_router(router)
     bare = TestClient(app, raise_server_exceptions=False)
-    assert bare.post("/api/ai-core/tasks", json={"kind": "platform_health_sweep"}).status_code in (401, 403)
-    assert bare.get("/api/ai-core/tasks").status_code in (401, 403)
+    assert bare.post("/api/ai-core/tasks", json={"kind": "platform_health_sweep"}).status_code == 401
+    assert bare.get("/api/ai-core/tasks").status_code == 401
 
 
 def test_unknown_task_kind_is_refused_by_the_allowlist():

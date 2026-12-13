@@ -36,7 +36,7 @@ def _client(role: str | None) -> TestClient:
 
 
 def test_requires_authentication():
-    assert _client(None).get("/api/ai/presence/signals").status_code in (401, 403)
+    assert _client(None).get("/api/ai/presence/signals").status_code == 401
 
 
 def test_refuses_a_role_below_the_single_constant():
