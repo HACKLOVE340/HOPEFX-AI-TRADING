@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "5ba1a787",
+  "head": "1a077030",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8415,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48913,
+      "assertions_in_citing_files": 48920,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8424,7 +8424,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1952,
+      "test_count": 1953,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -10464,14 +10464,14 @@
       "real_boundary": true,
       "source": "api/ml_anomaly.py:235",
       "status": "COVERED",
-      "test_count": 16,
+      "test_count": 17,
       "test_files": [
         "tests/unit/test_ai_model_chain_editor.py",
         "tests/unit/test_api_endpoint_doc_is_generated.py",
         "tests/unit/test_billing_routes_are_registered.py",
         "tests/unit/test_codeql_path_and_regex_hardening.py",
-        "tests/unit/test_configmaps_do_not_contradict_on_safety.py",
-        "tests/unit/test_core_config_store.py"
+        "tests/unit/test_config_load_on_read_only_root.py",
+        "tests/unit/test_configmaps_do_not_contradict_on_safety.py"
       ]
     },
     {
@@ -17810,7 +17810,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 48913,
+      "assertions_in_citing_files": 48920,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17819,7 +17819,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1953,
+      "test_count": 1954,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
