@@ -376,6 +376,17 @@ class PaperTestSignalRunner:
         if not (math.isfinite(quantity) and quantity > 0):
             return Decision(stamp, self.symbol, "refused", "risk sizing approved no quantity", direction)
 
+        # The platform's mandatory pre-trade gate (kill switch, halt, position
+        # state, daily loss, drawdown, CVaR, size caps) runs on the exact order
+        # about to be sent, after sizing and before the broker is asked.
+        from risk.pre_trade_gate import PreTradeGate
+
+        refusal = self._pre_trade_gate_refusal(
+            PreTradeGate(self.risk_manager), direction, quantity, price, stop_loss, take_profit
+        )
+        if refusal is not None:
+            return Decision(stamp, self.symbol, "refused", f"pre-trade gate refused: {refusal}", direction)
+
         order = self.broker.invoke_consistent(
             "place_order",
             self.symbol,
@@ -399,6 +410,32 @@ class PaperTestSignalRunner:
             fill_price=float(order.average_price),
             order_id=str(order.id),
         )
+
+    def _pre_trade_gate_refusal(
+        self, gate: Any, direction: str, quantity: float, price: float, stop_loss: float, take_profit: float
+    ) -> str | None:
+        """None when ``gate.check`` (a ``PreTradeGate``) passes; otherwise why it refused."""
+        from risk.pre_trade_gate import GateOrder, RiskManagerError, TradeBlockedError
+
+        gate_order = GateOrder(
+            symbol=self.symbol,
+            side=direction,
+            quantity=quantity,
+            # The bar close the broker was just marked at: the gate sizes the
+            # order's notional and loss-at-stop by it. The fill is the broker's.
+            price=price,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            strategy_id=TEST_SIGNAL_SOURCE,
+            metadata={"reference_price": price},
+        )
+        try:
+            gate.check(gate_order)
+        except TradeBlockedError as exc:
+            return f"{exc.reason_code}: {exc.detail}"
+        except RiskManagerError as exc:
+            return f"risk manager error: {exc}"
+        return None
 
     # ── reporting ───────────────────────────────────────────────────────────
 

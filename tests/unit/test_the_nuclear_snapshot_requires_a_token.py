@@ -65,9 +65,20 @@ def _token(role: str) -> str:
             "iat": now,
             "type": "access",
         },
-        _SECRET,
+        # Sign with the secret the route will verify against, read now. The
+        # setdefault above only fills an empty environment; when another test
+        # in the same process has already set a different secret, signing with
+        # the module constant made both valid-token tests read "Invalid token"
+        # depending on which files shared the shard.
+        _live_secret(),
         algorithm="HS256",
     )
+
+
+def _live_secret() -> str:
+    from auth.jwt import _get_secret
+
+    return _get_secret()
 
 
 def _client() -> TestClient:

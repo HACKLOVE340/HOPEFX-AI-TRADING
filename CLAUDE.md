@@ -2057,9 +2057,11 @@ position it opens carries model version `paper-test-signal:sma-cross`, and its s
 `evidence_of_edge: false`.
 
 `PaperTestSignalRunner(broker, risk_manager, symbol)` reuses existing parts only:
-`strategies/ma_crossover.MovingAverageCrossover` makes the signal, `RiskManager.assess_risk` and
+`strategies/ma_crossover.py::MovingAverageCrossover` makes the signal, `RiskManager.assess_risk` and
 `calculate_position_size` approve and size it (the same calls `core/signal_engine.py::_assess_risk_and_size`
-makes), and `PaperTradingBroker` fills it with a stop-loss and take-profit. One closed bar per `on_bar`: the
+makes), `risk/pre_trade_gate.py::PreTradeGate.check` then runs on the exact sized order (kill switch, halt,
+daily loss, drawdown, CVaR, size caps) and a refusal sends nothing, and `PaperTradingBroker` fills it with a
+stop-loss and take-profit. One closed bar per `on_bar`: the
 bar is refused unless every price is finite, positive and inside its own high/low; the broker is marked at the
 close (brackets checked); a cross the same way as the open position is a hold; an opposite cross closes in full
 and then opens the new side if risk approves. `partial_close(fraction)` and `close()` exist for the rest of
@@ -2079,7 +2081,7 @@ never present them as a result.
 Evidence: `tests/unit/test_paper_test_signal_lifecycle.py` (market data in, signal, risk refusal and approval,
 fill, position, marks moving unrealised P&L, partial close, opposite-cross reversal, balance = initial + realised
 history, restart through Redis with the next cross closing the restored position, the frozen-split refusal).
-The analytics test (`api/performance._personal_equity_and_trades` reads the same book) needs FastAPI and was
+The analytics test (`api/performance.py::_personal_equity_and_trades` reads the same book) needs FastAPI and was
 not run where this was written. **Not done:** no live market feed is wired to `on_bar` (the paper runner's
 FIXRouter path refuses dict orders through `RiskManagerGate` by design), and the shared signal engine is
 unchanged.

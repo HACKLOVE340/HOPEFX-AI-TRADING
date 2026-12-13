@@ -175,6 +175,24 @@ class _FakeRedis:
         return True
 
 
+@pytest.fixture(autouse=True)
+def _isolated_kill_switch(tmp_path, monkeypatch):
+    """The runner's pre-trade gate reads the process kill switch, and the halt
+    test trips it. Keep every activation in this test's own files and clear it
+    either side, so no flag lands in the repository and no test inherits one."""
+    monkeypatch.setenv("KILL_SWITCH_FLAG_FILE", str(tmp_path / "kill_switch.flag"))
+    try:
+        from kill_switch import kill_switch as ks
+    except Exception:  # the gate refuses on its own when it cannot import the switch
+        yield
+        return
+    monkeypatch.setattr(ks, "_flag_file", tmp_path / "kill_switch.flag")
+    monkeypatch.setattr(ks, "_state_file", tmp_path / "kill_switch.state.json")
+    ks.reset_for_testing()
+    yield
+    ks.reset_for_testing()
+
+
 def _bars(prices, start=None):
     from core.paper_test_signal import Bar
 
@@ -365,6 +383,28 @@ def test_a_halted_risk_manager_refuses_the_order():
     runner = _runner(broker, risk=risk)
     decisions = _run(runner, _bars(FALL + RISE))
     assert any(d.action == "refused" and "risk check refused" in d.reason for d in decisions)
+    assert SYMBOL not in broker.positions
+    assert broker.get_closed_trades() == []
+
+
+def test_the_pre_trade_gate_refuses_after_sizing_and_before_the_broker(monkeypatch):
+    """Risk approval and sizing are not the last word: the platform's
+    PreTradeGate checks the exact sized order, and its refusal sends nothing."""
+    from risk import pre_trade_gate
+
+    seen = []
+
+    def refuse(self, order):
+        seen.append((order.symbol, order.side, order.quantity, order.price, order.stop_loss))
+        raise pre_trade_gate.TradeBlockedError(reason_code="TEST_BLOCK", detail="gate said no")
+
+    monkeypatch.setattr(pre_trade_gate.PreTradeGate, "check", refuse)
+    broker = _broker()
+    runner = _runner(broker)
+    decisions = _run(runner, _bars(FALL + RISE))
+    refused = [d for d in decisions if d.action == "refused"]
+    assert refused and all("pre-trade gate refused: TEST_BLOCK" in d.reason for d in refused)
+    assert seen and all(sym == SYMBOL and qty > 0 and px > 0 and sl > 0 for sym, _side, qty, px, sl in seen)
     assert SYMBOL not in broker.positions
     assert broker.get_closed_trades() == []
 
