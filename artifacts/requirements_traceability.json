@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "aec73692",
+  "head": "de856ddb",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -9889,7 +9889,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49256,
+      "assertions_in_citing_files": 49260,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -9898,7 +9898,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1949,
+      "test_count": 1950,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -16293,7 +16293,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1285,
+      "assertions_in_citing_files": 1289,
       "cited_via": "path",
       "key": "route:GET /signal",
       "kind": "route",
@@ -16302,7 +16302,7 @@
       "real_boundary": true,
       "source": "api/nuclear_strategy.py:159",
       "status": "COVERED",
-      "test_count": 51,
+      "test_count": 52,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -16423,7 +16423,7 @@
       "real_boundary": true,
       "source": "api/health.py:1149",
       "status": "COVERED",
-      "test_count": 55,
+      "test_count": 56,
       "test_files": [
         "tests/unit/test_advanced_orders_report_custody.py",
         "tests/unit/test_alembic_url_with_percent_encoding.py",
@@ -18568,7 +18568,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49319,
+      "assertions_in_citing_files": 49323,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -18577,7 +18577,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1950,
+      "test_count": 1951,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -22092,7 +22092,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1721,
+      "assertions_in_citing_files": 1725,
       "cited_via": "path",
       "key": "route:POST /run",
       "kind": "route",
@@ -22101,7 +22101,7 @@
       "real_boundary": true,
       "source": "api/backtesting.py:614",
       "status": "COVERED",
-      "test_count": 78,
+      "test_count": 79,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
@@ -24201,7 +24201,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 735,
+      "test_count": 736,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
