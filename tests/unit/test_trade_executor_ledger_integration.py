@@ -210,17 +210,17 @@ class TestTradeExecutorLedgerOpen(_IsolatedLedgerDatabase):
 
             self.assertEqual(call1.kwargs["idempotency_key"], call2.kwargs["idempotency_key"])
 
-    def test_open_ledger_failure_does_not_raise(self) -> None:
-        """A ledger failure is logged but does not propagate."""
+    def test_open_ledger_failure_returns_unconfirmed(self) -> None:
+        """A failed atomic ledger write is visible to the caller and logged."""
+        from execution.trade_executor import AccountingState
+
         executor, _, _, _ = self._make_executor()
 
-        with patch("finance.ledger.LedgerService") as mock_ledger_cls:
-            mock_ledger = MagicMock()
-            mock_ledger_cls.return_value = mock_ledger
-            mock_ledger.create_transaction.side_effect = RuntimeError("DB down")
-
-            # Should not raise
-            executor._post_trade_to_ledger(
+        with (
+            patch("finance.fill_posting.record_fill_in_one_transaction", side_effect=RuntimeError("DB down")),
+            self.assertLogs("execution.trade_executor", level="ERROR") as captured,
+        ):
+            state, error = executor._post_trade_to_ledger(
                 order_ref="ord-fail",
                 account_id="acc-1",
                 symbol="BTCUSD",
@@ -230,6 +230,10 @@ class TestTradeExecutorLedgerOpen(_IsolatedLedgerDatabase):
                 commission=None,
                 entry_type="trade_open",
             )
+
+        self.assertEqual(state, AccountingState.UNCONFIRMED)
+        self.assertIn("DB down", error)
+        self.assertTrue(any("Ledger post FAILED" in line for line in captured.output))
 
 
 class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
@@ -348,16 +352,17 @@ class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
             call_args = mock_ledger.create_transaction.call_args
             self.assertEqual(call_args.kwargs["idempotency_key"], "trade_close:pos-3:1")
 
-    def test_close_ledger_failure_does_not_raise(self) -> None:
-        """A close ledger failure is logged but does not propagate."""
+    def test_close_ledger_failure_returns_unconfirmed(self) -> None:
+        """A failed close accounting write is reported without escaping."""
+        from execution.trade_executor import AccountingState
+
         executor = self._make_executor()
 
-        with patch("finance.ledger.LedgerService") as mock_ledger_cls:
-            mock_ledger = MagicMock()
-            mock_ledger_cls.return_value = mock_ledger
-            mock_ledger.create_transaction.side_effect = RuntimeError("DB down")
-
-            executor._post_trade_to_ledger(
+        with (
+            patch("finance.fill_posting.record_fill_in_one_transaction", side_effect=RuntimeError("DB down")),
+            self.assertLogs("execution.trade_executor", level="ERROR") as captured,
+        ):
+            state, error = executor._post_trade_to_ledger(
                 order_ref="pos-4",
                 account_id="acc-1",
                 symbol="BTCUSD",
@@ -368,6 +373,10 @@ class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
                 realized_pnl=100.0,
                 entry_type="trade_close",
             )
+
+        self.assertEqual(state, AccountingState.UNCONFIRMED)
+        self.assertIn("DB down", error)
+        self.assertTrue(any("Ledger post FAILED" in line for line in captured.output))
 
 
 class TestTradeExecutorLedgerDecimal(_IsolatedLedgerDatabase):
