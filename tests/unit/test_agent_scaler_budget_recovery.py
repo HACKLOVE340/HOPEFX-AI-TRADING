@@ -448,26 +448,25 @@ class TestBudgetModuleSharedStore(unittest.TestCase):
         mock_store.shared = True
         mock_store.reserve.return_value = (True, "reserved")
         budget.set_store(mock_store)
+        self.addCleanup(budget.set_store, None)
 
         result = budget.reserve("op-1", 1.0)
-        self.assertIsNotNone(result)
+        assert result is not None
+        assert result.token == "reserved"
+        assert result.operator == "op-1"
+        assert result.estimated_usd == 1.0
+        mock_store.reserve.assert_called_once()
 
-        # Cleanup
-        budget.set_store(None)
-
-    def test_reserve_fails_closed_without_shared_store(self) -> None:
-        """Without a shared store, reservation fails closed for deployed traffic."""
+    def test_dev_reservation_uses_local_counter_without_claiming_shared(self) -> None:
+        """A development reservation returns no distributed token without a shared store."""
         from ai.gateway import budget
 
         budget.set_store(None)
+        self.addCleanup(budget.set_store, None)
 
-        # In dev (no shared store), reserve still returns a reservation
-        # using the in-memory counter — but store_is_shared() is False
-        # so the caller knows the ceiling is NOT binding across workers.
-        self.assertFalse(budget.store_is_shared())
-
-        # Cleanup
-        budget.set_store(None)
+        assert budget.store_is_shared() is False
+        assert budget.reserve("local-only-test", 1.0) is None
+        assert budget.store_is_shared() is False
 
 
 if __name__ == "__main__":
