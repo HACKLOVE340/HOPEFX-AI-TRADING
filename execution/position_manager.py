@@ -416,6 +416,12 @@ class PositionManager:
         #: and the reconcile tick retries the restore before anything else.
         self._restore_incomplete = False
         self._restore_broker: Any = None
+        #: Symbols restored from Redis with no broker to reconcile against. A
+        #: close whose Redis AND marker writes both failed leaves no durable
+        #: record, so such a record may be a position the venue already closed.
+        #: They stay unresolved (new risk refused); a Redis re-write does not
+        #: clear them, only a restore that reconciles with the broker does.
+        self._unverified_restore: set[str] = set()
         self._unresolved_marker_path = (
             unresolved_marker_path or os.environ.get(UNRESOLVED_MARKER_ENV) or _DEFAULT_UNRESOLVED_MARKER
         )
@@ -792,6 +798,9 @@ class PositionManager:
         async with self._lock:
             if symbol not in self._unresolved_persistence:
                 return True
+            if symbol in self._unverified_restore:
+                # Re-writing memory to Redis proves nothing about the venue.
+                return False
             if self._redis_store is None or self._restore_incomplete:
                 # Memory is not a restored state yet: writing it would erase
                 # what Redis holds. The restore is retried first (retry_all).
@@ -1135,9 +1144,25 @@ class PositionManager:
                 # Moves the unreadable file aside and records these symbols in a
                 # fresh one, so a second restart does not start from nothing.
                 self._write_unresolved_marker({sym: self._marker_entry(sym) for sym in self._unresolved_persistence})
+            if broker is None:
+                for symbol, pos in parsed.items():
+                    self._unverified_restore.add(symbol)
+                    self._unresolved_persistence.setdefault(
+                        symbol,
+                        "restored from Redis with no broker to reconcile against; the venue may no longer hold it",
+                    )
+                    self._unresolved_snapshot.setdefault(symbol, pos.to_dict())
+            else:
+                self._unverified_restore.clear()
             for symbol, pos in parsed.items():
                 self._positions[symbol] = pos
                 _prom_positions_open_set(symbol, 1)
+            if broker is None and parsed:
+                logger.critical(
+                    "PositionManager: %s restored without a broker reconcile; new risk in them is refused until "
+                    "a restart reconciles against the broker",
+                    ", ".join(sorted(parsed)),
+                )
 
         logger.info(
             "PositionManager: restored %d position(s) (%d persisted, broker-reconciled=%s)",
