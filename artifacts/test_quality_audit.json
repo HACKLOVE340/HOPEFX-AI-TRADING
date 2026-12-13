@@ -46,7 +46,6 @@
   "tests/unit/test_alert_engine_extended.py": 1,
   "tests/unit/test_alertmanager_config.py": 1,
   "tests/unit/test_all_strategies_extended.py": 1,
-  "tests/unit/test_analysis_modules.py": 2,
   "tests/unit/test_anatomy_drilldown_join.py": 1,
   "tests/unit/test_anomaly_weighting.py": 1,
   "tests/unit/test_api.py": 1,
@@ -507,7 +506,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 758
+  "VACUOUS": 756
  },
  "findings": [
   {
@@ -689,24 +688,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_update_nonexistent_strategy_no_error(self, brain):",
    "test": "test_update_nonexistent_strategy_no_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1261,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_ts_exception_handled(self):",
-   "test": "test_add_trade_ts_exception_handled"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_analysis_modules.py",
-   "kind": "VACUOUS",
-   "line": 1269,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_trade_ofa_exception_handled(self):",
-   "test": "test_add_trade_ofa_exception_handled"
   },
   {
    "extra": {},
