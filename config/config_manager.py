@@ -9,6 +9,7 @@ Configuration Management System
 
 import base64
 import contextlib
+import errno
 import hashlib
 import json
 import logging
@@ -56,6 +57,8 @@ except ImportError:
     CRYPTO_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+_UNWRITABLE_ERRNOS = frozenset({errno.EROFS, errno.EACCES, errno.EPERM})
 
 
 class EncryptionManager:
@@ -391,7 +394,21 @@ class ConfigManager:
         path = self._config_file(env)
         if not path.exists():
             cfg = self._default_config(env)
-            self._write_config(cfg, path)
+            try:
+                self._write_config(cfg, path)
+            except OSError as exc:
+                # A read-only root filesystem (docker-compose runs the API with
+                # read_only: true) cannot hold the defaults. They are the same in
+                # memory, so loading goes on; an explicit save_config still raises.
+                if exc.errno not in _UNWRITABLE_ERRNOS:
+                    raise
+                logger.warning(
+                    "Default config for %s not persisted: %s is not writable (%s). "
+                    "Using the defaults in memory.",
+                    env,
+                    path,
+                    exc.strerror or exc,
+                )
         else:
             cfg = self._read_config(path)
         self.config = cfg

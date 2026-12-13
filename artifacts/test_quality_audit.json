@@ -1,5 +1,5 @@
 {
- "audited_files": 2271,
+ "audited_files": 2272,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -124,6 +124,7 @@
   "tests/unit/test_compliance_coverage_ext.py": 4,
   "tests/unit/test_compliance_full.py": 2,
   "tests/unit/test_config.py": 1,
+  "tests/unit/test_config_load_on_read_only_root.py": 1,
   "tests/unit/test_configmaps_do_not_contradict_on_safety.py": 1,
   "tests/unit/test_connect_to_life_supervisor.py": 6,
   "tests/unit/test_connector_hub.py": 3,
@@ -530,7 +531,7 @@
   "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
-  "TAUTOLOGY": 98,
+  "TAUTOLOGY": 99,
   "VACUOUS": 827
  },
  "findings": [
@@ -9269,6 +9270,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_config_load_on_read_only_root.py",
+   "kind": "TAUTOLOGY",
+   "line": 67,
+   "note": "the whole test is one existence check: it passes for an empty or wrong file",
+   "snippet": "assert (tmp_path / 'config.production.json').exists()",
+   "test": "test_a_writable_directory_still_gets_the_default_file"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_coverage_boost_ml2.py",
    "kind": "TAUTOLOGY",
    "line": 327,
@@ -16585,5 +16595,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38239
+ "test_functions": 38243
 }
