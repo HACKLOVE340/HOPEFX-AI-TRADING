@@ -2,7 +2,7 @@
  "audited_files": 2271,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
-  "tests/e2e/test_dashboard_realtime.py": 21,
+  "tests/e2e/test_dashboard_realtime.py": 16,
   "tests/e2e/test_e2e_wiring.py": 3,
   "tests/e2e/test_full_pipeline_wiring.py": 2,
   "tests/e2e/test_websocket_e2e.py": 1,
@@ -523,50 +523,14 @@
  "counts": {
   "MOCK-ONLY": 290,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 110,
+  "RANGE-OK-4XX": 109,
   "RANGE-OK-5XX": 45,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 808
+  "VACUOUS": 804
  },
  "findings": [
-  {
-   "extra": {},
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "VACUOUS",
-   "line": 132,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_ws_live_sends_heartbeat(self, ws_client):",
-   "test": "test_ws_live_sends_heartbeat"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "VACUOUS",
-   "line": 152,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_ws_live_auth_with_valid_jwt(self, ws_client):",
-   "test": "test_ws_live_auth_with_valid_jwt"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "VACUOUS",
-   "line": 190,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_ws_live_subscribe_to_prices_channel(self, ws_client):",
-   "test": "test_ws_live_subscribe_to_prices_channel"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "VACUOUS",
-   "line": 229,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_ws_live_ping_receives_response(self, ws_client):",
-   "test": "test_ws_live_ping_receives_response"
-  },
   {
    "extra": {},
    "file": "tests/e2e/test_e2e_wiring.py",
@@ -7906,7 +7870,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 100,
+   "line": 91,
    "note": "passing on [503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 503)",
    "test": "test_status_page"
@@ -7923,7 +7887,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 104,
+   "line": 95,
    "note": "passing on [503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 503)",
    "test": "test_health_page_returns_json"
@@ -7941,7 +7905,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 109,
+   "line": 100,
    "note": "passing on [404, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 404, 503)",
    "test": "test_health_components_endpoint"
@@ -7960,7 +7924,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 372,
+   "line": 341,
    "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 503, 500)",
    "test": "test_positions_api_returns_list"
@@ -7979,7 +7943,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 383,
+   "line": 352,
    "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 503, 500)",
    "test": "test_risk_metrics_api_returns_dict"
@@ -7998,7 +7962,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 395,
+   "line": 364,
    "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 503, 500)",
    "test": "test_account_metrics_api_returns_dict"
@@ -8017,7 +7981,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 407,
+   "line": 376,
    "note": "passing on [500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 503, 500)",
    "test": "test_signals_api_returns_list_or_dict"
@@ -8038,7 +8002,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 422,
+   "line": 391,
    "note": "passing on [403, 404, 500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 403, 404, 503, 500)",
    "test": "test_alerts_list_endpoint"
@@ -8059,7 +8023,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 430,
+   "line": 399,
    "note": "passing on [403, 404, 500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 403, 404, 503, 500)",
    "test": "test_alerts_active_endpoint"
@@ -8080,7 +8044,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 448,
+   "line": 417,
    "note": "passing on [400, 403, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 201, 400, 403, 422, 503)",
    "test": "test_create_price_alert"
@@ -8100,7 +8064,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-5XX",
-   "line": 456,
+   "line": 425,
    "note": "passing on [404, 500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 404, 503, 500)",
    "test": "test_signals_alerts_endpoint"
@@ -14381,7 +14345,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-4XX",
-   "line": 84,
+   "line": 75,
    "note": "passing on [404]",
    "snippet": "r.status_code in (200, 404)",
    "test": "test_stream_dashboard_page"
@@ -14396,7 +14360,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-4XX",
-   "line": 88,
+   "line": 79,
    "note": "passing on [404]",
    "snippet": "r.status_code in (200, 404)",
    "test": "test_paper_trading_page"
@@ -14411,7 +14375,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-4XX",
-   "line": 92,
+   "line": 83,
    "note": "passing on [404]",
    "snippet": "r.status_code in (200, 404)",
    "test": "test_pricing_page"
@@ -14427,25 +14391,10 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-4XX",
-   "line": 96,
+   "line": 87,
    "note": "passing on [404]",
    "snippet": "r.status_code in (200, 302, 404)",
    "test": "test_admin_dashboard_page"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     200,
-     404
-    ]
-   },
-   "file": "tests/e2e/test_dashboard_realtime.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 252,
-   "note": "passing on [404]",
-   "snippet": "r.status_code in (200, 404)",
-   "test": "test_ws_live_stats_endpoint"
   },
   {
    "extra": {
@@ -14458,7 +14407,7 @@
    },
    "file": "tests/e2e/test_dashboard_realtime.py",
    "kind": "RANGE-OK-4XX",
-   "line": 434,
+   "line": 403,
    "note": "passing on [401, 403, 422]",
    "snippet": "r.status_code in (401, 403, 422)",
    "test": "test_create_alert_requires_auth"

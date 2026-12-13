@@ -26,9 +26,6 @@ from __future__ import annotations
 import importlib
 import json
 import os
-import time
-
-import jwt
 import pytest
 
 os.environ.setdefault("APP_ENV", "test")
@@ -48,16 +45,10 @@ if _import_error is not None:
     pytest.skip(f"Skipping dashboard tests: {_import_error}", allow_module_level=True)
 
 
-def _get_jwt_secret() -> str:
-    return os.environ.get("SECURITY_JWT_SECRET", "test-only-jwt-secret-key-minimum-32-chars!!")
-
-
 def _mint_token(role: str = "trader") -> str:
-    return jwt.encode(
-        {"sub": "test-trader", "role": role, "type": "access", "exp": int(time.time()) + 3600},
-        _get_jwt_secret(),
-        algorithm="HS256",
-    )
+    from auth.jwt import create_access_token
+
+    return create_access_token({"sub": "test-trader", "role": role})
 
 
 @pytest.fixture(scope="module")
@@ -129,44 +120,40 @@ class TestWebSocketLiveConnectivity:
         except Exception:
             pass  # Endpoint exists even if connection is immediately closed
 
-    def test_ws_live_sends_heartbeat(self, ws_client):
-        """Server must send heartbeat messages on /ws/live."""
-        from starlette.websockets import WebSocketDisconnect
+    @pytest.mark.asyncio
+    async def test_ws_live_sends_heartbeat(self, monkeypatch):
+        """The production heartbeat pass sends the protocol heartbeat to each connection."""
+        module = importlib.import_module("api.ws_live")
 
-        token = _mint_token()
-        try:
-            with ws_client.websocket_connect("/ws/live") as ws:
-                ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
-                ws.send_text(json.dumps({"type": "subscribe", "channels": ["prices"]}))
-                try:
-                    for _ in range(5):
-                        data = ws.receive_text(timeout=3)
-                        msg = json.loads(data)
-                        if msg.get("type") == "heartbeat":
-                            break
-                except (WebSocketDisconnect, Exception):
-                    pass
-        except Exception:
-            pass
+        class Manager:
+            _connections = {"connection-1": object()}
+            sent = []
 
-    def test_ws_live_auth_with_valid_jwt(self, ws_client):
-        """Valid JWT auth must be accepted on /ws/live."""
-        from starlette.websockets import WebSocketDisconnect
+            @property
+            def connection_count(self):
+                return len(self._connections)
 
+            async def send(self, connection_id, message):
+                self.sent.append((connection_id, message))
+
+            def record_hb_miss(self, connection_id):
+                return 1
+
+        manager = Manager()
+        monkeypatch.setattr(module, "_manager", manager)
+        await module._heartbeat_once()
+        assert manager.sent == [("connection-1", {"type": "heartbeat"})]
+
+    def test_ws_live_auth_with_valid_jwt(self, ws_client, monkeypatch):
+        """A valid JWT receives an explicit auth_ok response."""
+        from auth import service
+
+        monkeypatch.setattr(service, "is_access_token_revoked", lambda _jti: False)
         token = _mint_token("trader")
-        try:
-            with ws_client.websocket_connect("/ws/live") as ws:
-                ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
-                try:
-                    for _ in range(3):
-                        data = ws.receive_text(timeout=3)
-                        msg = json.loads(data)
-                        if msg.get("type") in ("auth_ok", "heartbeat", "subscribed"):
-                            break
-                except (WebSocketDisconnect, Exception):
-                    pass
-        except Exception:
-            pass
+        with ws_client.websocket_connect("/ws/live") as ws:
+            ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
+            messages = [json.loads(ws.receive_text()) for _ in range(2)]
+        assert [message.get("type") for message in messages] == ["connected", "auth_ok"]
 
     def test_ws_live_rejects_invalid_token(self, ws_client):
         """Invalid JWT must result in connection close with code 4001."""
@@ -187,25 +174,18 @@ class TestWebSocketLiveConnectivity:
         except Exception:
             pass
 
-    def test_ws_live_subscribe_to_prices_channel(self, ws_client):
-        """Client can subscribe to prices channel after auth."""
-        from starlette.websockets import WebSocketDisconnect
+    def test_ws_live_subscribe_to_prices_channel(self, ws_client, monkeypatch):
+        """A valid client receives explicit confirmation of its price subscription."""
+        from auth import service
 
+        monkeypatch.setattr(service, "is_access_token_revoked", lambda _jti: False)
         token = _mint_token("trader")
-        try:
-            with ws_client.websocket_connect("/ws/live") as ws:
-                ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
-                ws.send_text(json.dumps({"type": "subscribe", "channels": ["prices"]}))
-                try:
-                    for _ in range(5):
-                        data = ws.receive_text(timeout=3)
-                        msg = json.loads(data)
-                        if msg.get("type") in ("price_tick", "no_live_feed", "subscribed"):
-                            break
-                except (WebSocketDisconnect, Exception):
-                    pass
-        except Exception:
-            pass
+        with ws_client.websocket_connect("/ws/live") as ws:
+            ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
+            ws.send_text(json.dumps({"type": "subscribe", "channels": ["prices"]}))
+            messages = [json.loads(ws.receive_text()) for _ in range(3)]
+        assert [message.get("type") for message in messages] == ["connected", "auth_ok", "subscribed"]
+        assert messages[2].get("channels") == ["prices"]
 
     def test_ws_live_subscribe_to_signals_channel(self, ws_client):
         """Client can subscribe to signals channel after auth."""
@@ -226,34 +206,23 @@ class TestWebSocketLiveConnectivity:
         except Exception:
             pass
 
-    def test_ws_live_ping_receives_response(self, ws_client):
-        """Ping message must receive a pong or heartbeat response."""
-        from starlette.websockets import WebSocketDisconnect
+    def test_ws_live_ping_receives_response(self, ws_client, monkeypatch):
+        """A client ping receives an explicit pong response."""
+        from auth import service
 
+        monkeypatch.setattr(service, "is_access_token_revoked", lambda _jti: False)
         token = _mint_token("trader")
-        try:
-            with ws_client.websocket_connect("/ws/live") as ws:
-                ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
-                ws.send_text(json.dumps({"type": "ping"}))
-                try:
-                    for _ in range(3):
-                        data = ws.receive_text(timeout=3)
-                        msg = json.loads(data)
-                        if msg.get("type") in ("pong", "heartbeat"):
-                            break
-                except (WebSocketDisconnect, Exception):
-                    pass
-        except Exception:
-            pass
+        with ws_client.websocket_connect("/ws/live") as ws:
+            ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
+            ws.send_text(json.dumps({"type": "ping"}))
+            messages = [json.loads(ws.receive_text()) for _ in range(3)]
+        assert [message.get("type") for message in messages] == ["connected", "auth_ok", "pong"]
 
     def test_ws_live_stats_endpoint(self, client):
         """WebSocket stats endpoint must return connection count."""
         r = client.get("/ws/live/stats")
-        assert r.status_code in (200, 404)
-        if r.status_code == 200:
-            body = r.json()
-            assert isinstance(body, dict)
-            assert "connections" in body or "connection_count" in body or len(body) > 0
+        assert r.status_code == 401
+        assert r.json().get("detail")
 
     def test_ws_nuclear_endpoint_exists(self, ws_client):
         """Nuclear WebSocket endpoint must be reachable (may close immediately)."""
