@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -661,6 +662,7 @@ class TestClearStateOSError:
         """OSError during unlink is swallowed."""
         orch = _make_orch(tmp_path)
         orch._persist_state()
+        caplog.clear()  # construction and persist log at INFO; only the unlink failure is under test
         # Make the file read-only so unlink fails on some systems,
         # or just patch Path.unlink to raise OSError
         with (
@@ -670,7 +672,7 @@ class TestClearStateOSError:
             assert orch._clear_state() is None  # should not raise
         # The file the unlink could not remove is still there, and the failure is logged.
         assert orch._state_file.exists()
-        assert [r.getMessage() for r in caplog.records] == [
+        assert [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING] == [
             "RiskOrchestrator: could not clear state file: permission denied"
         ]
 

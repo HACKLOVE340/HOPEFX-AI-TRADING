@@ -179,6 +179,7 @@ class TestEventBus:
 
     def test_redis_stream_bus_uses_dedicated_listener_not_callback_subscribe(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class StreamBus:
             async def subscribe(self, *channels):
@@ -217,6 +218,7 @@ class TestEventBus:
 
     def test_set_event_bus_subscribe_error(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class BrokenBus:
             def subscribe(self, *a, **kw):
@@ -282,6 +284,7 @@ class TestCreateRouter:
 class TestCheckBrokerCod:
     def test_no_broker_available(self, monkeypatch, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
         _no_broker_anywhere(monkeypatch)
 
         async def _run():
@@ -294,6 +297,7 @@ class TestCheckBrokerCod:
 
     def test_broker_with_cod_check(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
         checks = []
 
         class FakeBroker:
@@ -324,6 +328,7 @@ class TestCheckBrokerCod:
 
     def test_broker_without_cod_check(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "OANDABroker"
@@ -353,6 +358,7 @@ class TestCheckBrokerCod:
 class TestBrokerCancelAll:
     def test_no_broker_skips(self, monkeypatch, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
         _no_broker_anywhere(monkeypatch)
         with caplog.at_level(logging.WARNING, logger="kill_switch"):
             ks._broker_cancel_all("test")  # should not raise
@@ -387,6 +393,7 @@ class TestBrokerCancelAll:
 
     def test_broker_no_cancel_method(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "NoCancelBroker"
@@ -414,6 +421,7 @@ class TestBrokerCancelAll:
 class TestCheckBrokerCodFallbacks:
     def test_via_smart_router(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "RouterBroker"
@@ -447,6 +455,7 @@ class TestCheckBrokerCodFallbacks:
 
     def test_broker_cod_raises_non_fatal(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "ErrorBroker"
@@ -480,6 +489,7 @@ class TestCheckBrokerCodFallbacks:
 class TestBrokerCancelAllAsync:
     def test_async_cancel_no_running_loop(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
         awaited = []
 
         async def _async_cancel():
@@ -511,6 +521,7 @@ class TestBrokerCancelAllAsync:
 
     def test_broker_cancel_exception_swallowed(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "ExcBroker"
