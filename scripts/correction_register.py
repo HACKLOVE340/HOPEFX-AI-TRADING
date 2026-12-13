@@ -4360,10 +4360,13 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     runnable = int(record.get("total", 0)) - len(record.get("needs_args") or [])
     failed = record.get("failed") or []
     if failed:
-        return PARTIAL, (
-            f"the sweep is no longer unobserved: {runnable} runnable gates were executed and "
-            f"{len(failed)} remain red ({', '.join(failed)}), recorded {record.get('generated_at', '?')}. "
-            "Their failures are retained as measured results rather than treated as an unknown outcome."
+        # A red gate is OPEN, not PARTIAL: the gates are the repository's own
+        # definition of done, and a measured failure is still a failure.
+        return OPEN, (
+            f"{len(failed)} of {runnable} runnable gate(s) fail: {', '.join(failed)} "
+            f"(sweep recorded {record.get('generated_at', '?')}). The gates are the "
+            f"repository's own definition of done, so this is reported rather than "
+            f"waived."
         )
     return FIXED, (
         f"all {runnable} runnable gate(s) pass, recorded {record.get('generated_at', '?')} "

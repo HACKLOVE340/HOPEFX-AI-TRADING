@@ -84,13 +84,40 @@ def test_the_pytest_subprocess_cannot_reach_the_machines_redis(monkeypatch):
 
 @pytest.mark.parametrize("ambient", ["redis://localhost:6379/0", None])
 def test_the_paper_close_answer_does_not_depend_on_ambient_redis(monkeypatch, ambient):
-    """On the in-memory path the test passes; the Redis-backed half is still OPEN."""
+    """Same answer with and without a Redis on the machine.
+
+    The paper broker now restores positions from Redis in recorded open-time
+    order (`brokers/paper_trading.py::_open_order_key`), so the close order no
+    longer depends on the backend and the probe reads FIXED on every machine.
+    """
     cr = _register()
     _cache(cr)
     if ambient:
         monkeypatch.setenv("REDIS_URL", ambient)
     else:
         monkeypatch.delenv("REDIS_URL", raising=False)
+    nodes = cr._TIP_UNIT_FAILURES
+    out = f"FAILED {nodes[0]} - KeyError\nPASSED {nodes[1]}\n"
+    monkeypatch.setattr(cr.subprocess, "run", _fake_run(out, 1, []))
+    status, evidence = _paper_finding(cr).measure()
+    assert status == cr.FIXED, evidence
+    assert "no longer depends on the backend" in evidence
+
+
+def test_the_paper_close_probe_still_reads_open_without_the_ordered_restore(monkeypatch):
+    """Remove the open-time restore and the Redis-backed half is OPEN again."""
+    cr = _register()
+    _cache(cr)
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    real_code = cr._code
+
+    def code(rel):
+        text = real_code(rel)
+        if rel == "brokers/paper_trading.py":
+            text = text.replace('sorted(state.get("positions", []), key=_open_order_key)', 'state.get("positions", [])')
+        return text
+
+    monkeypatch.setattr(cr, "_code", code)
     nodes = cr._TIP_UNIT_FAILURES
     out = f"FAILED {nodes[0]} - KeyError\nPASSED {nodes[1]}\n"
     monkeypatch.setattr(cr.subprocess, "run", _fake_run(out, 1, []))
