@@ -399,3 +399,40 @@ class TestTheABRecordsTheSeries:
         assert all(np.isfinite(series["fwd_return"])) and all(0.0 <= p <= 1.0 for p in series["ml_proba"])
         ml_pred = (np.asarray(series["ml_proba"]) >= 0.5).astype(int)
         assert float(np.mean(ml_pred == np.asarray(series["y"]))) == pytest.approx(report["ml"]["accuracy"], abs=1e-4)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The cost stress (owner decision 2026-12-12): always reported, never gated
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+class TestTheCostStressIsReportedNotGated:
+    def test_the_stress_cost_is_six_bps(self) -> None:
+        from ml.trade_costs import STRESS_COST_BPS
+
+        assert STRESS_COST_BPS == 6.0
+
+    def test_a_model_profitable_at_the_measured_cost_but_not_at_six_bps(self) -> None:
+        """Moves sized so the edge survives 4.1 bps and not 6 bps."""
+        series = _series(ml_accuracy=0.70, move=0.00145, seed=6)
+        assert _edge(series, cost_bps=4.1)["passed"] is True
+        stress = gate_m._cost_stress(_report(series), 4.1, block=BLOCK)
+        assert stress["cost_bps"] == 6.0
+        assert stress["profitable"] is False, stress
+        assert "NOT profitable" in stress["line"] and "not gated" in stress["line"]
+
+    def test_the_stress_never_charges_less_than_the_gate(self) -> None:
+        stress = gate_m._cost_stress(_report(_series(ml_accuracy=0.70, seed=6)), 9.0, block=BLOCK)
+        assert stress["cost_bps"] == 9.0
+
+    def test_an_unmeasurable_series_reports_unmeasured(self) -> None:
+        stress = gate_m._cost_stress(_report(None), 4.1, block=BLOCK)
+        assert stress["profitable"] is None and "Unmeasured" in stress["line"]
+
+    def test_the_whole_gate_prints_the_stress_and_still_passes(self, run_main, capsys) -> None:
+        cost = gate_m._measured_cost_bps()
+        report = _full_report(_series(ml_accuracy=0.70, move=0.00145, seed=6), cost)
+        code = run_main(report)
+        out = capsys.readouterr().out
+        assert code == 0, out
+        assert "cost stress at 6.00 bps" in out and "NOT profitable" in out

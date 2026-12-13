@@ -76,8 +76,8 @@ class ModelTree:
         trades = [
             {
                 "id": f"t-{i}",
-                "raw_return": (0.001252 if i % 2 else -0.000748),
-                "cost_return": 0.0001,
+                "raw_return": (0.001652 if i % 2 else -0.000348),
+                "cost_return": 0.0005,
                 "net_return": (0.001152 if i % 2 else -0.000848),
             }
             for i in range(2016)

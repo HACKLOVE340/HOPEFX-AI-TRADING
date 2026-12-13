@@ -108,8 +108,8 @@ class TestSymbolBundleLookup(unittest.TestCase):
                             "trades": [
                                 {
                                     "id": str(index),
-                                    "raw_return": 0.00125 if index % 2 else -0.00075,
-                                    "cost_return": 0.0001,
+                                    "raw_return": 0.00165 if index % 2 else -0.00035,
+                                    "cost_return": 0.0005,
                                     "net_return": 0.00115 if index % 2 else -0.00085,
                                 }
                                 for index in range(700)

@@ -23,6 +23,12 @@
 | G13. Monitoring/operational handoff | Alerts for stale data, readiness, provider/model errors, queue lag and rejected actions; owner/runbooks defined and alerts exercised. | **OPEN** | No monitoring/runtime drill. |
 | G14. Security/dependency triage | Review npm findings and backend security/release configuration; document remediations and residual exposure. | **OPEN** | npm reported 20 audit findings (2 low, 18 moderate); triage not completed. |
 
+## Model cost rule (2026-12-12, proposed ADRs 0075 and 0076)
+
+Gate M and Gate D charge every trade at least the cost the paper broker measured: **4.1 bps** per trade, fill against mid (`ml/saved_models/paper_evidence.json`, read through `ml/trade_costs.py`). That figure comes from the paper simulator's slippage model, not a real venue; real fills may cost more.
+
+Both gates also always compute and print the model's result at a **6 bps stress cost** (`ml.trade_costs.STRESS_COST_BPS`). The stress figure never changes a gate's verdict. **Before a model is considered for live trading it must also stay profitable at 6 bps.** This rule is recorded here only; it is not wired into any live-trading control, and live trading stays disabled.
+
 ## Release rule
 
 Release is **NO-GO** until G0–G14 have appropriate evidence and every P0 blocker in `blocker-ledger.md` is closed. Infrastructure-only gates remain blocked/owner action required, not fabricated as complete. Keep live execution disabled. No PR, merge to `main`, staging deployment or billed workflow is part of this work.

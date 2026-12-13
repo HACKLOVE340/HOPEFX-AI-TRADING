@@ -302,19 +302,11 @@ ECONOMIC_BASELINES = ("always_long", "rule")
 def _measured_cost_bps(path: str | Path = COST_EVIDENCE_PATH) -> float | None:
     """The per-trade cost the paper broker measured, in bps, or ``None``.
 
-    ``None`` is no measurement: a missing file, unreadable JSON, a missing,
-    non-numeric, non-finite or non-positive value. It is never zero.
+    One definition, shared with Gate D: ``ml.trade_costs.measured_cost_bps``.
     """
-    try:
-        data = json.loads(Path(path).read_text())
-    except (OSError, ValueError):
-        return None
-    summary = data.get("summary") if isinstance(data, dict) else None
-    raw = summary.get("measured_cost_bps_per_trade") if isinstance(summary, dict) else None
-    if isinstance(raw, bool) or not isinstance(raw, int | float):
-        return None
-    value = float(raw)
-    return value if math.isfinite(value) and value > 0.0 else None
+    from ml.trade_costs import measured_cost_bps
+
+    return measured_cost_bps(path)
 
 
 def _resolve_cost_bps(env_value: str, measured: float | None) -> tuple[float | None, str | None]:
@@ -507,6 +499,39 @@ def _edge_check(
     return out
 
 
+def _cost_stress(report: dict[str, object], cost_bps: float, *, block: int) -> dict[str, object]:
+    """The ML's economics at the stress cost, always computed, never gated.
+
+    ``ml.trade_costs.STRESS_COST_BPS`` (6 bps) or the charged cost if higher.
+    Before a model is considered for live trading it must also stay profitable
+    here (docs/production/release-gates.md); that rule is recorded, not wired.
+    """
+    from ml.trade_costs import STRESS_COST_BPS
+
+    stress_bps = max(float(STRESS_COST_BPS), float(cost_bps))
+    edge = _edge_check(report, stress_bps, block=block)
+    ml = (edge.get("economics") or {}).get("ml")  # type: ignore[union-attr]
+    if not isinstance(ml, dict):
+        reason = "; ".join(str(f) for f in edge.get("failures") or []) or "no economics computed"  # type: ignore[union-attr]
+        return {
+            "cost_bps": stress_bps,
+            "profitable": None,
+            "line": f"Gate M — cost stress at {stress_bps:.2f} bps: Unmeasured — {reason} (reported, not gated)",
+        }
+    profitable = ml["mean_return"] > 0.0
+    return {
+        "cost_bps": stress_bps,
+        "mean_return": ml["mean_return"],
+        "sharpe": ml["sharpe"],
+        "profitable": profitable,
+        "line": (
+            f"Gate M — cost stress at {stress_bps:.2f} bps: ML net mean {ml['mean_return']:+.6f}, "
+            f"Sharpe {ml['sharpe']:.3f} — {'profitable' if profitable else 'NOT profitable'} "
+            "(reported, not gated; live consideration also needs a profit here)"
+        ),
+    }
+
+
 def _real_edge_failures(edge: dict[str, object], luck: dict[str, object] | None) -> list[str]:
     """The edge requirement's failures, with the luck-check ALWAYS required.
 
@@ -646,6 +671,9 @@ def main() -> int:
     edge = _edge_check(report, cost_bps, block=edge_block)
     report["edge_check"] = edge
     failures = failures + _real_edge_failures(edge, luck)
+    stress = _cost_stress(report, cost_bps, block=edge_block)
+    report["cost_stress"] = stress
+    print(stress["line"])
     acc_view = edge.get("accuracy") if isinstance(edge.get("accuracy"), dict) else {}
     econ_view = edge.get("economics") if isinstance(edge.get("economics"), dict) else {}
     print(

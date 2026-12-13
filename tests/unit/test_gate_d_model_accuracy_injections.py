@@ -114,6 +114,9 @@ def mirror(tmp_path: Path) -> Path:
         if "from ml." in source or "import ml." in source:
             continue
         shutil.copy2(module, root / "ml" / module.name)
+    # Gate D charges the cost the paper broker measured (ml/trade_costs.py), so
+    # the mirror carries the real, small evidence file that records it.
+    shutil.copy2(ML_DIR / "saved_models" / "paper_evidence.json", saved / "paper_evidence.json")
     # The real ml/__init__.py pulls in the whole ML stack; the gate only needs
     # the package to be importable.
     (root / "ml" / "__init__.py").write_text("", encoding="utf-8")
@@ -144,8 +147,8 @@ def mirror(tmp_path: Path) -> Path:
                         "trades": [
                             {
                                 "id": f"t-{i}",
-                                "raw_return": 0.001252 if i % 2 else -0.000748,
-                                "cost_return": 0.0001,
+                                "raw_return": 0.001652 if i % 2 else -0.000348,
+                                "cost_return": 0.0005,
                                 "net_return": 0.001152 if i % 2 else -0.000848,
                             }
                             for i in range(2016)
