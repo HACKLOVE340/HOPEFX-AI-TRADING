@@ -24,19 +24,20 @@ class TestBacktestEngine(unittest.TestCase):
 
         # Create sample data
         dates = pd.date_range("2023-01-01", periods=252)
+        rng = np.random.default_rng(42)
         self.data = pd.DataFrame(
             {
-                "open": 100 + np.random.randn(252).cumsum(),
-                "high": 102 + np.random.randn(252).cumsum(),
-                "low": 98 + np.random.randn(252).cumsum(),
-                "close": 100 + np.random.randn(252).cumsum(),
-                "volume": np.random.randint(1000000, 5000000, 252),
+                "open": 100 + rng.standard_normal(252).cumsum(),
+                "high": 102 + rng.standard_normal(252).cumsum(),
+                "low": 98 + rng.standard_normal(252).cumsum(),
+                "close": 100 + rng.standard_normal(252).cumsum(),
+                "volume": rng.integers(1000000, 5000000, 252),
             },
             index=dates,
         )
 
-        # Create simple signals
-        self.signals = pd.Series(np.random.choice([-1, 0, 1], 252), index=dates)
+        # Create deterministic simple signals
+        self.signals = pd.Series(rng.choice([-1, 0, 1], 252), index=dates)
 
     def test_initialization(self):
         """Test engine initialization"""
@@ -48,32 +49,29 @@ class TestBacktestEngine(unittest.TestCase):
         """Test backtest execution"""
         results = self.engine.run_backtest(self.data, self.signals)
 
-        self.assertIsNotNone(results)
-        self.assertGreaterEqual(len(self.engine.equity_curve), 252)
+        assert results is not None
+        assert len(self.engine.equity_curve) >= 252
 
     def test_return_calculation(self):
         """Test return calculation"""
         results = self.engine.run_backtest(self.data, self.signals)
 
         # Return should be between -1 and 10 (reasonable range)
-        self.assertGreater(results.total_return, -1)
-        self.assertLess(results.total_return, 10)
+        assert -1 < results.total_return < 10
 
     def test_sharpe_ratio(self):
         """Test Sharpe ratio calculation"""
         results = self.engine.run_backtest(self.data, self.signals)
 
         # Sharpe ratio should be finite
-        self.assertFalse(np.isnan(results.sharpe_ratio))
-        self.assertFalse(np.isinf(results.sharpe_ratio))
+        assert np.isfinite(results.sharpe_ratio)
 
     def test_max_drawdown(self):
         """Test maximum drawdown calculation"""
         results = self.engine.run_backtest(self.data, self.signals)
 
         # Max drawdown should be between 0 and -1
-        self.assertLessEqual(results.max_drawdown, 0)
-        self.assertGreaterEqual(results.max_drawdown, -1)
+        assert -1 <= results.max_drawdown <= 0
 
     def test_win_rate(self):
         """Test win rate calculation"""
@@ -81,19 +79,17 @@ class TestBacktestEngine(unittest.TestCase):
 
         if results.total_trades > 0:
             # Win rate should be between 0 and 1
-            self.assertGreaterEqual(results.win_rate, 0)
-            self.assertLessEqual(results.win_rate, 1)
+            assert 0 <= results.win_rate <= 1
+        else:
+            assert results.win_rate == 0
 
     def test_monte_carlo_analysis(self):
         """Test Monte Carlo analysis"""
         self.engine.run_backtest(self.data, self.signals)
         mc_results = self.engine.monte_carlo_analysis()
 
-        if self.engine.trades:
-            self.assertIn("mean_return", mc_results)
-            self.assertIn("std_return", mc_results)
-            self.assertIn("percentile_5", mc_results)
-            self.assertIn("percentile_95", mc_results)
+        assert self.engine.trades
+        assert {"mean_return", "std_return", "percentile_5", "percentile_95"} <= mc_results.keys()
 
 
 class TestTradeExecution(unittest.TestCase):
