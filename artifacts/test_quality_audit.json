@@ -3,7 +3,6 @@
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 11,
   "tests/e2e/test_dashboard_realtime.py": 8,
-  "tests/e2e/test_full_pipeline_wiring.py": 2,
   "tests/e2e/test_websocket_e2e.py": 1,
   "tests/integration/test_api.py": 7,
   "tests/integration/test_api_db_flow.py": 1,
@@ -21,9 +20,8 @@
   "tests/integration/test_rebalancer_routes.py": 4,
   "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py": 1,
   "tests/integration/test_support_desk_end_to_end.py": 1,
-  "tests/system/test_connect_to_life.py": 6,
+  "tests/system/test_connect_to_life.py": 1,
   "tests/system/test_core_system.py": 7,
-  "tests/system/test_deployment_gates.py": 5,
   "tests/system/test_docker_smoke.py": 3,
   "tests/system/test_env_consistency.py": 3,
   "tests/system/test_production_wiring.py": 4,
@@ -504,34 +502,16 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 293,
+  "MOCK-ONLY": 291,
   "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 788
+  "VACUOUS": 778
  },
  "findings": [
-  {
-   "extra": {},
-   "file": "tests/e2e/test_full_pipeline_wiring.py",
-   "kind": "VACUOUS",
-   "line": 476,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_prop_enforcer_passes_within_limits(tmp_path):",
-   "test": "test_prop_enforcer_passes_within_limits"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_full_pipeline_wiring.py",
-   "kind": "VACUOUS",
-   "line": 765,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_execution_engine_start_stop"
-  },
   {
    "extra": {},
    "file": "tests/e2e/test_websocket_e2e.py",
@@ -558,33 +538,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_kill_switch_blocks_signal_processing(self):",
    "test": "test_kill_switch_blocks_signal_processing"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_connect_to_life.py",
-   "kind": "VACUOUS",
-   "line": 43,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_no_op_when_token_empty"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_connect_to_life.py",
-   "kind": "VACUOUS",
-   "line": 50,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_no_op_when_chat_empty"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_connect_to_life.py",
-   "kind": "VACUOUS",
-   "line": 302,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_checkpoint_survives_write_error"
   },
   {
    "extra": {},
@@ -648,51 +601,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_metrics_registry_record_trade(self):",
    "test": "test_metrics_registry_record_trade"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_deployment_gates.py",
-   "kind": "VACUOUS",
-   "line": 90,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_inactive_kill_switch_does_not_raise(self, tmp_path):",
-   "test": "test_inactive_kill_switch_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_deployment_gates.py",
-   "kind": "VACUOUS",
-   "line": 149,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_gate_passed_allows_live_orders(self, tmp_path, monkeypatch):",
-   "test": "test_gate_passed_allows_live_orders"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_deployment_gates.py",
-   "kind": "VACUOUS",
-   "line": 257,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_production_model_allows_live_orders(self, tmp_path, monkeypatch):",
-   "test": "test_production_model_allows_live_orders"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_deployment_gates.py",
-   "kind": "VACUOUS",
-   "line": 302,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_paper_trading_bypasses_sharpe_gate(self, tmp_path, monkeypatch):",
-   "test": "test_paper_trading_bypasses_sharpe_gate"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_deployment_gates.py",
-   "kind": "VACUOUS",
-   "line": 328,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_paper_trading_bypasses_ci_guard(self, tmp_path, monkeypatch):",
-   "test": "test_paper_trading_bypasses_ci_guard"
   },
   {
    "extra": {},
@@ -8940,31 +8848,9 @@
    },
    "file": "tests/system/test_connect_to_life.py",
    "kind": "MOCK-ONLY",
-   "line": 43,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "session.assert_not_called()",
-   "test": "test_no_op_when_token_empty"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/system/test_connect_to_life.py",
-   "kind": "MOCK-ONLY",
-   "line": 50,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "session.assert_not_called()",
-   "test": "test_no_op_when_chat_empty"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
-   "file": "tests/system/test_connect_to_life.py",
-   "kind": "MOCK-ONLY",
    "line": 56,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "mock_session.assert_called_once()",
+   "snippet": "assert mock_session.call_count == 1",
    "test": "test_swallows_network_error"
   },
   {

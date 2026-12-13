@@ -44,13 +44,13 @@ class TestTelegramHelper:
         """No network call when token is empty."""
         with patch("aiohttp.ClientSession") as session:
             await _telegram("", "123", "hello")
-        session.assert_not_called()
+        assert not session.called
 
     @pytest.mark.asyncio
     async def test_no_op_when_chat_empty(self):
         with patch("aiohttp.ClientSession") as session:
             await _telegram("token", "", "hello")
-        session.assert_not_called()
+        assert not session.called
 
     @pytest.mark.asyncio
     async def test_swallows_network_error(self):
@@ -59,7 +59,7 @@ class TestTelegramHelper:
             mock_session.return_value.__aenter__ = AsyncMock(side_effect=OSError("network down"))
             # Errors are swallowed only after a send was attempted.
             await _telegram("tok", "chat", "msg")
-        mock_session.assert_called_once()
+        assert mock_session.call_count == 1
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -299,14 +299,20 @@ class TestCheckpoint:
         assert data["exit_code"] == 1
 
     @pytest.mark.asyncio
-    async def test_checkpoint_survives_write_error(self, tmp_path):
-        """OSError during write must not propagate."""
+    async def test_checkpoint_survives_write_error(self, tmp_path, caplog):
+        """A Path.open failure is caught and reported without escaping the shutdown path."""
         sup = self._make_supervisor()
         sup._engine = None
+        checkpoint_path = tmp_path / "state" / "ctl_checkpoint.json"
 
-        with patch("builtins.open", side_effect=OSError("disk full")):
-            # Should not raise
+        with (
+            patch("connect_to_life.CHECKPOINT_FILE", str(checkpoint_path)),
+            patch.object(type(checkpoint_path), "open", side_effect=OSError("disk full")),
+        ):
             await sup._checkpoint()
+
+        assert "Checkpoint write failed: disk full" in caplog.text
+        assert not checkpoint_path.exists()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
