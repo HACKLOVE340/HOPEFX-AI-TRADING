@@ -1,0 +1,293 @@
+{
+ "meta": {
+  "file": "data/approved_sources/raw/XAUUSD_H1_raw.csv",
+  "file_sha256": "15fee08a14f83f477ba478dace6f3a71a693d4619ef57795ae0ea6d3b81a4606",
+  "rows_read": 50392,
+  "rows_dropped_at_seal": 0,
+  "duplicates_dropped": 0,
+  "bars_sha256": "534c697c0655dbd060915d15e43bcdfffb01115e9efb777c1f91fc949c38d3dd",
+  "first_bar_utc": "2016-01-03 23:00:00+00:00",
+  "last_bar_utc": "2024-07-09 23:00:00+00:00",
+  "prereg_sha256": "a352a5a4621ac3a4727bccaf8f97ecd6c549eb030641c712b4273d0311758693",
+  "amendment_sha256": "ff0c4df0158e8b4649ea703b076123ba182584d1f2d0dc124763e6e6c52bb0c8",
+  "amendment2_sha256": "f078d9cfd373b71ebe83261ca0bdba603d9b5b8d280d5055625da5afaa93f10c",
+  "missing_by_ny_hour": {
+   "0": 12,
+   "1": 12,
+   "2": 12,
+   "3": 12,
+   "4": 12,
+   "5": 12,
+   "6": 12,
+   "7": 12,
+   "8": 12,
+   "9": 12,
+   "10": 12,
+   "11": 12,
+   "12": 12,
+   "13": 37,
+   "14": 52,
+   "15": 68,
+   "16": 68,
+   "17": 1736,
+   "18": 16,
+   "19": 16,
+   "20": 17,
+   "21": 17,
+   "22": 17,
+   "23": 17
+  }
+ },
+ "skipped_sessions": {
+  "night": 1,
+  "day": 65,
+  "asia": 1,
+  "europe": 0,
+  "dates_absent": 24,
+  "dropped_seal": 0
+ },
+ "scored_dates": 2198,
+ "first_date": "2016-01-04",
+ "last_date": "2024-07-09",
+ "ledger": {
+  "branch_n": 75,
+  "union_n": 75,
+  "chain_problems": []
+ },
+ "trials": {
+  "T1": {
+   "rule": "R-A",
+   "dates": 2197,
+   "mean_net_bp": 0.10455685859854466,
+   "mean_gross_bp": 4.2045568585985444,
+   "p": 0.4597042184453301,
+   "ci_net_bp": [
+    -2.079587559695241,
+    1.89419254886166
+   ],
+   "stress_mean_net_bp": -1.7954431414014544,
+   "stress_p": 0.9588449912106654,
+   "half1_mean_net_bp": 0.49565572842535943,
+   "half2_mean_net_bp": -0.2861861432848427,
+   "split_date": "2020-04-07",
+   "sharpe_ann_net": 0.03076186857138708,
+   "sharpe_ann_net_common": -0.026289016464667574,
+   "sharpe_ann_bh_common": 0.585738995905336,
+   "turnover_units_per_date": 2.0,
+   "break_even_cost_bp_rt": 4.2045568585985444,
+   "max_drawdown_log": -0.32982246947237526,
+   "es975_daily_bp": -152.36232180656827,
+   "gross_sharpe_ann": 1.2370305230931342,
+   "p_holm": 1.0,
+   "ledger_appended": true,
+   "dsr_branch": 0.011431476740149715,
+   "dsr_branch_n": 75,
+   "dsr_union": 0.011431476740149715,
+   "dsr_union_n": 75,
+   "dsr_used": 0.011431476740149715,
+   "conditions": {
+    "1_holm_p_below_0.05": false,
+    "2_dsr_above_0.95": false,
+    "3_stress_positive_and_p_below_0.05": false,
+    "4_both_halves_positive": false,
+    "5_sharpe_above_buy_and_hold": false
+   },
+   "verdict": "FAIL"
+  },
+  "T2": {
+   "rule": "R-B",
+   "dates": 2198,
+   "mean_net_bp": -2.1134273425361707,
+   "mean_gross_bp": 5.963460737536622,
+   "p": 0.8957927132135621,
+   "ci_net_bp": [
+    -5.4876381989649925,
+    1.019520598934617
+   ],
+   "stress_mean_net_bp": -5.8563754772040495,
+   "stress_p": 0.999753002157605,
+   "half1_mean_net_bp": -0.23370242085914464,
+   "half2_mean_net_bp": -3.9931522642131974,
+   "split_date": "2020-04-07",
+   "sharpe_ann_net": -0.3855856482668204,
+   "sharpe_ann_net_common": -0.3995600551892267,
+   "sharpe_ann_bh_common": 0.584791683039674,
+   "turnover_units_per_date": 3.9399454049135576,
+   "break_even_cost_bp_rt": 3.027179376698729,
+   "max_drawdown_log": -0.8224571624302224,
+   "es975_daily_bp": -249.4683160981925,
+   "gross_sharpe_ann": 1.0880293578178113,
+   "p_holm": 1.0,
+   "ledger_appended": true,
+   "dsr_branch": 0.0002042397459150469,
+   "dsr_branch_n": 75,
+   "dsr_union": 0.0002042397459150469,
+   "dsr_union_n": 75,
+   "dsr_used": 0.0002042397459150469,
+   "conditions": {
+    "1_holm_p_below_0.05": false,
+    "2_dsr_above_0.95": false,
+    "3_stress_positive_and_p_below_0.05": false,
+    "4_both_halves_positive": false,
+    "5_sharpe_above_buy_and_hold": false
+   },
+   "verdict": "FAIL"
+  },
+  "T3": {
+   "rule": "R-C",
+   "dates": 2133,
+   "mean_net_bp": -2.2855249494775007,
+   "mean_gross_bp": 1.8144750505224996,
+   "p": 0.9407470195865342,
+   "ci_net_bp": [
+    -4.991462276979035,
+    0.7349706824772799
+   ],
+   "stress_mean_net_bp": -4.185524949477498,
+   "stress_p": 0.9978739458239798,
+   "half1_mean_net_bp": -0.7500645602389939,
+   "half2_mean_net_bp": -3.8253105792490736,
+   "split_date": "2020-04-07",
+   "sharpe_ann_net": -0.5268973751009536,
+   "sharpe_ann_net_common": -0.4915735887130049,
+   "sharpe_ann_bh_common": 0.584791683039674,
+   "turnover_units_per_date": 2.0,
+   "break_even_cost_bp_rt": 1.8144750505224996,
+   "max_drawdown_log": -0.6225335274557715,
+   "es975_daily_bp": -200.68207568668925,
+   "gross_sharpe_ann": 0.4183030867919593,
+   "p_holm": 1.0,
+   "ledger_appended": true,
+   "dsr_branch": 5.5284844606651173e-05,
+   "dsr_branch_n": 75,
+   "dsr_union": 5.5284844606651173e-05,
+   "dsr_union_n": 75,
+   "dsr_used": 5.5284844606651173e-05,
+   "conditions": {
+    "1_holm_p_below_0.05": false,
+    "2_dsr_above_0.95": false,
+    "3_stress_positive_and_p_below_0.05": false,
+    "4_both_halves_positive": false,
+    "5_sharpe_above_buy_and_hold": false
+   },
+   "verdict": "FAIL"
+  }
+ },
+ "skip_share": {
+  "night": 0.00045495905368516835,
+  "day": 0.029572338489535943
+ },
+ "coverage_fail": false,
+ "buy_and_hold": {
+  "dates": 2054,
+  "mean_bp": 3.2246186751032075,
+  "sharpe_ann": 0.584791683039674
+ },
+ "power": {
+  "session_sd_bp": 61.81461357130986,
+  "se_bp": 1.318491440025512,
+  "mde_net_bp_80pct": 3.915919576875771
+ },
+ "descriptive": {
+  "night": {
+   "n": 2197,
+   "mean_bp": 4.2045568585985444,
+   "sd_bp": 53.95604205432459,
+   "ci_bp": [
+    2.0204124403047583,
+    5.994192548861659
+   ]
+  },
+  "day": {
+   "n": 2133,
+   "mean_bp": -1.8144750505224996,
+   "sd_bp": 68.85891921999804,
+   "ci_bp": [
+    -4.83497068247728,
+    0.8914622769790344
+   ]
+  },
+  "asia": {
+   "n": 2197,
+   "mean_bp": 4.083497626445569,
+   "sd_bp": 39.519030444722375,
+   "ci_bp": [
+    2.403363093697008,
+    5.639096494625541
+   ]
+  },
+  "europe": {
+   "n": 2198,
+   "mean_bp": 0.09723637747572238,
+   "sd_bp": 36.22991712371712,
+   "ci_bp": [
+    -1.4327495031642243,
+    1.6044653931405526
+   ]
+  },
+  "night_minus_day": {
+   "n": 2132,
+   "mean_bp": 5.98685317050419,
+   "ci_bp": [
+    2.6617029756452597,
+    9.211581730048936
+   ]
+  },
+  "by_year_gross_bp": {
+   "2016": {
+    "night": 9.552714587249737,
+    "day": -8.06249285760356
+   },
+   "2017": {
+    "night": 4.818608093523577,
+    "day": -2.574217037563015
+   },
+   "2018": {
+    "night": 1.9341661440977906,
+    "day": -4.146293716258084
+   },
+   "2019": {
+    "night": 3.4326515272603446,
+    "day": -0.32447995682840414
+   },
+   "2020": {
+    "night": 5.790249553330627,
+    "day": 1.4241205733458946
+   },
+   "2021": {
+    "night": 2.0801458241351964,
+    "day": -3.877089581817543
+   },
+   "2022": {
+    "night": -1.9458488991619367,
+    "day": 1.8213907747778293
+   },
+   "2023": {
+    "night": 7.133439089683164,
+    "day": -1.9737371282457759
+   },
+   "2024": {
+    "night": 5.829565456843182,
+    "day": 4.359928111371768
+   }
+  },
+  "by_vol_tercile_gross_bp": {
+   "0": {
+    "n": 173,
+    "night": 7.209095440285761,
+    "day": -2.5562084469684576
+   },
+   "1": {
+    "n": 212,
+    "night": 3.5532983294322693,
+    "day": 0.4876580727422202
+   },
+   "2": {
+    "n": 263,
+    "night": 3.2679746597408834,
+    "day": 4.050059654459925
+   }
+  }
+ },
+ "run_at": "2026-12-13T12:16:04.765207+00:00"
+}
