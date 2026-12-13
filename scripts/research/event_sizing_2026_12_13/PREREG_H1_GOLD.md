@@ -96,4 +96,38 @@ is reported instead of the first; windows, rules, costs or tests change after a 
 
 ## Results
 
-Not run. Results are appended below this line by the run, and nothing above the separator changes.
+Run once on 2026-12-13 at 22:06 UTC from commit 37b016fb, in the session that holds the hourly file
+(commit ce14bb43). Full numbers are in RESULTS_H1_GOLD.json; nothing above the separator changed.
+
+**Both trials FAIL.** No condition of the pass rule is met by either.
+
+Input: the approved hourly file (sha256 15fee08a…, 50,392 rows), first bar 2016-01-03 23:00 UTC, last
+bar 2024-07-09 23:00 UTC; no bar at or after the seal. 2,132 trading dates and 167 event windows.
+
+Alignment gate: passed. The CPI 08:00 NY bar's median move is 30.8 bp against 6.9 bp for the 07:00 bar
+(4.45x, n = 100); the FOMC 14:00 NY bar's is 46.4 bp against 6.4 bp for the 13:00 bar (7.21x, n = 67).
+Both clear the 2.0x threshold, so the hourly file does line up with the release times.
+
+| | H1 FLAT | H2 DOUBLE |
+|---|---|---|
+| Sharpe, base (annualised) | 0.67 | 0.67 |
+| Sharpe, sized, 4.1 bp | 0.45 | 0.73 |
+| ΔSR at 4.1 bp (95% CI) | −0.22 (−0.37 to −0.06) | +0.06 (−0.08 to +0.20) |
+| raw p / Holm p | 0.997 / 0.997 | 0.199 / 0.398 |
+| ΔSR at 6.0 bp stress (p) | −0.25 (0.999) | +0.04 (0.313) |
+| ΔSR gross, no cost (p) | −0.16 (0.980) | +0.11 (0.053) |
+| ΔSR first half / second half | −0.11 / −0.32 | −0.05 / +0.16 |
+| Max drawdown sized / base | −35.2% / −24.0% | −24.1% / −24.0% |
+| Deflated Sharpe (N) | 0.12 (82) | 0.36 (82) |
+
+Reading. Gold does move hard in the release hour (the gate), and on dates with a window the window return averages
++12.5 bp, so stepping out (H1) gives up return and Sharpe in both halves. Doubling exposure (H2) adds
+a small Sharpe gain that is not distinguishable from zero after costs, reverses sign between halves,
+and makes drawdown slightly deeper (−24.14% against −24.03%), so it fails conditions 1 to 5.
+
+Trial count. The run counted N = 82 distinct trials across the branches its clone had fetched (74 on
+this branch). A fetch of every branch on GitHub at 22:15 UTC counts 92. The deflated Sharpe falls as
+N rises, so the 82-trial figures above overstate both trials; the verdicts cannot change. Both trials
+are appended to the Gate M ledger (chain verifies) and count toward N from here on.
+
+Nothing is registered, promoted or enabled, and no risk setting changes.
