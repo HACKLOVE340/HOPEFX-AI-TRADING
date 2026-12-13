@@ -123,7 +123,12 @@ CEILINGS = {
     # `tests/integration/test_p0_weak_routes_and_three_lies.py`, which this merge repaired instead
     # (a `== 504` assertion and the `(502, 504)` range it replaced had both survived the union; the
     # range was deleted, which is why the ceiling is still 49).
-    "VACUOUS": 830,  # 817 + 13
+    # 2026-12-13 (all five below): lowered to the measured count. VACUOUS 826 -> 583 is the auditor
+    # learning to see `<mock>.assert_*()` / `self.assertX()` calls and same-class `self._helper()`
+    # methods that assert (243 false positives; 76 of them had been listed as VACUOUS *and* MOCK-ONLY).
+    # The rest is test work: 264 findings in 34 risk, kill-switch, execution, broker, auth and route
+    # files strengthened, each shown to fail against a deliberate break, and 7 skipped tests run.
+    "VACUOUS": 474,
     # 2026-12-06, 191 -> 94: an instrument correction, not test work (owner decision "count scripts as
     # code, record waiver"). The auditor counted `scripts/foo.py` launched by path as repository code
     # but reported `from scripts import foo` as reaching none, and read root modules (`kill_switch.py`,
@@ -132,10 +137,10 @@ CEILINGS = {
     # 94. The branch measures 98 under the same rule; the 4 above the ceiling are pure repository-config
     # guards waived by the owner in `NO_PRODUCTION_WAIVERS` below, which subtracts from this kind only.
     "NO-PRODUCTION": 94,
-    "MOCK-ONLY": 293,  # 280 + 13
-    "TAUTOLOGY": 98,  # 97 + 1
-    "RANGE-OK-5XX": 49,  # 45 + 4, unchanged by the merge (the +1 was repaired)
-    "RANGE-OK-4XX": 110,  # 107 + 3
+    "MOCK-ONLY": 242,  # 295 -> 337 (assert_not_awaited now recognised) -> 242 after the repairs
+    "TAUTOLOGY": 92,
+    "RANGE-OK-5XX": 34,
+    "RANGE-OK-4XX": 77,
 }
 
 #: What moved each number, so a lowering is attributable and can be challenged:

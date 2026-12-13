@@ -621,6 +621,47 @@ def imports_repo_tooling(tree: ast.AST, roots: set[str] | None = None) -> list[s
     return hits
 
 
+def _tests_helper_modules(tree: ast.AST) -> set[str]:
+    """Dotted `tests.*` modules this file imports, including `from tests.unit import _helper`."""
+    mods: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            mods.update(a.name for a in node.names if a.name.split(".")[0] == "tests")
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            if node.module.split(".")[0] != "tests":
+                continue
+            mods.add(node.module)
+            mods.update(f"{node.module}.{a.name}" for a in node.names)
+    return mods
+
+
+def imports_test_helper_that_reaches_production(tree: ast.AST) -> list[str]:
+    """Tests-local helper modules imported here that themselves import repository code.
+
+    `tests/unit/test_community_pending_invites_are_listed.py` builds its app through
+    `tests/unit/_community.py`, which imports `api.community_store`, `api.community_chat` and
+    `auth.jwt`; the test file names only `tests.unit._community`, so it was reported as reaching no
+    repository code. One level is followed, the helper must be a real file under the repository,
+    and it must import a product root itself — a helper that imports only the standard library, or
+    a `tests.*` name with no file behind it, still leaves the test reported.
+    """
+    product = set(PRODUCTION_ROOTS) | set(_product_roots())
+    hits: list[str] = []
+    for dotted in sorted(_tests_helper_modules(tree)):
+        rel = Path(*dotted.split("."))
+        for candidate in (REPO / rel.with_suffix(".py"), REPO / rel / "__init__.py"):
+            if not candidate.is_file():
+                continue
+            try:
+                helper = ast.parse(candidate.read_text(encoding="utf-8", errors="replace"))
+            except SyntaxError:
+                continue
+            if _imports(helper) & product:
+                hits.append(dotted)
+            break
+    return hits
+
+
 def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     roots = _imports(tree)
     if roots & (set(PRODUCTION_ROOTS) | set(_product_roots())):
@@ -631,6 +672,8 @@ def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     if launches_repo_source(tree):
         return []
     if imports_repo_tooling(tree, roots):
+        return []
+    if imports_test_helper_that_reaches_production(tree):
         return []
     return [
         Finding(
@@ -883,6 +926,30 @@ def test_order_does_not_reach_the_broker():
     broker.place_market_order.assert_not_called()
 """,
         "MOCK-ONLY",
+        True,
+    ),
+    # Following one tests-local helper, both directions: a helper that imports product code counts;
+    # a `tests.*` name with no file behind it does not.
+    "a_tests_helper_that_imports_product_code_counts": (
+        """
+from tests.unit._community import ALICE
+
+
+def test_alice_is_named():
+    assert ALICE
+""",
+        "NO-PRODUCTION",
+        False,
+    ),
+    "a_tests_name_with_no_file_still_reaches_nothing": (
+        """
+from tests.unit._no_such_helper_module import thing
+
+
+def test_thing():
+    assert thing
+""",
+        "NO-PRODUCTION",
         True,
     ),
     # The two sides of the generalised production-import rule. Without the first, the rule forgives a
