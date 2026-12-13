@@ -73,19 +73,19 @@ def test_vol_adjusted_momentum_is_momentum_over_volatility(frame):
     same mom_20 / rvol_20 the base builder puts in the frame."""
     _, X, _ = frame
     expected = (X["mom_20"] / X["rvol_20"].replace(0, np.nan)).fillna(0.0).clip(-5, 5)
-    np.testing.assert_allclose(X["ri_vol_adj_mom"].to_numpy(), expected.to_numpy(), rtol=1e-9, atol=1e-12)
+    assert np.allclose(X["ri_vol_adj_mom"].to_numpy(), expected.to_numpy(), rtol=1e-9, atol=1e-12)
 
 
 def test_regime_momentum_is_regime_times_momentum(frame):
     _, X, _ = frame
     expected = X["regime_trend"] * X["mom_20"]
-    np.testing.assert_allclose(X["ri_regime_mom"].to_numpy(), expected.to_numpy(), rtol=1e-9, atol=1e-12)
+    assert np.allclose(X["ri_regime_mom"].to_numpy(), expected.to_numpy(), rtol=1e-9, atol=1e-12)
 
 
 def test_trend_volume_confirmation_uses_adx(frame):
     _, X, _ = frame
     expected = (X["adx_14"] / 100.0) * X["of_vol_surge"].clip(0, 3)
-    np.testing.assert_allclose(X["ri_trend_vol_confirm"].to_numpy(), expected.to_numpy(), rtol=1e-9, atol=1e-12)
+    assert np.allclose(X["ri_trend_vol_confirm"].to_numpy(), expected.to_numpy(), rtol=1e-9, atol=1e-12)
 
 
 def test_interactions_are_computed_even_when_called_on_raw_ohlcv():
