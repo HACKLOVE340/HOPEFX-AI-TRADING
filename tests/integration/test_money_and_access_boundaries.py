@@ -186,6 +186,48 @@ def user_row():
         _delete_user(mgr, sub)
 
 
+class _InMemoryRevocationStore:
+    """The three calls ``auth.service._TokenBlacklist`` makes on its shared store, in memory."""
+
+    def __init__(self) -> None:
+        self.keys: dict[str, str] = {}
+        self.lookups = 0
+
+    def ping(self) -> bool:
+        return True
+
+    def exists(self, key: str) -> int:
+        self.lookups += 1
+        return int(key in self.keys)
+
+    def setex(self, key: str, ttl_seconds: int, value: str) -> None:
+        self.keys[key] = value
+
+
+@pytest.fixture(autouse=True)
+def revocation_store_answers(monkeypatch):
+    """Give every test a revocation store that can answer, whatever the machine provides.
+
+    The tokens here come from ``auth.jwt.create_access_token``, so each carries a ``jti`` and the
+    route checks it against the shared revocation store. When that store cannot answer, the token
+    is refused (fail closed, pinned in ``tests/integration/test_api_routing.py``). Hosted CI's
+    shards run a real Redis, so the store answered there; the correction register runs this file
+    with Redis deliberately unreachable (``redis://127.0.0.1:1/0``), so every authorised request
+    was refused and the register's witness for this file read OPEN (2026-12-13).
+
+    These tests are about the routes' authorisation and the rows they change, not the revocation
+    store, so each gets a fresh ``_TokenBlacklist`` backed by an in-memory store. The check still
+    runs on every request, and nothing is revoked unless a route revokes it.
+    """
+    import auth.service as auth_service
+
+    backing = _InMemoryRevocationStore()
+    store = auth_service._TokenBlacklist()
+    store._redis = backing
+    monkeypatch.setattr(auth_service, "_blacklist", store)
+    yield backing
+
+
 @pytest.fixture
 def no_csrf(monkeypatch):
     """Let an anonymous write reach the route's own auth dependency.

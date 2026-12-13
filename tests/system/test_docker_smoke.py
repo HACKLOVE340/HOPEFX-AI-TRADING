@@ -643,3 +643,31 @@ def test_compose_base_references_dockerfile() -> None:
         f"Dockerfile referenced in docker-compose.yml not found: {dockerfile}\n"
         "Ensure the Dockerfile exists at the project root."
     )
+
+
+def test_smoke_env_files_carry_a_valid_root_key() -> None:
+    """Both smoke workflows run the stack with APP_ENV=production, where
+    security/key_manager.py refuses to start without HOPEFX_MASTER_KEY. Neither
+    .env block set it, so the REQUIRED key_manager component aborted startup
+    (stack smoke test on 908a2946). The key must decode to at least 32 bytes."""
+    import base64
+
+    root = Path(__file__).resolve().parents[2]
+    for name in ("docker-smoke.yml", "docker-compose-smoke-test.yml"):
+        text = (root / ".github" / "workflows" / name).read_text()
+        assert "APP_ENV=production" in text, name
+        match = re.search(r"^\s*HOPEFX_MASTER_KEY=([A-Za-z0-9_\-=]+)", text, re.M)
+        assert match, f"{name} sets no HOPEFX_MASTER_KEY"
+        assert len(base64.urlsafe_b64decode(match.group(1))) >= 32, name
+
+
+def test_app_key_store_is_on_the_writable_state_volume() -> None:
+    """The app service runs on a read-only root. security/vault.py creates its key
+    store at HOPEFX_KEY_STORE_PATH (default data/keys/), so unset it raised EROFS
+    and the REQUIRED key_manager aborted startup (stack smoke test on f1237691)."""
+    root = Path(__file__).resolve().parents[2]
+    app = yaml.safe_load((root / "docker-compose.yml").read_text())["services"]["app"]
+    assert app.get("read_only") is True
+    key_store = app["environment"]["HOPEFX_KEY_STORE_PATH"]
+    mounts = [v.split(":")[1] for v in app["volumes"] if isinstance(v, str) and ":" in v]
+    assert any(key_store.startswith(m.rstrip("/") + "/") for m in mounts), (key_store, mounts)

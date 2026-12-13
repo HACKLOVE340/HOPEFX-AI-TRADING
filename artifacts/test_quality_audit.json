@@ -1,5 +1,5 @@
 {
- "audited_files": 2270,
+ "audited_files": 2273,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -9109,7 +9109,7 @@
    "extra": {},
    "file": "tests/system/test_env_consistency.py",
    "kind": "TAUTOLOGY",
-   "line": 366,
+   "line": 370,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert ENV_EXAMPLE.exists(), f'.env.example not found at {ENV_EXAMPLE}'",
    "test": "test_env_example_exists"
@@ -9118,7 +9118,7 @@
    "extra": {},
    "file": "tests/system/test_env_consistency.py",
    "kind": "TAUTOLOGY",
-   "line": 371,
+   "line": 375,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert DOCKER_COMPOSE.exists(), f'docker-compose.yml not found at {DOCKER_COMPOSE}'",
    "test": "test_docker_compose_exists"
@@ -12980,6 +12980,7 @@
    "extra": {
     "roots": [
      "__future__",
+     "base64",
      "pathlib",
      "pytest",
      "re",
@@ -12990,8 +12991,8 @@
    "kind": "NO-PRODUCTION",
    "line": 56,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
-   "snippet": "__future__, re, yaml",
-   "test": "17 test(s)"
+   "snippet": "__future__, base64, re, yaml",
+   "test": "19 test(s)"
   },
   {
    "extra": {
@@ -16585,5 +16586,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38238
+ "test_functions": 38250
 }

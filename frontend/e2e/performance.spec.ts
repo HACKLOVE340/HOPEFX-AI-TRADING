@@ -68,9 +68,17 @@ test.describe('Walk-Forward page', () => {
 
     if (page.url().includes('/login')) return; // auth-gated, acceptable
 
-    const content = page.locator(
-      'text=/walk.forward/i, text=/fold/i, text=/stability/i, text=/loading/i'
-    ).first();
+    // One locator per alternative, joined with .or(): a comma inside a single `text=`
+    // selector is not an OR, so the old string looked for that literal text and could never match.
+    // The sign-in alternatives cover the redirect AuthGuard makes after the url check above.
+    const content = page
+      .locator('text=/walk.forward/i')
+      .or(page.locator('text=/fold/i'))
+      .or(page.locator('text=/stability/i'))
+      .or(page.locator('text=/loading/i'))
+      .or(page.locator('text=/sign.?in/i'))
+      .or(page.locator('text=/log.?in/i'))
+      .first();
     await expect(content).toBeVisible({ timeout: 10_000 });
   });
 
@@ -100,9 +108,17 @@ test.describe('Correlation Dashboard', () => {
     await page.waitForLoadState('networkidle');
     if (page.url().includes('/login')) return;
 
-    const content = page.locator(
-      'text=/correlation/i, text=/XAU/i, text=/loading/i, text=/error/i'
-    ).first();
+    // One locator per alternative, joined with .or(): a comma inside a single `text=`
+    // selector is not an OR, so the old string looked for that literal text and could never match.
+    // The sign-in alternatives cover the redirect AuthGuard makes after the url check above.
+    const content = page
+      .locator('text=/correlation/i')
+      .or(page.locator('text=/XAU/i'))
+      .or(page.locator('text=/loading/i'))
+      .or(page.locator('text=/error/i'))
+      .or(page.locator('text=/sign.?in/i'))
+      .or(page.locator('text=/log.?in/i'))
+      .first();
     await expect(content).toBeVisible({ timeout: 10_000 });
   });
 
@@ -132,9 +148,16 @@ test.describe('A/B Testing page', () => {
     await page.waitForLoadState('networkidle');
     if (page.url().includes('/login')) return;
 
-    const content = page.locator(
-      'text=/a\\/b/i, text=/strategy/i, text=/loading/i'
-    ).first();
+    // One locator per alternative, joined with .or(): a comma inside a single `text=`
+    // selector is not an OR, so the old string looked for that literal text and could never match.
+    // The sign-in alternatives cover the redirect AuthGuard makes after the url check above.
+    const content = page
+      .locator('text=/a\\/b/i')
+      .or(page.locator('text=/strategy/i'))
+      .or(page.locator('text=/loading/i'))
+      .or(page.locator('text=/sign.?in/i'))
+      .or(page.locator('text=/log.?in/i'))
+      .first();
     await expect(content).toBeVisible({ timeout: 10_000 });
   });
 

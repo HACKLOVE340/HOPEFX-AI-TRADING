@@ -68,6 +68,9 @@ services:
       HOPEFX_POSITION_UNRESOLVED_PATH: /app/state/position_unresolved.json
       # Admin job run records (api/admin_jobs.py) beside the journal: the repo root is read-only.
       HOPEFX_ADMIN_JOBS_STORE: /app/state/admin_jobs.sqlite3
+      # The key vault (security/vault.py) defaults to data/keys/ under the read-only
+      # root; mkdir there raised EROFS and the REQUIRED key_manager aborted startup.
+      HOPEFX_KEY_STORE_PATH: /app/state/keys/
       API_PORT: "8000"
       # ── Constitutional invariant enforcement (docs/INVARIANT_ROLLOUT.md) ──
       # Default monitor = observe + log, never block. Flip to enforce only
