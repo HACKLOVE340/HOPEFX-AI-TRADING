@@ -71,7 +71,7 @@
   "tests/unit/test_card_ui_events_are_audited_without_content.py": 1,
   "tests/unit/test_celery_app_tasks.py": 2,
   "tests/unit/test_change_record_gate_injections.py": 1,
-  "tests/unit/test_chaos.py": 12,
+  "tests/unit/test_chaos.py": 6,
   "tests/unit/test_chart_analysis.py": 1,
   "tests/unit/test_chart_history_and_training_data.py": 6,
   "tests/unit/test_chart_shared_scaling.py": 1,
@@ -484,7 +484,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 686
+  "VACUOUS": 680
  },
  "findings": [
   {
@@ -819,60 +819,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_check_passes_when_closed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chaos.py",
-   "kind": "VACUOUS",
-   "line": 401,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_auto_trade_disabled_skips_all_gates"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chaos.py",
-   "kind": "VACUOUS",
-   "line": 412,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_live_trading_gate_exception_blocks_trade"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chaos.py",
-   "kind": "VACUOUS",
-   "line": 426,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_missing_risk_manager_blocks_trade"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chaos.py",
-   "kind": "VACUOUS",
-   "line": 442,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_risk_assessment_exception_blocks_trade"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chaos.py",
-   "kind": "VACUOUS",
-   "line": 458,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_broker_place_order_exception_does_not_propagate"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_chaos.py",
-   "kind": "VACUOUS",
-   "line": 475,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_invalid_direction_blocks_trade"
   },
   {
    "extra": {},
@@ -8503,7 +8449,7 @@
    "kind": "MOCK-ONLY",
    "line": 401,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "app_state.broker.place_market_order.assert_not_called()",
+   "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_auto_trade_disabled_skips_all_gates"
   },
   {
@@ -8514,7 +8460,7 @@
    "kind": "MOCK-ONLY",
    "line": 412,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "app_state.broker.place_market_order.assert_not_called()",
+   "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_live_trading_gate_exception_blocks_trade"
   },
   {
@@ -8525,7 +8471,7 @@
    "kind": "MOCK-ONLY",
    "line": 426,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "app_state.broker.place_market_order.assert_not_called()",
+   "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_missing_risk_manager_blocks_trade"
   },
   {
@@ -8536,7 +8482,7 @@
    "kind": "MOCK-ONLY",
    "line": 442,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "app_state.broker.place_market_order.assert_not_called()",
+   "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_risk_assessment_exception_blocks_trade"
   },
   {
@@ -8545,9 +8491,9 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 475,
+   "line": 481,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "app_state.broker.place_market_order.assert_not_called()",
+   "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_invalid_direction_blocks_trade"
   },
   {
@@ -14319,5 +14265,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38233
+ "test_functions": 38234
 }

@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "9d676df",
+  "head": "59a7054",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8432,7 +8432,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49068,
+      "assertions_in_citing_files": 49076,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -17832,7 +17832,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49068,
+      "assertions_in_citing_files": 49076,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -21000,7 +21000,7 @@
       "real_boundary": false,
       "source": "api/ml.py:804",
       "status": "WEAK",
-      "test_count": 206,
+      "test_count": 207,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/e2e/test_full_pipeline_wiring.py",
