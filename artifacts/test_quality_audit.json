@@ -22,7 +22,7 @@
   "tests/integration/test_rebalancer_routes.py": 4,
   "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py": 1,
   "tests/integration/test_support_desk_end_to_end.py": 1,
-  "tests/system/test_connect_to_life.py": 4,
+  "tests/system/test_connect_to_life.py": 6,
   "tests/system/test_core_system.py": 7,
   "tests/system/test_deployment_gates.py": 5,
   "tests/system/test_docker_smoke.py": 3,
@@ -34,10 +34,8 @@
   "tests/unit/test_a0_feature_defects.py": 3,
   "tests/unit/test_a0_feature_set_compat.py": 2,
   "tests/unit/test_a_refused_order_leaves_a_record.py": 1,
-  "tests/unit/test_action_dispatcher.py": 4,
+  "tests/unit/test_action_dispatcher.py": 3,
   "tests/unit/test_action_journal_install_is_retried.py": 1,
-  "tests/unit/test_adaptive_edge_selector_batch1.py": 1,
-  "tests/unit/test_adaptive_edge_selector_batch2.py": 1,
   "tests/unit/test_advanced_ai_is_superseded.py": 1,
   "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
@@ -513,14 +511,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 290,
+  "MOCK-ONLY": 293,
   "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 88,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 804
+  "VACUOUS": 800
  },
  "findings": [
   {
@@ -608,7 +606,7 @@
    "extra": {},
    "file": "tests/system/test_connect_to_life.py",
    "kind": "VACUOUS",
-   "line": 49,
+   "line": 50,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_no_op_when_chat_empty"
@@ -617,16 +615,7 @@
    "extra": {},
    "file": "tests/system/test_connect_to_life.py",
    "kind": "VACUOUS",
-   "line": 53,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_swallows_network_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_connect_to_life.py",
-   "kind": "VACUOUS",
-   "line": 298,
+   "line": 302,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_checkpoint_survives_write_error"
@@ -819,33 +808,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_a_model_stamped_with_the_current_version_is_allowed():",
    "test": "test_a_model_stamped_with_the_current_version_is_allowed"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_action_dispatcher.py",
-   "kind": "VACUOUS",
-   "line": 34,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_register_and_list_actions(self) -> None:",
-   "test": "test_register_and_list_actions"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_adaptive_edge_selector_batch1.py",
-   "kind": "VACUOUS",
-   "line": 249,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_to_dict_json_serialisable(self):",
-   "test": "test_to_dict_json_serialisable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_adaptive_edge_selector_batch2.py",
-   "kind": "VACUOUS",
-   "line": 533,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_to_dict_list_json_serialisable(self):",
-   "test": "test_to_dict_list_json_serialisable"
   },
   {
    "extra": {},
@@ -9086,6 +9048,39 @@
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert desk['gather'].call_count == 1",
    "test": "test_the_fact_gatherer_is_actually_reached"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/system/test_connect_to_life.py",
+   "kind": "MOCK-ONLY",
+   "line": 43,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "session.assert_not_called()",
+   "test": "test_no_op_when_token_empty"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/system/test_connect_to_life.py",
+   "kind": "MOCK-ONLY",
+   "line": 50,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "session.assert_not_called()",
+   "test": "test_no_op_when_chat_empty"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/system/test_connect_to_life.py",
+   "kind": "MOCK-ONLY",
+   "line": 56,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "mock_session.assert_called_once()",
+   "test": "test_swallows_network_error"
   },
   {
    "extra": {

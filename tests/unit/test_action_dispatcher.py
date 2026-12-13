@@ -35,7 +35,7 @@ class TestActionDispatcher(unittest.TestCase):
         """Registered actions appear in list_actions()."""
         self.dispatcher.register("test_action", lambda args, operator_id, context: {"ok": True})
         actions = self.dispatcher.list_actions()
-        self.assertIn("test_action", actions)
+        assert "test_action" in actions
 
     def test_has_handler(self) -> None:
         """has_handler returns True for registered, False for unregistered."""

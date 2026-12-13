@@ -42,20 +42,24 @@ class TestTelegramHelper:
     @pytest.mark.asyncio
     async def test_no_op_when_token_empty(self):
         """No network call when token is empty."""
-        # Should not raise even with no aiohttp available
-        await _telegram("", "123", "hello")
+        with patch("aiohttp.ClientSession") as session:
+            await _telegram("", "123", "hello")
+        session.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_no_op_when_chat_empty(self):
-        await _telegram("token", "", "hello")
+        with patch("aiohttp.ClientSession") as session:
+            await _telegram("token", "", "hello")
+        session.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_swallows_network_error(self):
         """aiohttp errors must not propagate."""
         with patch("aiohttp.ClientSession") as mock_session:
             mock_session.return_value.__aenter__ = AsyncMock(side_effect=OSError("network down"))
-            # Should not raise
+            # Errors are swallowed only after a send was attempted.
             await _telegram("tok", "chat", "msg")
+        mock_session.assert_called_once()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
