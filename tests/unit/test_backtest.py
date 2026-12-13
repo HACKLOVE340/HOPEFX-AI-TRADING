@@ -99,10 +99,25 @@ class TestTradeExecution(unittest.TestCase):
         self.engine = BacktestEngine(initial_balance=10000)
 
     def test_position_opening(self):
-        """Test opening position"""
-        initial_balance = self.engine.balance
-        # This would test position opening logic
-        self.assertEqual(self.engine.balance, initial_balance)
+        """A long signal opens a positive position at the next bar's close."""
+        dates = pd.date_range("2024-01-01", periods=3, freq="D")
+        data = pd.DataFrame(
+            {
+                "open": [100.0, 101.0, 102.0],
+                "high": [100.0, 101.0, 102.0],
+                "low": [100.0, 101.0, 102.0],
+                "close": [100.0, 101.0, 102.0],
+                "volume": [1000, 1000, 1000],
+            },
+            index=dates,
+        )
+        signals = pd.Series([1, 0, 0], index=dates)
+
+        result = self.engine.run_backtest(data, signals)
+
+        assert result.total_trades == 1
+        assert result.trades[0]["size"] > 0.0
+        assert result.trades[0]["entry_price"] == 101.0
 
     def test_position_closing(self):
         """A flat signal closes an open long at that bar's close."""
