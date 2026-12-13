@@ -264,7 +264,7 @@ class CachedSeries:
     source: Path
     #: Saturday/Sunday bars removed from a weekday market's file (see SEVEN_DAY_MARKETS).
     off_session_dropped: int = 0
-    #: open == high == low == close bars removed on request (``exclude_flat=True``).
+    #: Synthetic bars (flat, or tagged by the file) removed; the default since 2026-12-13.
     flat_dropped: int = 0
 
     @property
@@ -395,7 +395,7 @@ def load_cached_daily(
     *,
     filename: str | None = None,
     since: dt.date | None = None,
-    exclude_flat: bool = False,
+    exclude_flat: bool = True,
 ) -> CachedSeries:
     """Load the committed daily series for *symbol*.
 
@@ -406,26 +406,36 @@ def load_cached_daily(
     Raises rather than returning an empty frame. A caller that receives no bars
     cannot tell "this symbol has no cache" from "today had no trading", and the
     guessing that follows is how a fabricated series gets into a chart.
-    ``exclude_flat=True`` drops open==high==low==close bars and counts them
-    in ``flat_dropped`` (close-only fills; trainers ask for it).
+
+    Synthetic bars are left out BY DEFAULT (2026-12-13). A bar is synthetic when
+    ``core.bar_provenance`` tags it so: a flat bar (open == high == low == close,
+    a close-only or gap fill), or a row whose file carries an ``is_synthetic``
+    column that marks it or cannot prove it real. They are counted in
+    ``flat_dropped``. This used to be opt-in (``exclude_flat=True``), so every
+    reader that forgot the flag — the strategy dry-run gate, the component-skill
+    measurement — trained or scored on fills. Pass ``exclude_flat=False`` only to
+    measure the raw file itself (``scripts/measure_symbol_data.py``) or to
+    reproduce a figure that was recorded with the fills in. The file is never
+    rewritten.
     """
     series = _load_cached_daily(symbol, filename=filename, since=since)
     if not exclude_flat:
         return series
-    f = series.frame
-    flat = (f["open"] == f["high"]) & (f["high"] == f["low"]) & (f["low"] == f["close"])
-    if not flat.any():
+    from core.bar_provenance import drop_synthetic_bars
+
+    kept, counts = drop_synthetic_bars(series.frame)
+    dropped = sum(counts.values())
+    if not dropped:
         return series
     # A bar with no range is a close-only fill (investigated 2026-11-29 on the
     # frozen XAUUSD file): its close is a real print, its range is not. Training
-    # excludes it rather than read a zero range that never happened. The file
-    # itself is never rewritten.
+    # excludes it rather than read a zero range that never happened.
     return CachedSeries(
         symbol=series.symbol,
-        frame=f[~flat],
+        frame=kept,
         source=series.source,
         off_session_dropped=series.off_session_dropped,
-        flat_dropped=int(flat.sum()),
+        flat_dropped=dropped,
     )
 
 

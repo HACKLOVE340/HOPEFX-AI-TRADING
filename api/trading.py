@@ -840,6 +840,9 @@ class OHLCVBar(BaseModel):
     volume: float
     source: str | None = None
     historical_only: bool = False
+    # True when the bar is known or suspected not to be a venue print (a tick-built
+    # bar that took a synthetic or unproven tick). None when the source says nothing.
+    is_synthetic: bool | None = None
 
 
 # ---------------------------------------------------------------------------

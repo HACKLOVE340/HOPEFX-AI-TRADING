@@ -70,7 +70,8 @@ def measure_symbol(symbol: str) -> dict:
 
     from ml.cached_series import SEVEN_DAY_MARKETS, _check_integrity, load_cached_daily
 
-    s = load_cached_daily(symbol)
+    # Measures the raw file, so the synthetic-bar default (2026-12-13) is off here.
+    s = load_cached_daily(symbol, exclude_flat=False)
     f = s.frame
     session = "seven_day" if symbol in SEVEN_DAY_MARKETS else "weekday"
     idx = f.index

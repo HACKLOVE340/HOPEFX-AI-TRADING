@@ -331,8 +331,16 @@ def fetch_gold_ohlcv(
     use_cached: bool = False,
     cached_csv: str | None = None,
     allow_download: bool = True,
+    exclude_synthetic: bool = True,
 ) -> pd.DataFrame:
     """Load XAUUSD OHLCV from the bundled long-history CSV, Yahoo Finance fallback.
+
+    Synthetic bars are dropped by default (2026-12-13): flat bars (open == high ==
+    low == close, close-only or gap fills) and rows a file tags ``is_synthetic``
+    or cannot prove real, per ``core.bar_provenance``. The plausibility gate runs
+    first, on the bars as recorded, so a file full of fills is still refused rather
+    than quietly thinned. ``exclude_synthetic=False`` keeps them, for reproducing a
+    figure recorded with them in.
 
     No broker dependency: the training data source is the local multi-decade CSV
     (40+ years of daily gold) so a full retrain is reproducible offline and does
@@ -422,7 +430,7 @@ def fetch_gold_ohlcv(
                         df.index[-1].date(),
                     )
                     _assert_price_history_is_plausible(df, csv_path, close_only_source=close_only_source)
-                    return df
+                    return _without_synthetic_bars(df, csv_path) if exclude_synthetic else df
                 logger.warning("Cached CSV empty after date filter — trying next source")
 
     # ── 2. Yahoo Finance daily fallback (only when the cache is unavailable) ───
@@ -459,7 +467,22 @@ def fetch_gold_ohlcv(
     raw.index = pd.to_datetime(raw.index).tz_localize(None)
     logger.info("Downloaded %d bars for %s (Yahoo Finance daily)", len(raw), symbol)
     _assert_price_history_is_plausible(raw, f"yahoo:{symbol}")
-    return raw
+    return _without_synthetic_bars(raw, f"yahoo:{symbol}") if exclude_synthetic else raw
+
+
+def _without_synthetic_bars(df: pd.DataFrame, source: Any) -> pd.DataFrame:
+    """``df`` minus the bars ``core.bar_provenance`` tags synthetic, logged with the count."""
+    from core.bar_provenance import drop_synthetic_bars
+
+    kept, counts = drop_synthetic_bars(df)
+    if counts:
+        logger.info(
+            "Training data: dropped %d synthetic bar(s) from %s (%s); pass exclude_synthetic=False to keep them",
+            sum(counts.values()),
+            source,
+            ", ".join(f"{k}={v}" for k, v in sorted(counts.items())),
+        )
+    return kept
 
 
 def fetch_macro(start: datetime, end: datetime) -> pd.DataFrame | None:

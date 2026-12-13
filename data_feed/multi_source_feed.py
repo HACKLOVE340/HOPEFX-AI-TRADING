@@ -862,7 +862,17 @@ class MultiSourceTickFeed:
         """Write tick to Redis (tick:SYMBOL keys + pub/sub channels)."""
         if self._tick_writer is None:
             return
-        ok = await self._tick_writer.write(symbol=symbol, price=price, source=source)
+        # Every source in this chain (yfinance, Alpha Vantage, Twelve Data) is a
+        # market-data vendor quoting real prints, so the tick is tagged real. The
+        # writer stores it synthetic if this flag is ever omitted.
+        ok = await self._tick_writer.write(
+            symbol=symbol,
+            price=price,
+            source=source,
+            is_synthetic=False,
+            source_type="vendor_rest",
+            source_id=source,
+        )
         if not ok:
             self._redis_errors += 1
 

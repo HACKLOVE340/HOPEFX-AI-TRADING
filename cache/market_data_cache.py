@@ -101,6 +101,13 @@ class TickData:
     ask: float
     bid_volume: float
     ask_volume: float
+    # Real or synthetic (core.bar_provenance). None means the writer never said,
+    # and the cache stores such a tick as synthetic / provenance_unknown.
+    is_synthetic: bool | None = None
+    source_type: str | None = None
+    source_id: str | None = None
+    environment: str | None = None
+    data_quality: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -108,6 +115,34 @@ class TickData:
     @classmethod
     def from_dict(cls, data: dict) -> TickData:
         return cls(**data)
+
+
+def _tagged_tick_dict(tick_data: Any) -> dict:
+    """A tick as a dict that says whether it is real or synthetic, failing closed.
+
+    A tick object that carries its own boolean ``is_synthetic`` (``GoldTick``)
+    keeps it and its other provenance fields; a dict or object that does not is
+    stored ``is_synthetic=True`` / ``data_quality=provenance_unknown``
+    (``core.bar_provenance.ensure_tick_provenance``). Until 2026-12-13 this cache
+    wrote no provenance at all, so a cached tick read back carried no sign of
+    whether a venue or a generator produced it.
+    """
+    from core.bar_provenance import ensure_tick_provenance
+
+    if isinstance(tick_data, dict):
+        tick_dict = dict(tick_data)
+    elif hasattr(tick_data, "to_dict"):
+        tick_dict = dict(tick_data.to_dict())
+    else:
+        tick_dict = dict(tick_data)
+    if not isinstance(tick_dict.get("is_synthetic"), bool):
+        own = getattr(tick_data, "is_synthetic", None)
+        if isinstance(own, bool):
+            tick_dict["is_synthetic"] = own
+            for key in ("source_type", "source_id", "environment", "data_quality"):
+                value = getattr(tick_data, key, None)
+                tick_dict[key] = getattr(value, "value", value)
+    return ensure_tick_provenance(tick_dict)
 
 
 @dataclass
@@ -625,12 +660,7 @@ class MarketDataCache:
         try:
             key = self._build_tick_key(symbol)
 
-            if isinstance(tick_data, dict):
-                tick_dict = tick_data
-            elif hasattr(tick_data, "to_dict"):
-                tick_dict = tick_data.to_dict()
-            else:
-                tick_dict = dict(tick_data)
+            tick_dict = _tagged_tick_dict(tick_data)
 
             cached_data = {
                 "data": tick_dict,
@@ -806,7 +836,7 @@ class MarketDataCache:
     def cache_ticks(self, symbol: str, ticks: list, ttl: int = 3600, max_size: int = 1000) -> bool:
         """Cache a list of TickData objects using {"data": [...], "count": N} envelope."""
         try:
-            data = [t.to_dict() if hasattr(t, "to_dict") else t for t in ticks]
+            data = [_tagged_tick_dict(t) for t in ticks]
             if len(data) > max_size:
                 data = data[-max_size:]
             envelope = {

@@ -3373,6 +3373,8 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
 25. **Two tick writers do not stamp provenance**, so live non-gold orders are refused (the guard fails closed on a tick
     that does not prove it is real): `data_feed/redis_tick_writer.py` and `cache/market_data_cache.py`. Evidence:
     `tests/unit/test_synthetic_provenance_survives_the_tick_cache.py`, gate row `synthetic_provenance_survives_tick_cache`.
+    **2026-12-13, in a draft PR, not merged:** both writers now stamp provenance, failing closed
+    (`core/bar_provenance.py`; `tests/unit/test_rows_are_tagged_real_or_synthetic.py`).
     Also open there: a hedging venue's genuine opposite open is recorded as unresolved, no exposure latch is set for an
     unresolved fill, and the trace reaches the JSONL file only (gate row `unproven_opposite_fill_not_booked_as_open`).
 26. **The app and celery image has no `pg_dump`**, so the daily `celery_app.database_backup` task cannot run in the
