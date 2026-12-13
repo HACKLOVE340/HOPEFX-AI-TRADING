@@ -201,8 +201,18 @@ def _has_assert(body_node: ast.AST, helpers: set[str] | None = None) -> bool:
                 "pytest_fail",
             ):
                 return True
+            # Any `<obj>.assert_*()` / `self.assertX()` call can fail, so it is an assertion. It used
+            # to count only when the text contained "mock": `broker.place_market_order.assert_not_called()`
+            # was therefore VACUOUS ("cannot fail") *and* MOCK-ONLY ("every assertion is about a
+            # double") at the same time — 76 tests carried both labels, which contradict each other.
+            # Whether such an assertion checks anything real is MOCK-ONLY's question, not this one's.
+            if isinstance(f, ast.Attribute) and name.startswith("assert"):
+                return True
             if name.startswith("assert") and "mock" in ast.unparse(n).lower():
                 return True
+            if helpers and isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
+                if f.value.id in ("self", "cls") and f"self.{name}" in helpers:
+                    return True
     return False
 
 
@@ -218,6 +228,9 @@ def _is_mock_assertion(node: ast.AST) -> bool:
             "call_count",
             "assert_awaited",
             "not_called",
+            "not_awaited",
+            "await_count",
+            "awaited_with",
             ".calls",
             "called_once",
             "mock_open",
@@ -227,11 +240,44 @@ def _is_mock_assertion(node: ast.AST) -> bool:
     )
 
 
+def _asserting_methods(cls: ast.ClassDef, module_helpers: set[str]) -> set[str]:
+    """Non-test methods of one test class whose own body asserts, as `self.<name>` keys.
+
+    The class-level twin of `_asserting_helpers`: `self._assert_refused(result, "equity:non_finite")`
+    asserts five properties of a refused sizing, and the auditor reported every test that called it
+    as VACUOUS because it only resolved module-level functions. The scope is the test's *own* class
+    (a method of another class is not reachable through `self`), and the helper must contain a real
+    assertion, one level of indirection resolved, exactly like the module rule.
+    """
+    direct = {
+        node.name
+        for node in cls.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not _is_test(node)
+        and _has_assert(node, module_helpers)
+    }
+    names = {f"self.{n}" for n in direct}
+    for _ in range(2):
+        for node in cls.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or _is_test(node):
+                continue
+            if _has_assert(node, module_helpers | names):
+                names.add(f"self.{node.name}")
+    return names
+
+
 def check_vacuous(file: str, tree: ast.AST) -> list[Finding]:
     out: list[Finding] = []
     helpers = _asserting_helpers(tree)
+    owner: dict[int, set[str]] = {}
+    for cls in ast.walk(tree):
+        if isinstance(cls, ast.ClassDef):
+            methods = _asserting_methods(cls, helpers)
+            for node in cls.body:
+                if _is_test(node):
+                    owner[id(node)] = methods
     for fn in _tests(tree):
-        if _has_assert(fn, helpers):
+        if _has_assert(fn, helpers | owner.get(id(fn), set())):
             continue
         out.append(
             Finding(
@@ -775,6 +821,64 @@ def test_delegates_its_check():
 """,
         "VACUOUS",
         False,
+    ),
+    # The class-method twin of the helper exemption, both directions.
+    "class_helper_with_assert_counts": (
+        """
+class TestSizing:
+    def _assert_refused(self, result):
+        assert result.quantity == 0.0
+
+    def test_nan_sizes_nothing(self):
+        self._assert_refused(size(float("nan")))
+""",
+        "VACUOUS",
+        False,
+    ),
+    "class_helper_without_assert_still_vacuous": (
+        """
+class TestSizing:
+    def _build(self):
+        return size(1.0)
+
+    def test_builds(self):
+        self._build()
+""",
+        "VACUOUS",
+        True,
+    ),
+    "another_classes_helper_is_not_reachable": (
+        """
+class Helpers:
+    def _check(self, r):
+        assert r
+
+
+class TestOther:
+    def test_uses_a_name_it_cannot_reach(self):
+        self._check(call())
+""",
+        "VACUOUS",
+        True,
+    ),
+    # A mock assertion can fail, so it is not VACUOUS — it is MOCK-ONLY, which is the honest label.
+    "a_lone_mock_assertion_is_mock_only_not_vacuous": (
+        """
+def test_order_does_not_reach_the_broker():
+    run(broker)
+    broker.place_market_order.assert_not_called()
+""",
+        "VACUOUS",
+        False,
+    ),
+    "a_lone_mock_assertion_is_still_mock_only": (
+        """
+def test_order_does_not_reach_the_broker():
+    run(broker)
+    broker.place_market_order.assert_not_called()
+""",
+        "MOCK-ONLY",
+        True,
     ),
     # The two sides of the generalised production-import rule. Without the first, the rule forgives a
     # test module that genuinely touches nothing; without the second, it forgives only the package names
