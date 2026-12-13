@@ -43,7 +43,7 @@
   "tests/unit/test_api_exception_leak_fixes.py": 7,
   "tests/unit/test_approval_db_adapter.py": 1,
   "tests/unit/test_authorized_scan_is_mounted_in_production.py": 1,
-  "tests/unit/test_auto_heal_github_pr.py": 6,
+  "tests/unit/test_auto_heal_github_pr.py": 4,
   "tests/unit/test_auto_rollback_strategies.py": 2,
   "tests/unit/test_background_task_references_only_fall.py": 1,
   "tests/unit/test_backtest_cannot_see_the_future.py": 1,
@@ -484,7 +484,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 677
+  "VACUOUS": 675
  },
  "findings": [
   {
@@ -540,24 +540,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_outside_production_nothing_is_required(self, monkeypatch):",
    "test": "test_outside_production_nothing_is_required"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_auto_heal_github_pr.py",
-   "kind": "VACUOUS",
-   "line": 337,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_auto_heal_handles_malformed_json"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_auto_heal_github_pr.py",
-   "kind": "VACUOUS",
-   "line": 350,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_auto_heal_handles_llm_failure_gracefully"
   },
   {
    "extra": {},
@@ -8101,7 +8083,7 @@
    },
    "file": "tests/unit/test_auto_heal_github_pr.py",
    "kind": "MOCK-ONLY",
-   "line": 375,
+   "line": 385,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert mock_redis.rpush.call_count == 3",
    "test": "test_auto_heal_processes_multiple_entries"
