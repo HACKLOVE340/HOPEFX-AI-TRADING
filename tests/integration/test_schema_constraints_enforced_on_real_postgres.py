@@ -125,6 +125,18 @@ EXPECTED_GUARD_NAMES: frozenset[str] = frozenset(
         "ck_affiliates_referrals_non_negative",
         "ck_affiliates_revenue_non_negative",
         "ck_approval_records_state",
+        # Community chat (alembic cm1a2b3c4d5e, `database/community_models.py`). The five `IN`
+        # lists and the sanction kind use the `IN` recipe; the slow-mode cap uses the inclusive
+        # integer range recipe, and the DM pair the two-columns-differ recipe, both in
+        # `_postgres_server.check_recipe`.
+        "ck_community_dm_pair_order",
+        "ck_community_members_role",
+        "ck_community_members_state",
+        "ck_community_moderators_kind",
+        "ck_community_reports_state",
+        "ck_community_rooms_kind",
+        "ck_community_rooms_slow_mode",
+        "ck_community_sanctions_kind",
         "ck_creator_balances_earned_non_negative",
         "ck_creator_balances_paid_non_negative",
         "ck_creator_balances_recoverable_non_negative",
@@ -158,7 +170,12 @@ EXPECTED_GUARD_NAMES: frozenset[str] = frozenset(
         # presence tier, as `pk_stripe_webhook_events` is.
         "pk_totp_used_steps",
         "uq_approval_revocations_approval_id",
+        # A saved assistant card is pinned once per owner (alembic g3n0w5p1n001,
+        # `database/assistant_models.py`).
+        "uq_assistant_pin_owner_card",
         "uq_calibration_agent_key",
+        # One report per reporter per message (alembic cm1a2b3c4d5e).
+        "uq_community_report_once",
         "uq_event_consumer_scope_event",
         "uq_follows_pair",
         "uq_knowledge_assets_sha256",

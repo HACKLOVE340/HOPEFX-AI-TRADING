@@ -409,7 +409,7 @@ def minimal_values(table: Any, **overrides: Any) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------------------------
-# CHECK recipes: the four shapes this schema uses, and a loud refusal for any other
+# CHECK recipes: the six shapes this schema uses, and a loud refusal for any other
 # --------------------------------------------------------------------------------------------
 
 _IN_VALUES = re.compile(r"^\s*(\w+)\s+IN\s*\((.*?)\)\s*$", re.IGNORECASE | re.DOTALL)
@@ -417,6 +417,12 @@ _GE_ZERO = re.compile(r"^\s*(\w+)\s*>=\s*0\s*$", re.IGNORECASE)
 _GT_ZERO = re.compile(r"^\s*(\w+)\s*>\s*0\s*$", re.IGNORECASE)
 _LEN_EQ = re.compile(r"^\s*length\((\w+)\)\s*=\s*(\d+)\s*$", re.IGNORECASE)
 _LEN_LE = re.compile(r"^\s*length\((\w+)\)\s*<=\s*(\d+)\s*$", re.IGNORECASE)
+#: `slow_mode_s >= 0 AND slow_mode_s <= 3600` — one integer column held inside an inclusive range.
+#: The backreference requires both bounds to name the SAME column; a two-column range is a
+#: different guard and must not be read as this one.
+_INT_RANGE = re.compile(r"^\s*(\w+)\s*>=\s*(-?\d+)\s+AND\s+\1\s*<=\s*(-?\d+)\s*$", re.IGNORECASE)
+#: `user_low <> user_high` — two columns of one row that must differ.
+_COLUMNS_DIFFER = re.compile(r"^\s*(\w+)\s*<>\s*(\w+)\s*$", re.IGNORECASE)
 
 
 class NoRecipe(AssertionError):
@@ -494,6 +500,26 @@ def check_recipe(sqltext: str, name: str = "") -> tuple[str, Any, Any]:
     match = _LEN_LE.match(text)
     if match:
         return match.group(1), "acceptable", "z" * (int(match.group(2)) + 1)
+    match = _INT_RANGE.match(text)
+    if match:
+        low, high = int(match.group(2)), int(match.group(3))
+        if low > high:
+            raise NoRecipe(f"CHECK ({text!r}) is an empty range, so no value can be accepted")
+        # The accepted value is the inclusive upper bound itself and the refused one is a single
+        # step past it: a guard written as `< 3600` (off by one) refuses the accepted row, and a
+        # guard that caps nothing accepts the refused one. Either mistake fails this tier.
+        return match.group(1), high, high + 1
+    match = _COLUMNS_DIFFER.match(text)
+    if match:
+        left, right = match.group(1), match.group(2)
+        if left.lower() == right.lower():
+            raise NoRecipe(f"CHECK ({text!r}) compares a column with itself, so no row can satisfy it")
+        # A whole-row fragment, because the guard is about two columns at once (as the creator
+        # sales split is): no value of one column is valid or invalid in isolation. The accepted
+        # pair is ordered low < high, which is how `CommunityStore` writes a DM pair; the refused
+        # pair is the same value twice, the only thing `<>` refuses. Digit strings, so the pair
+        # binds to a text column and to an integer one alike.
+        return "", {left: "1", right: "2"}, {left: "1", right: "1"}
     raise NoRecipe(
         f"no violation recipe for CHECK ({text!r}). Add a branch to `check_recipe` covering both "
         "the accepted and the refused value, so this guard is refused *by name* rather than "
@@ -523,6 +549,15 @@ def guard_index() -> dict[str, dict[str, Any]]:
     if _GUARD_INDEX:
         return _GUARD_INDEX
     from database.models import Base
+
+    # The model modules alembic/env.py registers on `Base` besides `database.models` itself. They
+    # are imported here so the inventory is the schema the migrations describe, not whatever an
+    # earlier test in the same process happened to import: `database.community_models` arrives
+    # only through `api.community_store`, and `database.assistant_models` only through `api.chat`,
+    # so without this the guard set — and EXPECTED_GUARD_NAMES' verdict — depended on test order.
+    import database.assistant_models  # noqa: F401
+    import database.community_models  # noqa: F401
+    import database.user_models  # noqa: F401
 
     out: dict[str, dict[str, Any]] = {}
     for table in Base.metadata.sorted_tables:
