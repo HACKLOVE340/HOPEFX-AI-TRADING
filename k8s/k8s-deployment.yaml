@@ -91,6 +91,8 @@ spec:
             # without this the journal never installs and device actions are refused.
             - name: HOPEFX_OPERATIVE_ACTION_JOURNAL
               value: /app/state/operative_actions.sqlite3
+            - name: HOPEFX_LIVE_ORDER_APPROVAL_STORE
+              value: /app/state/live_order_approvals.sqlite3
             - name: HOPEFX_POSITION_UNRESOLVED_PATH
               value: /app/state/position_unresolved.json
             - name: HOPEFX_CONSENT_STORE

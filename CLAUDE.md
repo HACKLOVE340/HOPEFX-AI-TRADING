@@ -2111,3 +2111,40 @@ engine and `execution/trade_executor.py` require `risk_approval_token` from `Ris
 engine and copy-trading order paths were not traced here). The live
 deployment gates and the kill switch still apply there. Whether engine trading needs a separate live activation
 approval (for example a session-level, expiring two-person grant) is an owner decision.
+
+## Live-order approval queue: a trader asks, a second person approves, the order spends it once — 2026-12-13
+
+Owner decision ("Build the queue"). Nothing issued a token the approval check above would accept, so this is how a
+live order gets its second person. Same dual-control shape as `api/superadmin/trading_interventions.py`.
+
+* **Ask:** `POST /api/trading/live-approvals` (trader, KYC) names one exact order: symbol, side, quantity, and a
+  reason. It authorises nothing. `GET /api/trading/live-approvals/mine`, `POST .../{id}/cancel`.
+* **Decide:** `GET/POST /api/superadmin/trading/live-order-approvals[/{id}[/approve|/reject]]`
+  (`require_superadmin_2fa`). Approve also needs a TOTP code verified at that moment
+  (`core.step_up._default_second_factor`), because the session claim survives refresh. The requester cannot approve
+  their own request (directive 16 does not cover live trading); that is refused before the code is checked, so a
+  request that cannot be approved never burns a code, and again inside the ledger write. Each decision is also written
+  to the superadmin audit chain (best effort; the ledger is the record).
+* **Spend:** `OrderRequest.approval_request_id` (32 hex). `_check_authority_ladder` calls
+  `ai/authority/live_order_queue.py::spend_for_order`, which spends the request in the same `BEGIN IMMEDIATE` as it is
+  judged by `check_order_approval_record`: wrong symbol, side, size, account or an expired approval refuses and still
+  spends it, and the event records which. A token and a request together are refused without spending either. The
+  proved-2FA check still runs first. The ticket (`frontend/src/lib/liveApprovals.ts`) attaches a matching approved
+  request on non-paper orders; the trader panel is `LiveApprovalRequests` on `/trade`, the queue is
+  `LiveOrderApprovalQueue` on the superadmin Trading Engine page.
+* **Ledger:** `persistence/live_order_approval_store.py`, SQLite at `HOPEFX_LIVE_ORDER_APPROVAL_STORE` (default
+  `data/live_order_approvals.sqlite3`; `/app/state/...` in the compose and k8s files), append-only events, state from
+  the latest event, partial unique indexes so a request is decided once and spent once. Approvals last 15 minutes,
+  undecided requests 1 hour; expiry is derived, not written.
+* **Off by default:** `HOPEFX_LIVE_ORDER_APPROVALS=on` turns it on; anything else refuses every request, decision and
+  spend. On, it still does not enable live trading: the kill switch, synthetic-data check and live deployment gates
+  (Sharpe gate, model verification) run before the approval is looked at, and Gate M fails today.
+* Evidence: `tests/unit/test_live_order_approval_queue.py`, 28 passed and 5 skipped here (the route and gate-order
+  behaviour tests need FastAPI, not installed in this session). A static test checks that `kill_switch`,
+  `trading_paused`, `synthetic_data_source` and `live_deployment_gates` run before `authority_ladder`. Mutations: removing
+  either self-approval check, the fresh-2FA check, the single-spend check, the order match or the off switch each fails a
+  test. The frontend was not built or tested here (no `node_modules`); the colour, size and emoji ratchets pass.
+* Not done: SQLite is per host, so several API hosts need a shared volume (same limit as the intervention ledger); an
+  idempotent retry of a live order that already spent its approval is refused, not replayed; the route-matrix lines were
+  written by hand, not measured; engine orders still skip the check (open risk above).
+

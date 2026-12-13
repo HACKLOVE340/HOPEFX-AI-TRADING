@@ -41,6 +41,7 @@ import { usePositions, useAccount } from '../hooks/useOrchestratorData';
 import { tradingApi } from '../hooks/useApi';
 import { useTradeableSymbols } from '../hooks/useInstrumentSpecs';
 import { OrderEntryForm } from '../components/panels/OrderEntryForm';
+import { LiveApprovalRequests } from '../components/panels/LiveApprovalRequests';
 import { PositionsTable } from '../components/panels/PositionsTable';
 import { Sparkline } from '../components/ui/Sparkline';
 import { PanelSkeleton } from '../components/ui/Skeleton';
@@ -672,6 +673,7 @@ const Trade: React.FC = () => {
         />
         <div className="flex flex-col gap-4">
           <PositionsTable symbol={selectedSymbol} />
+          <LiveApprovalRequests symbol={selectedSymbol} />
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
               AI Signals — {selectedSymbol}

@@ -581,8 +581,28 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
     # (symbol, side, quantity), this account as the placer, a DIFFERENT account as the
     # approver, the restricted level and an unexpired time (ai/authority/order_approval.py).
     # A refused token is already spent. The token itself is never logged or echoed.
+    #
+    # Or (2026-12-13, owner: "Build the queue") an approved request from the live-order
+    # approval queue (ai/authority/live_order_queue.py): asked for by this account, approved
+    # by a DIFFERENT account with a fresh TOTP code, for exactly this order, spent here once
+    # whether or not it matches. Presenting both a token and a request is refused: one
+    # order is authorised by one approval.
     approval_token = getattr(order, "approval_token", None) or ""
+    approval_request_id = getattr(order, "approval_request_id", None) or ""
     try:
+        if approval_token and approval_request_id:
+            raise AuthorityError("send either an approval token or an approved request, not both")
+        if approval_request_id:
+            from ai.authority.live_order_queue import spend_for_order
+
+            spend_for_order(
+                approval_request_id,
+                placer_id=str(getattr(user, "sub", "") or ""),
+                symbol=getattr(order, "symbol", None),
+                side=getattr(order, "side", None),
+                quantity=getattr(order, "quantity", None),
+            )
+            return
         authorize_live_order(
             approval_token,
             placer_id=str(getattr(user, "sub", "") or ""),
@@ -714,6 +734,10 @@ class OrderRequest(BaseModel):
     # Excluded from model_dump and repr, so it never reaches the decision ledger, the
     # idempotency record or a log line. Paper orders ignore it.
     approval_token: str | None = Field(None, max_length=256, exclude=True, repr=False)
+    # Or the id of an approved request from the live-order approval queue
+    # (ai/authority/live_order_queue.py). Not a secret: it only works for the account
+    # that asked, with a proved second factor, for exactly the order it names.
+    approval_request_id: str | None = Field(None, min_length=1, max_length=64, pattern=r"^[0-9a-f]{32}$")
 
     @field_validator("symbol")
     @classmethod
@@ -3436,6 +3460,92 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
             )
 
     return orders
+
+
+# ---------------------------------------------------------------------------
+# Live-order approval queue: the trader's side (owner decision 2026-12-13).
+# A trader asks for one exact live order; a DIFFERENT superadmin approves it at
+# /api/superadmin/trading/live-order-approvals with a fresh TOTP code; the order is
+# then placed with ``approval_request_id`` and spends the approval once. The policy
+# is ai/authority/live_order_queue.py. Nothing here places an order or lifts a gate.
+# ---------------------------------------------------------------------------
+
+
+class LiveApprovalRequestBody(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=20)
+    side: str = Field(..., pattern=r"^(?i:buy|sell)$")
+    quantity: float = Field(..., gt=0)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+
+def _live_queue_http(exc: Any) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail={"gate": exc.gate, "detail": exc.message})
+
+
+def _live_queue_public(view: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in view.items() if k != "recorded_state"}
+
+
+@router.post(
+    "/live-approvals",
+    status_code=status.HTTP_201_CREATED,
+    summary="Ask a second person to approve one exact live order",
+)
+async def request_live_order_approval(
+    body: LiveApprovalRequestBody,
+    user: TokenPayload = Depends(require_kyc),
+    _role: TokenPayload = Depends(require_role("trader")),
+) -> dict[str, Any]:
+    from fastapi.concurrency import run_in_threadpool
+
+    from ai.authority import live_order_queue as q
+
+    try:
+        view = await run_in_threadpool(
+            lambda: q.request_approval(
+                requester=str(user.sub),
+                symbol=body.symbol,
+                side=body.side,
+                quantity=Decimal(str(body.quantity)),
+                reason=body.reason,
+            )
+        )
+    except q.QueueRefusal as exc:
+        raise _live_queue_http(exc) from exc
+    return _live_queue_public(view)
+
+
+@router.get("/live-approvals/mine", summary="My live-order approval requests")
+async def my_live_order_approvals(
+    user: TokenPayload = Depends(require_kyc),
+    _role: TokenPayload = Depends(require_role("trader")),
+) -> dict[str, Any]:
+    from fastapi.concurrency import run_in_threadpool
+
+    from ai.authority import live_order_queue as q
+
+    try:
+        rows = await run_in_threadpool(lambda: q.list_requests(requested_by=str(user.sub)))
+    except q.QueueRefusal as exc:
+        raise _live_queue_http(exc) from exc
+    return {"mode": q.queue_mode(), "requests": [_live_queue_public(r) for r in rows]}
+
+
+@router.post("/live-approvals/{request_id}/cancel", summary="Withdraw my live-order approval request")
+async def cancel_live_order_approval(
+    request_id: str,
+    user: TokenPayload = Depends(require_kyc),
+    _role: TokenPayload = Depends(require_role("trader")),
+) -> dict[str, Any]:
+    from fastapi.concurrency import run_in_threadpool
+
+    from ai.authority import live_order_queue as q
+
+    try:
+        view = await run_in_threadpool(lambda: q.cancel(request_id, actor=str(user.sub)))
+    except q.QueueRefusal as exc:
+        raise _live_queue_http(exc) from exc
+    return _live_queue_public(view)
 
 
 @router.get("/orders", summary="List open and recent orders")
