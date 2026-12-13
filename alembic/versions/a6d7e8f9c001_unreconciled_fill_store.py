@@ -1,7 +1,7 @@
 """Persist unknown-price fill recovery records.
 
 Revision ID: a6d7e8f9c001
-Revises: 90b86833ee33
+Revises: 84b09a0e15f5
 """
 from typing import Sequence, Union
 
@@ -9,7 +9,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = "a6d7e8f9c001"
-down_revision: Union[str, Sequence[str], None] = "90b86833ee33"
+down_revision: Union[str, Sequence[str], None] = "84b09a0e15f5"
 branch_labels = None
 depends_on = None
 
