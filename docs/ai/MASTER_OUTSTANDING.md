@@ -2513,8 +2513,13 @@ back here if the behaviour changes.
   the live-only groups (micro, tick, FRED) are NaN on every row. A non-finite reading
   stays NaN instead of 0.0, so the scorer refuses it; `ml/live_inference.py`'s feature
   cache and MTF append no longer zero-fill either (a cache hit used to score a 0 that
-  the first call refused). Keys the orchestrator does not return still take neutral
-  defaults on the newest row (open). `tests/unit/test_live_features_are_not_zero_filled_or_broadcast.py`.
+  the first call refused). `tests/unit/test_live_features_are_not_zero_filled_or_broadcast.py`.
+* **Update 2026-12-13 (owner: "fix those three"):** keys the orchestrator does not return,
+  values derived from them and the microstructure engine's placeholder state are NaN, not
+  neutral defaults; `AdvancedPredictor` refuses an unmeasured feature (`unmeasured_features:<n>`)
+  instead of scoring 0.0; a CFTC outage injects no COT series. Details and what is still open:
+  CLAUDE.md, "Unmeasured inputs are refused or left missing, not zero-filled".
+  `tests/unit/test_unmeasured_inputs_are_refused_not_zeroed.py`.
 * **The replay engine** (`data_layer/replay/engine.py`) still injects the
   groups into backtests (now on the newest row only). Its causal claim is not yet withdrawn. A backtest is not a
   training path, so this needs its own owner call.

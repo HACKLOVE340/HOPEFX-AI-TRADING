@@ -111,9 +111,7 @@ class TestOnlyTheNewestRowIsFilled:
     is now unmeasured (NaN), and only the row the snapshot describes is filled.
     The scorer refuses NaN, so an unmeasured feature is never scored as 0."""
 
-    def test_an_unavailable_orchestrator_fills_only_the_newest_row_with_defaults(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_an_unavailable_orchestrator_leaves_every_row_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         broken = types.ModuleType("data_layer.orchestrator")
 
         class _Down:
@@ -127,9 +125,10 @@ class TestOnlyTheNewestRowIsFilled:
 
         dl = _dl_columns(out)
         assert len(dl) >= 26
-        # Absent keys still take neutral defaults on the newest row (open item).
-        assert np.isfinite(out[dl].iloc[-1].to_numpy()).all()
-        assert out[dl].iloc[:-1].isna().all().all()
+        # Nothing was measured, so no row is filled. Until 2026-12-13 the newest
+        # row took placeholders (spread 0.0, buy pressure 0.5, 48 h to the next
+        # event, tick confidence 1.0) that the model read as readings.
+        assert out[dl].isna().all().all()
 
     def test_infinities_from_the_orchestrator_stay_missing(self, orchestrator) -> None:
         orchestrator.payload = {"micro_spread": float("inf"), "micro_spread_pct": float("-inf")}

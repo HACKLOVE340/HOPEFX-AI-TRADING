@@ -2144,6 +2144,48 @@ Evidence: `tests/unit/test_live_features_are_not_zero_filled_or_broadcast.py` (5
 pre-fix tree); six tests that pinned the broadcast and the 0.0 scrub were rewritten
 (`test_ml_features_extended_data_layer.py`, `test_feature_cache.py`), each saying why. Over the 43 test
 files that touch these modules the failure set is identical before and after (121, all missing
-scikit-learn/aiohttp/joblib here). **Not done:** keys the orchestrator does not return still take neutral
-defaults (0.0, 0.5, 48.0) on the newest row; `ml/advanced_predictor.py::predict` and the MTF paths in
-`ml/inference_engine.py` and `ml/advanced_predictor.py` still `fillna(0.0)` their aligned inputs.
+scikit-learn/aiohttp/joblib here). The two items left open here were closed the next day (next section).
+
+
+## Unmeasured inputs are refused or left missing, not zero-filled — 2026-12-13
+
+Owner asked "fix those three" (the items left open by the section above).
+
+* **Predictor.** `ml/advanced_predictor.py::predict` filled NaN with 0.0 on the scored row, the variance
+  window and the MTF columns, then scored. It now refuses with `abstain_reason` `unmeasured_features:<n>`
+  when any feature on the scored row is NaN or infinite (`_unmeasured_columns`). `_align_features` gives a
+  missing column the scaler's training mean when one was recorded, and NaN (refused) otherwise; it was 0.0.
+  The online adapter (`update`) no longer learns from such a row, and the hybrid ensemble's XGB leg returns
+  `None` for one. The variance check skips missing cells on older rows.
+* **Inference engine.** `ml/inference_engine.py::_build_features` zero-filled its MTF columns. Its `X` is a
+  validation frame only (the predictor rebuilds its own features), so optional columns (`dl_*`, MTF) that
+  nothing measured for the newest bar are now dropped from it; Gate 1 still refuses a NaN in any column built
+  from the bars.
+* **Placeholders.** `ml/features_extended.py::add_data_layer_features` gave every absent key a placeholder
+  (spread 0.0, buy pressure 0.5, 48 h to the next event, tick confidence 1.0, VIX 0.0). An absent key, a value
+  derived from one (yield curve, pressure divergence, tick count), the bullish share of zero articles, and
+  order-book depth when `OrderBookFeed` has no snapshot are now NaN. The microstructure engine marks its
+  fewer-than-10-ticks placeholder state with a new key `micro_measured` = 0.0 (1.0 otherwise); the builder
+  then leaves the micro group NaN. Other readers of the engine keep the neutral values they always had.
+  `data_layer/orchestrator.py::get_ml_features` leaves out `tick_confidence`, `tick_spread_pct` and
+  `bid_ask_spread` when there is no tick (they were 0.0).
+* **COT.** `data_layer/feeds/macro/cftc_cot.py` injected five years of zero positioning, dated up to today,
+  when CFTC and the local cache were both unavailable. It now injects nothing (`_neutral_series` removed).
+  A report field that is absent gives no series, a week with a missing count or zero open interest is left
+  out, and the year frames are no longer `ffill().fillna(0.0)`ed together.
+
+Live effect: an unmeasured feature the model uses now makes `AdvancedPredictor` abstain instead of scoring 0.
+Any model that asks for `ret_1` is refused by `AdvancedPredictor`, which does not build it (only
+`ml/live_inference.py` does). No model was retrained or promoted.
+
+Evidence: `tests/unit/test_unmeasured_inputs_are_refused_not_zeroed.py` (16 tests; 14 failed on the pre-fix
+tree, 2 are controls). Five tests that pinned the old behaviour were rewritten, each saying why
+(`test_fixes.py`, `test_hybrid_ensemble_predictor_legs.py`, `test_ml_advanced_predictor.py`,
+`test_ml_features_extended_data_layer.py`, `test_prediction_components_use_right_inputs.py`). Over the 118 test
+files that touch these modules the failure set is the same before and after (532 entries, all from scikit-learn,
+aiohttp, fastapi and joblib missing here), except the renamed COT test, which fails here for the same missing
+aiohttp. **Not done:** the macro calendar still reports 48 h when it has no event (it cannot tell an empty
+calendar from a quiet one); the sentiment engine's no-article state, `OrderBookFeed.get_ml_features` and
+`MicrostructureEngine._zero_features` still return neutral values to their other readers (risk, API);
+`_align_features` still imputes a training mean for a missing column; the `cot_oi_momentum_*` proxies in
+`ml/advanced_features.py` still `fillna(0.0)`.

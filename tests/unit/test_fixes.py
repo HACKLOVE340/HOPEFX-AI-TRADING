@@ -264,14 +264,17 @@ class TestCFTCOfflineWarned:
         assert hasattr(cot_mod, "_offline_warned"), "cftc_cot must have a module-level _offline_warned flag"
         assert isinstance(cot_mod._offline_warned, bool)
 
-    def test_neutral_series_has_all_keys(self):
-        """CFTCCOTFeed._neutral_series() must return all 4 expected series."""
+    def test_there_is_no_neutral_series_to_inject(self):
+        """An outage injects nothing (2026-12-13): the zero-valued fallback is gone.
+
+        ``_neutral_series()`` used to give five years of zero positioning that
+        went into MacroStore when CFTC and the cache were both unavailable. The
+        outage behaviour itself is tested in
+        tests/unit/test_unmeasured_inputs_are_refused_not_zeroed.py.
+        """
         from data_layer.feeds.macro.cftc_cot import CFTCCOTFeed
 
-        feed = CFTCCOTFeed()
-        neutral = feed._neutral_series()
-        expected = {"cot_net_spec", "cot_net_spec_pct", "cot_comm_net", "cot_open_interest"}
-        assert set(neutral.keys()) == expected
+        assert not hasattr(CFTCCOTFeed(), "_neutral_series")
 
 
 # ---------------------------------------------------------------------------

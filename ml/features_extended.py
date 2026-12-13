@@ -1078,8 +1078,9 @@ def add_data_layer_features(
     or before ``as_of``. Every other row is NaN. With ``as_of``, the live-only
     groups (microstructure, tick quality, FRED macro) are NaN on every row,
     because the orchestrator cannot read them as of a past moment. A
-    non-finite reading stays NaN. Keys the orchestrator does not return still
-    take the neutral defaults below (an open item, not a measurement).
+    non-finite reading stays NaN, and so does a key the orchestrator did not
+    return, a microstructure group the engine reports as unmeasured
+    (``micro_measured`` 0.0), and a value derived from a missing input.
     """
     d = df.copy()
     _n = len(d)
@@ -1093,72 +1094,108 @@ def add_data_layer_features(
     except Exception as exc:
         logger.debug("add_data_layer_features: orchestrator unavailable: %s", exc)
 
+    # A key the orchestrator did not return is unmeasured: it stays NaN. Every
+    # one used to take a placeholder here (spread 0.0, buy pressure 0.5, hours
+    # to the next event 48.0, tick confidence 1.0, VIX 0.0), which the model
+    # read as a real reading (2026-12-13).
+    def _reading(key: str, source: dict[str, float] | None = None) -> float:
+        raw = (features if source is None else source).get(key)
+        if raw is None:
+            return math.nan
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return math.nan
+        return value if math.isfinite(value) else math.nan
+
+    # The microstructure engine reports `micro_measured` = 0.0 when it has too
+    # few ticks; its other micro_* keys are then placeholders, not readings.
+    micro_measured = features.get("micro_measured", 1.0) != 0.0
+
+    def _micro(key: str) -> float:
+        return _reading(key) if micro_measured else math.nan
+
     # ── Microstructure features (keys match orchestrator.get_ml_features()) ──
-    spread = features.get("micro_spread", 0.0)
-    spread_pct = features.get("micro_spread_pct", 0.0)
-    ofi = features.get("micro_ofi", 0.0)
-    trade_pressure = features.get("micro_trade_pressure", 0.0)
-    buy_pressure = features.get("micro_buy_pressure", 0.5)
-    sell_pressure = features.get("micro_sell_pressure", 0.5)
-    cum_delta = features.get("micro_cumulative_delta", 0.0)
-    vol_delta = features.get("micro_volume_delta", 0.0)
-    vwap = features.get("micro_vwap_dev", 0.0)
+    spread = _micro("micro_spread")
+    spread_pct = _micro("micro_spread_pct")
+    ofi = _micro("micro_ofi")
+    trade_pressure = _micro("micro_trade_pressure")
+    buy_pressure = _micro("micro_buy_pressure")
+    sell_pressure = _micro("micro_sell_pressure")
+    cum_delta = _micro("micro_cumulative_delta")
+    vol_delta = _micro("micro_volume_delta")
+    vwap = _micro("micro_vwap_dev")
     # ── L2 order book features (populated from OrderBookFeed when available) ──
-    bid_depth = features.get("micro_bid_depth", 0.0)
-    ask_depth = features.get("micro_ask_depth", 0.0)
-    depth_imbalance = features.get("micro_depth_imbalance", 0.0)
-    # Supplement with live L2 feed if orchestrator didn't provide depth data
-    if bid_depth == 0.0 and ask_depth == 0.0:
+    bid_depth = _micro("micro_bid_depth")
+    ask_depth = _micro("micro_ask_depth")
+    depth_imbalance = _micro("micro_depth_imbalance")
+    # Supplement with the live L2 feed when the orchestrator gave no depth
+    # (absent, or reported as 0.0 on both sides).
+    if not (math.isfinite(bid_depth) and math.isfinite(ask_depth)) or (bid_depth == 0.0 and ask_depth == 0.0):
         try:
             from market_data.order_book import get_order_book_feed
 
             _l2_feed = get_order_book_feed()
             # Derive symbol from DataFrame index or use default
             _symbol = getattr(df, "_hopefx_symbol", "XAU_USD")
-            _l2_features = _l2_feed.get_ml_features(_symbol)
-            bid_depth = _l2_features.get("micro_bid_depth", 0.0)
-            ask_depth = _l2_features.get("micro_ask_depth", 0.0)
-            depth_imbalance = _l2_features.get("micro_depth_imbalance", depth_imbalance)
-            # Also update OFI and pressure from L2 if available
-            if _l2_features.get("micro_obi", 0.0) != 0.0:
-                ofi = _l2_features["micro_obi"]
+            # With no order-book snapshot the feed returns zeros for every
+            # field; those are placeholders, so take nothing from it.
+            _snapshot = getattr(_l2_feed, "get_snapshot", None)
+            _has_book = _snapshot(_symbol) is not None if callable(_snapshot) else True
+            _l2_features = _l2_feed.get_ml_features(_symbol) if _has_book else {}
+            bid_depth = _reading("micro_bid_depth", _l2_features)
+            ask_depth = _reading("micro_ask_depth", _l2_features)
+            _l2_imbalance = _reading("micro_depth_imbalance", _l2_features)
+            if math.isfinite(_l2_imbalance):
+                depth_imbalance = _l2_imbalance
+            # Also update OFI from L2 if available
+            _obi = _reading("micro_obi", _l2_features)
+            if math.isfinite(_obi) and _obi != 0.0:
+                ofi = _obi
         except Exception as _l2_exc:
             logger.debug("L2 order book features unavailable: %s", _l2_exc)
     # tick_count from microstructure snapshot (normalised to [0, 1] range)
-    tick_count = min(features.get("micro_tick_count", 0.0) / 500.0, 1.0)
+    _ticks = _micro("micro_tick_count")
+    tick_count = min(_ticks / 500.0, 1.0) if math.isfinite(_ticks) else math.nan
 
-    # Derived microstructure
-    spread_z20 = features.get("micro_spread_z", 0.0)
-    ofi_ema5 = features.get("micro_ofi", ofi)  # EMA already in engine
+    # Derived microstructure (NaN in, NaN out)
+    spread_z20 = _micro("micro_spread_z")
+    ofi_ema5 = _micro("micro_ofi")  # EMA already in engine
+    if not math.isfinite(ofi_ema5):
+        ofi_ema5 = ofi
     pressure_div = buy_pressure - sell_pressure
 
     # ── Sentiment features ────────────────────────────────────────────────────
-    news_sentiment = features.get("news_sentiment_score", 0.0)
-    news_momentum = features.get("news_sentiment_momentum", 0.0)
-    news_count_1h = features.get("news_article_count_1h", 0.0)
-    news_bull_ratio = features.get("news_bullish_ratio", 0.5)
+    news_sentiment = _reading("news_sentiment_score")
+    news_momentum = _reading("news_sentiment_momentum")
+    news_count_1h = _reading("news_article_count_1h")
+    news_bull_ratio = _reading("news_bullish_ratio")
+    if news_count_1h == 0.0:
+        # The bullish share of zero articles is undefined, not 0.5.
+        news_bull_ratio = math.nan
 
     # ── Macro calendar features ───────────────────────────────────────────────
-    macro_impact = features.get("macro_impact_score_now", 0.0)
-    hours_to_next = features.get("macro_hours_to_next_high", 48.0)
-    hours_since_last = features.get("macro_hours_since_last_high", 48.0)
-    macro_surprise = features.get("macro_surprise_last", 0.0)
-    high_count_24h = features.get("macro_high_event_count_24h", 0.0)
-    is_blackout = features.get("macro_is_blackout", 0.0)
+    macro_impact = _reading("macro_impact_score_now")
+    hours_to_next = _reading("macro_hours_to_next_high")
+    hours_since_last = _reading("macro_hours_since_last_high")
+    macro_surprise = _reading("macro_surprise_last")
+    high_count_24h = _reading("macro_high_event_count_24h")
+    is_blackout = _reading("macro_is_blackout")
 
     # ── Tick quality / confidence ─────────────────────────────────────────────
-    tick_confidence = features.get("tick_confidence", 1.0)
-    tick_spread_pct = features.get("tick_spread_pct", 0.0)
-    tick_src_count = features.get("tick_source_count", 1.0)
+    tick_confidence = _reading("tick_confidence")
+    tick_spread_pct = _reading("tick_spread_pct")
+    tick_src_count = _reading("tick_source_count")
 
     # ── FRED macro features (injected by MacroStoreBridge) ────────────────────
-    macro_dxy = features.get("macro_dxy", 0.0)
-    macro_us10y = features.get("macro_us10y", 0.0)
-    macro_us2y = features.get("macro_us2y", 0.0)
-    macro_vix = features.get("macro_vix", 0.0)
-    macro_cpi = features.get("macro_cpi", 0.0)
-    macro_pce = features.get("macro_pce", 0.0)
-    macro_yield_curve = macro_us10y - macro_us2y  # 10y-2y spread
+    # The bridge omits a missing or stale series; it stays NaN here too.
+    macro_dxy = _reading("macro_dxy")
+    macro_us10y = _reading("macro_us10y")
+    macro_us2y = _reading("macro_us2y")
+    macro_vix = _reading("macro_vix")
+    macro_cpi = _reading("macro_cpi")
+    macro_pce = _reading("macro_pce")
+    macro_yield_curve = macro_us10y - macro_us2y  # 10y-2y spread; NaN if either is
 
     # ── Place the snapshot on the one row it describes ────────────────────────
     # `get_ml_features()` returns ONE moment's reading. Assigning a scalar to a
