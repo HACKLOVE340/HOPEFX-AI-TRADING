@@ -76,7 +76,7 @@
   "tests/unit/test_brokers_manager_full.py": 7,
   "tests/unit/test_bug_fixes_session2.py": 3,
   "tests/unit/test_bug_fixes_session3.py": 1,
-  "tests/unit/test_cache_config.py": 5,
+  "tests/unit/test_cache_config.py": 4,
   "tests/unit/test_card_ui_events_are_audited_without_content.py": 1,
   "tests/unit/test_celery_app_tasks.py": 3,
   "tests/unit/test_change_record_gate_injections.py": 1,
@@ -456,7 +456,7 @@
   "tests/unit/test_the_lint_scope_covers_the_operative_packages.py": 1,
   "tests/unit/test_the_lock_is_installable_where_it_claims.py": 1,
   "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 1,
-  "tests/unit/test_tick_feed.py": 4,
+  "tests/unit/test_tick_feed.py": 3,
   "tests/unit/test_trade_executor_comprehensive.py": 1,
   "tests/unit/test_trade_executor_ledger_integration.py": 5,
   "tests/unit/test_trading_auth.py": 1,
@@ -466,7 +466,7 @@
   "tests/unit/test_training_reads_frozen_and_refuses_degenerate.py": 1,
   "tests/unit/test_tutorials_generator.py": 1,
   "tests/unit/test_two_factor.py": 3,
-  "tests/unit/test_typed_events.py": 2,
+  "tests/unit/test_typed_events.py": 1,
   "tests/unit/test_ui_reported_defects.py": 2,
   "tests/unit/test_ultimate_helpers.py": 1,
   "tests/unit/test_unmeasured_ml_score_is_not_blended.py": 1,
@@ -497,7 +497,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 731
+  "VACUOUS": 728
  },
  "findings": [
   {
@@ -1066,15 +1066,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_symbol_missing_from_prices_skipped(self):",
    "test": "test_symbol_missing_from_prices_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_cache_config.py",
-   "kind": "VACUOUS",
-   "line": 525,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_print_statistics_no_exception(self):",
-   "test": "test_print_statistics_no_exception"
   },
   {
    "extra": {},
@@ -6813,16 +6804,7 @@
    "extra": {},
    "file": "tests/unit/test_tick_feed.py",
    "kind": "VACUOUS",
-   "line": 279,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_unsubscribe_nonexistent_no_error(self):",
-   "test": "test_unsubscribe_nonexistent_no_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_tick_feed.py",
-   "kind": "VACUOUS",
-   "line": 313,
+   "line": 321,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_subscriber_error_swallowed"
@@ -6831,7 +6813,7 @@
    "extra": {},
    "file": "tests/unit/test_tick_feed.py",
    "kind": "VACUOUS",
-   "line": 391,
+   "line": 399,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_stop_when_not_started"
@@ -6876,16 +6858,7 @@
    "extra": {},
    "file": "tests/unit/test_typed_events.py",
    "kind": "VACUOUS",
-   "line": 89,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_publish_with_no_subscribers_is_a_no_op():",
-   "test": "test_publish_with_no_subscribers_is_a_no_op"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_typed_events.py",
-   "kind": "VACUOUS",
-   "line": 124,
+   "line": 129,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_unsubscribe_removes_a_callback_and_tolerates_unknown_ones():",
    "test": "test_unsubscribe_removes_a_callback_and_tolerates_unknown_ones"
@@ -7883,7 +7856,7 @@
    "extra": {},
    "file": "tests/unit/test_cache_config.py",
    "kind": "TAUTOLOGY",
-   "line": 894,
+   "line": 900,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert target.exists()",
    "test": "test_init_creates_config_dir"
@@ -7892,7 +7865,7 @@
    "extra": {},
    "file": "tests/unit/test_cache_config.py",
    "kind": "TAUTOLOGY",
-   "line": 938,
+   "line": 944,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert (tmp_path / 'config.staging.json').exists()",
    "test": "test_load_uses_app_env"
@@ -7901,7 +7874,7 @@
    "extra": {},
    "file": "tests/unit/test_cache_config.py",
    "kind": "TAUTOLOGY",
-   "line": 1017,
+   "line": 1023,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert (tmp_path / 'config.myenv.json').exists()",
    "test": "test_save_creates_file"
@@ -8919,7 +8892,7 @@
    },
    "file": "tests/unit/test_cache_config.py",
    "kind": "MOCK-ONLY",
-   "line": 549,
+   "line": 555,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "self.mock_redis.close.assert_called_once()",
    "test": "test_close"
