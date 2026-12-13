@@ -974,5 +974,24 @@ def bootstrap(verbose: bool = True, *, enrol_totp: bool = False) -> None:
         logger.info("-" * 62 + "\n")
 
 
+def _parse_args(argv: list[str] | None = None) -> None:
+    """Accept no options; `--help` prints usage and exits before anything is written.
+
+    The script ignored its arguments until 2026-12-13, so `--help` ran the whole
+    bootstrap. argparse exits 0 on --help and 2 on an unknown flag, both before
+    `bootstrap()` is reached.
+    """
+    import argparse
+
+    argparse.ArgumentParser(
+        prog="bootstrap_dev.py",
+        description=(
+            "One-shot development bootstrap: writes .env (if absent), seeds the dev "
+            "users and installs the git hooks. Idempotent. Takes no options."
+        ),
+    ).parse_args(argv)
+
+
 if __name__ == "__main__":
+    _parse_args()
     bootstrap(verbose=True, enrol_totp=True)
