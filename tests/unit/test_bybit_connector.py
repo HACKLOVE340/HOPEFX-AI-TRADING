@@ -96,6 +96,7 @@ class _FakeCCXT:
         )
         self.get_market_data = _Callable(return_value=[])
         self.get_current_price = _Callable(return_value=2000.0)
+        self.get_ticker = _Callable(return_value={"bid": 1999.5, "ask": 2000.5, "timestamp": 1765706400000})
 
 
 def _make_connector(connected: bool = True, **config_overrides):
@@ -284,6 +285,13 @@ class TestGetMarketData:
         price = c.get_current_price("XAUUSD")
         mock_ccxt.get_current_price.assert_called_once_with("XAUUSDT")
         assert price == pytest.approx(2350.0)
+
+    def test_get_ticker_translates_symbol_and_returns_the_ccxt_ticker(self):
+        c, mock_ccxt = _make_connector()
+        ticker = c.get_ticker("XAUUSD")
+        mock_ccxt.get_ticker.assert_called_once_with("XAUUSDT")
+        assert ticker["bid"] == pytest.approx(1999.5)
+        assert mock_ccxt.place_order.call_args_list == []
 
 
 # ── place_order ───────────────────────────────────────────────────────────────

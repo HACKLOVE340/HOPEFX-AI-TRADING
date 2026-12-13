@@ -202,6 +202,7 @@ data/rollback_history.json
 data/regulatory_dlq/
 # Runtime telemetry written by ai/telemetry/durable.py during tests and local runs.
 data/telemetry/
+data/broker_feed/
 # registry.json is tracked in git as the seed manifest; updated by ModelRegistry at runtime
 *.h5
 *.pt

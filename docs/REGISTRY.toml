@@ -3011,6 +3011,13 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/data-plant/BROKER_FEED.md"
+tier = "T2"
+subject = "data-plant-broker-feed"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/handover/2026-11/BACKLOG_NOTES.md"
 tier = "T3"
 subject = "handover_2026_11_backlog_notes"
