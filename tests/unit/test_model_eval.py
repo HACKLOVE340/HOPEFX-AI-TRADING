@@ -16,7 +16,7 @@ import pytest
 
 from ai.evals import model_eval as me
 from ai.evals import model_eval_set as ds
-from ai.evals import model_eval_set_2026_12_08 as refrozen
+from ai.evals import model_eval_set_2026_12_13 as refrozen
 from ai.gateway.tiers import CPU, ModelTier, TierModel, TierRegistry
 from ai.reasoning.arithmetic import evaluate
 
@@ -81,7 +81,7 @@ def test_name_and_version_are_in_the_hash(suite):
 
 
 def test_every_citation_points_at_the_text_it_claims():
-    # The ACTIVE suite is the dated re-freeze; the frozen v1 file is hash-checked
+    # The ACTIVE suite is the latest dated re-freeze (2026-12-13); the frozen v1 file is hash-checked
     # above and never edited, so its stale line numbers are a historical record.
     cache: dict[str, list[str]] = {}
     for it in refrozen.build_v1_suite().items:

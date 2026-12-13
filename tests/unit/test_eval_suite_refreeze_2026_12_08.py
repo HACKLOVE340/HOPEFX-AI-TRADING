@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ai.evals import model_eval_set as v1
 from ai.evals import model_eval_set_2026_12_08 as rf
+from ai.evals import model_eval_set_2026_12_13 as active
 from ai.evals import model_eval_set_v2 as v2
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,10 +56,13 @@ def test_only_the_listed_citation_lines_changed_and_nothing_else():
 
 
 def test_every_moved_citation_now_points_at_its_anchor_and_the_old_line_did_not():
+    # A later re-freeze may move these lines again, so the anchor is checked on
+    # the ACTIVE suite (the newest dated module), by id.
     lines = (ROOT / "risk/manager.py").read_text(encoding="utf-8").split("\n")
-    for it in rf.build_v2_suite().items:
-        if it.id in rf.CORRECTED_IDS:
-            assert it.source.anchor in lines[it.source.line - 1], it.id
+    current = {it.id: it for it in active.build_v2_suite().items}
+    for item_id in rf.CORRECTED_IDS:
+        it = current[item_id]
+        assert it.source.anchor in lines[it.source.line - 1], item_id
     for (path, old_line), _new in rf.LINE_MOVES.items():
         assert path == "risk/manager.py"
         anchors = {it.source.anchor for it in v2.build_suite().items if it.source.line == old_line}
@@ -67,7 +71,7 @@ def test_every_moved_citation_now_points_at_its_anchor_and_the_old_line_did_not(
 
 def test_every_citation_in_the_active_v2_points_at_the_text_it_claims():
     cache: dict[str, list[str]] = {}
-    for it in rf.build_v2_suite().items:
+    for it in active.build_v2_suite().items:
         lines = cache.setdefault(it.source.path, (ROOT / it.source.path).read_text(encoding="utf-8").split("\n"))
         assert 1 <= it.source.line <= len(lines), it.id
         assert it.source.anchor in lines[it.source.line - 1], f"{it.id}: {it.source.path}:{it.source.line}"

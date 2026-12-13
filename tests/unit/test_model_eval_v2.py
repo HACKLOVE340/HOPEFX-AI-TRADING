@@ -15,7 +15,7 @@ from ai.evals import eval_power as P
 from ai.evals import fixtures_retrieval as fr
 from ai.evals import model_eval_set as v1
 from ai.evals import model_eval_set_v2 as v2
-from ai.evals import model_eval_set_2026_12_08 as refrozen
+from ai.evals import model_eval_set_2026_12_13 as refrozen
 from ai.evals.model_eval import grade, prompt_hash, run_suite
 from ai.reasoning.arithmetic import evaluate
 
@@ -50,7 +50,7 @@ def test_new_prompts_are_disjoint_from_every_v1_prompt(suite):
 
 
 def test_every_citation_points_at_the_text_it_claims():
-    # Checked on the ACTIVE (2026-12-08) re-freeze of these same items; the frozen
+    # Checked on the ACTIVE (2026-12-13) re-freeze of these same items; the frozen
     # v2 file is hash-checked above and never edited.
     active = {it.id: it for it in refrozen.build_v2_suite().items}
     for it in (active[n.id] for n in NEW):
