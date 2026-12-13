@@ -174,6 +174,7 @@ _CALL_SITES = (
     "scripts/bootstrap_dev.py",
     "scripts/create_admin.py",
     "scripts/create_superadmin.py",
+    "finance/order_journal.py",
 )
 
 
