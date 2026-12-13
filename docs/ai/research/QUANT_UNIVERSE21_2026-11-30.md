@@ -68,3 +68,32 @@ What changed:
 | USDJPY | bunqi/OANDA_USDJPY_USDJPY @ d2082fac | as published by mirror (unstated) | 52,857 | 2016-01-03 to 2024-06-30 | `40a2617fc05ebe8c` |
 | USDCHF | bunqi/OANDA_USDCHF_USDCHF @ d0dba6e2 | as published by mirror (unstated) | 52,844 | 2016-01-03 to 2024-06-30 | `b4253bd76b448542` |
 | AUDUSD | bunqi/OANDA_AUDUSD_AUDUSD @ 69b98082 | as published by mirror (unstated) | 52,834 | 2016-01-03 to 2024-06-30 | `ac59c46d865c25fc` |
+
+## Result, run once on 2026-12-13 (`python scripts/quant_universe21.py`)
+
+Same family and rules as above, with the data-source amendment above. No trades were placed and nothing was
+registered or promoted. The four trials are in the Gate M ledger (`docs/audit/evidence/gate_m_trials.jsonl`,
+chain verifies, 72 distinct trials, so N = 72 in the DSR).
+
+| trial | span | Sharpe (ann.) | max DD (log) | turnover/day | PSR | p | Holm p | DSR | verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| U1 TSMOM-12 | 2004-08-02 to 2024-07-09 | 0.419 | -0.71 | 4.093 | 0.979 | 0.0189 | 0.0568 | 0.0391 | FAIL |
+| U2 U1 + reduce-only overlay | same | 0.485 | -0.03 | 0.166 | 0.990 | 0.0106 | 0.0423 | 0.0764 | FAIL |
+| U3 MACD | 2004-09-29 to 2024-07-09 | 0.366 | -0.46 | 2.385 | 0.962 | 0.0417 | 0.0835 | 0.0219 | FAIL |
+| U4 U3 + reduce-only overlay | same | 0.344 | -0.03 | 0.155 | 0.953 | 0.0544 | 0.0835 | 0.0168 | FAIL |
+
+Per-class annualised Sharpe of the class sleeve, after costs (reported, not pass criteria):
+
+| trial | FX | metals | crypto | indices | rates | energy |
+|---|---:|---:|---:|---:|---:|---:|
+| U1 | -0.37 | 0.01 | 0.65 | 0.24 | 0.02 | 0.14 |
+| U2 | -0.19 | 0.00 | 0.72 | 0.30 | -0.06 | 0.25 |
+| U3 | -0.13 | -0.09 | 0.81 | -0.15 | 0.02 | 0.35 |
+| U4 | -0.09 | -0.12 | 0.90 | -0.15 | -0.01 | 0.31 |
+
+Reading: **no trial passes.** The pass rule needs Holm p < 0.05 AND DSR > 0.95. Only U2 clears the Holm test
+(0.042), and every DSR is below 0.08, far from 0.95 once the ledger's 72 trials are counted. The overlay cuts
+the drawdown from -0.71 to -0.03 and turnover from 4.1 to 0.17 per day, but does not lift the DSR. The
+per-class numbers show the positive Sharpe comes mainly from crypto; FX is negative in all four. These figures
+come from mixed-source data starting 2016 for six symbols, as recorded above, so they are not comparable with a
+single-source Dukascopy run.
