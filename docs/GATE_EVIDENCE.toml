@@ -1461,6 +1461,20 @@ evidence = "tests/unit/test_memory_is_scoped_to_a_workspace.py::test_one_workspa
 injected = "Write into two workspaces of one operator and read each: before this the workspace did not exist and both reads returned both entries. Read a workspace the operator does not have and confirm the answer is empty rather than their whole memory. Read with no workspace and confirm the operator key still bounds it, so a forgotten argument cannot reach another person. Write a legacy entry with no workspace_id and confirm it is attributed to its operator rather than to an invented workspace. Write on two channels and confirm recall_across_channels names both rather than merging them into one anonymous recollection. Pass a blank workspace to the store and to the department and confirm both refuse: a blank scope is a shared one. Remove the scope filter in _in_scope and the isolation tests must go red."
 
 [[gate]]
+id = "vol_target_portfolio_cap_reduce_only"
+kind = "runtime_guard"
+runs = "risk/vol_target.py:evaluate_order; daily_closes; ewma_covariance; read_vol_target_config; risk/manager.py:RiskManager.size_order; RiskManager._apply_portfolio_vol_target; api/trading.py:_check_portfolio_vol_target (gate portfolio_vol_target in _run_standard_risk_check); api/superadmin/platform.py:_refuse_invalid_vol_target_keys; _audit_vol_target_change"
+evidence = "tests/unit/test_portfolio_vol_target.py; tests/unit/test_vol_target_api_paths.py"
+injected = "Scratch copies of risk/vol_target.py, each reverted before the next (2026-12-13). (I1) The stale-bar refusal in daily_closes replaced with pass: 4 red (stale engine order, stale route order, weekday and crypto staleness). (I2) The full-size fit check made always true, so nothing is ever shrunk: 8 red (halving, position budget, correlated book, book over target, size_order budget/T13/T14). (I3) An unavailable config store read as the defaults: 2 red (config_unavailable refusal and the /health refusal). Without the size_order hook (risk/manager.py at HEAD), 11 of the 64 tests in test_portfolio_vol_target.py fail; with neither module present both files fail at collection. ADR 0072 option (a), paper only, VOL_TARGET_PAPER_ENABLED default off. test_vol_target_api_paths.py needs fastapi and was not run in the authoring environment."
+
+[[gate]]
+id = "vol_target_trimmer_reduce_only_fail_closed"
+kind = "runtime_guard"
+runs = "risk/vol_target_trim.py:plan_trims; run_cycle; TrimState.rate_limited; TrimState.suspend; api/vol_target_trim_runner.py:start_if_enabled; build_gates (kill switch, pause/halt, quote age, enforce_pre_trade, partial_close_position)"
+evidence = "tests/unit/test_vol_target_trimmer.py"
+injected = "Scratch copies of risk/vol_target_trim.py, each reverted before the next (2026-12-13). (I4) Both kill-switch reads removed from run_cycle: 1 red (a kill switch no longer stops the trim). (I5) An unmeasured volatility planned as a trim of the whole position (trim to zero): 5 red (empty, flat and short history, unmeasured mark and equity). (I6) An unknown broker outcome no longer suspends the account: 3 red (the next cycle trims again). ADR 0072 D3, paper only, needs VOL_TARGET_PAPER_ENABLED and VOL_TARGET_TRIM_PAPER_ENABLED, both default off; never starts when TRADING_MODE is not paper or a live switch is on. No broker or venue run; the runner (api/vol_target_trim_runner.py) needs fastapi and was not run in the authoring environment."
+
+[[gate]]
 id = "zero_retention_is_enforced_on_the_legs"
 kind = "runtime_guard"
 runs = "ai/gateway/retention.py:permits; ai/gateway/retention.py:posture_of; ai/gateway/client.py:_leg_permits_retention; ai/gateway/client.py:_cache_is_permitted; ai/gateway/client.py:GatewayClient.embed_sync"
