@@ -41,12 +41,10 @@ except ImportError:
     REDIS_AVAILABLE = False
     RedisConnectionError = Exception  # type: ignore[assignment,misc]
 
-try:
-    from cache.market_data_cache import MarketDataCache
-
-    CACHE_AVAILABLE = True
-except Exception:
-    CACHE_AVAILABLE = False
+# `cache.market_data_cache` is repository code, so it is imported unguarded. It used to sit in
+# a broad `except Exception` that turned any import-time defect in the cache into a skipped
+# test class. Only the third-party `redis` package above is optional.
+from cache.market_data_cache import MarketDataCache
 
 # ---------------------------------------------------------------------------
 # Module-level skip when Redis package is not installed
@@ -252,7 +250,6 @@ class TestRedisLive:
 
 
 @requires_redis
-@pytest.mark.skipif(not CACHE_AVAILABLE, reason="MarketDataCache not importable")
 class TestMarketDataCacheLive:
     """Test MarketDataCache against a real or fakeredis instance."""
 

@@ -245,18 +245,13 @@ def test_advanced_oos_pkl_is_sklearn_pipeline():
     )
 
 
-@pytest.mark.skipif(
-    not (MODELS / "feature_scaler.pkl").exists(),
-    reason="feature_scaler.pkl absent — run: python ml/train_advanced.py --smoke",
-)
+# feature_scaler.pkl is committed (`git ls-files ml/saved_models/feature_scaler.pkl`). Both tests
+# below were skipped when it was absent, so the existence test could only ever skip or pass —
+# it asserted the condition its own skip had already checked. A missing scaler now fails.
 def test_feature_scaler_pkl_exists():
-    assert (MODELS / "feature_scaler.pkl").exists()
+    assert (MODELS / "feature_scaler.pkl").is_file(), "the committed feature scaler is missing"
 
 
-@pytest.mark.skipif(
-    not (MODELS / "feature_scaler.pkl").exists(),
-    reason="feature_scaler.pkl absent — run: python ml/train_advanced.py --smoke",
-)
 def test_feature_scaler_transforms():
     import importlib
 
@@ -264,39 +259,57 @@ def test_feature_scaler_transforms():
     scaler = joblib.load(MODELS / "feature_scaler.pkl")
     # Scaler should have n_features_in_
     n = getattr(scaler, "n_features_in_", None)
-    if n is None:
-        pytest.skip("Scaler does not expose n_features_in_")
+    assert isinstance(n, int) and n > 0, "a fitted scaler must expose n_features_in_"
     X = np.random.randn(5, n)
     X_scaled = scaler.transform(X)
     assert X_scaled.shape == (5, n)
 
 
-@pytest.mark.skipif(
-    not (MODELS / "advanced_training_report.json").exists(),
-    reason="advanced_training_report.json absent — run: python ml/train_advanced.py --smoke",
+REPORT_REQUIRED_KEYS = ("symbol", "years", "feature_count", "walkforward", "trained_at")
+
+# advanced_training_report.json is gitignored (.gitignore: ml/saved_models/*_training_report.json)
+# and is written only by a local `python ml/train_advanced.py` run, so on a clean clone — and in
+# CI — it never exists. The checks that read the file therefore skip with that reason; the writer
+# itself is checked below on every run, so a dropped key cannot hide behind the missing file.
+_REPORT = MODELS / "advanced_training_report.json"
+_REPORT_ABSENT_REASON = (
+    "advanced_training_report.json is gitignored and only exists after a local `python ml/train_advanced.py` run"
 )
+
+
+def _report_writer_keys() -> list[str]:
+    """Keys of the `report = {...}` dict that ml/train_advanced.py writes to the report file."""
+    import ast
+
+    tree = ast.parse((ROOT / "ml" / "train_advanced.py").read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "report" for t in node.targets)
+            and isinstance(node.value, ast.Dict)
+        ):
+            return [k.value for k in node.value.keys if isinstance(k, ast.Constant)]
+    raise AssertionError("ml/train_advanced.py no longer builds a `report = {...}` dict")
+
+
 def test_advanced_training_report_exists():
-    assert (MODELS / "advanced_training_report.json").exists()
+    """The writer emits every key the report readers require (runs without the artifact)."""
+    keys = _report_writer_keys()
+    missing = [k for k in REPORT_REQUIRED_KEYS if k not in keys]
+    assert not missing, f"ml/train_advanced.py report dict lacks {missing}"
 
 
-@pytest.mark.skipif(
-    not (MODELS / "advanced_training_report.json").exists(),
-    reason="advanced_training_report.json absent — run: python ml/train_advanced.py --smoke",
-)
+@pytest.mark.skipif(not _REPORT.exists(), reason=_REPORT_ABSENT_REASON)
 def test_advanced_training_report_keys():
-    with Path(MODELS / "advanced_training_report.json").open(encoding="utf-8") as f:
+    with Path(_REPORT).open(encoding="utf-8") as f:
         report = json.load(f)
-    required = ["symbol", "years", "feature_count", "walkforward", "trained_at"]
-    for key in required:
+    for key in REPORT_REQUIRED_KEYS:
         assert key in report, f"Missing key in advanced_training_report.json: {key}"
 
 
-@pytest.mark.skipif(
-    not (MODELS / "advanced_training_report.json").exists(),
-    reason="advanced_training_report.json absent — run: python ml/train_advanced.py --smoke",
-)
+@pytest.mark.skipif(not _REPORT.exists(), reason=_REPORT_ABSENT_REASON)
 def test_advanced_training_report_feature_count(monkeypatch):
-    with Path(MODELS / "advanced_training_report.json").open(encoding="utf-8") as f:
+    with Path(_REPORT).open(encoding="utf-8") as f:
         report = json.load(f)
     fc = report.get("feature_count", 0)
     # Smoke mode uses 100 features (no macro); full run uses 122

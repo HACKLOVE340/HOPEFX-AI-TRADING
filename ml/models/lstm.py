@@ -303,19 +303,31 @@ class LSTMPricePredictor(BaseMLModel):
         """
         if len(recent_data) < self.sequence_length:
             raise ValueError(f"Need at least {self.sequence_length} data points")
+        if not self.is_trained:
+            raise ValueError("Model not trained. Call train() first.")
 
         predictions = []
-        current_sequence = recent_data[-self.sequence_length :].copy()
+        current_sequence = np.asarray(recent_data, dtype=float)[-self.sequence_length :].copy()
 
         for _ in range(steps):
-            # Predict next value
-            pred = self.predict(current_sequence)
-            predictions.append(pred[-1])
+            # Forecast the value after the window. This used to call predict(current_sequence),
+            # but predict() emits one window per index in range(sequence_length, len(X)), so a
+            # window of exactly sequence_length points produced zero windows and an IndexError
+            # on every call: predict_next could never return a forecast.
+            nxt = self._forecast_window(current_sequence)
+            predictions.append(nxt)
 
-            # Update sequence
-            current_sequence = np.append(current_sequence[1:], pred[-1])
+            # Roll the window forward onto the forecast
+            current_sequence = np.append(current_sequence[1:], nxt)
 
         return np.array(predictions)
+
+    def _forecast_window(self, window: np.ndarray) -> float:
+        """One-step forecast from exactly ``sequence_length`` points (the value after them)."""
+        window_scaled = self.scaler_X.transform(np.asarray(window, dtype=float).reshape(-1, 1))
+        x = window_scaled.reshape(1, self.sequence_length, 1)
+        pred_scaled = self.model.predict(x, verbose=0)  # type: ignore[union-attr]
+        return float(self.scaler_y.inverse_transform(pred_scaled).flatten()[-1])
 
     def get_model_summary(self) -> str:
         """Get model architecture summary."""

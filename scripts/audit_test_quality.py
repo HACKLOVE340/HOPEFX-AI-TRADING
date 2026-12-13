@@ -210,9 +210,14 @@ def _has_assert(body_node: ast.AST, helpers: set[str] | None = None) -> bool:
                 return True
             if name.startswith("assert") and "mock" in ast.unparse(n).lower():
                 return True
-            if helpers and isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
-                if f.value.id in ("self", "cls") and f"self.{name}" in helpers:
-                    return True
+            if (
+                helpers
+                and isinstance(f, ast.Attribute)
+                and isinstance(f.value, ast.Name)
+                and f.value.id in ("self", "cls")
+                and f"self.{name}" in helpers
+            ):
+                return True
     return False
 
 
