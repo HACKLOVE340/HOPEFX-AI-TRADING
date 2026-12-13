@@ -1,5 +1,5 @@
 {
- "audited_files": 2274,
+ "audited_files": 2275,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -110,6 +110,7 @@
   "tests/unit/test_chart_shared_scaling.py": 1,
   "tests/unit/test_child_order_fill_aggregation.py": 1,
   "tests/unit/test_chip_spacing_token.py": 1,
+  "tests/unit/test_ci_apt_ignores_the_runner_microsoft_source.py": 1,
   "tests/unit/test_ci_checkout_prerequisites.py": 1,
   "tests/unit/test_ci_lock_carries_published_security_fixes.py": 1,
   "tests/unit/test_ci_postgres_driver_contract.py": 1,
@@ -525,7 +526,7 @@
  },
  "counts": {
   "MOCK-ONLY": 293,
-  "NO-PRODUCTION": 97,
+  "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 106,
   "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 34,
@@ -13174,6 +13175,22 @@
     "roots": [
      "__future__",
      "pathlib",
+     "pytest",
+     "re"
+    ]
+   },
+   "file": "tests/unit/test_ci_apt_ignores_the_runner_microsoft_source.py",
+   "kind": "NO-PRODUCTION",
+   "line": 12,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "__future__, re",
+   "test": "3 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
+     "pathlib",
      "pytest"
     ]
    },
@@ -16586,5 +16603,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38261
+ "test_functions": 38264
 }
