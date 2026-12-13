@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "30d2e60",
+  "head": "1bd6e54",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8432,7 +8432,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49047,
+      "assertions_in_citing_files": 49060,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -9613,7 +9613,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1033,
+      "assertions_in_citing_files": 1034,
       "cited_via": "path",
       "key": "route:GET /audit",
       "kind": "route",
@@ -11633,7 +11633,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 188,
+      "assertions_in_citing_files": 189,
       "cited_via": "path",
       "key": "route:GET /findings",
       "kind": "route",
@@ -17832,7 +17832,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49047,
+      "assertions_in_citing_files": 49060,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -18631,7 +18631,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 183,
+      "assertions_in_citing_files": 184,
       "cited_via": "path",
       "key": "route:POST /approvals",
       "kind": "route",
@@ -18651,7 +18651,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 627,
+      "assertions_in_citing_files": 628,
       "cited_via": "path",
       "key": "route:POST /approve",
       "kind": "route",
@@ -19476,7 +19476,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 388,
+      "assertions_in_citing_files": 395,
       "cited_via": "path",
       "key": "route:POST /event",
       "kind": "route",
@@ -21851,7 +21851,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1593,
+      "assertions_in_citing_files": 1594,
       "cited_via": "path",
       "key": "route:POST /run",
       "kind": "route",
@@ -21933,7 +21933,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 65,
+      "assertions_in_citing_files": 66,
       "cited_via": "path",
       "key": "route:POST /scan",
       "kind": "route",
@@ -23051,7 +23051,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 3072,
+      "assertions_in_citing_files": 3076,
       "cited_via": "path",
       "key": "route:POST /test",
       "kind": "route",

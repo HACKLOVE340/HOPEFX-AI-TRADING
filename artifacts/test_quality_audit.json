@@ -44,7 +44,6 @@
   "tests/unit/test_api.py": 1,
   "tests/unit/test_api_exception_leak_fixes.py": 7,
   "tests/unit/test_approval_db_adapter.py": 1,
-  "tests/unit/test_authorized_scan.py": 1,
   "tests/unit/test_authorized_scan_is_mounted_in_production.py": 1,
   "tests/unit/test_auto_heal_github_pr.py": 6,
   "tests/unit/test_auto_rollback_strategies.py": 2,
@@ -53,7 +52,7 @@
   "tests/unit/test_backtesting_ext.py": 1,
   "tests/unit/test_billing_webhook.py": 2,
   "tests/unit/test_bootstrap_prod_seeds_a_usable_account.py": 1,
-  "tests/unit/test_brain.py": 10,
+  "tests/unit/test_brain.py": 9,
   "tests/unit/test_brain_api_endpoints.py": 1,
   "tests/unit/test_brain_control_loop.py": 7,
   "tests/unit/test_brain_decisions_and_regimes.py": 5,
@@ -93,7 +92,6 @@
   "tests/unit/test_committed_registry_matches_committed_bytes.py": 1,
   "tests/unit/test_community_foundation.py": 1,
   "tests/unit/test_community_pending_invites_are_listed.py": 1,
-  "tests/unit/test_compliance_all.py": 1,
   "tests/unit/test_compliance_coverage_ext.py": 4,
   "tests/unit/test_compliance_full.py": 2,
   "tests/unit/test_config.py": 1,
@@ -102,9 +100,7 @@
   "tests/unit/test_connector_hub.py": 3,
   "tests/unit/test_core_acceleration_engines.py": 1,
   "tests/unit/test_core_all.py": 7,
-  "tests/unit/test_core_component_registry.py": 1,
-  "tests/unit/test_core_config_store.py": 4,
-  "tests/unit/test_core_event_bus.py": 8,
+  "tests/unit/test_core_event_bus.py": 2,
   "tests/unit/test_core_event_bus_legacy.py": 1,
   "tests/unit/test_core_full.py": 15,
   "tests/unit/test_core_main_loop.py": 10,
@@ -484,14 +480,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 289,
+  "MOCK-ONLY": 288,
   "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 719
+  "VACUOUS": 706
  },
  "findings": [
   {
@@ -568,15 +564,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_authorized_scan.py",
-   "kind": "VACUOUS",
-   "line": 451,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_external_profiles_carry_no_offensive_token():",
-   "test": "test_external_profiles_carry_no_offensive_token"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_auto_heal_github_pr.py",
    "kind": "VACUOUS",
    "line": 337,
@@ -642,16 +629,7 @@
    "extra": {},
    "file": "tests/unit/test_brain.py",
    "kind": "VACUOUS",
-   "line": 424,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_safe_notify_swallows_errors"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_brain.py",
-   "kind": "VACUOUS",
-   "line": 462,
+   "line": 465,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_publish_to_signal_service_no_service(self, brain):",
    "test": "test_publish_to_signal_service_no_service"
@@ -660,7 +638,7 @@
    "extra": {},
    "file": "tests/unit/test_brain.py",
    "kind": "VACUOUS",
-   "line": 466,
+   "line": 469,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_publish_to_signal_service_with_service(self, brain):",
    "test": "test_publish_to_signal_service_with_service"
@@ -1153,15 +1131,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_compliance_all.py",
-   "kind": "VACUOUS",
-   "line": 153,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_report_trade_no_crash(self):",
-   "test": "test_report_trade_no_crash"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_compliance_coverage_ext.py",
    "kind": "VACUOUS",
    "line": 98,
@@ -1351,102 +1320,12 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_core_component_registry.py",
-   "kind": "VACUOUS",
-   "line": 242,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_print_table_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_config_store.py",
-   "kind": "VACUOUS",
-   "line": 115,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_set_redis_error_non_fatal():",
-   "test": "test_set_redis_error_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_config_store.py",
-   "kind": "VACUOUS",
-   "line": 137,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_delete_removes_from_redis():",
-   "test": "test_delete_removes_from_redis"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_config_store.py",
-   "kind": "VACUOUS",
-   "line": 144,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_delete_redis_error_non_fatal():",
-   "test": "test_delete_redis_error_non_fatal"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_core_event_bus.py",
    "kind": "VACUOUS",
-   "line": 141,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_local_bus_handler_error_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_event_bus.py",
-   "kind": "VACUOUS",
-   "line": 162,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_local_bus_unknown_channel"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_event_bus.py",
-   "kind": "VACUOUS",
-   "line": 192,
+   "line": 198,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_event_bus_close_no_redis"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_event_bus.py",
-   "kind": "VACUOUS",
-   "line": 275,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_publish_tick"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_event_bus.py",
-   "kind": "VACUOUS",
-   "line": 283,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_publish_signal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_event_bus.py",
-   "kind": "VACUOUS",
-   "line": 291,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_publish_order"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_event_bus.py",
-   "kind": "VACUOUS",
-   "line": 299,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_publish_breach"
   },
   {
    "extra": {},
@@ -8541,7 +8420,7 @@
    },
    "file": "tests/unit/test_brain.py",
    "kind": "MOCK-ONLY",
-   "line": 450,
+   "line": 453,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_sleep.assert_called_once_with(5.0)",
    "test": "test_handle_circuit_open_sleeps_when_not_recovered"
@@ -8935,20 +8814,9 @@
    "extra": {
     "assertions": 1
    },
-   "file": "tests/unit/test_core_config_store.py",
-   "kind": "MOCK-ONLY",
-   "line": 137,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "r.delete.assert_called_once_with('hopefx:config:del_key')",
-   "test": "test_delete_removes_from_redis"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
    "file": "tests/unit/test_core_event_bus.py",
    "kind": "MOCK-ONLY",
-   "line": 198,
+   "line": 204,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_redis.aclose.assert_called_once()",
    "test": "test_event_bus_close_with_redis"
