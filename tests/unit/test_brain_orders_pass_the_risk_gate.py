@@ -116,7 +116,7 @@ async def test_a_halted_risk_manager_stops_the_order():
 
     await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
 
-    broker.place_market_order.assert_not_called()
+    assert broker.place_market_order.call_count == 0
 
 
 @pytest.mark.asyncio
@@ -129,7 +129,7 @@ async def test_an_oversized_order_is_refused():
         {"action": "buy", "symbol": "XAUUSD", "size": 1_000_000_000.0}
     )
 
-    broker.place_market_order.assert_not_called()
+    assert broker.place_market_order.call_count == 0
 
 
 @pytest.mark.asyncio
@@ -139,7 +139,7 @@ async def test_no_risk_manager_means_no_order():
 
     await a_brain(risk_manager=None, broker=broker)._execute_signal(dict(BUY))
 
-    broker.place_market_order.assert_not_called()
+    assert broker.place_market_order.call_count == 0
 
 
 @pytest.mark.asyncio
@@ -151,7 +151,7 @@ async def test_a_risk_manager_that_raises_refuses_rather_than_permits():
 
     await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
 
-    broker.place_market_order.assert_not_called()
+    assert broker.place_market_order.call_count == 0
 
 
 # ── permitted trades must still get through ──────────────────────────────────
@@ -169,8 +169,8 @@ async def test_unreconciled_fill_blocks_brain_order(monkeypatch):
     risk.validate_trade.return_value = (True, "")
     broker = a_broker()
     await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
-    risk.validate_trade.assert_not_called()
-    broker.place_market_order.assert_not_called()
+    assert risk.validate_trade.call_count == 0
+    assert broker.place_market_order.call_count == 0
 
 
 @pytest.mark.asyncio
@@ -182,7 +182,7 @@ async def test_a_permitted_trade_still_reaches_the_broker():
 
     await a_brain(risk_manager=risk, broker=broker)._execute_signal(dict(BUY))
 
-    broker.place_market_order.assert_awaited_once()
+    assert broker.place_market_order.await_count == 1
 
 
 @pytest.mark.asyncio
@@ -208,7 +208,7 @@ async def test_missing_broker_fails_closed_after_risk_approval():
 
     await brain._execute_signal(dict(BUY))
 
-    risk.validate_trade.assert_not_called()
+    assert risk.validate_trade.call_count == 0
 
 
 @pytest.mark.asyncio
@@ -220,8 +220,8 @@ async def test_malformed_quantity_never_reaches_risk_or_broker():
 
     await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": float("nan")})
 
-    risk.validate_trade.assert_not_called()
-    broker.place_market_order.assert_not_called()
+    assert risk.validate_trade.call_count == 0
+    assert broker.place_market_order.call_count == 0
 
 
 @pytest.mark.asyncio
@@ -239,4 +239,5 @@ async def test_closing_a_position_is_still_allowed_when_trading_is_halted():
         {"action": "close", "symbol": "XAUUSD", "size": 1.0, "position_id": "pos-1"}
     )
 
-    broker.close_position.assert_awaited_once_with("pos-1")
+    assert broker.close_position.await_count == 1
+    assert broker.close_position.await_args.args == ("pos-1",)
