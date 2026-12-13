@@ -71,12 +71,11 @@
   "tests/unit/test_card_ui_events_are_audited_without_content.py": 1,
   "tests/unit/test_celery_app_tasks.py": 2,
   "tests/unit/test_change_record_gate_injections.py": 1,
-  "tests/unit/test_chaos.py": 6,
+  "tests/unit/test_chaos.py": 5,
   "tests/unit/test_chart_analysis.py": 1,
   "tests/unit/test_chart_history_and_training_data.py": 3,
   "tests/unit/test_chart_shared_scaling.py": 1,
   "tests/unit/test_chat_is_fast_on_a_slow_local_model.py": 2,
-  "tests/unit/test_child_order_fill_aggregation.py": 1,
   "tests/unit/test_chip_spacing_token.py": 1,
   "tests/unit/test_ci_checkout_prerequisites.py": 1,
   "tests/unit/test_ci_lock_honours_every_security_floor.py": 1,
@@ -421,7 +420,6 @@
   "tests/unit/test_startup_helpers_contracts.py": 4,
   "tests/unit/test_statistical_evidence_report.py": 1,
   "tests/unit/test_step_up_authorization_is_bound_per_action.py": 5,
-  "tests/unit/test_stop_loss_take_profit_breaches.py": 3,
   "tests/unit/test_strategy_manager.py": 2,
   "tests/unit/test_strategy_profit_factor_json.py": 2,
   "tests/unit/test_stream_publisher_paths.py": 4,
@@ -446,7 +444,7 @@
   "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 1,
   "tests/unit/test_tick_feed.py": 3,
   "tests/unit/test_trade_executor_comprehensive.py": 1,
-  "tests/unit/test_trade_executor_ledger_integration.py": 5,
+  "tests/unit/test_trade_executor_ledger_integration.py": 3,
   "tests/unit/test_trading_auth.py": 1,
   "tests/unit/test_trading_ml_outcome_handoff.py": 2,
   "tests/unit/test_train_advanced.py": 3,
@@ -484,7 +482,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 675
+  "VACUOUS": 668
  },
  "findings": [
   {
@@ -795,15 +793,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_chaos.py",
-   "kind": "VACUOUS",
-   "line": 164,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_check_passes_when_closed"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_chart_analysis.py",
    "kind": "VACUOUS",
    "line": 740,
@@ -837,15 +826,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_the_gate_can_be_overridden_deliberately(monkeypatch):",
    "test": "test_the_gate_can_be_overridden_deliberately"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_child_order_fill_aggregation.py",
-   "kind": "VACUOUS",
-   "line": 55,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_callback_error_does_not_propagate(self):",
-   "test": "test_callback_error_does_not_propagate"
   },
   {
    "extra": {},
@@ -6159,33 +6139,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_stop_loss_take_profit_breaches.py",
-   "kind": "VACUOUS",
-   "line": 153,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_check_all_positions_no_pm"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stop_loss_take_profit_breaches.py",
-   "kind": "VACUOUS",
-   "line": 161,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_check_all_positions_no_breach"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_stop_loss_take_profit_breaches.py",
-   "kind": "VACUOUS",
-   "line": 186,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_check_all_positions_pm_raises"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_strategy_manager.py",
    "kind": "VACUOUS",
    "line": 695,
@@ -6341,25 +6294,7 @@
    "extra": {},
    "file": "tests/unit/test_trade_executor_ledger_integration.py",
    "kind": "VACUOUS",
-   "line": 213,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_open_ledger_failure_does_not_raise(self) -> None:",
-   "test": "test_open_ledger_failure_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_trade_executor_ledger_integration.py",
-   "kind": "VACUOUS",
-   "line": 351,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_close_ledger_failure_does_not_raise(self) -> None:",
-   "test": "test_close_ledger_failure_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_trade_executor_ledger_integration.py",
-   "kind": "VACUOUS",
-   "line": 376,
+   "line": 385,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_quantity_and_price_converted_to_decimal(self) -> None:",
    "test": "test_quantity_and_price_converted_to_decimal"
@@ -8402,7 +8337,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 401,
+   "line": 403,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_auto_trade_disabled_skips_all_gates"
@@ -8413,7 +8348,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 412,
+   "line": 414,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_live_trading_gate_exception_blocks_trade"
@@ -8424,7 +8359,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 426,
+   "line": 428,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_missing_risk_manager_blocks_trade"
@@ -8435,7 +8370,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 442,
+   "line": 444,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_risk_assessment_exception_blocks_trade"
@@ -8446,7 +8381,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 481,
+   "line": 483,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert app_state.broker.place_market_order.call_count == 0",
    "test": "test_invalid_direction_blocks_trade"
@@ -10910,7 +10845,7 @@
    },
    "file": "tests/unit/test_trade_executor_ledger_integration.py",
    "kind": "MOCK-ONLY",
-   "line": 255,
+   "line": 259,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_ledger.create_transaction.assert_called_once()",
    "test": "test_close_posts_pnl_and_commission"
@@ -10921,7 +10856,7 @@
    },
    "file": "tests/unit/test_trade_executor_ledger_integration.py",
    "kind": "MOCK-ONLY",
-   "line": 410,
+   "line": 419,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_ledger.create_transaction.assert_not_called()",
    "test": "test_zero_price_is_refused_not_posted"
