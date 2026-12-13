@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "ea500f47",
+  "head": "eb04dc55",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -9889,7 +9889,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49257,
+      "assertions_in_citing_files": 49256,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -18568,7 +18568,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49320,
+      "assertions_in_citing_files": 49319,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
