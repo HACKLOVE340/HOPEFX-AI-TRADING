@@ -70,7 +70,8 @@ async def test_resume_holds_its_task_until_it_finishes_then_releases_it(brain):
 async def test_resume_announces_the_change(brain):
     brain.resume()
     await _settle()
-    brain._safe_notify.assert_awaited_once_with("info", "Trading resumed", {})
+    assert brain._safe_notify.await_count == 1
+    assert brain._safe_notify.await_args.args == ("info", "Trading resumed", {})
 
 
 # ── emergency_stop(): the flag is set now, cleanup runs as a held task ───────
@@ -134,8 +135,8 @@ async def test_dominate_handles_an_open_circuit_instead_of_cycling(brain):
 
     await brain.dominate()
 
-    brain._handle_circuit_open.assert_awaited_once()
-    brain._execute_cycle.assert_not_awaited()
+    assert brain._handle_circuit_open.await_count == 1
+    assert brain._execute_cycle.await_count == 0
 
 
 @pytest.mark.asyncio
@@ -153,7 +154,7 @@ async def test_dominate_sleeps_while_paused_and_skips_the_cycle(brain, monkeypat
     await brain.dominate()
 
     assert sleeps == [0.1]
-    brain._execute_cycle.assert_not_awaited()
+    assert brain._execute_cycle.await_count == 0
 
 
 @pytest.mark.asyncio
@@ -169,8 +170,9 @@ async def test_dominate_routes_a_cycle_error_to_the_error_handler(brain):
 
     await brain.dominate()
 
-    brain._handle_cycle_error.assert_awaited_once_with(error)
-    brain._circuit_breaker.record_success.assert_not_awaited()
+    assert brain._handle_cycle_error.await_count == 1
+    assert brain._handle_cycle_error.await_args.args == (error,)
+    assert brain._circuit_breaker.record_success.await_count == 0
     brain._cleanup.assert_awaited_once()
 
 
@@ -181,7 +183,7 @@ async def test_dominate_stops_quietly_on_cancellation_inside_a_cycle(brain):
 
     await brain.dominate()  # the inner handler breaks out; nothing propagates
 
-    brain._handle_cycle_error.assert_not_awaited()
+    assert brain._handle_cycle_error.await_count == 0
     brain._cleanup.assert_awaited_once()
 
 
