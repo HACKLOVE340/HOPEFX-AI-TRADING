@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "064fd42",
+  "head": "2c932cb",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
