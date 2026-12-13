@@ -1,0 +1,318 @@
+{
+  "evidence_kind": "pre_seal_rescore_of_realized_paper_trades",
+  "recorded_at": "2026-12-13T02:04:52.427510+00:00",
+  "recorder_script": "scripts/rescore_paper_evidence_pre_seal.py",
+  "source_ledger": "ml/saved_models/paper_evidence.json",
+  "source_ledger_unchanged": true,
+  "model_file": "ml/saved_models/xgb_horizon5_fs2.pkl",
+  "model_sha256": "cb49df1d13aec621c942691253d7570ac3d382f08f10c6de91a948f15920f8ad",
+  "model_registry_name": "xgb_horizon5_fs2",
+  "model_state": "staging, paper-only (not the quarantined xgb_horizon5_v3)",
+  "bars_file": "data/frozen/XAUUSD_40Y_frozen.csv",
+  "old_window": {
+    "start": "2023-10-24",
+    "end": "2026-10-30",
+    "bars": 764,
+    "bars_before_seal": 177,
+    "share_inside_sealed_window": 0.7683,
+    "trades": 82
+  },
+  "new_window": {
+    "start": "2023-10-24",
+    "end_exclusive": "2024-07-10",
+    "last_bar_read": "2024-07-09",
+    "bars": 177,
+    "sealed_bars_read": 0
+  },
+  "trades_matched_pre_seal": 20,
+  "trades_not_scored": 62,
+  "long_share_pre_seal": 1.0,
+  "matching_rule": "entry/exit bars both before 2024-07-10; recorded gross return within 0.0002 of the bar's 5-bar close-to-close return and entry fill within 0.2% of the bar's close",
+  "results": {
+    "measured_4.106bp": {
+      "round_trip_cost_bps": 4.1061074692682915,
+      "strategy": {
+        "n": 20,
+        "mean_net_return": 0.007118168103365854,
+        "std_net_return": 0.017900066523146824,
+        "win_rate": 0.6,
+        "sharpe": 3.976615446742197,
+        "sharpe_se": 2.3227864215811396,
+        "t_stat_mean": 1.7783964918582493,
+        "mean_ci95_bootstrap": [
+          -0.0002531358914269452,
+          0.015126972786551143
+        ]
+      },
+      "same_entry_bars_forced_long": {
+        "n": 20,
+        "mean_net_return": 0.007118168103365854,
+        "std_net_return": 0.017900066523146824,
+        "win_rate": 0.6,
+        "sharpe": 3.976615446742197,
+        "sharpe_se": 2.3227864215811396,
+        "t_stat_mean": 1.7783964918582493
+      },
+      "strategy_minus_forced_long_per_trade": {
+        "n": 20,
+        "mean_net_return": 0.0,
+        "std_net_return": 0.0,
+        "win_rate": 0.0,
+        "sharpe": 0.0,
+        "sharpe_se": 2.23606797749979,
+        "t_stat_mean": 0.0,
+        "mean_ci95_bootstrap": [
+          0.0,
+          0.0
+        ],
+        "note": "Non-zero only on short trades; isolates what the model's direction added."
+      },
+      "random_long_entries_same_count": {
+        "n_draws": 10000,
+        "random_mean_median": 0.004658294045298097,
+        "random_mean_ci95": [
+          -0.0003172171023478142,
+          0.009628631963872838
+        ],
+        "p_value_random_at_least_as_good": 0.1618838116188381
+      },
+      "always_long_6bar_cadence": {
+        "n": 29,
+        "mean_net_return": 0.005594681925750424,
+        "std_net_return": 0.019858061026972445,
+        "win_rate": 0.6896551724137931,
+        "sharpe": 2.8173354478825408,
+        "sharpe_se": 1.8934432192660031,
+        "t_stat_mean": 1.5171815703829583
+      },
+      "always_long_every_bar_overlapping": {
+        "n": 172,
+        "mean_net_return": 0.004762715907033009,
+        "std_net_return": 0.01924753995008384,
+        "win_rate": 0.5813953488372093,
+        "sharpe": 2.474454355925243,
+        "sharpe_se": 0.7740765773209088,
+        "t_stat_mean": 3.2452164640342165
+      },
+      "buy_and_hold_window_return_net": 0.19457678064547812,
+      "strategy_compounded_return": 0.14898548693468228
+    },
+    "stress_6bp": {
+      "round_trip_cost_bps": 6.0,
+      "strategy": {
+        "n": 20,
+        "mean_net_return": 0.006928778850292683,
+        "std_net_return": 0.017900066523146827,
+        "win_rate": 0.6,
+        "sharpe": 3.870811787952286,
+        "sharpe_se": 2.3183139557540002,
+        "t_stat_mean": 1.7310796571937626,
+        "mean_ci95_bootstrap": [
+          -0.00044252514450011606,
+          0.014937583533477971
+        ]
+      },
+      "same_entry_bars_forced_long": {
+        "n": 20,
+        "mean_net_return": 0.006928778850292683,
+        "std_net_return": 0.017900066523146827,
+        "win_rate": 0.6,
+        "sharpe": 3.870811787952286,
+        "sharpe_se": 2.3183139557540002,
+        "t_stat_mean": 1.7310796571937626
+      },
+      "strategy_minus_forced_long_per_trade": {
+        "n": 20,
+        "mean_net_return": 0.0,
+        "std_net_return": 0.0,
+        "win_rate": 0.0,
+        "sharpe": 0.0,
+        "sharpe_se": 2.23606797749979,
+        "t_stat_mean": 0.0,
+        "mean_ci95_bootstrap": [
+          0.0,
+          0.0
+        ],
+        "note": "Non-zero only on short trades; isolates what the model's direction added."
+      },
+      "random_long_entries_same_count": {
+        "n_draws": 10000,
+        "random_mean_median": 0.0044689047922249255,
+        "random_mean_ci95": [
+          -0.0005066063554209851,
+          0.009439242710799666
+        ],
+        "p_value_random_at_least_as_good": 0.1618838116188381
+      },
+      "always_long_6bar_cadence": {
+        "n": 29,
+        "mean_net_return": 0.005405292672677254,
+        "std_net_return": 0.019858061026972445,
+        "win_rate": 0.6896551724137931,
+        "sharpe": 2.721963974899388,
+        "sharpe_se": 1.891036423912277,
+        "t_stat_mean": 1.465822460391613
+      },
+      "always_long_every_bar_overlapping": {
+        "n": 172,
+        "mean_net_return": 0.0045733266539598385,
+        "std_net_return": 0.01924753995008384,
+        "win_rate": 0.5813953488372093,
+        "sharpe": 2.3760577537805903,
+        "sharpe_se": 0.7731798777769183,
+        "t_stat_mean": 3.116170530121464
+      },
+      "buy_and_hold_window_return_net": 0.19438739139240496,
+      "strategy_compounded_return": 0.14467056938510936
+    }
+  },
+  "trades": [
+    {
+      "entry_bar": "2023-10-24",
+      "exit_bar": "2023-10-31",
+      "direction": "long",
+      "raw_return": 0.005161935206,
+      "bar_gross_return": 0.005164532151898715
+    },
+    {
+      "entry_bar": "2023-11-01",
+      "exit_bar": "2023-11-08",
+      "direction": "long",
+      "raw_return": -0.01378904971,
+      "bar_gross_return": -0.013796264566395267
+    },
+    {
+      "entry_bar": "2023-11-09",
+      "exit_bar": "2023-11-16",
+      "direction": "long",
+      "raw_return": 0.010025928047,
+      "bar_gross_return": 0.010029565976707344
+    },
+    {
+      "entry_bar": "2023-11-17",
+      "exit_bar": "2023-11-27",
+      "direction": "long",
+      "raw_return": 0.015234181601,
+      "bar_gross_return": 0.015240246954867809
+    },
+    {
+      "entry_bar": "2023-11-28",
+      "exit_bar": "2023-12-05",
+      "direction": "long",
+      "raw_return": -0.010387217931,
+      "bar_gross_return": -0.010393661572431934
+    },
+    {
+      "entry_bar": "2023-12-07",
+      "exit_bar": "2023-12-14",
+      "direction": "long",
+      "raw_return": 0.000147879599,
+      "bar_gross_return": 0.0001477545674437586
+    },
+    {
+      "entry_bar": "2023-12-15",
+      "exit_bar": "2023-12-22",
+      "direction": "long",
+      "raw_return": 0.017802910735,
+      "bar_gross_return": 0.01781214310399859
+    },
+    {
+      "entry_bar": "2023-12-26",
+      "exit_bar": "2024-01-03",
+      "direction": "long",
+      "raw_return": -0.011653584917,
+      "bar_gross_return": -0.011660674653276137
+    },
+    {
+      "entry_bar": "2024-01-08",
+      "exit_bar": "2024-01-16",
+      "direction": "long",
+      "raw_return": -0.000295812381,
+      "bar_gross_return": -0.0002960505314838491
+    },
+    {
+      "entry_bar": "2024-01-17",
+      "exit_bar": "2024-01-24",
+      "direction": "long",
+      "raw_return": 0.005640813957,
+      "bar_gross_return": 0.005642688572568
+    },
+    {
+      "entry_bar": "2024-01-25",
+      "exit_bar": "2024-02-01",
+      "direction": "long",
+      "raw_return": 0.017885849146,
+      "bar_gross_return": 0.017898743403455875
+    },
+    {
+      "entry_bar": "2024-02-22",
+      "exit_bar": "2024-02-29",
+      "direction": "long",
+      "raw_return": 0.012867954903,
+      "bar_gross_return": 0.012873199302266158
+    },
+    {
+      "entry_bar": "2024-03-26",
+      "exit_bar": "2024-04-03",
+      "direction": "long",
+      "raw_return": 0.0545745757,
+      "bar_gross_return": 0.05460553348439867
+    },
+    {
+      "entry_bar": "2024-04-04",
+      "exit_bar": "2024-04-11",
+      "direction": "long",
+      "raw_return": 0.028822327866,
+      "bar_gross_return": 0.02883607068640015
+    },
+    {
+      "entry_bar": "2024-04-17",
+      "exit_bar": "2024-04-24",
+      "direction": "long",
+      "raw_return": -0.019892618631,
+      "bar_gross_return": -0.019901316344885345
+    },
+    {
+      "entry_bar": "2024-04-25",
+      "exit_bar": "2024-05-02",
+      "direction": "long",
+      "raw_return": -0.013124399784,
+      "bar_gross_return": -0.01313421639472201
+    },
+    {
+      "entry_bar": "2024-05-10",
+      "exit_bar": "2024-05-17",
+      "direction": "long",
+      "raw_return": 0.018961365035,
+      "bar_gross_return": 0.018966713585363504
+    },
+    {
+      "entry_bar": "2024-05-23",
+      "exit_bar": "2024-05-31",
+      "direction": "long",
+      "raw_return": -0.005179561121,
+      "bar_gross_return": -0.0051820548179870585
+    },
+    {
+      "entry_bar": "2024-06-07",
+      "exit_bar": "2024-06-14",
+      "direction": "long",
+      "raw_return": 0.011362150329,
+      "bar_gross_return": 0.011365587175478753
+    },
+    {
+      "entry_bar": "2024-06-26",
+      "exit_bar": "2024-07-03",
+      "direction": "long",
+      "raw_return": 0.026344974019,
+      "bar_gross_return": 0.026357036922187937
+    }
+  ],
+  "limitations": [
+    "A re-score of the trades the original causal campaign made, not a fresh model run: xgboost, scikit-learn and scipy are not installed here, and installing what the project lists needs the owner's go-ahead.",
+    "Any look-ahead in the feature builder at the time of the original run is inherited.",
+    "The model's OOS window began 2023-10-24, so only ~8.5 months of out-of-sample, pre-seal bars exist; the sample is small and its confidence intervals are wide.",
+    "Model selection for xgb_horizon5_fs2 used an evaluation window that runs into the sealed period; this file does not undo that.",
+    "Paper fills are simulated; a flat round-trip cost replaces the simulator's slippage."
+  ]
+}

@@ -165,6 +165,29 @@ claim.
 
 ---
 
+### 4a. Re-scored before the sealed test window (2026-12-13)
+
+The 82-trade window (2023-10-24 to 2026-10-30) is 77% inside the frozen test split
+that starts 2024-07-10. `scripts/rescore_paper_evidence_pre_seal.py` keeps only the
+trades whose entry and exit bars both fall before 2024-07-10, reads no later bar,
+and re-charges a flat 4.106 bp round trip (plus a 6 bp stress). Result in
+`ml/saved_models/paper_evidence_pre_seal_rescore.json`, the old ledger untouched:
+
+| | 4.106 bp | 6 bp |
+|---|---|---|
+| Trades (all long) | 20 | 20 |
+| Mean net per trade | 0.712% (95% CI -0.03% to 1.51%) | 0.693% |
+| Sharpe (gate units) | 3.98, SE 2.32 | 3.87, SE 2.32 |
+| Same entry bars, forced long | identical (no shorts were taken) | identical |
+| Random long entries, same count and spacing | median 0.47%, p = 0.16 | p = 0.16 |
+| Always long, 6-bar cadence (29 trades) | 0.56%, Sharpe 2.82 | 0.54%, Sharpe 2.72 |
+| Buy and hold over the window | +19.5% (strategy compounded +14.9%) | |
+
+The model's direction added nothing (every pre-seal trade was long) and its entry
+timing is not distinguishable from random long entries. It is a re-score of the
+original causal campaign's fills, not a fresh model run: xgboost, scikit-learn and
+scipy were not installed where it ran.
+
 ## The single verdict
 
 1. No model can serve → the ML path produces nothing.
