@@ -593,17 +593,64 @@ def _reset_ws_limiter_state():
 # ── HTTP rate-limiter isolation ───────────────────────────────────────────────
 
 
+#: A sync client on the rate limiter's own Redis, built once per process. ``False`` once a
+#: connection attempt has failed, so a machine without Redis pays for one attempt, not one per test.
+_RL_REDIS_CLIENT = None
+
+
+def _clear_redis_rate_limit_windows() -> None:
+    """Delete the rate limiter's sliding windows from its Redis, when that Redis answers.
+
+    With Redis reachable (hosted CI runs a ``redis:7`` service on every shard),
+    ``rate_limiting.advanced._redis_is_allowed`` keeps its windows there, not in
+    ``_fallback_limiter``, so clearing only the in-process windows left one shared
+    per-IP bucket for the whole shard. Measured on hosted CI, 2026-12-13 (shard 4): a
+    shard that had already sent its 120 anonymous requests answered 429 to
+    ``test_record_routes_resolve.py`` and ``test_profiles_relation_routes.py``, whose
+    claims are about a 401 and a stats body. Only keys under the limiter's own
+    ``KEY_PREFIX`` are removed.
+    """
+    global _RL_REDIS_CLIENT
+    if _RL_REDIS_CLIENT is False:
+        return
+    try:
+        if _RL_REDIS_CLIENT is None:
+            import redis as _redis_lib
+
+            from rate_limiting.advanced import REDIS_URL as _RL_URL
+            from redis_url import redis_url_with_password
+
+            client = _redis_lib.Redis.from_url(
+                redis_url_with_password(_RL_URL),
+                socket_connect_timeout=0.3,
+                socket_timeout=0.5,
+                retry_on_error=[],
+                retry=None,
+            )
+            client.ping()
+            _RL_REDIS_CLIENT = client
+        from rate_limiting.advanced import KEY_PREFIX as _RL_PREFIX
+
+        keys = list(_RL_REDIS_CLIENT.scan_iter(match=f"{_RL_PREFIX}*", count=500))
+        if keys:
+            _RL_REDIS_CLIENT.delete(*keys)
+    except Exception:  # no Redis, or the limiter is not installed: nothing shared to clear
+        _RL_REDIS_CLIENT = False
+
+
 @pytest.fixture(autouse=True)
 def _reset_http_rate_limiter_state():
-    """Clear the in-process HTTP rate-limit windows before and after every test.
+    """Clear the HTTP rate-limit windows before and after every test.
 
     Same hazard the WebSocket fixture above already handles, for the other half of
-    the limiter: with Redis unreachable — CI, and any contributor without a local
-    Redis — `advanced.is_allowed` falls back to `_fallback_limiter`, whose counters
+    the limiter: with Redis unreachable — any contributor without a local Redis —
+    `advanced.is_allowed` falls back to `_fallback_limiter`, whose counters
     are process-global and keyed by client IP. `TestClient` is always the same IP,
     so the whole session shares one 120-per-minute bucket, and whichever test file
     happens to be the one that fills it does not merely fail itself: every later
-    request in the run is answered 429.
+    request in the run is answered 429. With Redis reachable (hosted CI), the same
+    bucket lives in Redis, so its windows are cleared there too
+    (`_clear_redis_rate_limit_windows`).
 
     Measured, not theorised. Adding three route test files (~130 requests) turned
     `tests/integration` from 598 passed into 21 failed: 18 of my own tests, and 3
@@ -622,6 +669,7 @@ def _reset_http_rate_limiter_state():
         _fallback_limiter._windows.clear()
     except Exception:  # pragma: no cover - the limiter is optional in a slim install
         pass
+    _clear_redis_rate_limit_windows()
     yield
     try:
         from rate_limiting.advanced import _fallback_limiter
@@ -629,6 +677,7 @@ def _reset_http_rate_limiter_state():
         _fallback_limiter._windows.clear()
     except Exception:
         pass
+    _clear_redis_rate_limit_windows()
 
 
 # ── Kill switch isolation ─────────────────────────────────────────────────────
