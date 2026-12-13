@@ -195,3 +195,48 @@ hypothesis that needs its own pre-registration and data it was not drawn from.
 ## Results
 
 Not run. Results are appended below this line by the run, and nothing above the separator changes.
+
+### Run of 2026-12-13 (runner commit f0567ed0, `run_event_sizing.py`)
+
+Run once on real data. All pre-run checks passed: PREREG and events.json hashes matched, the ledger
+chain verified, no bar on or after 2024-07-10 was used. Files: XAUUSD `data/frozen/XAUUSD_40Y_frozen.csv`
+(sha256 `c102c2e1…`, 1,136 bars 2020-01-02 to 2024-07-09), BTCUSD Coinbase D1 (`b1dce088…`, 3,113 bars from
+2016-01-01), ETHUSD Coinbase D1 (`70ece963…`, 2,747 bars from 2017-01-01). 162 event days before the seal
+(67 FOMC, 102 CPI, 7 both). No trades; nothing registered, promoted or switched on.
+
+| trial | book, rule | event bars | SR sized | SR base | ΔSR (95% CI) | Holm p | DSR (N 90) | ΔSR at 6 bp | halves | max DD sized / base | verdict |
+|---|---|---:|---:|---:|---|---:|---:|---:|---|---|---|
+| T1 | gold, FLAT | 86 | 0.33 | 0.59 | -0.27 (-0.47 to -0.09) | 1.00 | 0.09 | -0.29 | -0.13 / -0.45 | -33.0% / -23.4% | FAIL |
+| T2 | gold, DOUBLE | 86 | 0.73 | 0.59 | +0.13 (-0.04 to +0.32) | 0.25 | 0.30 | +0.11 (p 0.09) | +0.03 / +0.26 | -20.5% / -23.4% | FAIL |
+| T3 | crypto, FLAT | 162 | 0.68 | 0.73 | -0.06 (-0.22 to +0.10) | 1.00 | 0.16 | -0.06 | +0.02 / -0.15 | -1.95 / -2.15 (log units) | FAIL |
+| T4 | crypto, DOUBLE | 162 | 0.72 | 0.73 | -0.01 (-0.15 to +0.13) | 1.00 | 0.20 | -0.01 | -0.07 / +0.06 | -2.42 / -2.15 (log units) | FAIL |
+
+No trial passes. T2 passes conditions 4 and 5 only; T3 passes condition 5 only. DSR with this branch's
+ledger alone (N 72) is higher (0.15, 0.42, 0.32, 0.37) and still far below 0.95. T2's break-even cost is
+16.6 bp per round trip; the others lose money relative to the base at zero cost.
+
+**Data problem found in the gold result (section 8 applies).** The descriptive output says gold's event
+bars are *calmer* than ordinary days: sd ratio 0.76 overall, 0.67 on FOMC days. A disclosed diagnostic run
+after the results (volatility only, no strategy return) put the FOMC sd ratio at 0.86 on the bar before,
+0.67 on the bar dated D and 1.51 on the bar after; CPI 1.04 / 0.82 / 1.03. That pattern means the FOMC
+move mostly lands in the gold file's next bar, so this daily file's dates do not line up with 14:00 ET.
+**T1 and T2 therefore do not test what they were meant to test**, and T2's positive ΔSR is not evidence for
+an event premium. The ledger keeps both entries (an append-only ledger counts every trial run). The
+convention cannot be settled from these diagnostics without fitting, so no shifted gold trial was run.
+
+Crypto bars are UTC days stamped at their open, so both events fall inside the bar dated D; their event
+days are more volatile (BTC 1.20, ETH 1.16 sd ratio), as the hypothesis assumed. T3 and T4 are valid
+tests, and both fail: stepping aside or doubling up on these days does not change crypto's
+risk-adjusted return by an amount this data can see.
+
+Power, recomputed: event-day sd 4.5% (BTC) and 5.9% (ETH) give a standard error of roughly 35 to 45 bp
+on the crypto event-day mean, close to the 37 bp assumed. The study was weak by design, as section 5 said.
+
+FX symbols (EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD) were UNMEASURED: their Dukascopy daily files are not
+in this clone.
+
+Ledger: T1-T4 appended (chain verifies; 72 distinct trials on this branch, 90 across every fetched branch).
+
+**Next honest step** (a new pre-registration, not a re-run): test gold on hourly bars, where 08:30 and
+14:00 ET can be placed exactly, for example on the Dukascopy hourly bid file the 2026-12-13 session test
+used in the main cloud session.
