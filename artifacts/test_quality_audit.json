@@ -26,7 +26,6 @@
   "tests/system/test_proof_artifacts.py": 5,
   "tests/system/test_smoke_critical.py": 1,
   "tests/unit/bug_fixes/test_bug_fixes.py": 1,
-  "tests/unit/test_a0_feature_defects.py": 3,
   "tests/unit/test_a_refused_order_leaves_a_record.py": 1,
   "tests/unit/test_action_dispatcher.py": 3,
   "tests/unit/test_action_journal_install_is_retried.py": 1,
@@ -36,19 +35,15 @@
   "tests/unit/test_agent_network_agents_delegate_and_never_invent.py": 1,
   "tests/unit/test_agent_scaler_budget_recovery.py": 3,
   "tests/unit/test_ai_cache.py": 1,
-  "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
   "tests/unit/test_ai_operations_surface_api.py": 3,
   "tests/unit/test_alert_engine.py": 1,
-  "tests/unit/test_alert_engine_extended.py": 1,
   "tests/unit/test_alertmanager_config.py": 1,
   "tests/unit/test_all_strategies_extended.py": 1,
   "tests/unit/test_anatomy_drilldown_join.py": 1,
-  "tests/unit/test_anomaly_weighting.py": 1,
   "tests/unit/test_api.py": 1,
   "tests/unit/test_api_exception_leak_fixes.py": 7,
   "tests/unit/test_approval_db_adapter.py": 1,
-  "tests/unit/test_audit_log_hash_chain.py": 1,
   "tests/unit/test_authorized_scan.py": 1,
   "tests/unit/test_authorized_scan_is_mounted_in_production.py": 1,
   "tests/unit/test_auto_heal_github_pr.py": 6,
@@ -496,7 +491,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 726
+  "VACUOUS": 719
  },
  "findings": [
   {
@@ -528,33 +523,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_a0_feature_defects.py",
-   "kind": "VACUOUS",
-   "line": 71,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_vol_adjusted_momentum_is_momentum_over_volatility(frame):",
-   "test": "test_vol_adjusted_momentum_is_momentum_over_volatility"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_a0_feature_defects.py",
-   "kind": "VACUOUS",
-   "line": 79,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_regime_momentum_is_regime_times_momentum(frame):",
-   "test": "test_regime_momentum_is_regime_times_momentum"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_a0_feature_defects.py",
-   "kind": "VACUOUS",
-   "line": 85,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_trend_volume_confirmation_uses_adx(frame):",
-   "test": "test_trend_volume_confirmation_uses_adx"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_advanced_predictor.py",
    "kind": "VACUOUS",
    "line": 175,
@@ -573,30 +541,12 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_ai_frameworks.py",
-   "kind": "VACUOUS",
-   "line": 741,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_onnxruntime_real_session_on_a_verified_model(tmp_path):",
-   "test": "test_onnxruntime_real_session_on_a_verified_model"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_alert_engine.py",
    "kind": "VACUOUS",
    "line": 483,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_handler(trigger):",
    "test": "test_handler"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_alert_engine_extended.py",
-   "kind": "VACUOUS",
-   "line": 602,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_notification_handler_error_handled(self, engine):",
-   "test": "test_notification_handler_error_handled"
   },
   {
    "extra": {},
@@ -609,30 +559,12 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_anomaly_weighting.py",
-   "kind": "VACUOUS",
-   "line": 132,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_save_load_roundtrip(self, tmp_path):",
-   "test": "test_save_load_roundtrip"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_approval_db_adapter.py",
    "kind": "VACUOUS",
    "line": 70,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_outside_production_nothing_is_required(self, monkeypatch):",
    "test": "test_outside_production_nothing_is_required"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_audit_log_hash_chain.py",
-   "kind": "VACUOUS",
-   "line": 367,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_emit_block_event_suppresses_errors(self):",
-   "test": "test_emit_block_event_suppresses_errors"
   },
   {
    "extra": {},

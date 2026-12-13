@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "1f01171",
+  "head": "30d2e60",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8432,7 +8432,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49039,
+      "assertions_in_citing_files": 49047,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8877,7 +8877,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 631,
+      "assertions_in_citing_files": 633,
       "cited_via": "path",
       "key": "route:GET /alerts",
       "kind": "route",
@@ -13072,7 +13072,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 869,
+      "assertions_in_citing_files": 870,
       "cited_via": "path",
       "key": "route:GET /models",
       "kind": "route",
@@ -17832,7 +17832,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49039,
+      "assertions_in_citing_files": 49047,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -18088,7 +18088,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 631,
+      "assertions_in_citing_files": 633,
       "cited_via": "path",
       "key": "route:POST /alerts",
       "kind": "route",
@@ -23051,7 +23051,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 3071,
+      "assertions_in_citing_files": 3072,
       "cited_via": "path",
       "key": "route:POST /test",
       "kind": "route",
