@@ -92,8 +92,11 @@ def test_soft_rollback_leaves_a_closed_broker_breaker_alone(sandbox, monkeypatch
     breaker = MagicMock()
     breaker.is_open = False
     monkeypatch.setattr(scb, "broker_breaker", breaker)
-    asyncio.run(_manager().rollback(strategy="soft"))
+    result = asyncio.run(_manager().rollback(strategy="soft"))
     breaker.force_close.assert_not_called()
+    assert breaker.is_open is False
+    assert not any("Force-closed broker circuit breaker" in action for action in result.actions_taken)
+    assert result.success is True
 
 
 def test_soft_rollback_records_a_flag_failure_without_aborting(sandbox, monkeypatch: pytest.MonkeyPatch) -> None:
