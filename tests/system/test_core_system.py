@@ -275,6 +275,14 @@ class TestEventBusLocalFallback:
         bus._degraded = True
         bus._redis = None
 
+        # publish() re-attempts Redis while degraded; where CI provides a Redis
+        # that attempt succeeds and routes the message to Redis, not the local
+        # bus. Keep the bus degraded so this measures the no-Redis contract.
+        async def _stay_degraded():
+            return False
+
+        bus._maybe_recover = _stay_degraded
+
         received = []
         handler = received.append
         bus.subscribe_local("hopefx:test", handler)
