@@ -123,11 +123,11 @@ def _tagged_tick_dict(tick_data: Any) -> dict:
     A tick object that carries its own boolean ``is_synthetic`` (``GoldTick``)
     keeps it and its other provenance fields; a dict or object that does not is
     stored ``is_synthetic=True`` / ``data_quality=provenance_unknown``
-    (``core.bar_provenance.ensure_tick_provenance``). Until 2026-12-13 this cache
+    (``utils.bar_provenance.ensure_tick_provenance``). Until 2026-12-13 this cache
     wrote no provenance at all, so a cached tick read back carried no sign of
     whether a venue or a generator produced it.
     """
-    from core.bar_provenance import ensure_tick_provenance
+    from utils.bar_provenance import ensure_tick_provenance
 
     if isinstance(tick_data, dict):
         tick_dict = dict(tick_data)

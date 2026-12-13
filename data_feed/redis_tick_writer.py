@@ -157,7 +157,7 @@ def build_tick_payload(
     used to carry none of these fields, so every tick this writer stored read back
     as unproven, and nothing downstream could tell a feed price from a generated one.
     """
-    from core.bar_provenance import stamp_tick_provenance
+    from utils.bar_provenance import stamp_tick_provenance
 
     now = time.time()
     payload: dict[str, Any] = {

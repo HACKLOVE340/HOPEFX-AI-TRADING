@@ -2079,7 +2079,7 @@ HAR shadow (D6), phase-2 `PreTradeGate` check, T8. No paper or broker run.
 ## Rows are tagged real or synthetic; training and Gate M drop the synthetic ones by default — 2026-12-13
 
 The old 0.5734 accuracy was partly leakage from bars no market printed (flat gap fills). Until now no row
-carried its own tag. `core/bar_provenance.py` is the one rule: a row is synthetic when its writer says so,
+carried its own tag. `utils/bar_provenance.py` is the one rule (re-exported as `core.bar_provenance` for `ml`, which may not import `utils`): a row is synthetic when its writer says so,
 when it carries an `is_synthetic` that is not a real boolean (fail closed), or when it is a flat bar
 (open == high == low == close). False means "not known to be synthetic"; a CSV cannot prove more.
 
