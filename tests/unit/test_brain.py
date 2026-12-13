@@ -421,12 +421,15 @@ class TestSafeNotify:
         nm.send_alert.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_safe_notify_swallows_errors(self, brain):
+    async def test_safe_notify_swallows_errors(self, brain, caplog):
         nm = AsyncMock()
         nm.send_alert.side_effect = RuntimeError("network error")
         brain.notification_manager = nm
-        # Should not raise
+
         await brain._safe_notify("error", "test", {})
+
+        nm.send_alert.assert_awaited_once_with("error", "test", {})
+        assert "Notification failed: network error" in caplog.text
 
 
 # ── Cycle error handling ──────────────────────────────────────────────────────
