@@ -46,6 +46,7 @@ import threading
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
+from decimal import Decimal
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -53,6 +54,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from invariants.enforcement import enforce_pre_trade
+from risk import vol_target as _portfolio_vol_target
 from risk import vol_targeting as _vol_targeting
 
 if TYPE_CHECKING:
@@ -757,7 +759,15 @@ class RiskManager:
         halt_state_file: Any | None = None,
         account_scope: str | None = None,
         daily_bar_provider: Any | None = None,
+        vol_target_bar_provider: Any | None = None,
+        vol_target_book_provider: Any | None = None,
     ) -> None:
+        # Portfolio volatility target (ADR 0072, VOL_TARGET_PAPER_ENABLED, default off):
+        # `vol_target_bar_provider(symbol) -> closed D1 bars` and
+        # `vol_target_book_provider() -> list[risk.vol_target.BookPosition]`. With the
+        # flag on and either source missing, sizing refuses (fail closed, design s.4).
+        self._vol_target_bar_provider = vol_target_bar_provider
+        self._vol_target_book_provider = vol_target_book_provider
         # Volatility targeting reads CLOSED daily OHLC bars through this callable,
         # `provider(symbol) -> bars` (see risk/vol_targeting.py for the shape). No
         # production construction site passes one yet: with the switch on and no
@@ -1589,6 +1599,19 @@ class RiskManager:
             take_profit_usd = mid_price + tp_dist if stop_loss_usd < mid_price else mid_price - tp_dist
         risk_usd = quantity * stop_distance
 
+        # Portfolio volatility target (ADR 0072): the LAST cap, after every gate and
+        # every other cap above. It can only lower `quantity`; off by default, and
+        # while off nothing is read or called, so sizing is byte-for-byte unchanged.
+        if _portfolio_vol_target.enabled():
+            capped = self._apply_portfolio_vol_target(symbol, direction, quantity, mid_price, equity)
+            if capped.reason is not None:
+                return self._with_vol(self._zero_sizing(symbol, direction, lineage_id, capped.reason), vol_details)
+            if float(capped.allowed_quantity) < quantity:
+                quantity = float(capped.allowed_quantity)
+                final_notional = quantity * mid_price
+                risk_usd = quantity * stop_distance
+            vol_details = {**vol_details, "portfolio_vol_target": capped.as_details()}
+
         sized = PositionSizingResult(
             symbol=symbol,
             direction=direction,
@@ -1668,6 +1691,62 @@ class RiskManager:
         """A refusal reached after the vol factor was computed carries what it was computed from."""
         result.vol_targeting = vol_details
         return result
+
+    def set_vol_target_providers(self, *, bars: Any | None = None, book: Any | None = None) -> None:
+        """Wire the D1 bar source and the open-book source the portfolio vol target reads."""
+        self._vol_target_bar_provider = bars
+        self._vol_target_book_provider = book
+
+    def _apply_portfolio_vol_target(
+        self, symbol: str, direction: str, quantity: float, mid_price: float, equity: float
+    ) -> _portfolio_vol_target.VolTargetDecision:
+        """The reduce-only portfolio volatility cap for an engine-sized order. Never raises.
+
+        Called outside ``_state_lock`` (the providers may do I/O). Any input that
+        cannot be measured refuses with a ``vol_target:*`` reason (design s.4).
+        """
+        vt = _portfolio_vol_target
+        requested = Decimal(repr(float(quantity)))
+        try:
+            config = vt.read_vol_target_config()
+            if self._vol_target_bar_provider is None:
+                raise vt.VolTargetRefusal("no_bar_provider")
+            book_provider = self._vol_target_book_provider
+            if book_provider is None:
+                # Without a book source the book is measured only when it is known empty.
+                with self._state_lock:
+                    open_count = self._state.open_positions
+                if open_count != 0:
+                    raise vt.VolTargetRefusal("book_unmeasured")
+                book: list[Any] = []
+            else:
+                book = list(book_provider())
+            symbols = {vt._norm_symbol(symbol)} | {vt._norm_symbol(p.symbol) for p in book}
+            bars = {}
+            for s in symbols:
+                try:
+                    bars[s] = self._vol_target_bar_provider(s)
+                except Exception as exc:
+                    raise vt.VolTargetRefusal(f"bar_provider_error:{type(exc).__name__}") from exc
+            decision = vt.evaluate_order(
+                symbol=symbol,
+                side=direction,
+                quantity=requested,
+                price=mid_price,
+                equity=equity,
+                book=book,
+                bars_by_symbol=bars,
+                config=config,
+                now=datetime.now(UTC).timestamp(),
+            )
+        except vt.VolTargetRefusal as exc:
+            decision = vt.VolTargetDecision(requested, Decimal(0), reason=exc.reason)
+        except Exception as exc:
+            decision = vt.VolTargetDecision(requested, Decimal(0), reason=f"vol_target:error:{type(exc).__name__}")
+        if decision.binding != "reducing" and decision.allowed_quantity <= 0 and decision.reason is None:
+            decision.reason = "vol_target:below_min_lot"
+        vt.record_outcome(decision)
+        return decision
 
     def set_daily_bar_provider(self, provider: Any | None) -> None:
         """Wire (or unwire) the daily-bar source volatility targeting reads."""

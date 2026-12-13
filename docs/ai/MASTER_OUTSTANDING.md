@@ -10771,3 +10771,22 @@ regime (`Trading.tsx` regime panel, `AIChartDashboard.tsx` regime strip) now pri
    (3/3 red on main `fce36dd36`, 3/3 green after).
 
 (This entry was written on PR #428 and did not survive that PR's merge into main; restored here.)
+
+## 2026-12-13 — ADR 0072 portfolio vol target built for paper (flags off); what remains
+
+Built on `claude/project-thread-7ch9y0` (draft PR, not merged): `risk/vol_target.py`, the last cap in
+`RiskManager.size_order`, a 409 with `max_allowed_quantity` on `POST /api/trading/orders`, validation and
+old/new audit on both superadmin config write routes, `/health` components `vol_target` and
+`vol_target_trim`, and the reduce-only trimmer (`risk/vol_target_trim.py`, `api/vol_target_trim_runner.py`).
+`VOL_TARGET_PAPER_ENABLED` and `VOL_TARGET_TRIM_PAPER_ENABLED` stay false; switching either on is a
+separate owner step (ADR 0072). Open, in order:
+
+1. **No fresh daily feed for XAUUSD.** With the flag on, gold orders refuse `vol_target:stale:XAUUSD`:
+   the approved export is frozen and gold has no yfinance ticker by design. Needs a licensed daily source.
+2. **Engine path unwired.** Nothing passes `vol_target_bar_provider` / `vol_target_book_provider` to the
+   shared engine's `RiskManager`, so with the flag on it refuses `vol_target:no_bar_provider`.
+3. **Not run here:** `tests/unit/test_vol_target_api_paths.py` and `api/vol_target_trim_runner.py` need
+   fastapi; the authoring environment lacked the project's dependencies and installing them needs the
+   owner's yes. Run them in CI before switching either flag on.
+4. HAR shadow logging (D6), phase-2 `PreTradeGate` check, T6 spies and T8 inventory are not built.
+5. No paper account has run with the flags on, so the drawdown effect is unobserved.

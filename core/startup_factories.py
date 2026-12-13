@@ -1151,6 +1151,22 @@ async def init_shared_rl_advisory(s: Any) -> Any:
     return wired or None
 
 
+async def init_vol_target_trimmer(s: Any) -> Any:
+    """ADR 0072 D3: the reduce-only vol-target trimmer for personal paper accounts.
+
+    Inert unless VOL_TARGET_PAPER_ENABLED and VOL_TARGET_TRIM_PAPER_ENABLED are
+    both true and the process is plainly paper (TRADING_MODE=paper, no live
+    switch). Also logs the sizing cap's live-looking warning (D1).
+    """
+    from api.vol_target_trim_runner import start_if_enabled
+    from risk.vol_target import warn_if_live_looking
+
+    warn_if_live_looking()
+    task = start_if_enabled(s)
+    s.vol_target_trim_task = task
+    return task
+
+
 async def init_ai_triggered_tasks(s: Any) -> Any:
     """Drain reviewed agent-bus triggers into the bounded JobRunner.
 
@@ -4158,6 +4174,7 @@ def build_component_registry(app: Any, feature_flags: Any) -> Any:
             deps=["macro_store", "mtf_store", "model_registry"],
         )
         .register("shared_rl_advisory", F.init_shared_rl_advisory, required=False, deps=["database"])
+        .register("vol_target_trimmer", F.init_vol_target_trimmer, required=False, deps=["risk_manager", "broker"])
         .register(
             "signal_engine",
             F.init_signal_engine,
