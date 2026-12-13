@@ -7620,6 +7620,22 @@ state = "active"
 note = "Results of 10 pre-registered volatility trials: TTM does not beat Log-HAR; T08 sizing passes on 1-minute data; T10 on daily bars fails on drawdown, so the sizing switch stays off. Snapshot; summary.json is the source."
 
 [[document]]
+path = "scripts/research/event_sizing_2026_12_13/PREREG.md"
+tier = "T3"
+subject = "research_event_sizing_2026_12_13_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration of the FOMC/CPI day position-sizing trials T1-T4 (daily bars), with results appended below its separator. Frozen above the separator; sha256 in run_event_sizing.py."
+
+[[document]]
+path = "scripts/research/event_sizing_2026_12_13/PREREG_H1_GOLD.md"
+tier = "T3"
+subject = "research_event_sizing_2026_12_13_prereg_h1_gold"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration of the hourly gold FOMC/CPI sizing trials H1 and H2, with an alignment gate run before any strategy return. Frozen above the separator; sha256 in run_h1_gold.py."
+
+[[document]]
 path = "docs/ai/research/HF_USE_OF_ASSETS_2026-12-06.md"
 tier = "T3"
 subject = "research_hf_use_of_assets_2026_12_06"

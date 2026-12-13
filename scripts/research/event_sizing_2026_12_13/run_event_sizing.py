@@ -191,7 +191,7 @@ def descriptive_symbol(r: pd.Series, ev: dict[str, set[pd.Timestamp]]) -> dict[s
             "sd_bp": float(e.std() * 1e4),
             "sd_ratio_vs_other": float(e.std() / other.std()),
             "mean_bp": float(e.mean() * 1e4),
-            "mean_abs_bp": float(e.abs().mean() * 1e4),
+            "mean_abs_bp": float(e.abs().dropna().mean() * 1e4),
         }
     m = _boot_mean(r[r.index.isin(list(ev["ALL"]))])
     out["ALL"]["mean_ci_bp"] = None if m is None else [m["ci_low"] * 1e4, m["ci_high"] * 1e4]
@@ -261,7 +261,7 @@ def run() -> dict[str, Any]:
             "last_date": str(base.index[-1].date()),
             "n_dates": int(len(base)),
             "n_event_bars": int(flag.sum()),
-            "n_event_runs": int(_runs_last(flag).sum()),
+            "n_event_runs": int(np.count_nonzero(_runs_last(flag))),
             "primary": delta_sr_test(net, base),
             "stress": delta_sr_test(stress, base),
             "gross": delta_sr_test(gross, base),

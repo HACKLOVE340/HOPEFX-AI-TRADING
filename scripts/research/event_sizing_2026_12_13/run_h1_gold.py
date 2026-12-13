@@ -197,7 +197,7 @@ def run(raw_dir: Path | None = None) -> dict[str, Any]:
         t = {
             "rule": rule,
             "n_dates": int(len(df)),
-            "n_windows": int(df["n_windows"].sum()),
+            "n_windows": int(df["n_windows"].dropna().sum()),
             "first_date": str(df.index[0].date()),
             "last_date": str(df.index[-1].date()),
             "primary": daily.delta_sr_test(net, base),
@@ -208,7 +208,7 @@ def run(raw_dir: Path | None = None) -> dict[str, Any]:
             "split_date": str(df.index[half].date()),
             "maxdd_sized": daily._maxdd(net),
             "maxdd_base": daily._maxdd(base),
-            "mean_window_bp": float(df.loc[df["n_windows"] > 0, "w"].mean() * 1e4),
+            "mean_window_bp": float(df.loc[df["n_windows"] > 0, "w"].dropna().mean() * 1e4),
         }
         trials[tid] = t
     for tid, h in zip(TRIALS, holm_adjust([trials[t]["primary"]["p"] for t in TRIALS]), strict=True):
