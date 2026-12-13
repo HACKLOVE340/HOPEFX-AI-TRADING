@@ -4731,6 +4731,7 @@ def _p_no_servable_model() -> tuple[str, str]:
     # mode list excludes live execution. Candidate directories were previously
     # omitted here even though the registry can serve a correctly labelled
     # paper-only artifact from one.
+    candidate_unread = ""
     try:
         registry = _json.loads(_read("ml/saved_models/registry.json") or "{}")
         versions = registry.get("versions", {})
@@ -4776,17 +4777,20 @@ def _p_no_servable_model() -> tuple[str, str]:
                 "committed and hash-verified; live is not enabled. Its quality remains independently "
                 "gated and its promotion state is staging."
             )
-    except (OSError, TypeError, ValueError, AttributeError):
-        pass
+    except (OSError, TypeError, ValueError, AttributeError) as exc:
+        # The paper candidate could not be read, so it cannot count as servable.
+        # Say so in the evidence instead of dropping the reason.
+        candidate_unread = f"; the paper candidate could not be checked ({type(exc).__name__}: {exc})"
 
     if not stamped:
         return (
             OPEN,
             f"no current-feature artifact is registered for paper scoring; the served model was fitted "
             f"on {declared} features and ml/feature_set.py refuses it (it consumes removed "
-            f"columns inst_poc/inst_vah/inst_val). Nothing in the repository can be scored.",
+            f"columns inst_poc/inst_vah/inst_val). Nothing in the repository can be scored"
+            f"{candidate_unread or '.'}",
         )
-    return FIXED, f"{len(stamped)} artifact(s) stamped at feature set {current}"
+    return FIXED, f"{len(stamped)} artifact(s) stamped at feature set {current}{candidate_unread}"
 
 
 def _p_ledger_shape() -> tuple[str, str]:
