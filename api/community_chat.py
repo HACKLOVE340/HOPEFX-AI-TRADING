@@ -403,7 +403,11 @@ async def _on_remote(raw: str | bytes) -> None:
 async def _subscribe_once(url: str) -> None:
     import redis.asyncio as aredis
 
-    client = aredis.from_url(url)
+    from redis_url import redis_url_with_password
+
+    # The password is applied where the client is built, as at every other
+    # from_url call site; a URL that already carries a credential is unchanged.
+    client = aredis.from_url(redis_url_with_password(url))
     pubsub = client.pubsub()
     try:
         await pubsub.subscribe(_FANOUT_CHANNEL)
@@ -427,7 +431,6 @@ async def _subscribe_forever() -> None:
     eviction) for the life of the process while status still said "pub/sub".
     """
     from cache.redis_client import redis_url_for_clients
-    from redis_url import redis_url_with_password
 
     delay = 1.0
     while True:
@@ -435,7 +438,7 @@ async def _subscribe_forever() -> None:
         if not url:
             return
         try:
-            await _subscribe_once(redis_url_with_password(url))
+            await _subscribe_once(url)
             delay = 1.0
         except asyncio.CancelledError:
             raise
@@ -1193,9 +1196,16 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
                     break
     except WebSocketDisconnect:  # nosec B110
         pass
-    except RuntimeError:
-        # The socket was closed under us (eviction).
-        pass
+    except RuntimeError as exc:
+        # Starlette raises RuntimeError when the socket is used after it was
+        # closed. Every eviction path (_close_room_sockets, _close_socket)
+        # removes the socket from its room BEFORE closing it, so a socket that
+        # is still registered here was not evicted: that RuntimeError is
+        # unexpected and is logged where operators see it.
+        if websocket in _CHAT_CONNECTIONS.get(key, []):
+            logger.warning("community chat: socket in room %s failed outside an eviction: %s", key, type(exc).__name__)
+        else:
+            logger.debug("community chat: evicted socket in room %s closed under the receive loop", key)
     finally:
         current = _CHAT_CONNECTIONS.get(key, [])
         if websocket in current:

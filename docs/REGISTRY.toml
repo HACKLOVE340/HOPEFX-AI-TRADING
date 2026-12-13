@@ -7655,3 +7655,45 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "PROPOSED, not accepted: the owner's 2026-12-07 direction that the chat AI may run code in the gVisor terminal sandbox, as a separate superadmin spec with drafts-only output and live 2FA-verified turns only. Supersedes ADR 0059 guardrail 4 in part if accepted. Nothing built."
+
+[[document]]
+path = "docs/architecture/broker-connect-unification.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Design only, 2026-11-30: audit of OANDA-specific paths and a plan for broker-agnostic execution with credentials from the in-app Connect flow only. No money-path code changed."
+
+[[document]]
+path = "docs/decisions/0075-gate-m-requires-a-real-edge-after-measured-costs.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted by 0077 (2026-12-13): Gate M fails a model unless its lift over always-up, always-down and the trend rule, its AUC lower bound and its profit after the measured 4.1 bps all pass; a 6 bps stress is printed, never gating."
+
+[[document]]
+path = "docs/decisions/0076-gate-d-charges-the-measured-cost-and-both-gates-report-a-6-bps-stress.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted by 0077 (2026-12-13): Gate D charges max(recorded, measured) cost per trade; both gates report a 6 bps stress that does not gate."
+
+[[document]]
+path = "docs/decisions/0077-owner-accepts-0075-and-0076-gate-m-and-gate-d-costs.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-12-13: the owner's voice approvals of ADR 0075 and ADR 0076."
+
+[[document]]
+path = "docs/decisions/0078-a-live-order-needs-a-profit-at-the-6-bps-stress-cost.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not accepted: a live order is refused unless the active model stays profitable at the 6 bps stress cost (api/trading.py::_check_live_deployment_gates via ml.verify_model.live_cost_stress_failures). Built on the owner's 'Fix it'; acceptance pending."
+
+[[document]]
+path = "docs/decisions/outcomes/0077.md"
+tier = "T2"
+subject = "0077"
+owner = "hacklove340"
+state = "draft"

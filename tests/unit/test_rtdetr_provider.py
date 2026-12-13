@@ -56,6 +56,11 @@ def test_provider_maps_outputs_to_labels():
 def test_registered_only_when_present_and_adopted(monkeypatch):
     from ai.perception import providers
 
+    # RT-DETR also needs transformers and torch (providers.available_providers checks
+    # them first); report them present so this test measures the files/verdict branch
+    # on a runner without either, and leave every other package probe unchanged.
+    real_has = providers._has
+    monkeypatch.setattr(providers, "_has", lambda m: m in {"transformers", "torch"} or real_has(m))
     monkeypatch.setattr(rtdetr, "available", lambda: True)
     monkeypatch.setattr(rtdetr, "adopted", lambda: True)
     assert "rtdetr_r18" in [p.name for p in providers.available_providers()]

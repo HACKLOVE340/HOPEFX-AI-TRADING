@@ -202,7 +202,22 @@ def _as_timestamp(value: str | None, field: str) -> datetime | None:
 
 
 from sqlalchemy import text as _text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, ProgrammingError
+
+# PostgreSQL SQLSTATEs for "the schema this query needs is not there": the
+# table (42P01) or a column (42703) was never migrated. SQLite reports the same
+# fact as an `OperationalError` ("no such table"); PostgreSQL reports it as a
+# `ProgrammingError`, which is otherwise a defect in the SQL and must stay a 500.
+_SCHEMA_MISSING_SQLSTATES = frozenset({"42P01", "42703"})
+
+
+def _store_cannot_answer(exc: Exception) -> bool:
+    """True when a read failed because the store has no such schema, on either backend."""
+    if isinstance(exc, OperationalError):
+        return True
+    if isinstance(exc, ProgrammingError):
+        return getattr(getattr(exc, "orig", None), "pgcode", None) in _SCHEMA_MISSING_SQLSTATES
+    return False
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -339,12 +354,18 @@ async def get_entry(
             raise HTTPException(status_code=404, detail="Journal entry not found")
         d = _row_to_dict(row)
         return JournalEntry(**d)
-    except OperationalError as exc:
+    except (OperationalError, ProgrammingError) as exc:
         # A store that cannot answer — table not migrated, file gone — is the
         # same fact as no store at all: this request has nothing to read. Letting
         # the driver error surface made it a raw 500 whose traceback names an
         # SQLAlchemy table, not the platform's own "not found" / "unavailable"
         # contract (the route-order suite documents exactly this shape).
+        # Until 2026-12-13 only SQLite's form was caught: on PostgreSQL a missing
+        # `trade_journal` is a ProgrammingError (UndefinedTable) and answered 500
+        # (hosted CI, test_record_routes_resolve.py). Any other ProgrammingError
+        # is a defect in the query and still surfaces.
+        if not _store_cannot_answer(exc):
+            raise
         logger.error("get_entry store read failed: %s", exc)
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     finally:

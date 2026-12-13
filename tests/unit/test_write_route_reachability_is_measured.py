@@ -245,17 +245,27 @@ def test_the_committed_artifact_matches_a_live_run(measurement):
     _module, _routes, _sources, report = measurement
     assert ARTIFACT.exists(), "the measurement artifact ships with the tool"
     committed = json.loads(ARTIFACT.read_text(encoding="utf-8"))
-    for key in (
+    keys = (
         "write_routes_total",
         "called_from_the_frontend",
         "mentioned_but_never_called",
         "headless_by_rule",
         "unreferenced_anywhere",
-    ):
-        assert committed[key] == report[key], (
-            f"{key}: the committed artifact says {committed[key]} and a live run says {report[key]} — "
-            f"re-run `python {TOOL.relative_to(ROOT)} --write`"
-        )
+    )
+    stale = [
+        f"{key}: the committed artifact says {committed[key]} and a live run says {report[key]}"
+        for key in keys
+        if committed[key] != report[key]
+    ]
+    # The tool needs the assembled app, which a workstation without the web stack cannot build, so
+    # the live report is printed whole: what `--write` would have written is then in the CI log.
+    assert not stale, (
+        "; ".join(stale)
+        + f" — re-run `python {TOOL.relative_to(ROOT)} --write`. The live report that run would write:\n"
+        + "BEGIN-WRITE-ROUTE-REPORT\n"
+        + json.dumps(report, indent=2)
+        + "\nEND-WRITE-ROUTE-REPORT"
+    )
 
 
 def test_the_self_test_passes_and_notices_a_broken_scan():

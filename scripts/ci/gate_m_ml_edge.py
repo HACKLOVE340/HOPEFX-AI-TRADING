@@ -15,8 +15,25 @@
 #   AB_HORIZON      default 5
 #   AB_OOS_YEARS    default 3
 #
+#   AB_COST_BPS     default: the MEASURED cost in ml/saved_models/paper_evidence.json
+#                   (summary.measured_cost_bps_per_trade, 4.1 bps on 2026-11-18).
+#                   An override may only RAISE it (ADR 0075, accepted by 0077).
+#
 # The A/B trains an XGBoost with a fixed random_state on a committed CSV, so the
 # result is deterministic.
+#
+# ── The edge requirement (ADR 0075, accepted by 0077, 2026-12-12) ────────────────────
+# On top of the ADR 0058 verdict below, and never instead of it, a pass needs a
+# real edge, recomputed from the per-bar OOS series the A/B records:
+#   * accuracy above ALWAYS-UP, ALWAYS-DOWN and the trend rule, each with the 95%
+#     lower bound of a paired moving-block bootstrap above zero;
+#   * an OOS AUC 95% lower bound above 0.5;
+#   * after the measured cost on every trade, a mean return and Sharpe above
+#     zero and above always-long and the trend rule;
+#   * the luck-check (PSR, trial-count DSR, purged split), whichever clause of
+#     the ADR 0058 verdict carried.
+# Before this, a model that lost to always-up, or lost money after costs, could
+# pass on "accuracy lift over the trend rule >= 0" alone.
 #
 # A SKIP IS NOT A PASS.  This gate used to exit 0 when the dataset was missing,
 # so a deleted, renamed or mis-pointed CSV turned the ML edge guard off and left
@@ -51,9 +68,9 @@
 # the other, and no threshold separates a real accuracy edge from noise. The
 # economics are also COSTLESS: no spread is charged, so beating the baseline on
 # Sharpe here does not mean the strategy makes money. The 2.5 bps ledger behind
-# Gate D says the same model loses. Owner decision OD-05 covers making this
-# cost-aware; until then, read a green here as "nothing regressed", never as
-# "the model has edge".
+# Gate D says the same model loses. Owner decision OD-05 made it charge
+# 2.5 bps; ADR 0075, accepted by 0077 charges the measured 4.1 bps and adds the edge
+# requirement above, which closes this limitation once the owner accepts it.
 #
 # — economics carries the verdict only when it wins on BOTH measures, so a
 # model cannot pass by cherry-picking one flattering metric. The accuracy floor
@@ -257,6 +274,282 @@ def _luck_check(
     return out
 
 
+# ── The edge requirement (ADR 0075, accepted by 0077, 2026-12-12) ────────────────────
+# Everything above is the regression guard ADR 0058 defined. It could pass a
+# model that knows nothing: the accuracy clause compared the ML only with the
+# trend rule at a 0.0 floor, never with always-predict-the-majority, and never
+# asked whether the win was bigger than noise. The edge requirement below is
+# checked IN ADDITION to that verdict, never instead of it, so nothing above is
+# weakened. It is recomputed here from the per-bar out-of-sample series the A/B
+# records, so a precomputed boolean in the report cannot carry a pass.
+
+#: Where the measured fill cost lives: realised paper trades, fill against mid.
+COST_EVIDENCE_PATH = REPO_ROOT / "ml" / "saved_models" / "paper_evidence.json"
+#: Resamples of the paired moving-block bootstrap. 2,000 keeps the 2.5th
+#: percentile of a hit-rate difference stable to well under one bar in 756.
+EDGE_N_BOOT = 2000
+EDGE_SEED = 42
+#: Annualisation, the same as ml.ab_baseline._trade_sharpe.
+PERIODS_PER_YEAR = 252
+#: The simple baselines the ML must beat on accuracy. "rule" is the trend rule
+#: the A/B already runs; the other two are the constant predictors, one of
+#: which is always the window's majority class.
+ACCURACY_BASELINES = ("always_up", "always_down", "rule")
+#: The simple baselines the ML must beat on costed economics.
+ECONOMIC_BASELINES = ("always_long", "rule")
+
+
+def _measured_cost_bps(path: str | Path = COST_EVIDENCE_PATH) -> float | None:
+    """The per-trade cost the paper broker measured, in bps, or ``None``.
+
+    One definition, shared with Gate D: ``ml.trade_costs.measured_cost_bps``.
+    """
+    from ml.trade_costs import measured_cost_bps
+
+    return measured_cost_bps(path)
+
+
+def _resolve_cost_bps(env_value: str, measured: float | None) -> tuple[float | None, str | None]:
+    """The cost Gate M charges: the measured one, or a higher override.
+
+    Returns ``(cost, None)`` or ``(None, reason)``. An override may only RAISE
+    the cost: charging less than the platform's own fills cost is how a
+    cost-free edge would get back in. No measurement fails closed, override or
+    not, because the evidence file is committed and its absence is a defect.
+    """
+    if measured is None:
+        return None, (
+            f"no measured trade cost in {COST_EVIDENCE_PATH.relative_to(REPO_ROOT)} "
+            "(summary.measured_cost_bps_per_trade) — failing closed rather than charging a guess"
+        )
+    text = env_value.strip()
+    if not text:
+        return measured, None
+    try:
+        override = float(text)
+    except ValueError:
+        return None, f"AB_COST_BPS {env_value!r} is not a number"
+    if not math.isfinite(override) or override < 0.0:
+        return None, f"AB_COST_BPS {env_value!r} must be a finite number >= 0"
+    if override < measured:
+        return None, (
+            f"AB_COST_BPS {override:g} would charge less than the {measured:.2f} bps the paper broker measured; "
+            "an override may only raise the cost"
+        )
+    return override, None
+
+
+def _sharpe(returns: object) -> float:
+    import numpy as np
+
+    r = np.asarray(returns, dtype=float)
+    if r.size < 2:
+        return 0.0
+    sd = float(np.std(r, ddof=1))
+    if sd < 1e-12:
+        return 0.0
+    return float(np.mean(r) / sd * math.sqrt(PERIODS_PER_YEAR))
+
+
+def _read_series(report: dict[str, object], block: int) -> tuple[dict[str, object] | None, str | None]:
+    """Validate ``report["oos_series"]``; ``(arrays, None)`` or ``(None, reason)``."""
+    import numpy as np
+
+    series = report.get("oos_series")
+    if not isinstance(series, dict):
+        return (
+            None,
+            "the report carries no oos_series (per-bar labels, probabilities, rule calls, returns) — failing closed",
+        )
+    fields = ("y", "ml_proba", "baseline_pred", "fwd_return")
+    if any(not isinstance(series.get(k), list) for k in fields):
+        return None, f"oos_series must hold lists {fields} — failing closed"
+    lengths = {len(series[k]) for k in fields}  # type: ignore[arg-type]
+    if len(lengths) != 1:
+        return None, f"oos_series fields have different lengths {sorted(lengths)} — failing closed"
+    n = lengths.pop()
+    if n < 2 * block:
+        return None, f"oos_series has {n} bars, fewer than two {block}-bar blocks — the bootstrap cannot run"
+    try:
+        arrays = {k: np.asarray(series[k], dtype=float) for k in fields}
+    except (TypeError, ValueError):
+        return None, "oos_series holds a value that is not a number — failing closed"
+    if not all(np.all(np.isfinite(a)) for a in arrays.values()):
+        return None, "oos_series holds a value that is not finite — failing closed"
+    for k in ("y", "baseline_pred"):
+        if not np.all(np.isin(arrays[k], (0.0, 1.0))):
+            return None, f"oos_series.{k} must be 0/1 — failing closed"
+    if np.any(arrays["ml_proba"] < 0.0) or np.any(arrays["ml_proba"] > 1.0):
+        return None, "oos_series.ml_proba must be probabilities in [0, 1] — failing closed"
+    return arrays, None
+
+
+def _edge_check(
+    report: dict[str, object],
+    cost_bps: float,
+    *,
+    block: int,
+    n_boot: int = EDGE_N_BOOT,
+    seed: int = EDGE_SEED,
+) -> dict[str, object]:
+    """Does the ML show a real edge on the OOS window? Pure; fails closed.
+
+    Passes only when ALL hold:
+
+    1. **Accuracy against every simple baseline.** For each of always-up,
+       always-down and the trend rule, the 95% lower bound of a paired
+       moving-block bootstrap of ``hit_ml - hit_baseline`` (block = the label
+       horizon, because 5-bar labels overlap) is above zero. One of the two
+       constants is always the window's majority class. Requiring every
+       comparison to reject is an intersection-union test, so the level stays
+       5% without a multiple-comparison correction.
+    2. **Ranking skill.** The block-bootstrap 95% lower bound of OOS AUC is
+       above 0.5 (``ml.oos_skill``, the repo's base-rate rule).
+    3. **Money after costs.** With ``cost_bps`` charged on every trade, the
+       ML's mean return and Sharpe are above zero and above always-long and the
+       trend rule.
+
+    Note what costs can and cannot do here: every arm trades every bar, so the
+    same cost is subtracted from each arm's mean and the ranking of means does
+    not move. Costs decide whether the ML makes money at all, and its Sharpe.
+    """
+    import numpy as np
+
+    from ml.oos_skill import block_bootstrap_auc_ci
+    from ml.validation.block_bootstrap import date_block_bootstrap
+
+    block = max(int(block), 1)
+    out: dict[str, object] = {"cost_bps": cost_bps, "block": block, "n_boot": n_boot}
+    arrays, problem = _read_series(report, block)
+    if arrays is None:
+        out.update(passed=False, failures=[str(problem)])
+        return out
+
+    failures: list[str] = []
+    y = arrays["y"].astype(int)
+    proba = arrays["ml_proba"]
+    ml_pred = (proba >= 0.5).astype(int)
+    fwd = arrays["fwd_return"]
+    n = len(y)
+    calls = {
+        "always_up": np.ones(n, dtype=int),
+        "always_down": np.zeros(n, dtype=int),
+        "rule": arrays["baseline_pred"].astype(int),
+    }
+
+    ml_hits = (ml_pred == y).astype(float)
+    accuracy: dict[str, object] = {"ml": round(float(ml_hits.mean()), 4)}
+    for name in ACCURACY_BASELINES:
+        hits = (calls[name] == y).astype(float)
+        boot = date_block_bootstrap(ml_hits - hits, np.arange(n), block=block, n_boot=n_boot, seed=seed)
+        entry: dict[str, object] = {"accuracy": round(float(hits.mean()), 4)}
+        if boot is None:
+            entry["ci_low"] = None
+            failures.append(f"accuracy against {name} is Unmeasured: the paired bootstrap could not run")
+        else:
+            entry.update(diff=round(boot["mean"], 4), ci_low=round(boot["ci_low"], 4), p=round(boot["p"], 6))
+            if not boot["ci_low"] > 0.0:
+                failures.append(
+                    f"accuracy {accuracy['ml']:.4f} does not beat {name} {entry['accuracy']:.4f} beyond noise "
+                    f"(95% lower bound of the paired difference {boot['ci_low']:+.4f} is not above 0)"
+                )
+        accuracy[name] = entry
+    out["accuracy"] = accuracy
+    out["strongest_accuracy_baseline"] = max(
+        ACCURACY_BASELINES,
+        key=lambda k: accuracy[k]["accuracy"],  # type: ignore[index]
+    )
+
+    auc_ci = block_bootstrap_auc_ci(y, proba, block_len=block, seed=seed)
+    out["auc_ci_low"] = None if auc_ci is None else round(auc_ci[0], 4)
+    if auc_ci is None:
+        failures.append("OOS AUC lower bound is Unmeasured: the window cannot support one")
+    elif not auc_ci[0] > 0.5:
+        failures.append(f"OOS AUC 95% lower bound {auc_ci[0]:.4f} is not above 0.5 — no ranking skill shown")
+
+    cost = float(cost_bps) / 10_000.0
+    positions = {
+        "ml": np.where(ml_pred == 1, 1.0, -1.0),
+        "always_long": np.ones(n),
+        "rule": np.where(calls["rule"] == 1, 1.0, -1.0),
+    }
+    economics: dict[str, dict[str, float]] = {}
+    for name, pos in positions.items():
+        net = pos * fwd - cost
+        economics[name] = {"mean_return": round(float(net.mean()), 8), "sharpe": round(_sharpe(net), 4)}
+    out["economics"] = economics
+    ml_econ = economics["ml"]
+    if not ml_econ["mean_return"] > 0.0:
+        failures.append(
+            f"the ML loses money after {cost_bps:g} bps per trade (mean net return {ml_econ['mean_return']:+.6f})"
+        )
+    if not ml_econ["sharpe"] > 0.0:
+        failures.append(f"the ML's Sharpe after {cost_bps:g} bps per trade is {ml_econ['sharpe']:.3f}, not above 0")
+    for name in ECONOMIC_BASELINES:
+        other = economics[name]
+        if not (ml_econ["mean_return"] > other["mean_return"] and ml_econ["sharpe"] > other["sharpe"]):
+            failures.append(
+                f"after {cost_bps:g} bps per trade the ML does not beat {name} on both measures "
+                f"(sharpe {ml_econ['sharpe']:.3f} vs {other['sharpe']:.3f}; "
+                f"mean_return {ml_econ['mean_return']:+.6f} vs {other['mean_return']:+.6f})"
+            )
+
+    out["failures"] = failures
+    out["passed"] = not failures
+    return out
+
+
+def _cost_stress(report: dict[str, object], cost_bps: float, *, block: int) -> dict[str, object]:
+    """The ML's economics at the stress cost, always computed, never gated.
+
+    ``ml.trade_costs.STRESS_COST_BPS`` (6 bps) or the charged cost if higher.
+    Before a model is considered for live trading it must also stay profitable
+    here (docs/production/release-gates.md); that rule is recorded, not wired.
+    """
+    from ml.trade_costs import STRESS_COST_BPS
+
+    stress_bps = max(float(STRESS_COST_BPS), float(cost_bps))
+    edge = _edge_check(report, stress_bps, block=block)
+    ml = (edge.get("economics") or {}).get("ml")  # type: ignore[union-attr]
+    if not isinstance(ml, dict):
+        reason = "; ".join(str(f) for f in edge.get("failures") or []) or "no economics computed"  # type: ignore[union-attr]
+        return {
+            "cost_bps": stress_bps,
+            "profitable": None,
+            "line": f"Gate M — cost stress at {stress_bps:.2f} bps: Unmeasured — {reason} (reported, not gated)",
+        }
+    profitable = ml["mean_return"] > 0.0
+    return {
+        "cost_bps": stress_bps,
+        "mean_return": ml["mean_return"],
+        "sharpe": ml["sharpe"],
+        "profitable": profitable,
+        "line": (
+            f"Gate M — cost stress at {stress_bps:.2f} bps: ML net mean {ml['mean_return']:+.6f}, "
+            f"Sharpe {ml['sharpe']:.3f} — {'profitable' if profitable else 'NOT profitable'} "
+            "(reported, not gated; live consideration also needs a profit here)"
+        ),
+    }
+
+
+def _real_edge_failures(edge: dict[str, object], luck: dict[str, object] | None) -> list[str]:
+    """The edge requirement's failures, with the luck-check ALWAYS required.
+
+    Under ADR 0058 the luck-check (PSR, trial-count DSR, purged split) applied
+    only when economics carried the verdict. A real edge must survive it
+    whichever clause carried, so it is required here unconditionally.
+    """
+    failures = [f"no real edge — {f}" for f in (edge.get("failures") or [])]  # type: ignore[union-attr]
+    if edge.get("passed") is not True and not failures:
+        failures.append("no real edge — the edge check did not pass")
+    if not isinstance(luck, dict):
+        failures.append("no real edge — the luck-check was not measured")
+    elif luck.get("passed") is not True:
+        reasons = luck.get("failures") or ["luck-check did not pass"]
+        failures.append("no real edge — the luck-check refuses: " + "; ".join(str(r) for r in reasons))  # type: ignore[union-attr]
+    return failures
+
+
 def main() -> int:
     # Default to the FROZEN artifact, not the raw source. `data/XAUUSD_40Y.csv`
     # has 463 bars (7.01%) with impossible OHLC geometry and 31 weekend bars;
@@ -305,14 +598,15 @@ def main() -> int:
     except ImportError as exc:
         return _skip(f"ML deps unavailable ({exc})")
 
-    ab_cost_bps = os.getenv("AB_COST_BPS", "2.5")
-    try:
-        if not math.isfinite(float(ab_cost_bps)) or float(ab_cost_bps) < 0:
-            print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} must be a finite number >= 0")
-            return 1
-    except ValueError:
-        print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} is not a number")
+    # The cost charged per trade is the one the paper broker MEASURED (fill
+    # against mid), not the configured 2.5 bps (ADR 0075, accepted by 0077). AB_COST_BPS
+    # may only raise it. This is also what ml.ab_baseline charges, so PSR, the
+    # trial ledger and the edge check all read the same costed returns.
+    cost_bps, cost_problem = _resolve_cost_bps(os.getenv("AB_COST_BPS", ""), _measured_cost_bps())
+    if cost_bps is None:
+        print(f"Gate M FAILED — {cost_problem}")
         return 1
+    ab_cost_bps = repr(cost_bps)  # full precision: the A/B and the edge check charge the same
 
     from ml.validation.trial_ledger import DEFAULT_LEDGER
 
@@ -371,6 +665,29 @@ def main() -> int:
     )
     failures, carried = _evaluate(report, min_lift, min_ml_acc)
     try:
+        edge_block = int(report.get("horizon", horizon))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        edge_block = int(horizon)
+    edge = _edge_check(report, cost_bps, block=edge_block)
+    report["edge_check"] = edge
+    failures = failures + _real_edge_failures(edge, luck)
+    stress = _cost_stress(report, cost_bps, block=edge_block)
+    report["cost_stress"] = stress
+    print(stress["line"])
+    acc_view = edge.get("accuracy") if isinstance(edge.get("accuracy"), dict) else {}
+    econ_view = edge.get("economics") if isinstance(edge.get("economics"), dict) else {}
+    print(
+        f"Gate M — edge check at {cost_bps:.2f} bps: "
+        + ", ".join(
+            f"{k} acc {acc_view[k]['accuracy']} (paired lower bound {acc_view[k].get('ci_low')})"  # type: ignore[index]
+            for k in ACCURACY_BASELINES
+            if isinstance(acc_view.get(k), dict)
+        )
+        + f" | ML acc {acc_view.get('ml')} | AUC lower bound {edge.get('auc_ci_low')} | "
+        + "; ".join(f"{k} net mean {v['mean_return']:+.6f} sharpe {v['sharpe']:.3f}" for k, v in econ_view.items())
+        + f" | {'passed' if edge.get('passed') else 'NOT passed'}"
+    )
+    try:
         lift = float(report["ml_accuracy_lift"])  # type: ignore[arg-type]
         ml_acc = float(report["ml"]["accuracy"])  # type: ignore[index]
         base_acc = float(report["baseline"]["accuracy"])  # type: ignore[index]
@@ -384,7 +701,7 @@ def main() -> int:
 
     print(
         f"Gate M — baseline_acc={base_acc:.3f} ml_acc={ml_acc:.3f} lift={lift:+.3f} | "
-        f"cost={ab_cost_bps}bps | "
+        f"cost={cost_bps:.2f}bps | "
         f"sharpe {ml_sharpe:.3f} vs {base_sharpe:.3f} | mean_ret {ml_mr:.5f} vs {base_mr:.5f} | "
         f"window_end={window_end} (min_lift={min_lift:+.3f}, min_ml_acc={min_ml_acc:.3f})"
     )
@@ -402,10 +719,12 @@ def main() -> int:
     # message that overstates its own evidence is how 3.03 ends up quoted as the
     # model's Sharpe. See docs/audit/MODEL_METRICS_RECONCILIATION.md.
     print(
-        f"Gate M PASSED — carried by {carried}, with {ab_cost_bps} bps charged per "
-        "trade. This is a REGRESSION GUARD, not evidence of edge: it trains its own "
-        "model and loads no served artifact, so it says nothing about the artifact "
-        "that serves. Promotion is Gate D's decision, and no model currently passes it."
+        f"Gate M PASSED — carried by {carried}, with {cost_bps:.2f} bps charged per "
+        "trade, and the edge check passed: the ML beats always-up, always-down and the "
+        "trend rule beyond noise and makes money after costs. This is a REGRESSION GUARD "
+        "for the training pipeline: it trains its own model and loads no served artifact, "
+        "so it says nothing about the artifact that serves. Promotion is Gate D's "
+        "decision, and no model currently passes it."
     )
     return 0
 

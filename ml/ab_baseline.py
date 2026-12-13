@@ -322,6 +322,17 @@ def run_ab(
         # which is exactly how it went unnoticed for sixty configurations.
         "calibration": calibration.as_dict(),
         "calibration_summary": calibration.summary(),
+        # The per-bar OOS window, so Gate M recomputes its edge check (accuracy
+        # against every simple baseline with a paired block bootstrap, AUC, and
+        # costed economics) from the data instead of trusting a summary
+        # (ADR 0075, accepted by 0077). Forward returns are GROSS: the gate charges its
+        # own measured cost. Aligned row for row with ``ml.trade_returns``.
+        "oos_series": {
+            "y": [int(v) for v in y_oos_arr],
+            "ml_proba": [round(float(v), 6) for v in ml_proba],
+            "baseline_pred": [int(v) for v in base_pred],
+            "fwd_return": [round(float(v), 8) for v in fwd_oos],
+        },
         "ml_accuracy_lift": round(lift, 4),
         "ml_beats_baseline": bool(ml_acc > base_acc),
         "verdict": _verdict(base_acc, ml_acc, lift),

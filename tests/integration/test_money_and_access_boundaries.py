@@ -30,29 +30,30 @@ tests the API instead of a file that happens to contain a similar function.
 from __future__ import annotations
 
 import contextlib
-
-import os
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import jwt
 import pytest
 from fastapi.testclient import TestClient
 
 from app import app
 
-JWT_SECRET = os.getenv("SECURITY_JWT_SECRET", "test-only-jwt-secret-key-minimum-32-chars!!")
-JWT_ALG = os.getenv("JWT_ALGORITHM", "HS256")
-
 
 def _headers(sub: str, role: str = "user") -> dict:
-    now = int(time.time())
-    tok = jwt.encode(
-        {"sub": sub, "role": role, "type": "access", "iat": now, "exp": now + 3600},
-        JWT_SECRET,
-        algorithm=JWT_ALG,
-    )
+    """Bearer headers for ``sub``, minted the way production issues an access token.
+
+    This used to sign with a secret read once, at import, from ``SECURITY_JWT_SECRET``. The
+    route verifies with whatever that variable holds at request time, and other test modules
+    set it at import (``test_api_db_flow.py`` force-sets its own value), so in a shard that
+    collected one of them after this file every token here failed signature verification and
+    each route answered 401 before its handler ran (hosted CI, 2026-12-13: "Signature
+    verification failed"). ``auth.jwt.create_access_token`` reads the secret when it signs and
+    carries every claim the stricter decoders require (``jti``, ``iss``, ``aud``), so the token
+    is valid for exactly the reason a real one is.
+    """
+    from auth.jwt import create_access_token
+
+    tok = create_access_token({"sub": sub, "role": role}, expires_delta=timedelta(hours=1))
     return {"Authorization": f"Bearer {tok}"}
 
 
@@ -174,15 +175,70 @@ def user_row():
         _delete_user(mgr, sub)
 
 
+class _InMemoryRevocationStore:
+    """The three calls ``auth.service._TokenBlacklist`` makes on its shared store, in memory."""
+
+    def __init__(self) -> None:
+        self.keys: dict[str, str] = {}
+        self.lookups = 0
+
+    def ping(self) -> bool:
+        return True
+
+    def exists(self, key: str) -> int:
+        self.lookups += 1
+        return int(key in self.keys)
+
+    def setex(self, key: str, ttl_seconds: int, value: str) -> None:
+        self.keys[key] = value
+
+
+@pytest.fixture(autouse=True)
+def revocation_store_answers(monkeypatch):
+    """Give every test a revocation store that can answer, whatever the machine provides.
+
+    The tokens here come from ``auth.jwt.create_access_token``, so each carries a ``jti`` and the
+    route checks it against the shared revocation store. When that store cannot answer, the token
+    is refused (fail closed, pinned in ``tests/integration/test_api_routing.py``). Hosted CI's
+    shards run a real Redis, so the store answered there; the correction register runs this file
+    with Redis deliberately unreachable (``redis://127.0.0.1:1/0``), so every authorised request
+    was refused and the register's witness for this file read OPEN (2026-12-13).
+
+    These tests are about the routes' authorisation and the rows they change, not the revocation
+    store, so each gets a fresh ``_TokenBlacklist`` backed by an in-memory store. The check still
+    runs on every request, and nothing is revoked unless a route revokes it.
+    """
+    import auth.service as auth_service
+
+    backing = _InMemoryRevocationStore()
+    store = auth_service._TokenBlacklist()
+    store._redis = backing
+    monkeypatch.setattr(auth_service, "_blacklist", store)
+    yield backing
+
+
+@pytest.fixture
+def no_csrf(monkeypatch):
+    """Let an anonymous write reach the route's own auth dependency.
+
+    With ``CSRF_PROTECTION`` on, the double-submit check answers an anonymous write 403 before
+    any route runs, and whether it is on in a shared pytest process depends on which module set
+    the variable first. The claim in the tests that use this is about the route's dependency,
+    so the check is switched off (``core/middleware.py`` reads the variable per request) and the
+    answer is exactly that dependency's 401 — a CSRF 403 can no longer stand in for it.
+    """
+    monkeypatch.setenv("CSRF_PROTECTION", "false")
+
+
 class TestAccountDeletion:
     """``DELETE /api/auth/account`` — a destructive route, so the control is the row."""
 
-    def test_anonymous_is_refused(self, client):
-        assert client.delete("/api/auth/account").status_code in (401, 403)
+    def test_anonymous_is_refused(self, client, no_csrf):
+        assert client.delete("/api/auth/account").status_code == 401
 
-    def test_the_bare_prefix_is_the_api_and_not_the_spa_catchall(self, client):
+    def test_the_bare_prefix_is_the_api_and_not_the_spa_catchall(self, client, no_csrf):
         r = client.delete("/api/auth/account")
-        assert r.status_code in (401, 403), r.text[:200]
+        assert r.status_code == 401, r.text[:200]
         assert "text/html" not in r.headers.get("content-type", ""), (
             "DELETE /api/auth/account is answered by the SPA fallback, so the route is not mounted"
         )
@@ -210,7 +266,7 @@ class TestAccountDeletion:
         assert r.status_code == 404, (r.status_code, r.text[:200])
         assert "deleted" not in r.text and "Account deletion" not in r.text, r.text[:200]
 
-    def test_the_v1_alias_reaches_the_same_deletion_handler(self, client):
+    def test_the_v1_alias_reaches_the_same_deletion_handler(self, client, no_csrf):
         """``/api/v1/auth/account`` is the deletion route under a second URL. Pinned as it is.
 
         ``core/router_registry.py`` re-registers every ``/api/*`` route under ``/api/v1``, and it
@@ -220,7 +276,7 @@ class TestAccountDeletion:
         decision. This test pins the current behaviour so that any change to it is a visible one.
         """
         anon = client.delete("/api/v1/auth/account")
-        assert anon.status_code in (401, 403), anon.text[:200]
+        assert anon.status_code == 401, anon.text[:200]
         assert "text/html" not in anon.headers.get("content-type", "")
         bare = client.delete("/api/auth/account", headers=_headers("nobody"))
         alias = client.delete("/api/v1/auth/account", headers=_headers("nobody"))
@@ -323,8 +379,8 @@ class TestSessionRevocation:
         finally:
             db.close()
 
-    def test_anonymous_is_refused(self, client):
-        assert client.delete("/api/auth/sessions/anything").status_code in (401, 403)
+    def test_anonymous_is_refused(self, client, no_csrf):
+        assert client.delete("/api/auth/sessions/anything").status_code == 401
 
     def test_the_owner_revocation_flips_the_database_row(self, client, user_row):
         sub, headers = user_row
@@ -404,9 +460,9 @@ class TestAffiliateWithdrawal:
     refused would be asserting a bug against a documented carve-out.
     """
 
-    def test_anonymous_is_refused(self, client):
+    def test_anonymous_is_refused(self, client, no_csrf):
         r = client.post("/api/v1/monetization/affiliate/aff_x/withdraw", json={"amount": 10})
-        assert r.status_code in (401, 403), r.text[:160]
+        assert r.status_code == 401, r.text[:160]
 
     def test_a_foreign_affiliate_id_is_refused_before_any_payment_call(self, client, user_row, monkeypatch):
         """404 from the ownership check — and the payment manager is never touched.

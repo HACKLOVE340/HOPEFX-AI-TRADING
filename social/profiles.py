@@ -25,6 +25,7 @@ endpoints turn that into a 503: a follow that was not written must not answer
 200 (audit F-42).
 """
 
+import functools
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -163,8 +164,45 @@ def default_session_factory() -> Callable[[], Any]:
     return SessionLocal
 
 
+def _is_database_error(exc: BaseException) -> bool:
+    """True for a SQLAlchemy error (DBAPI errors reach callers wrapped in one)."""
+    try:
+        from sqlalchemy.exc import SQLAlchemyError
+    except Exception:  # pragma: no cover - SQLAlchemy absent: nothing could have raised one
+        return False
+    return isinstance(exc, SQLAlchemyError)
+
+
+def _storage_errors(method: Callable[..., Any]) -> Callable[..., Any]:
+    """Report a database error raised inside a store method as the store's `*StorageUnavailable`.
+
+    The module promises that both stores raise a `*StorageUnavailable` error instead of degrading,
+    and `api/profiles.py` relies on it: it turns that error into a 503, or, for an avatar that is
+    already on disk, into an honest ``linked_in: "session"``. Only a session that could not be
+    opened and a commit that failed were converted. A read that failed, e.g. ``users`` missing on
+    a database that was never migrated, escaped as a raw SQLAlchemy error and the request answered
+    an unexplained 500 (hosted CI, 2026-12-13: POST /api/profiles/me/avatar).
+    """
+
+    @functools.wraps(method)
+    def _guarded(self: "_SessionStore", *args: Any, **kwargs: Any) -> Any:
+        try:
+            return method(self, *args, **kwargs)
+        except StorageUnavailable:
+            raise
+        except Exception as exc:
+            if not _is_database_error(exc):
+                raise
+            raise self._unavailable(f"{method.__name__} failed: {exc}") from exc
+
+    return _guarded
+
+
 class _SessionStore:
     """Shared session plumbing for the stores below."""
+
+    #: The error a subclass reports when its database cannot answer.
+    _unavailable: type[StorageUnavailable] = StorageUnavailable
 
     def __init__(self, session_factory: Callable[[], Any] | None = None) -> None:
         self._injected_factory = session_factory
@@ -198,6 +236,9 @@ class ProfileStore(_SessionStore):
     here is therefore stored or derived (username) — never invented.
     """
 
+    _unavailable = ProfileStorageUnavailable
+
+    @_storage_errors
     def identity(self, user_id: str) -> dict | None:
         """Return identity fields for `user_id`, or None when no account row exists."""
         from database.models import UserProfile
@@ -222,6 +263,7 @@ class ProfileStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def identities(self, user_ids: list[str]) -> dict[str, dict]:
         """Return identity fields for each known id, keyed by id."""
         if not user_ids:
@@ -250,6 +292,7 @@ class ProfileStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def list_identities(self, limit: int, offset: int, search: str | None = None) -> tuple[list[dict], int]:
         """Paginated account directory, newest first."""
         from database.models import UserProfile
@@ -283,6 +326,7 @@ class ProfileStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def save(
         self,
         user_id: str,
@@ -340,6 +384,9 @@ class ProfileStore(_SessionStore):
 class FollowStore(_SessionStore):
     """The `follows` relation. Every follower/following number is a count here."""
 
+    _unavailable = FollowStorageUnavailable
+
+    @_storage_errors
     def is_following(self, follower_id: str, followee_id: str) -> bool:
         from database.models import Follow
 
@@ -352,6 +399,7 @@ class FollowStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def follow(self, follower_id: str, followee_id: str) -> bool:
         """Create the relation. Returns True when it was created, False when it already existed."""
         from sqlalchemy.exc import IntegrityError
@@ -377,6 +425,7 @@ class FollowStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def unfollow(self, follower_id: str, followee_id: str) -> bool:
         """Delete the relation. Returns True when a row was removed."""
         from database.models import Follow
@@ -393,6 +442,7 @@ class FollowStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def counts(self, trader_id: str) -> tuple[int, int]:
         """(followers, following) for one trader, counted from the relation table."""
         from database.models import Follow
@@ -405,6 +455,7 @@ class FollowStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def followee_ids(self, trader_id: str, limit: int, offset: int) -> tuple[list[tuple[str, str | None]], int]:
         """Ids this trader follows, newest first, with the relation timestamp."""
         from database.models import Follow
@@ -418,6 +469,7 @@ class FollowStore(_SessionStore):
         finally:
             db.close()
 
+    @_storage_errors
     def follower_ids(self, trader_id: str, limit: int, offset: int) -> tuple[list[tuple[str, str | None]], int]:
         """Ids that follow this trader, newest first, with the relation timestamp."""
         from database.models import Follow

@@ -67,7 +67,9 @@ def initialize_database(db_url: str | None = None) -> None:
 
     from database.schema_state import RUNBOOK, create_all_is_schema_source
 
-    engine = create_engine(db_url)
+    from database.dsn import sync_database_url
+
+    engine = create_engine(sync_database_url(db_url))
     # create_all() is a schema source only in development and test
     # (utils.production_guard.current_env; UNSET is production). Everywhere else
     # the schema comes from the migrations alone, and a failed upgrade raises.

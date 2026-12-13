@@ -104,7 +104,9 @@ def test_a_local_model_is_sent_a_small_prompt(monkeypatch):
 def test_the_tool_protocol_is_withheld_from_a_question_that_cannot_use_it(monkeypatch):
     with _server(monkeypatch) as server:
         monkeypatch.setenv("OLLAMA_BASE_URL", server.url)
-        _turn(_client(), QUESTION)
+        answered = _turn(_client(), QUESTION)[-1]
+        # the prompt inspected is the one the model answered: the turn completed on the model
+        assert answered["type"] == "done" and answered["mode"] == "model", answered
         assert "<tool_call>" not in server.calls[-1].prompt
         _turn(_client(), LOOKUP, session="s2")
         assert "<tool_call>" in server.calls[-1].prompt
@@ -128,8 +130,10 @@ def test_the_rules_are_in_the_cacheable_prefix_and_the_prefix_survives_a_second_
 def test_every_local_call_carries_keep_alive_and_the_same_num_ctx(monkeypatch):
     with _server(monkeypatch) as server:
         monkeypatch.setenv("OLLAMA_BASE_URL", server.url)
-        _turn(_client(), QUESTION)
-        _turn(_client(), "hi", session="s3")
+        first = _turn(_client(), QUESTION)[-1]
+        second = _turn(_client(), "hi", session="s3")[-1]
+        assert first["type"] == "done" and first["mode"] == "model", first
+        assert second["type"] == "done", second
         assert len(server.calls) >= 2
         assert all(c.keep_alive for c in server.calls), "no keep_alive: Ollama unloads the model after 5 minutes"
         assert len({c.num_ctx for c in server.calls}) == 1

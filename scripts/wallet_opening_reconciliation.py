@@ -54,7 +54,9 @@ def main(argv: list[str] | None = None) -> int:
     from sqlalchemy.orm import sessionmaker
 
     shown = load_shown_balances(args.shown)
-    engine = create_engine(args.database_url)
+    from database.dsn import sync_database_url
+
+    engine = create_engine(sync_database_url(args.database_url))
     try:
         ledger = load_ledger_state(sessionmaker(bind=engine))
     finally:

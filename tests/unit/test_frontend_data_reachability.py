@@ -207,6 +207,56 @@ def test_a_double_slash_inside_a_string_does_not_start_a_comment(tmp_path):
     assert _load(root).measure()["static"] == []
 
 
+def test_a_type_only_import_is_not_followed(tmp_path):
+    """`import type` is erased before anything runs: nothing in the target can
+    execute through it. Following it made DocsPage read as wired on 2026-12-13."""
+    root = _tree(
+        tmp_path,
+        {
+            "pages/Page.tsx": "import type { Row } from '../components/Child';\nexport default () => null;\n",
+            "components/Child.tsx": "export type Row = { a: number };\n" + FETCHES,
+        },
+        ROUTER,
+    )
+    assert _load(root).measure()["static"] == ["frontend/src/pages/Page.tsx"]
+
+
+def test_a_type_query_import_is_not_followed(tmp_path):
+    """`import('./x').Turn[]` in an annotation is a type, not a dynamic import —
+    the store's `turns` field reached a chat card this way."""
+    root = _tree(
+        tmp_path,
+        {
+            "pages/Page.tsx": "let t: import('../components/Child').Row[] = [];\nexport default () => null;\n",
+            "components/Child.tsx": "export type Row = { a: number };\n" + FETCHES,
+        },
+        ROUTER,
+    )
+    assert _load(root).measure()["static"] == ["frontend/src/pages/Page.tsx"]
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        "import('../components/Child').then((m) => m.Child);",
+        "const C = React.lazy(() => import('../components/Child'));",
+        "import { type Row, Child } from '../components/Child';",
+    ],
+)
+def test_a_value_import_beside_the_type_rule_is_still_followed(tmp_path, use):
+    """The type rule must not swallow real imports: a `.then` chain, a lazy
+    import and a mixed `{ type X, Y }` import all load the module."""
+    root = _tree(
+        tmp_path,
+        {
+            "pages/Page.tsx": use + "\nexport default () => null;\n",
+            "components/Child.tsx": "export type Row = { a: number };\n" + FETCHES,
+        },
+        ROUTER,
+    )
+    assert _load(root).measure()["static"] == []
+
+
 # ── the helpers, directly ────────────────────────────────────────────────────
 
 

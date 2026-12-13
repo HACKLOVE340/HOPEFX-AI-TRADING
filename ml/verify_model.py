@@ -258,6 +258,7 @@ def validate_trade_evidence(
         if not canonical_expected or canonical_observed != {canonical_expected}:
             return False, "trade evidence symbol set does not match the candidate instrument", empty
     returns: list[float] = []
+    costs: list[float] = []
     seen: set[tuple[str, str]] = set()
     for group in symbols:
         if not isinstance(group, dict) or not isinstance(group.get("symbol"), str) or not group["symbol"]:
@@ -281,6 +282,7 @@ def validate_trade_evidence(
             if not math.isclose(raw - cost, net, rel_tol=1e-9, abs_tol=1e-10):
                 return False, "trade evidence net return does not reconcile with raw return minus cost", empty
             returns.append(net)
+            costs.append(cost)
     n = len(returns)
     # The ledger must measure the horizon the model predicts. Absent from the
     # file entirely until 2026-11-14, which is how a 1-bar ledger for a 5-bar
@@ -336,15 +338,64 @@ def validate_trade_evidence(
         return False, "trade evidence requires a finite annualization_factor", {"n_trades": n}
     if factor != 10:
         return False, "trade evidence annualization_factor must equal the gate's fixed factor 10", {"n_trades": n}
-    sharpe = mean(returns) / volatility * factor
+    # The gate charges at least the MEASURED cost (ADR 0076, accepted by 0077, owner
+    # decision 2026-12-12). A ledger whose mean recorded cost is below the paper
+    # broker's measured cost per trade is topped up by the difference on every
+    # row, so the verdict is judged at the measured cost whatever cost the ledger
+    # was built with. A realised ledger whose costs ARE the measurement is
+    # unchanged. The ledger's own figure stays reported as
+    # `sharpe_at_recorded_cost`, which is what the registry records.
+    from ml.trade_costs import STRESS_COST_BPS, measured_cost_bps
+
+    measured_bps = measured_cost_bps()
+    if measured_bps is None:
+        return (
+            False,
+            "no measured trade cost in ml/saved_models/paper_evidence.json — the gate cannot know what a "
+            "trade costs, so it does not judge one (fail closed)",
+            {"n_trades": n},
+        )
+    recorded_cost = mean(costs)
+
+    def _sharpe_at(cost_fraction: float) -> tuple[float, float]:
+        top_up = max(0.0, cost_fraction - recorded_cost)
+        charged = [r - top_up for r in returns]
+        return mean(charged) / volatility * factor, mean(charged)
+
+    recorded_sharpe = mean(returns) / volatility * factor
+    sharpe, charged_mean = _sharpe_at(measured_bps / 10_000.0)
+    stress_sharpe, stress_mean = _sharpe_at(STRESS_COST_BPS / 10_000.0)
     # One definition of the Sharpe standard error, shared with the recorder that
     # writes the ledger. These disagreed by 4.41x on the same file (1.1043 vs
     # 0.2506) until they were unified — see ml/sharpe_uncertainty.py.
     se = sharpe_standard_error(sharpe, n)
-    metrics = {"n_trades": n, "sharpe": sharpe, "sharpe_se": se}
+    metrics = {
+        "n_trades": n,
+        "sharpe": sharpe,
+        "sharpe_se": se,
+        "sharpe_at_recorded_cost": recorded_sharpe,
+        "recorded_cost_bps": recorded_cost * 10_000.0,
+        "charged_cost_bps": max(measured_bps, recorded_cost * 10_000.0),
+        "mean_net_return": charged_mean,
+        # Reported beside the verdict, never part of it (see ml/trade_costs.py).
+        "stress_cost_bps": STRESS_COST_BPS,
+        "stress_sharpe": stress_sharpe,
+        "stress_mean_net_return": stress_mean,
+        "stress_profitable": stress_mean > 0.0,
+    }
     if sharpe < _REQUIRED_SHARPE or se > 0.10:
-        return False, f"verified trade Sharpe={sharpe:.4f}, SE={se:.4f} does not meet gate", metrics
-    return True, f"verified {n} cost-adjusted trades (Sharpe={sharpe:.4f}, SE={se:.4f})", metrics
+        return (
+            False,
+            f"verified trade Sharpe={sharpe:.4f} at {metrics['charged_cost_bps']:.2f} bps, SE={se:.4f} "
+            "does not meet gate",
+            metrics,
+        )
+    return (
+        True,
+        f"verified {n} cost-adjusted trades (Sharpe={sharpe:.4f} at {metrics['charged_cost_bps']:.2f} bps, "
+        f"SE={se:.4f})",
+        metrics,
+    )
 
 
 def verify_live_evidence(model_path: Path, meta_path: Path, pointer_path: Path) -> tuple[bool, str]:
@@ -543,11 +594,79 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
             if _ok and (
                 n_trades != metrics["n_trades"]
                 or not isinstance(sharpe, (int, float))
-                or not math.isclose(sharpe, metrics["sharpe"], rel_tol=0.005, abs_tol=0.005)
+                or not math.isclose(sharpe, metrics["sharpe_at_recorded_cost"], rel_tol=0.005, abs_tol=0.005)
             ):
                 failures.append("registry trade count or Sharpe does not match verified realized trade evidence")
 
     return failures
+
+
+def live_cost_stress_failures(
+    *,
+    evidence_path: Path | None = None,
+    artifact_sha256: str | None = None,
+    expected_horizon: int | None = None,
+) -> list[str]:
+    """Hard pre-live check: the active model must stay profitable at the stress cost.
+
+    Proposed ADR 0077 (owner request 2026-12-13, "put that rule into the code").
+    Gate D's verdict is unchanged: it judges at the measured cost and only
+    REPORTS the 6 bps stress. This check is the separate rule that a model must
+    also make money at ``STRESS_COST_BPS`` before a live order is accepted. It is
+    called by ``api.trading._check_live_deployment_gates`` on every real-broker
+    order, after ``verify()``.
+
+    It reads the same artifact-bound, realised trade ledger ``verify()`` reads.
+    Anything it cannot measure is a refusal, never a pass: no registry, no
+    ledger, a reconstruction instead of realised fills, a ledger that does not
+    reconcile, or no measured cost. Returns refusals; empty means it passed.
+    """
+    from ml.trade_costs import STRESS_COST_BPS
+
+    if evidence_path is None or artifact_sha256 is None:
+        try:
+            reg = json.loads(_REGISTRY.read_text())
+            entry = reg["versions"][reg["active_version"]]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return [f"{STRESS_COST_BPS:.0f} bps cost stress unmeasured — active model unreadable from registry: {exc}"]
+        if artifact_sha256 is None:
+            artifact_sha256 = str(entry.get("sha256", ""))
+        if expected_horizon is None:
+            expected_horizon = entry.get("horizon")
+        if evidence_path is None:
+            served = _SYMLINK.resolve() if _SYMLINK.is_symlink() and _SYMLINK.exists() else None
+            meta_path = _sidecar_for(served) if served is not None else _META
+            evidence_path = meta_path.parent / "trade_evidence.json"
+
+    _ok, reason, metrics = validate_trade_evidence(evidence_path, artifact_sha256, expected_horizon=expected_horizon)
+    if "stress_profitable" not in metrics:
+        return [f"{STRESS_COST_BPS:.0f} bps cost stress unmeasured — {reason}"]
+    if metrics["stress_profitable"] is not True:
+        return [
+            f"the active model loses money at the {metrics['stress_cost_bps']:.2f} bps stress cost "
+            f"(mean net {metrics['stress_mean_net_return']:+.6f} per trade, Sharpe "
+            f"{metrics['stress_sharpe']:.4f}); a model must stay profitable at "
+            f"{metrics['stress_cost_bps']:.2f} bps before it trades live"
+        ]
+    return []
+
+
+def _cost_line(entry: dict) -> str:
+    """Gate D's Sharpe at the measured cost and at the stress cost, always printed."""
+    evidence = _TRADE_EVIDENCE
+    _ok, reason, metrics = validate_trade_evidence(
+        evidence, entry.get("sha256", ""), require_realized=False, expected_horizon=entry.get("horizon")
+    )
+    if "stress_sharpe" not in metrics:
+        return f"[verify_model] cost check: Unmeasured — {reason}"
+    return (
+        f"[verify_model] cost check: Sharpe {metrics['sharpe']:.4f} at {metrics['charged_cost_bps']:.2f} bps "
+        f"(ledger records {metrics['sharpe_at_recorded_cost']:.4f} at {metrics['recorded_cost_bps']:.2f} bps; "
+        "gate needs 1.0) | "
+        f"stress at {metrics['stress_cost_bps']:.2f} bps: Sharpe {metrics['stress_sharpe']:.4f}, "
+        f"mean net {metrics['stress_mean_net_return']:+.6f} "
+        f"({'profitable' if metrics['stress_profitable'] else 'NOT profitable'}; not gated here, required before live orders)"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -568,6 +687,7 @@ def main(argv: list[str] | None = None) -> int:
             f"horizon={entry.get('horizon')} "
             f"state={entry.get('state')}"
         )
+        print(_cost_line(entry))
         return 0
     else:
         print("[verify_model] FAILED:", file=sys.stderr)

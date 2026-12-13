@@ -93,6 +93,8 @@ jobs:
           SECURITY_JWT_SECRET=ci-smoke-test-jwt-secret-minimum-32-chars!!  # pragma: allowlist secret
           CONFIG_ENCRYPTION_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  # pragma: allowlist secret
           CONFIG_SALT=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          HOPEFX_MASTER_KEY=Y2ktc21va2UtbWFzdGVyLWtleS1wbGFjZWhvbGRlciE=  # pragma: allowlist secret
+          HOPEFX_ENCRYPTION_KEY=Y2ktc21va2UtZW5jcnlwdC1rZXktcGxhY2Vob2xkZXI=  # pragma: allowlist secret
           HOPEFX_KILL_SWITCH_TOKEN=ci-smoke-kill-switch-token-64-chars-placeholder-value-here!!
           HOPEFX_DOMAIN=localhost
           APP_BASE_URL=http://localhost

@@ -190,7 +190,11 @@ def test_the_repositories_own_verifier_accepts_what_the_ledger_builds(tmp_path):
     assert verified, f"the gate's reader rejected what the writer produced: {reason}"
     assert metrics["n_trades"] == 900, metrics
     assert metrics["sharpe"] > 0 and math.isfinite(metrics["sharpe"]), metrics
-    assert abs(metrics["sharpe"] - evidence["sharpe"]) < 5e-3, (metrics["sharpe"], evidence["sharpe"])
+    # The writer's Sharpe is at the ledger's own cost; the gate also judges it at
+    # the measured cost (ml.trade_costs), which can only be lower or equal.
+    recorded = metrics["sharpe_at_recorded_cost"]
+    assert abs(recorded - evidence["sharpe"]) < 5e-3, (recorded, evidence["sharpe"])
+    assert metrics["sharpe"] <= recorded + 1e-12
 
 
 def test_the_verifier_still_refuses_a_tampered_net_even_though_the_writer_agreed(tmp_path):

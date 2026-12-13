@@ -95,8 +95,12 @@ def test_the_reported_sharpe_matches_the_gate_recomputation(ledger):
     # exactly what `require_realized=False` exists for.
     _passed, reason, metrics = validate_trade_evidence(EVIDENCE, ledger["model_sha256"], require_realized=False)
     assert metrics["n_trades"] == ledger["summary"]["n_trades"]
-    assert metrics["sharpe"] == pytest.approx(ledger["summary"]["sharpe"], abs=0.005)
-    assert metrics["sharpe_se"] == pytest.approx(ledger["summary"]["sharpe_se"], abs=0.005)
+    # The summary records the Sharpe at the ledger's own cost (2.5 bps). The gate
+    # now also judges it at the measured cost (ml.trade_costs, ADR 0076, accepted by 0077),
+    # so integrity is checked against the recorded-cost figure.
+    assert metrics["sharpe_at_recorded_cost"] == pytest.approx(ledger["summary"]["sharpe"], abs=0.005)
+    assert metrics["recorded_cost_bps"] == pytest.approx(ledger["summary"]["cost_bps_per_trade"])
+    assert metrics["sharpe"] < metrics["sharpe_at_recorded_cost"]
 
 
 def test_the_measured_sharpe_misses_the_gate_and_the_ledger_says_so(ledger):

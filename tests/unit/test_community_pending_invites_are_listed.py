@@ -41,9 +41,14 @@ def _listed(c, who):
 
 
 def test_the_invitee_sees_the_pending_room_marked_invited(c):
+    from api import community_chat
+
     rid = _invited_room(c)
     room = _listed(c, BOB)[rid]
     assert room["invited"] is True and room["name"] == "desk"
+    # the marker reflects the stored membership: invited, not yet active
+    states = {m["user_id"]: m["state"] for m in community_chat._store().members(rid)}
+    assert states[BOB] == "invited" and states[ALICE] == "active"
 
 
 def test_joining_clears_the_marker(c):

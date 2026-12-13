@@ -524,6 +524,8 @@ async def _migrate_or_refuse(engine: Any, conn_str: str, base: Any) -> Any:
         return _schema_fallback_or_refuse(engine, base, exc, what="alembic is not installed", current=None, head=None)
 
     alembic_cfg = AlembicConfig("alembic.ini")
+    # The process has its own logging; alembic.ini's would replace it (alembic/env.py).
+    alembic_cfg.attributes["configure_logger"] = False
     # Escape "%" for ConfigParser interpolation (see alembic/env.py).
     alembic_cfg.set_main_option("sqlalchemy.url", conn_str.replace("%", "%%"))
     current_rev = head_rev = None
@@ -577,13 +579,15 @@ async def init_database(s: Any) -> Any:
 
     conn_str = s.config.database.get_connection_string()
 
-    # Normalise async driver prefixes — create_engine (sync) cannot use
-    # aiosqlite or asyncpg.  _ConfigDatabaseDefaults.get_connection_string()
-    # already normalises, but other config implementations may not.
-    if conn_str.startswith("sqlite+aiosqlite://"):
-        conn_str = conn_str.replace("sqlite+aiosqlite://", "sqlite://", 1)
-    elif conn_str.startswith("postgresql+asyncpg://"):
-        conn_str = conn_str.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+    # Give the URL a driver the sync create_engine can open: async drivers
+    # become sync ones, and a PostgreSQL URL that names no driver gets psycopg2.
+    # Under SQLAlchemy 2.1 a bare postgresql:// selects psycopg 3, which is not
+    # installed, so the app's main engine failed with "No module named
+    # 'psycopg'" (database/dsn.py has the rule; config objects keep returning
+    # DATABASE_URL as written).
+    from database.dsn import sync_database_url
+
+    conn_str = sync_database_url(conn_str)
 
     # Block SQLite in multi-worker deployments — concurrent OS-process writes
     # corrupt the database.  PostgreSQL is required for any production setup.
@@ -1149,6 +1153,33 @@ async def init_shared_rl_advisory(s: Any) -> Any:
     wired = wire(s)
     logger.info("Shared PPO advisory hooks %s", "wired" if wired else "not wired (disabled or no tenant)")
     return wired or None
+
+
+async def init_vol_target_trimmer(s: Any) -> Any:
+    """ADR 0072 D3: the reduce-only vol-target trimmer for personal paper accounts.
+
+    Inert unless VOL_TARGET_PAPER_ENABLED and VOL_TARGET_TRIM_PAPER_ENABLED are
+    both true and the process is plainly paper (TRADING_MODE=paper, no live
+    switch). Also logs the sizing cap's live-looking warning (D1).
+    """
+    from api.vol_target_trim_runner import start_if_enabled
+    from risk.vol_target import warn_if_live_looking
+
+    warn_if_live_looking()
+    task = start_if_enabled(s)
+    s.vol_target_trim_task = task
+    return task
+
+
+async def init_vol_target_engine_feed(s: Any) -> Any:
+    """ADR 0072: daily bars and the shared paper book for the engine's portfolio vol target.
+
+    Wires providers on ``s.risk_manager``; the refresher fetches nothing while
+    VOL_TARGET_PAPER_ENABLED is off. Gold keeps refusing (no fresh daily source).
+    """
+    from core.vol_target_engine_feed import wire
+
+    return wire(s)
 
 
 async def init_ai_triggered_tasks(s: Any) -> Any:
@@ -4158,6 +4189,10 @@ def build_component_registry(app: Any, feature_flags: Any) -> Any:
             deps=["macro_store", "mtf_store", "model_registry"],
         )
         .register("shared_rl_advisory", F.init_shared_rl_advisory, required=False, deps=["database"])
+        .register("vol_target_trimmer", F.init_vol_target_trimmer, required=False, deps=["risk_manager", "broker"])
+        .register(
+            "vol_target_engine_feed", F.init_vol_target_engine_feed, required=False, deps=["risk_manager", "broker"]
+        )
         .register(
             "signal_engine",
             F.init_signal_engine,

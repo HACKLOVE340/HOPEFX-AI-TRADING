@@ -250,8 +250,8 @@ def _bind_trade_receipt(directory: Path, artifact: Path) -> None:
     trades = [
         {
             "id": str(i),
-            "raw_return": 0.00125 if i % 2 else -0.00075,
-            "cost_return": 0.0001,
+            "raw_return": 0.00165 if i % 2 else -0.00035,
+            "cost_return": 0.0005,
             "net_return": 0.00115 if i % 2 else -0.00085,
         }
         for i in range(700)

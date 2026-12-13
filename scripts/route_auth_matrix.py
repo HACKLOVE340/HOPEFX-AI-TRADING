@@ -762,7 +762,11 @@ _decide(
         f"GET /mobile/api/v2/{p}"
         for p in ("account", "news", "notifications/preferences", "performance", "quotes/{symbol}", "trades")
     ),
-    *(f"POST /mobile/api/v2/{p}" for p in ("notifications/preferences", "orders", "trades/{trade_id}/close")),
+    # `POST /mobile/api/v2/orders` (D1, 96578a1df; owner decision §A33.2, paper only) and
+    # `POST /mobile/api/v2/trades/{trade_id}/close` (independent review of #434, f0e8ef70: the REST
+    # close, role >= trader) verify platform tokens through `_verify_trader_claims` and are recorded
+    # as token routes, so they are not in this list.
+    "POST /mobile/api/v2/notifications/preferences",
 )
 _decide(
     "closed",

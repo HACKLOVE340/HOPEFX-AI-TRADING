@@ -5,6 +5,8 @@
   "api.billing::get_transactions",
   "api.billing::seed_wallet",
   "api.brain::generate_strategy",
+  "api.chat::ai_chat",
+  "api.chat::ai_chat_stream",
   "api.journal::get_stats",
   "api.ml::get_feature_importances",
   "api.ml::predict",

@@ -126,7 +126,9 @@ def run(verbose: bool = False) -> int:
     if failures == 0:
         # ── Verify tables exist ───────────────────────────────────────────────
         try:
-            engine = create_engine(db_url)
+            from database.dsn import sync_database_url
+
+            engine = create_engine(sync_database_url(db_url))
             inspector = inspect(engine)
             tables = inspector.get_table_names()
             logger.info(f"{_PASS}  Tables created: {sorted(tables)}")

@@ -404,7 +404,7 @@ def _check_trading_paused() -> None:
 # ---------------------------------------------------------------------------
 # Live deployment gates
 #
-# Two hard blocks that must pass before any live order is accepted:
+# Hard blocks that must pass before any live order is accepted:
 #
 #   1. Sharpe gate — ml/saved_models/advanced_oos_meta.json must exist and
 #      record gate_passed=True (requires ≥600 OOS trades).  Missing file is
@@ -413,6 +413,11 @@ def _check_trading_paused() -> None:
 #   2. CI model guard — if the meta file records that the model was trained
 #      with HOPEFX_CI=1 (n_estimators=20, fast CI build), live orders are
 #      blocked until the model is retrained with HOPEFX_CI=0 on full data.
+#
+#   3. Model evidence — ml.verify_model.verify() on the active artifact.
+#
+#   4. Cost stress — the active model must make money at 6 bps per trade
+#      (ml.verify_model.live_cost_stress_failures, proposed ADR 0077).
 #
 # Paper broker orders are exempt. APP_ENV=test does not exempt a real broker.
 # ---------------------------------------------------------------------------
@@ -502,6 +507,23 @@ def _check_live_deployment_gates(*, force_live: bool = False) -> None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Live trading blocked — model evidence: " + "; ".join(failures),
+        )
+
+    # Pre-live cost stress (proposed ADR 0077, owner request 2026-12-13). Gate D
+    # judges at the measured cost and only reports the 6 bps stress; a live order
+    # additionally needs the active model to make money at 6 bps. A check that
+    # cannot run blocks, exactly like the verification above.
+    try:
+        from ml.verify_model import live_cost_stress_failures
+
+        stress_failures = live_cost_stress_failures()
+    except Exception as exc:
+        logger.warning("Live cost stress check unavailable: %s", exc)
+        stress_failures = [f"cost stress check unavailable: {exc}"]
+    if stress_failures:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live trading blocked — 6 bps cost stress: " + "; ".join(stress_failures),
         )
 
 
@@ -1456,6 +1478,131 @@ async def _risk_authority_for(resolution: Any, gates: list[dict[str, Any]]) -> A
     return risk_manager
 
 
+# ── Portfolio volatility target (ADR 0072, D2) ──────────────────────────────
+# Closed D1 bars per symbol, cached briefly so an order burst does not refetch.
+_VOL_TARGET_BAR_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_VOL_TARGET_BAR_CACHE_S = 600.0
+
+
+async def _vol_target_daily_bars(symbol: str) -> list[dict[str, Any]]:
+    """Real daily bars for the volatility estimate: the approved export, else yfinance.
+
+    The price engine is deliberately NOT a source here: its bars may be the paper
+    simulation, and a simulated series is not a measured volatility. A stale
+    export with no live source is returned as it is, and the layer refuses it as
+    stale (XAUUSD has no yfinance ticker by design, so gold refuses until a fresh
+    daily feed exists).
+    """
+    from risk import vol_target as _vt
+
+    sym = _vt._norm_symbol(symbol)
+    hit = _VOL_TARGET_BAR_CACHE.get(sym)
+    if hit is not None and time.monotonic() - hit[0] < _VOL_TARGET_BAR_CACHE_S:
+        return hit[1]
+    bars = _bundled_history_bars(sym, "1d", 400)
+    try:
+        _vt.daily_closes(sym, bars, time.time())
+        fresh = True
+    except _vt.VolTargetRefusal:
+        fresh = False
+    if not fresh:
+        try:
+            live = await _yfinance_bars(sym, "1d", 400)
+        except Exception as exc:  # an unreachable source leaves the export, which then refuses as stale
+            logger.warning("vol_target: yfinance daily bars failed for %s: %s", sym, type(exc).__name__)
+            live = []
+        if live:
+            bars = live
+    _VOL_TARGET_BAR_CACHE[sym] = (time.monotonic(), bars)
+    return bars
+
+
+def _vol_target_book(positions: Any) -> list[Any]:
+    """The account's open book as signed quantities and marks. Raises VolTargetRefusal."""
+    from core.side import UnknownSideError, normalise_side
+    from risk import vol_target as _vt
+
+    book = []
+    for p in positions or []:
+        side = getattr(p, "side", None)
+        try:
+            sign = 1 if normalise_side(getattr(side, "value", side)) == "BUY" else -1
+            qty = float(getattr(p, "quantity", 0) or 0)
+            price = float(getattr(p, "current_price", 0) or 0)
+        except (UnknownSideError, TypeError, ValueError) as exc:
+            raise _vt.VolTargetRefusal("book_unmeasured") from exc
+        book.append(_vt.BookPosition(str(getattr(p, "symbol", "")), sign * abs(qty), price))
+    return book
+
+
+async def _check_portfolio_vol_target(
+    order: "OrderRequest", account_info: Any, positions: Any, ref_price: float, gates: list[dict[str, Any]]
+) -> None:
+    """D2: refuse with 409 and the largest allowed quantity; never shrink the user's order.
+
+    Off unless ``VOL_TARGET_PAPER_ENABLED``. Reducing and closing orders pass.
+    Anything unmeasured refuses (design s.4). The 409 is raised before the broker
+    is asked, so ``place_order_for_user`` releases the Idempotency-Key.
+    """
+    from risk import vol_target as _vt
+
+    if not _vt.enabled():
+        return
+    _vt.warn_if_live_looking()
+    requested = Decimal(repr(float(order.quantity)))
+    try:
+        config = _vt.read_vol_target_config()
+        book = _vol_target_book(positions)
+        equity = account_info.get("equity") if hasattr(account_info, "get") else getattr(account_info, "equity", None)
+        symbols = {_vt._norm_symbol(order.symbol)} | {_vt._norm_symbol(b.symbol) for b in book}
+        bars = {s: await _vol_target_daily_bars(s) for s in sorted(symbols)}
+        decision = _vt.evaluate_order(
+            symbol=order.symbol,
+            side=order.side,
+            quantity=requested,
+            price=ref_price,
+            equity=float(equity) if equity is not None else float("nan"),
+            book=book,
+            bars_by_symbol=bars,
+            config=config,
+            now=time.time(),
+        )
+    except _vt.VolTargetRefusal as exc:
+        decision = _vt.VolTargetDecision(requested, Decimal(0), reason=exc.reason)
+    except Exception as exc:
+        decision = _vt.VolTargetDecision(requested, Decimal(0), reason=f"vol_target:error:{type(exc).__name__}")
+    _vt.record_outcome(decision)
+    if decision.binding == "reducing" or decision.allowed_quantity >= requested:
+        gates.append(
+            {
+                "gate": "portfolio_vol_target",
+                "decision": "permit",
+                "reason": "reducing order" if decision.binding == "reducing" else "within the portfolio vol target",
+            }
+        )
+        return
+    why = decision.reason or f"vol_target:{decision.binding}"
+    allowed = str(decision.allowed_quantity)
+    message = (
+        f"The order exceeds the portfolio volatility target ({why}). "
+        f"The largest quantity allowed now is {allowed}; your quantity was not changed."
+    )
+    gates.append({"gate": "portfolio_vol_target", "decision": "refuse", "reason": message})
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "vol_target_exceeded",
+            "message": message,
+            "max_allowed_quantity": allowed,
+            "requested_quantity": str(requested),
+            "binding": decision.binding,
+            "reason": why,
+            "sigma_target": decision.sigma_target,
+            "position_budget": decision.position_budget,
+        },
+    )
+
+
 async def _run_standard_risk_check(
     order: "OrderRequest", user_id: str, gates: list[dict[str, Any]] | None = None
 ) -> None:
@@ -1539,6 +1686,8 @@ async def _run_standard_risk_check(
                     "reason": f"notional {notional:.2f} is within the per-position limit",
                 }
             )
+            # After the size gate, so an existing 403 still wins (design s.9, D2).
+            await _check_portfolio_vol_target(order, account_info, positions, ref_price, gates)
         else:
             gates.append(
                 {

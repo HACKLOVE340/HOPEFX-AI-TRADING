@@ -223,6 +223,11 @@ def _restored_no_spec_broker(commission_per_lot=0.0):
     from brokers.paper_trading import PaperTradingBroker
 
     broker = PaperTradingBroker(initial_balance=10_000.0, slippage_model="zero", commission_per_lot=commission_per_lot)
+    # These tests put positions straight into memory to model a book the spec
+    # cannot price. With a reachable Redis (CI has one) every account operation
+    # first restores the shared snapshot, which never held them, so they vanish
+    # and the test measures an empty book. Margin is under test, not persistence.
+    broker._redis_state = None
     broker.connected = True
     broker.update_market_price("XPTUSD", 950.0)
     broker.positions["XPTUSD"] = Position(

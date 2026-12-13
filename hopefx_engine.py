@@ -310,6 +310,19 @@ async def _connect_candidate(candidate: Any) -> bool:
     return True
 
 
+class _SizedAs:
+    """``decision`` as RiskManager.size_order reads it, with ``direction`` set to the order side."""
+
+    __slots__ = ("_decision", "direction")
+
+    def __init__(self, decision: Any, side: str) -> None:
+        self._decision = decision
+        self.direction = side
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._decision, name)
+
+
 class HopeFXEngine:
     """
     Unified trading engine.
@@ -1740,7 +1753,10 @@ class HopeFXEngine:
             take_profit_price = None
 
         # ── Risk-manager position sizing ──────────────────────────────────────
-        sized = risk_manager.size_order(decision)
+        # A brain decision names its side as ``action``; size_order reads
+        # ``direction`` and defaulted every decision to long, so a short was sized,
+        # stopped and token-bound as a long. Size it as the side we will send.
+        sized = risk_manager.size_order(_SizedAs(decision, side))
         if sized.quantity == 0:
             logger.info(
                 "Order rejected by risk manager for %s — reason=%s",

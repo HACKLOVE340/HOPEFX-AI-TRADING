@@ -48,3 +48,48 @@ def test_non_image_rejected(client):
 def test_avatar_path_traversal_rejected(client):
     assert client.get("/api/profiles/avatar/..%2f..%2fetc%2fpasswd").status_code == 404
     assert client.get("/api/profiles/avatar/notahash.png").status_code == 404
+
+
+class _UnreadableSession:
+    """A session whose every read fails the way an unmigrated PostgreSQL database does."""
+
+    def _fail(self, *args, **kwargs):
+        from sqlalchemy.exc import ProgrammingError
+
+        raise ProgrammingError("SELECT users", {}, Exception('relation "users" does not exist'))
+
+    get = query = _fail
+
+    def close(self):
+        pass
+
+
+def test_an_unreadable_account_table_links_the_avatar_to_the_session(client, monkeypatch):
+    """The file is stored and the response says the link is not durable; it is not a bare 500.
+
+    Before `social.profiles._storage_errors`, the account-row read in `ProfileStore.save` raised
+    the SQLAlchemy error straight through the handler (hosted CI, 2026-12-13, on a database the
+    job never migrated), so a stored avatar answered "Internal Server Error".
+    """
+    from social.profiles import ProfileStore
+
+    monkeypatch.setattr(profiles, "_identity_store", ProfileStore(session_factory=_UnreadableSession))
+    png = b"\x89PNG\r\n\x1a\n" + b"1" * 32
+    r = client.post("/api/profiles/me/avatar", files={"file": ("a.png", png, "image/png")})
+    assert r.status_code == 200, r.text
+    assert r.json()["linked_in"] == "session"
+    assert client.get(r.json()["avatar_url"]).content == png
+
+
+def test_store_reads_report_a_database_error_as_storage_unavailable():
+    from social.profiles import (
+        FollowStorageUnavailable,
+        FollowStore,
+        ProfileStorageUnavailable,
+        ProfileStore,
+    )
+
+    with pytest.raises(ProfileStorageUnavailable):
+        ProfileStore(session_factory=_UnreadableSession).identity("user-123")
+    with pytest.raises(FollowStorageUnavailable):
+        FollowStore(session_factory=_UnreadableSession).counts("user-123")
