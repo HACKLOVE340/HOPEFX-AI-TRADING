@@ -29,6 +29,11 @@ def _broker_with_unspecced_xpt():
     from brokers.paper_trading import PaperTradingBroker
 
     broker = PaperTradingBroker(initial_balance=100_000.0, slippage_model="zero", commission_per_lot=0.0)
+    # These tests put positions straight into memory to model a book the spec
+    # cannot price. With a reachable Redis (CI has one) every account operation
+    # first restores the shared snapshot, which never held them, so they vanish
+    # and the test measures an empty book. Margin is under test, not persistence.
+    broker._redis_state = None
     broker.connected = True
     broker.update_market_price("XPTUSD", 950.0)
     broker.update_market_price("XAUUSD", 2000.0)

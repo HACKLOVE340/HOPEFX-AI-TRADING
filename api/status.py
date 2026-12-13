@@ -558,11 +558,11 @@ async def _run_checks() -> dict[str, Any]:
 
             # Normalise async driver prefixes to their sync equivalents so
             # create_engine (sync) can open the connection without aiosqlite/asyncpg.
-            sync_url = db_url
-            if sync_url.startswith("sqlite+aiosqlite://"):
-                sync_url = sync_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
-            elif sync_url.startswith("postgresql+asyncpg://"):
-                sync_url = sync_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+            # A bare postgresql:// gets psycopg2 too: SQLAlchemy 2.1 would pick
+            # psycopg 3, which is not installed (database/dsn.py).
+            from database.dsn import sync_database_url
+
+            sync_url = sync_database_url(db_url)
             is_sqlite = "sqlite" in sync_url
             _engine = create_engine(
                 sync_url,

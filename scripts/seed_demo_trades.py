@@ -182,7 +182,9 @@ def main() -> None:
 
     from database.models import Base, Trade, TradeStatus
 
-    db_url = os.environ["DATABASE_URL"]
+    from database.dsn import sync_database_url
+
+    db_url = sync_database_url(os.environ["DATABASE_URL"])
     engine = create_engine(db_url, connect_args={"check_same_thread": False} if "sqlite" in db_url else {})
     Base.metadata.create_all(engine)
     Session = sessionmaker(bind=engine)

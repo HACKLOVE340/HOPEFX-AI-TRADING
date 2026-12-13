@@ -233,9 +233,12 @@ class TestModeration:
         _make_moderator(c)
         r = c.post("/api/chat/rooms/general/slow-mode", json={"seconds": 60, "reason": "heated"}, headers=h(MOD))
         assert r.status_code == 200 and r.json()["slow_mode_s"] == 60
-        assert c.post(
-            "/api/chat/rooms/general/slow-mode", json={"seconds": 0, "reason": "x"}, headers=h(BOB)
-        ).status_code in (403, 422)
+        # A valid reason, so the answer is the moderator check and not the reason check: with
+        # reason "x" this was always the 422 for a too-short reason, and never reached the 403.
+        refused = c.post(
+            "/api/chat/rooms/general/slow-mode", json={"seconds": 0, "reason": "turn it off"}, headers=h(BOB)
+        )
+        assert refused.status_code == 403, refused.text
         assert _post(c, BOB, text="first").status_code == 200
         second = _post(c, BOB, text="second")
         assert second.status_code == 429 and int(second.headers["Retry-After"]) > 0

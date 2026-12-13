@@ -481,7 +481,9 @@ def _load_env() -> None:
 def _make_engine():
     from sqlalchemy import create_engine
 
-    db_url = os.environ.get("DATABASE_URL", f"sqlite:///{DB_PATH}")
+    from database.dsn import sync_database_url
+
+    db_url = sync_database_url(os.environ.get("DATABASE_URL", f"sqlite:///{DB_PATH}"))
     connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
     return create_engine(db_url, connect_args=connect_args)
 

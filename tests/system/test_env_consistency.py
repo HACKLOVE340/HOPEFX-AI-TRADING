@@ -247,6 +247,10 @@ CI_SECRET_EXEMPTIONS: frozenset[str] = frozenset(
         # the shipped example is an invitation to aim a production run at one.
         "HOPEFX_TEST_REDIS_URL",
         "ML_CI_MODE",  # disables GPU-heavy ML paths in CI
+        # Tells scripts/runtime_invariant_check.py to enrol TOTP for the CI job's throwaway
+        # superadmin. Deliberately not in `.env.example`: on a real deployment it would give the
+        # superadmin a second-factor secret that only the script ever saw.
+        "RUNTIME_CHECK_ENROL_SUPERADMIN_TOTP",
         "PLAYWRIGHT_BASE_URL",  # base URL for Playwright e2e tests in CI
         "COVERAGE_TOTAL",  # coverage threshold checked by tests.yml
         "EXEMPTIONS",  # pip-audit CVE exemption list in ci.yml

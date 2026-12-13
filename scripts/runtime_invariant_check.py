@@ -310,17 +310,60 @@ def _superadmin_password() -> str:
     return os.getenv("BOOTSTRAP_SUPERADMIN_PASSWORD", "")
 
 
-def _login(base: str) -> str | None:
-    pw = _superadmin_password()
-    if not pw:
-        return None
-    status, raw = _http("POST", f"{base}/api/auth/login", body={"username": "superadmin", "password": pw}, timeout=20)
+def _password_login(base: str, pw: str, totp_code: str | None = None) -> str | None:
+    body = {"username": "superadmin", "password": pw}
+    if totp_code:
+        body["totp_code"] = totp_code
+    status, raw = _http("POST", f"{base}/api/auth/login", body=body, timeout=20)
     if status == 200:
         try:
             return json.loads(raw).get("access_token")
         except Exception:
             return None
     return None
+
+
+#: Set only by CI. The check then enrols TOTP for the superadmin of its own throwaway
+#: database and signs in with a code, because every /api/superadmin route requires a
+#: 2FA-verified token (api/superadmin/_shared.py::require_superadmin_2fa). Without the
+#: flag nothing is enrolled, so a developer's local superadmin never gets a secret that
+#: only this script saw.
+ENROL_TOTP_FLAG = "RUNTIME_CHECK_ENROL_SUPERADMIN_TOTP"
+
+
+def _second_factor_login(base: str, pw: str, token: str) -> str | None:
+    """Enrol TOTP through the real routes, then sign in again with a code."""
+    try:
+        import pyotp  # an app dependency; only this path needs it
+    except ImportError:
+        print("⚠️  pyotp missing: cannot sign in with a second factor")
+        return None
+    status, raw = _http("POST", f"{base}/api/auth/2fa/setup", token=token, body={}, timeout=20)
+    if status != 200:
+        print(f"⚠️  TOTP setup refused (HTTP {status}): {raw.decode(errors='replace')[:120]}")
+        return None
+    secret = json.loads(raw).get("secret") or ""
+    totp = pyotp.TOTP(secret)
+    status, raw = _http("POST", f"{base}/api/auth/2fa/confirm", token=token, body={"code": totp.now()}, timeout=20)
+    if status != 200:
+        print(f"⚠️  TOTP confirm refused (HTTP {status}): {raw.decode(errors='replace')[:120]}")
+        return None
+    # The confirm used this 30 s step and a step is single-use, so sign in on the next one.
+    time.sleep(30 - (time.time() % 30) + 1)
+    verified = _password_login(base, pw, totp.now())
+    if verified is None:
+        print("⚠️  sign-in with the TOTP code was refused")
+    return verified
+
+
+def _login(base: str) -> str | None:
+    pw = _superadmin_password()
+    if not pw:
+        return None
+    token = _password_login(base, pw)
+    if token is None or os.getenv(ENROL_TOTP_FLAG, "").strip().lower() not in {"1", "true", "yes"}:
+        return token
+    return _second_factor_login(base, pw, token) or token
 
 
 def _free_port() -> int:
@@ -398,6 +441,9 @@ def run(base: str, token: str | None, res: CheckResult) -> None:
             if status != 503:
                 break
             time.sleep(3)
+        if status is None:
+            # A connection-level failure (timeout, reset) is retried once; a status is never retried.
+            status, raw = _http("GET", f"{base}{ep.path}", token=tok)
         if status is None:
             res.add("ERROR", ep.path, "unreachable", raw.decode(errors="replace")[:120])
             continue
@@ -664,6 +710,9 @@ def check_route_coverage(base: str, token: str | None, res: CheckResult) -> None
             continue  # skip parameterised paths and non-GET endpoints
         checked += 1
         st, _ = _http("GET", f"{base}{path}", token=token)
+        if st is None:
+            # A connection-level failure (timeout, reset) is retried once; a status is never retried.
+            st, _ = _http("GET", f"{base}{path}", token=token)
         if st is None:
             res.add("ERROR", path, "route_coverage", "GET route unreachable")
         elif st == 503 and path in probes_that_may_503:

@@ -153,7 +153,11 @@ class TestSharpeGate:
         monkeypatch.setenv("APP_ENV", "production")
 
         meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650))
-        with patch.object(trading_mod, "_OOS_META_PATH", meta_path), patch("ml.verify_model.verify", return_value=[]):
+        with (
+            patch.object(trading_mod, "_OOS_META_PATH", meta_path),
+            patch("ml.verify_model.verify", return_value=[]),
+            patch("ml.verify_model.live_cost_stress_failures", return_value=[]),
+        ):
             trading_mod._deployment_gate_cache.clear()
             trading_mod._check_live_deployment_gates()  # must not raise
 
@@ -261,7 +265,11 @@ class TestCIModelGuard:
         monkeypatch.setenv("APP_ENV", "production")
 
         meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650, ci_mode=False))
-        with patch.object(trading_mod, "_OOS_META_PATH", meta_path), patch("ml.verify_model.verify", return_value=[]):
+        with (
+            patch.object(trading_mod, "_OOS_META_PATH", meta_path),
+            patch("ml.verify_model.verify", return_value=[]),
+            patch("ml.verify_model.live_cost_stress_failures", return_value=[]),
+        ):
             trading_mod._deployment_gate_cache.clear()
             trading_mod._check_live_deployment_gates()  # must not raise
 
@@ -379,6 +387,7 @@ class TestGateBypass:
         with (
             patch.object(trading_mod, "_OOS_META_PATH", meta_path),
             patch("ml.verify_model.verify", return_value=[]) as verify,
+            patch("ml.verify_model.live_cost_stress_failures", return_value=[]),
         ):
             assert await trading_mod._user_broker_call("alice", "place_market_order") == "verified live fill"
         verify.assert_called_once_with()

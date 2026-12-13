@@ -4,8 +4,10 @@
 ``api/__init__.py`` and pulled in the whole FastAPI app surface.  The stdlib-only
 lineage tooling (``scripts/experiment_lineage.py``, run by the ``ML experiment
 lineage`` workflow on a bare interpreter) therefore died with
-``ModuleNotFoundError: No module named 'fastapi'``.  ``safe_error`` is only used
-inside the RL status route, so it is imported there.
+``ModuleNotFoundError: No module named 'fastapi'``.  ``safe_error`` now comes
+from its stdlib-only home, ``core.error_details`` (``api.error_details`` re-exports
+the same function), so ``ml/__init__.py`` imports it at module level without
+touching ``api`` — which ``tests/unit/test_exception_info_exposure.py`` requires.
 """
 
 from __future__ import annotations
@@ -68,7 +70,7 @@ def test_lineage_script_help_runs_without_fastapi() -> None:
 
 
 def test_rl_status_route_still_reports_a_safe_error() -> None:
-    """The deferred import resolves when the handler's except arm runs."""
+    """The module-level helper still reports a safe error from the handler's except arm."""
     import asyncio
     from pathlib import Path
     from unittest import mock

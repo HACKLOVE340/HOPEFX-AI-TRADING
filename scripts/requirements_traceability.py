@@ -298,6 +298,39 @@ class _Code:
     real_boundary: bool
 
 
+def _segment_reader(text: str):
+    """``ast.get_source_segment(text, node)``, with the text split into lines once.
+
+    The stdlib function re-splits the whole source on every call, so calling it for each
+    test function of each of ~2,000 test files made this tool quadratic in file length:
+    about a third of the gate's minute-long run, and part of why
+    ``test_the_gate_passes_on_the_real_repository`` hit pytest's 120 s timeout on CI.
+    Same semantics as the stdlib function: lines end at CRLF, CR or LF (not at a form
+    feed), column offsets are UTF-8 byte offsets, and it returns ``None`` where the stdlib
+    does, which every caller here maps to ``""``.
+    """
+    lines = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text)
+
+    def segment(node: ast.AST) -> str | None:
+        try:
+            end_lineno = node.end_lineno  # type: ignore[attr-defined]
+            end_col_offset = node.end_col_offset  # type: ignore[attr-defined]
+            if end_lineno is None or end_col_offset is None:
+                return None
+            lineno = node.lineno - 1  # type: ignore[attr-defined]
+            col_offset = node.col_offset  # type: ignore[attr-defined]
+        except AttributeError:
+            return None
+        end_lineno -= 1
+        if end_lineno == lineno:
+            return lines[lineno].encode()[col_offset:end_col_offset].decode()
+        first = lines[lineno].encode()[col_offset:].decode()
+        last = lines[end_lineno].encode()[:end_col_offset].decode()
+        return "".join([first, *lines[lineno + 1 : end_lineno], last])
+
+    return segment
+
+
 def _code_maps(text: str) -> _Code:
     """Split a test file into code that runs, code that is skipped, and prose.
 
@@ -310,6 +343,7 @@ def _code_maps(text: str) -> _Code:
         tree = ast.parse(text)
     except SyntaxError:
         return _Code("".join(lines), "", text, text.count("assert "), bool(_REAL_BOUNDARY.search(text)))
+    source_segment = _segment_reader(text)
 
     def span(node: ast.AST) -> tuple[int, int]:
         start_line = getattr(node, "lineno", 1)
@@ -328,11 +362,11 @@ def _code_maps(text: str) -> _Code:
         not a refusal to test.
         """
         for dec in getattr(node, "decorator_list", []) or []:
-            if _SKIP_DECORATOR.search(ast.get_source_segment(text, dec) or ""):
+            if _SKIP_DECORATOR.search(source_segment(dec) or ""):
                 return True
         body = getattr(node, "body", [])
         if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Call):
-            first = ast.get_source_segment(text, body[0].value) or ""
+            first = source_segment(body[0].value) or ""
             if first.startswith("pytest.skip(") or first.startswith("skip("):
                 return True
         return False
@@ -364,31 +398,35 @@ def _code_maps(text: str) -> _Code:
             continue
         if node.name.startswith("test"):
             asserts += sum(1 for child in ast.walk(node) if isinstance(child, ast.Assert))
-            source = ast.get_source_segment(text, node) or ""
+            source = source_segment(node) or ""
             if _REAL_BOUNDARY.search(source):
                 real = True
         active_spans.append(span(node))
 
     for node in tree.body:
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
-            rendered = ast.get_source_segment(text, node.value) or ""
+            rendered = source_segment(node.value) or ""
             # A module-level guard outside any `if`: iteration over `tree.body` only sees
             # unconditional statements, which is what makes "the whole file is skipped" true.
             if "pytest.skip" in rendered and "allow_module_level" in rendered:
                 module_skipped = True
 
-    def in_spans(line_no: int, spans: list[tuple[int, int]]) -> bool:
-        return any(lo <= line_no <= hi for lo, hi in spans)
+    def covered_lines(spans: list[tuple[int, int]]) -> set[int]:
+        # Every line number inside any span: one set lookup per line, where scanning every
+        # span for every line was another third of the run time.
+        return {n for lo, hi in spans for n in range(lo, hi + 1)}
 
+    in_docstring = covered_lines(docstring_spans)
+    in_skipped = covered_lines(skipped_spans)
     active_lines: list[str] = []
     refused_lines: list[str] = []
     for index, line in enumerate(lines, start=1):
         stripped = line.strip()
         if stripped.startswith("#"):
             continue
-        if in_spans(index, docstring_spans):
+        if index in in_docstring:
             continue
-        if module_skipped or in_spans(index, skipped_spans):
+        if module_skipped or index in in_skipped:
             refused_lines.append(line)
             continue
         active_lines.append(line)

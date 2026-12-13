@@ -340,6 +340,10 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/chat/search` | JWT | Messages containing *q*, only from rooms the caller can read (filtered in the query). | Community Chat |
 | `GET` | `/api/chat/status` | JWT | AI chat readiness check | AI Chat |
 | `POST` | `/api/chat/stream` | JWT | Stream a message from the AI assistant | AI Chat |
+| `POST` | `/api/chat/ui-events` | JWT | Record what you did with a card (enumerated values and ids only) | AI Chat |
+| `GET` | `/api/chat/workspace/pins` | JWT | Your pinned cards, each re-read from its saved turn | AI Chat |
+| `POST` | `/api/chat/workspace/pins` | JWT | Pin a card from one of your saved turns | AI Chat |
+| `DELETE` | `/api/chat/workspace/pins/{pin_id}` | JWT | Unpin one of your pinned cards | AI Chat |
 | `GET` | `/api/control-plane/audit` | JWT |  | Control Plane |
 | `GET` | `/api/control-plane/configuration` | JWT |  | Control Plane |
 | `POST` | `/api/control-plane/configuration/apply` | JWT |  | Control Plane |
@@ -1386,7 +1390,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/kyc/webhooks/sumsub` | None | Sumsub webhook callback. | kyc |
 | `GET` | `/mobile/api/v2/account` | JWT | Get account overview | Mobile, Account |
 | `POST` | `/mobile/api/v2/auth/login` | None | Login mobile user | Mobile, Auth |
-| `POST` | `/mobile/api/v2/auth/refresh` | None | Refresh access token | Mobile, Auth |
+| `POST` | `/mobile/api/v2/auth/refresh` | None | Rotate a platform refresh token through ``AuthService.refresh``. | Mobile, Auth |
 | `POST` | `/mobile/api/v2/auth/register` | None | Register new mobile user | Mobile, Auth |
 | `GET` | `/mobile/api/v2/news` | JWT | Get latest financial news | Mobile, News |
 | `GET` | `/mobile/api/v2/notifications/preferences` | JWT | Get notification preferences | Mobile, Notifications |
@@ -1395,7 +1399,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/mobile/api/v2/performance` | JWT | Get performance data | Mobile, Analytics |
 | `GET` | `/mobile/api/v2/quotes/{symbol}` | JWT | Get real-time quote | Mobile, Trading |
 | `GET` | `/mobile/api/v2/trades` | JWT | Get all open trades | Mobile, Trading |
-| `POST` | `/mobile/api/v2/trades/{trade_id}/close` | JWT | Close specific trade | Mobile, Trading |
+| `POST` | `/mobile/api/v2/trades/{trade_id}/close` | JWT | Close a trade -- through the platform's REST close (``DELETE /positions/{id}``). | Mobile, Trading |
 | `GET` | `/mobile/health` | None |  | Mobile, Health |
 | `GET` | `/superadmin/ai-operations/permissions` | JWT |  | ai-operations |
 | `POST` | `/superadmin/ai-operations/permissions/review` | JWT |  | ai-operations |

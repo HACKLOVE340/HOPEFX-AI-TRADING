@@ -1,16 +1,11 @@
 {
-  "generated_at": "2026-12-07T02:51:06.926250+00:00",
-  "git_head": "aaf5e8bca043aad01447daebe6eac766fcfde409",
+  "generated_at": "2026-12-13T12:10:53.911239+00:00",
+  "git_head": "1e7a67c96dad76eb20e0250f441f2a8801ac1dc3",
   "dirty": true,
   "dirty_paths": [
-    "CLAUDE.md",
-    "docs/audit/CORRECTION_REGISTER.md",
-    "docs/audit/evidence/gate_m_trials.jsonl",
-    "scripts/correction_register.py",
-    "tests/unit/test_correction_register_gate.py",
-    "tests/unit/test_market_data_freshness_is_measured.py"
+    "docs/audit/evidence/gate_m_trials.jsonl"
   ],
-  "gates_digest": "25210ba12c29af8ff1f4d75731b285744f20b7dfe4210d9c229920d23bd7e4b7",
+  "gates_digest": "289e9508b9560ecdf007cfd7366733f78e32290c87fdfe28dd1a6912c3dba64b",
   "total": 23,
   "passed": 19,
   "failed": [
@@ -26,19 +21,19 @@
       "gate": "gate_a_auth_coverage",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate A PASSED \u2014 163 files scanned, all mutating endpoints have auth."
+      "output_tail": "Gate A PASSED \u2014 164 files scanned, all mutating endpoints have auth."
     },
     {
       "gate": "gate_b_env_consistency",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (986 total in .env.example)."
+      "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (1007 total in .env.example)."
     },
     {
       "gate": "gate_background_task_handles",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-background-task-handles] scanned 4029 files \u00b7 280 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
+      "output_tail": "[gate-background-task-handles] scanned 4173 files \u00b7 290 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
     },
     {
       "gate": "gate_broken_imports",
@@ -56,7 +51,7 @@
       "gate": "gate_candidate_model",
       "status": "needs_args",
       "exit_code": 2,
-      "output_tail": "usage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
+      "output_tail": "PyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nusage: gate_candidate_model.py [-h] (--candidate-dir CANDIDATE_DIR |\n                               --bundle-dir BUNDLE_DIR) [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
     },
     {
       "gate": "gate_capability_execution_boundary",
@@ -68,13 +63,13 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4126 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4270 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -104,7 +99,7 @@
       "gate": "gate_frontend_initial_payload",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-frontend-initial-payload] eager payload measured: 0 files \u00b7 0 kB raw \u00b7 0 kB gzipped\n[gate-frontend-initial-payload] PASS \u2014 no route-named chunk groups; payload within budget"
+      "output_tail": "[gate-frontend-initial-payload] payload UNMEASURED \u2014 no build at /home/user/hopefx-ai-trading/static (shape check still ran)\n[gate-frontend-initial-payload] PASS \u2014 no route-named chunk groups; payload not measurable here"
     },
     {
       "gate": "gate_g_import_discipline",
@@ -122,13 +117,13 @@
       "gate": "gate_i_migration_chain",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate I PASSED \u2014 55 migrations form a valid linear chain (root: '1b0666c43575', head: 'a7t8o9t0p1s2')."
+      "output_tail": "Gate I PASSED \u2014 60 migrations form a valid linear chain (root: '1b0666c43575', head: '84b09a0e15f5')."
     },
     {
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 557 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 562 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
@@ -146,7 +141,7 @@
       "gate": "gate_m_ml_edge",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.\n2026-12-07 02:49:25,844 INFO GoldSentimentScorer: VADER loaded\n2026-12-07 02:49:26,073 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-07 02:49:26,204 INFO Loading /home/user/w-stripe/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-07 02:49:44,360 INFO Advanced features: 5246 bars \u00d7 100 features (filtered from 5984, horizon=5)\n2026-12-07 02:49:48,108 INFO Trial ledger /home/user/w-stripe/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-07 02:49:48,110 INFO \n================================================================\n2026-12-07 02:49:48,110 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-07 02:49:48,110 INFO ================================================================\n2026-12-07 02:49:48,110 INFO   baseline   acc=0.508  sharpe=0.50  (n=756)\n2026-12-07 02:49:48,110 INFO   ml         acc=0.503  sharpe=-0.03  (n=756)\n2026-12-07 02:49:48,110 INFO   ml_filter  acc=0.511  sharpe=0.71  (n=358, agree=47%)\n2026-12-07 02:49:48,110 INFO   ML lift    -0.5pp\n2026-12-07 02:49:48,110 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-12-07 02:49:48,110 INFO ================================================================\n2026-12-07 02:49:48,110 INFO Report \u2192 /home/user/w-stripe/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "ng built-in XML RSS parser\n2026-12-13 12:09:52,060 WARNING VADER not available. Install with: pip install vaderSentiment\n2026-12-13 12:09:52,060 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-13 12:09:52,184 INFO Loading /home/user/hopefx-ai-trading/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-13 12:10:03,772 INFO Advanced features: 5246 bars \u00d7 100 features (filtered from 5984, horizon=5)\n2026-12-13 12:10:07,263 INFO Trial ledger /home/user/hopefx-ai-trading/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-13 12:10:07,264 INFO \n================================================================\n2026-12-13 12:10:07,264 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-13 12:10:07,264 INFO ================================================================\n2026-12-13 12:10:07,264 INFO   baseline   acc=0.508  sharpe=0.38  (n=756)\n2026-12-13 12:10:07,264 INFO   ml         acc=0.495  sharpe=-0.17  (n=756)\n2026-12-13 12:10:07,265 INFO   ml_filter  acc=0.503  sharpe=0.65  (n=334, agree=44%)\n2026-12-13 12:10:07,265 INFO   ML lift    -1.3pp\n2026-12-13 12:10:07,265 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.3pp) \u2014 investigate before trusting Phase 2.\n2026-12-13 12:10:07,265 INFO ================================================================\n2026-12-13 12:10:07,265 INFO Report \u2192 /home/user/hopefx-ai-trading/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
@@ -158,7 +153,7 @@
       "gate": "gate_requirements_traceability",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1499 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 421 \u00b7 matrix current at HEAD 59d084e55"
+      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1530 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 423 \u00b7 matrix current at HEAD ad3e172a"
     }
   ]
 }

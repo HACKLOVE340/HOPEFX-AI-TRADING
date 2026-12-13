@@ -127,11 +127,23 @@ def test_gate_m_charges_the_same_cost_the_ledger_does():
     assert "cost_bps" in source
     assert "DEFAULT_COST_BPS = 2.5" in source
 
+    # Proposed ADR 0075 (2026-12-12): Gate M now charges the cost the paper
+    # broker MEASURED (4.1 bps), and an override may only raise it. The guard
+    # still refuses a costless default; it now also refuses one below the
+    # measurement, which is the stricter form of the same rule.
     gate = (ROOT / "scripts" / "ci" / "gate_m_ml_edge.py").read_text()
-    assert 'os.getenv("AB_COST_BPS", "2.5")' in gate, (
-        "Gate M must charge a cost by default; 0 would restore the costless "
+    assert '_resolve_cost_bps(os.getenv("AB_COST_BPS", ""), _measured_cost_bps())' in gate, (
+        "Gate M must charge the measured cost by default; 0 would restore the costless "
         "numbers the reconciliation document no longer claims"
     )
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+    import gate_m_ml_edge as gate_m
+
+    measured = gate_m._measured_cost_bps()
+    assert measured is not None and measured >= 2.5, measured
+    assert gate_m._resolve_cost_bps("0", measured)[0] is None, "a zero-cost override was accepted"
 
 
 def test_the_two_gates_charge_the_ledger_the_same_cost():

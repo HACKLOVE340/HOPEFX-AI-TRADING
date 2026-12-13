@@ -99,7 +99,8 @@ def test_only_enumerated_values_and_ids_are_accepted(recorder, field, value):
 
 
 def test_an_unauthenticated_event_is_refused(recorder):
-    assert _client(None).post("/api/chat/ui-events", json=EVENT).status_code in (401, 403)
+    # a bare router, no CSRF middleware: the refusal is get_current_user's own 401
+    assert _client(None).post("/api/chat/ui-events", json=EVENT).status_code == 401
     assert recorder.calls == []
 
 

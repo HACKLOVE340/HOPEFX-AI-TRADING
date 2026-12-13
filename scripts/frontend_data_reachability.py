@@ -257,10 +257,35 @@ _IMPORT = re.compile(
     r"""|import\s*\(\s*['"]([^'"]+)['"]\s*\)"""
 )
 
+# Imports TypeScript erases before anything runs, so nothing in the target module
+# can execute — and nothing it calls can reach the screen — through them:
+#
+# * `import type { X } from '...'` / `export type { X } from '...'`;
+# * a type query, `import('...').ChatTurn` — `import(...)` followed by a member
+#   that is not a Promise method. A real dynamic import is awaited, passed to
+#   `lazy(...)` or chained with `.then` / `.catch` / `.finally`; reading any other
+#   member off the Promise is only meaningful in a type position.
+#
+# Following them made every PageShell page "wired" on 2026-12-13: PageShell ->
+# navConfig -> subscription -> store/index.ts, whose `turns:
+# import('../components/chat/core/types').ChatTurn[]` annotation led on through
+# `import type { ChatToolOutcome } from '../../ai/ChatToolResults'` to a chat card
+# that calls `aiAssistantApi` — so DocsPage, whose only state is a search box,
+# read as reaching live data.
+_TYPE_ONLY_STATEMENT = re.compile(r"(?:import|export)\s+type\s")
+_PROMISE_MEMBERS = frozenset({"then", "catch", "finally"})
+_TYPE_QUERY_TAIL = re.compile(r"\s*\.\s*([A-Za-z_$][\w$]*)")
+
 
 def _imports(code: str) -> list[str]:
     specs = []
     for m in _IMPORT.finditer(code):
+        if m.group(1) and _TYPE_ONLY_STATEMENT.match(m.group(0)):
+            continue
+        if m.group(2):
+            tail = _TYPE_QUERY_TAIL.match(code, m.end())
+            if tail and tail.group(1) not in _PROMISE_MEMBERS:
+                continue
         specs.append(m.group(1) or m.group(2))
     return [s for s in specs if s]
 

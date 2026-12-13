@@ -404,7 +404,7 @@ def _check_trading_paused() -> None:
 # ---------------------------------------------------------------------------
 # Live deployment gates
 #
-# Two hard blocks that must pass before any live order is accepted:
+# Hard blocks that must pass before any live order is accepted:
 #
 #   1. Sharpe gate — ml/saved_models/advanced_oos_meta.json must exist and
 #      record gate_passed=True (requires ≥600 OOS trades).  Missing file is
@@ -413,6 +413,11 @@ def _check_trading_paused() -> None:
 #   2. CI model guard — if the meta file records that the model was trained
 #      with HOPEFX_CI=1 (n_estimators=20, fast CI build), live orders are
 #      blocked until the model is retrained with HOPEFX_CI=0 on full data.
+#
+#   3. Model evidence — ml.verify_model.verify() on the active artifact.
+#
+#   4. Cost stress — the active model must make money at 6 bps per trade
+#      (ml.verify_model.live_cost_stress_failures, proposed ADR 0077).
 #
 # Paper broker orders are exempt. APP_ENV=test does not exempt a real broker.
 # ---------------------------------------------------------------------------
@@ -502,6 +507,23 @@ def _check_live_deployment_gates(*, force_live: bool = False) -> None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Live trading blocked — model evidence: " + "; ".join(failures),
+        )
+
+    # Pre-live cost stress (proposed ADR 0077, owner request 2026-12-13). Gate D
+    # judges at the measured cost and only reports the 6 bps stress; a live order
+    # additionally needs the active model to make money at 6 bps. A check that
+    # cannot run blocks, exactly like the verification above.
+    try:
+        from ml.verify_model import live_cost_stress_failures
+
+        stress_failures = live_cost_stress_failures()
+    except Exception as exc:
+        logger.warning("Live cost stress check unavailable: %s", exc)
+        stress_failures = [f"cost stress check unavailable: {exc}"]
+    if stress_failures:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live trading blocked — 6 bps cost stress: " + "; ".join(stress_failures),
         )
 
 

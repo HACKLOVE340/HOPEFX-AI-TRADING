@@ -77,7 +77,7 @@ _APPROVED_VAR_USD = float(os.getenv("RISK_APPROVED_VAR_USD", "0"))
 _HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
-def _unadopted_broker_positions() -> tuple[list, str | None]:
+def _unadopted_broker_positions() -> tuple[list[Any], str | None]:
     """The process PositionManager's unadopted broker positions, or why they cannot be read."""
     try:
         from execution.position_manager import position_manager as _pm
@@ -121,7 +121,7 @@ def _symbol_key(symbol: Any) -> str:
         return str(symbol).strip().upper().replace("_", "").replace("/", "")
 
 
-def _still_held(unadopted: list, raw_positions: list) -> list:
+def _still_held(unadopted: list[Any], raw_positions: list[Any]) -> list[Any]:
     """Unadopted entries whose exposure the live broker snapshot still shows.
 
     Conservative by construction: only an entry with a usable symbol that is

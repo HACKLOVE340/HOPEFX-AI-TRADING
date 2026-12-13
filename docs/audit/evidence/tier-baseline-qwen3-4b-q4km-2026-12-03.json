@@ -550,6 +550,14 @@
     "this_run": "NOT re-run. The scores above were measured on suite_sha256 08146c0f..., which still verifies from the unedited ai/evals/model_eval_set.py; suite_sha256 above is left as measured.",
     "what_changed": "citation line numbers only (18 citations into risk/manager.py moved by commit 855cb1bae; ar07 749->772 among them); prompts, graders, anchors, references and splits are identical, pinned by tests/unit/test_eval_suite_refreeze_2026_12_08.py"
   },
+  "suite_superseded_by_2026_12_13": {
+    "added": "2026-12-13",
+    "module": "ai/evals/model_eval_set_2026_12_13.py",
+    "suite_sha256_prefix": "7cb07c7a (full value: V1_FROZEN_SUITE_SHA256 in the module)",
+    "suite_version": "1-2026-12-13",
+    "this_run": "NOT re-run. The scores above were measured on suite_sha256 08146c0f..., which still verifies from the unedited ai/evals/model_eval_set.py; suite_sha256 above is left as measured.",
+    "what_changed": "citation line numbers only (commit f5523a31b moved risk/manager.py again after the 2026-12-08 re-freeze; 14 of its lines were stale, ar07 now 749->835); prompts, graders, anchors, references and splits are identical, pinned by tests/unit/test_eval_suite_refreeze_2026_12_13.py"
+  },
   "tokens_per_second": 7.467492721587869,
   "wall_seconds": 274.83719394800005
 }

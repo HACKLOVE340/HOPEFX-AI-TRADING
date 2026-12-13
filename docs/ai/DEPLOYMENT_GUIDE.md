@@ -186,7 +186,7 @@ docker compose exec app python -m pytest tests/unit/ -q --tb=short
 - [ ] Redis ports bound to `127.0.0.1` only
 - [ ] Containers run as non-root (`user: "1001:1001"`)
 - [ ] Containers are read-only (`read_only: true`)
-- [ ] `no-new-privileges` and `seccomp:default` enabled
+- [ ] `no-new-privileges` and `seccomp:builtin` (Docker's default profile) enabled
 - [ ] All capabilities dropped (`cap_drop: ALL`)
 - [ ] TLS enabled (TLS 1.2+ only)
 - [ ] Rate limiting enabled at Nginx level

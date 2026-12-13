@@ -229,9 +229,12 @@ def _private_session_factory(url: str) -> Any:
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
 
+    from database.dsn import sync_database_url
     from database.models import Base, Order
 
-    engine = create_engine(url)
+    # A bare postgresql:// URL selects psycopg 3 on SQLAlchemy 2.1, which the
+    # image does not install; map it to the installed psycopg2 driver.
+    engine = create_engine(sync_database_url(url))
     Base.metadata.create_all(engine, tables=[Order.__table__])
     return sessionmaker(bind=engine, expire_on_commit=False)
 

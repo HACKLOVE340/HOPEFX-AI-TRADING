@@ -34,8 +34,9 @@ jobs:
           persist-credentials: false
 
       - name: Create minimal .env for smoke test
-        # Only variables required to start the stack; no real credentials.
-        run: |
+        # Only variables required to start the stack; no real credentials. detect-secrets
+        # collapses this block into the `run:` line, so its pragma is the one it sees.
+        run: |  # pragma: allowlist secret
           cat > .env <<'EOF'
           POSTGRES_USER=hopefx
           POSTGRES_PASSWORD=ci-smoke-password
@@ -43,6 +44,8 @@ jobs:
           REDIS_PASSWORD=ci-smoke-redis
           CONFIG_ENCRYPTION_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           CONFIG_SALT=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          HOPEFX_MASTER_KEY=Y2ktc21va2UtbWFzdGVyLWtleS1wbGFjZWhvbGRlciE=
+          HOPEFX_ENCRYPTION_KEY=Y2ktc21va2UtZW5jcnlwdC1rZXktcGxhY2Vob2xkZXI=
           SECURITY_JWT_SECRET=ci-smoke-jwt-secret-minimum-32-chars!!
           ANTHROPIC_API_KEY=ci-placeholder
           OPENAI_API_KEY=ci-placeholder

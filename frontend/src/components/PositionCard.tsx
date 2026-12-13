@@ -188,8 +188,8 @@ export function PositionCard({ position, compact = false }: Props) {
             <span className="text-xs text-slate-500">{position.size} lots</span>
           </div>
           <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
-            <span>Entry: <span className="font-mono text-slate-300">{position.entry_price.toFixed(2)}</span></span>
-            <span>Now: <span className="font-mono text-slate-300">{position.current_price.toFixed(2)}</span></span>
+            <span>Entry: <span className="font-mono text-ink">{position.entry_price.toFixed(2)}</span></span>
+            <span>Now: <span className="font-mono text-ink">{position.current_price.toFixed(2)}</span></span>
           </div>
         </div>
 
@@ -207,7 +207,7 @@ export function PositionCard({ position, compact = false }: Props) {
         <div className="flex items-center gap-1 ml-2">
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-ink transition-colors"
             title="Details"
           >
             {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -234,7 +234,7 @@ export function PositionCard({ position, compact = false }: Props) {
                 <span className="text-xs text-slate-400">Stop Loss</span>
                 <button
                   onClick={() => { setEditingSL((v) => !v); setSlValue(position.stop_loss?.toString() ?? '') }}
-                  className="text-slate-500 hover:text-slate-300 transition-colors"
+                  className="text-slate-500 hover:text-ink transition-colors"
                 >
                   <Edit2 className="w-3 h-3" />
                 </button>
@@ -269,7 +269,7 @@ export function PositionCard({ position, compact = false }: Props) {
                 <span className="text-xs text-slate-400">Take Profit</span>
                 <button
                   onClick={() => { setEditingTP((v) => !v); setTpValue(position.take_profit?.toString() ?? '') }}
-                  className="text-slate-500 hover:text-slate-300 transition-colors"
+                  className="text-slate-500 hover:text-ink transition-colors"
                 >
                   <Edit2 className="w-3 h-3" />
                 </button>
@@ -304,7 +304,7 @@ export function PositionCard({ position, compact = false }: Props) {
             {(position as any).margin_used != null && (
               <div className="bg-slate-800 rounded p-2">
                 <div className="text-slate-500">Margin</div>
-                <div className="font-mono text-slate-200">${(position as any).margin_used.toFixed(0)}</div>
+                <div className="font-mono text-ink">${(position as any).margin_used.toFixed(0)}</div>
               </div>
             )}
             {(position as any).swap != null && (
@@ -318,12 +318,12 @@ export function PositionCard({ position, compact = false }: Props) {
             {(position as any).commission != null && (
               <div className="bg-slate-800 rounded p-2">
                 <div className="text-slate-500">Commission</div>
-                <div className="font-mono text-slate-200">{(position as any).commission.toFixed(2)}</div>
+                <div className="font-mono text-ink">{(position as any).commission.toFixed(2)}</div>
               </div>
             )}
             <div className="bg-slate-800 rounded p-2">
               <div className="text-slate-500">Opened</div>
-              <div className="font-mono text-slate-200">
+              <div className="font-mono text-ink">
                 {new Date(position.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </div>
             </div>
@@ -333,7 +333,7 @@ export function PositionCard({ position, compact = false }: Props) {
           <div>
             <button
               onClick={() => setShowPartial((v) => !v)}
-              className="text-xs text-slate-500 hover:text-slate-300 flex items-center gap-1 transition-colors"
+              className="text-xs text-slate-500 hover:text-ink flex items-center gap-1 transition-colors"
             >
               <Shield className="w-3 h-3" />
               Partial close
@@ -364,7 +364,7 @@ export function PositionCard({ position, compact = false }: Props) {
           <button
             onClick={handleHedge}
             disabled={hedging}
-            className="flex items-center gap-2 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 text-xs text-slate-400 hover:text-ink hover:bg-slate-800 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
           >
             <GitBranch className="w-3.5 h-3.5" />
             {hedging ? 'Placing hedge…' : 'Hedge position'}

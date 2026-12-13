@@ -24,6 +24,11 @@ Components:
 import importlib
 from typing import Any
 
+# The framework-free home of the helper (``api.error_details`` re-exports this same
+# function). Importing it from ``api`` would run ``api/__init__`` — the whole FastAPI
+# app — and ``import ml`` must work on a bare interpreter.
+from core.error_details import safe_error
+
 try:
     from .features import TechnicalFeatureEngineer
     from .models import BaseMLModel, LSTMPricePredictor, RandomForestTradingClassifier
@@ -1285,11 +1290,6 @@ def create_ml_router(feature_engineer: "TechnicalFeatureEngineer"):
                 "model_count": len(models),
             }
         except Exception as exc:
-            # Imported here, not at module level: ``api/__init__`` pulls in the whole
-            # FastAPI app, and ``import ml`` must work without the web framework
-            # (stdlib-only tooling such as scripts/experiment_lineage.py).
-            from api.error_details import safe_error
-
             return {"status": "unavailable", "error": safe_error(exc)}
 
     @router.post("/rl/train")
