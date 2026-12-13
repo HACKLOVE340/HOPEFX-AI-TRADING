@@ -82,7 +82,7 @@ def test_the_snapshot_is_refused_without_a_token():
     """The measurement, as a regression: no header, no state."""
     response = _client().get("/api/nuclear/snapshot")
 
-    assert response.status_code in (401, 403), (
+    assert response.status_code == 401, (
         f"/api/nuclear/snapshot answered {response.status_code} without a token — "
         "it serves this deployment's quote, nuclear level and decision trace"
     )
@@ -111,7 +111,7 @@ def test_an_under_privileged_role_is_refused():
         headers={"Authorization": f"Bearer {_token('viewer')}"},
     )
 
-    assert response.status_code in (401, 403), response.text
+    assert response.status_code == 403, response.text
 
 
 def test_the_gate_is_declared_on_the_route_itself():

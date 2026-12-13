@@ -85,8 +85,8 @@ class TestStartupValidator:
 
         from config.startup_validator import validate_environment
 
-        # Must not raise
-        validate_environment(strict=False)
+        # A successful validation has the documented None return and must not raise.
+        assert validate_environment(strict=False) is None
 
     def test_production_mode_rejects_missing_db_and_redis(self, monkeypatch):
         """Production mode: DB + Redis required."""
@@ -129,7 +129,7 @@ class TestStartupValidator:
 
         from config.startup_validator import validate_environment
 
-        validate_environment(strict=False)  # must not raise
+        assert validate_environment(strict=False) is None
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -617,7 +617,7 @@ class TestAppImport:
 
         from config.startup_validator import validate_environment
 
-        validate_environment(strict=False)  # must not raise or sys.exit
+        assert validate_environment(strict=False) is None
 
     def test_all_api_routers_importable(self, monkeypatch):
         """All API routers must import without error given a valid JWT secret."""

@@ -621,6 +621,8 @@ class TestApplyFill:
         await e._apply_fill(order, fill)
         fill_cb.assert_called_once_with(fill)
         order_cb.assert_called_once_with(order)
+        assert order.status == OrderStatus.FILLED
+        assert order.filled_qty == pytest.approx(1.0)
 
     @pytest.mark.asyncio
     async def test_apply_fill_callback_error_swallowed(self):
@@ -631,7 +633,10 @@ class TestApplyFill:
         fill = Fill(
             order_id=order.id, symbol="EUR/USD", quantity=1.0, price=1.08, timestamp=datetime.now(UTC), side="buy"
         )
-        await e._apply_fill(order, fill)  # must not raise
+        await e._apply_fill(order, fill)
+        e.on_fill.assert_called_once_with(fill)
+        assert order.status == OrderStatus.FILLED
+        assert order.filled_qty == pytest.approx(1.0)
 
     @pytest.mark.asyncio
     async def test_apply_fill_updates_avg_price(self):

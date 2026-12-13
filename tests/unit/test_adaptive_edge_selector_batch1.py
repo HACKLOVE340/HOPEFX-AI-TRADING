@@ -249,7 +249,8 @@ class TestEdgeDecision:
     def test_to_dict_json_serialisable(self):
         import json
 
-        json.dumps(self._make().to_dict())  # must not raise
+        payload = self._make().to_dict()
+        assert json.loads(json.dumps(payload)) == payload
 
     def test_skip_decision_fields(self):
         d = self._make(EDGE_SKIP)

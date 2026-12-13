@@ -94,7 +94,7 @@ class TestKillSwitchGate:
         ks = KillSwitch(flag_file=tmp_path / "ks.flag", deactivation_token="tok")
         trading_mod._set_kill_switch(ks)
         try:
-            trading_mod._check_kill_switch()  # must not raise
+            assert trading_mod._check_kill_switch() is None
         finally:
             trading_mod._set_kill_switch(None)
 
@@ -155,7 +155,7 @@ class TestSharpeGate:
         meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650))
         with patch.object(trading_mod, "_OOS_META_PATH", meta_path), patch("ml.verify_model.verify", return_value=[]):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None
 
     def test_green_summary_cannot_override_active_artifact_failure(self, tmp_path, monkeypatch):
         from fastapi import HTTPException
@@ -263,7 +263,7 @@ class TestCIModelGuard:
         meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650, ci_mode=False))
         with patch.object(trading_mod, "_OOS_META_PATH", meta_path), patch("ml.verify_model.verify", return_value=[]):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None
 
     def test_ci_mode_written_to_meta_when_ci_flag_set(self, monkeypatch):
         """train_advanced.py must write ci_mode=True when HOPEFX_CI=1."""
@@ -308,7 +308,7 @@ class TestGateBypass:
         meta_path = self._patch_meta_blocked(tmp_path)
         with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None
 
     def test_test_env_does_not_bypass_live_broker_sharpe_gate(self, tmp_path, monkeypatch):
         from fastapi import HTTPException
@@ -334,7 +334,7 @@ class TestGateBypass:
         meta_path = self._patch_meta_blocked(tmp_path)
         with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None
 
     @pytest.mark.asyncio
     async def test_paper_config_with_resolved_live_account_blocks_before_submission(self, monkeypatch):

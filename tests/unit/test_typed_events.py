@@ -87,8 +87,13 @@ def test_to_dict_serialises_a_refused_probability_as_null():
 
 
 def test_publish_with_no_subscribers_is_a_no_op():
-    env = te.EventEnvelope.wrap(source="t", payload=_signal())
+    class IsolatedEvent(te.BaseModel):
+        value: str
+
+    env = te.EventEnvelope.wrap(source="t", payload=IsolatedEvent(value="unobserved"))
+    assert "IsolatedEvent" not in te._subscribers
     asyncio.run(te.publish(env))
+    assert "IsolatedEvent" not in te._subscribers
 
 
 def test_publish_delivers_to_sync_and_async_subscribers():

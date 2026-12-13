@@ -504,8 +504,7 @@ def test_prop_enforcer_passes_within_limits(tmp_path):
             balance: float = 100_000.0
             equity: float = 97_000.0  # 3% drawdown — within limits
 
-        # Should not raise
-        guard_mod.check_prop_firm_rules(FakeAccount())
+        assert guard_mod.check_prop_firm_rules(FakeAccount()) is None
     finally:
         guard_mod._CONFIG_PATH = original_path
         guard_mod._config = None
@@ -771,8 +770,9 @@ async def test_execution_engine_start_stop(paper_broker, risk_manager, kill_swit
     )
 
     await engine.start()
+    assert engine._running is True
     await engine.stop()
-    # No exception = pass
+    assert engine._running is False
 
 
 # ── 16. Concurrent execution requests ────────────────────────────────────────

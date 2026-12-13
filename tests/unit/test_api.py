@@ -1172,7 +1172,11 @@ class TestLiveConnectionManager:
         assert self.mgr.connection_count == 0
 
     async def test_disconnect_nonexistent_is_noop(self):
-        self.mgr.disconnect("no_such_conn")  # must not raise
+        ws = _MockWS()
+        cid = await self.mgr.connect(ws)
+        self.mgr.disconnect("no_such_conn")
+        assert self.mgr.connection_count == 1
+        assert self.mgr._connections[cid] is ws
 
     async def test_connection_count_tracks_multiple(self):
         ws1, ws2 = _MockWS(), _MockWS()
@@ -1213,7 +1217,9 @@ class TestLiveConnectionManager:
         assert "signals" in self.mgr._subscriptions[cid]
 
     async def test_subscribe_unknown_connection_is_noop(self):
-        self.mgr.subscribe("ghost", ["prices"])  # must not raise
+        result = self.mgr.subscribe("ghost", ["prices"])
+        assert result == []
+        assert "ghost" not in self.mgr._subscriptions
 
     # ── broadcast ────────────────────────────────────────────────────────────
 

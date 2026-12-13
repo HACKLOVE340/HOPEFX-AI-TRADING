@@ -522,10 +522,16 @@ class TestCacheStatisticsOperations:
         assert self.cache.stats.total_hits == 2
         assert self.cache.stats.total_misses == 1
 
-    def test_print_statistics_no_exception(self):
+    def test_print_statistics_emits_cache_counters(self, caplog):
+        caplog.set_level("INFO")
         self.mock_redis.scan.return_value = (0, [])
         self.mock_redis.info.return_value = {"used_memory": 1024}
-        self.cache.print_statistics()  # should not raise
+        self.cache.stats.total_hits = 3
+
+        self.cache.print_statistics()
+
+        assert "Cache Statistics:" in caplog.text
+        assert "total_hits" in caplog.text
 
 
 @pytest.mark.unit

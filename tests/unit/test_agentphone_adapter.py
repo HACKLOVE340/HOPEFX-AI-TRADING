@@ -65,7 +65,9 @@ def test_flag_rejects_everything_else(value):
 
 def test_valid_signature_passes():
     body = b'{"event":"agent.message"}'
-    ap.verify_signature(body, timestamp=str(int(NOW)), signature=_sign(body, str(int(NOW))), secret=SECRET, now=NOW)
+    timestamp = str(int(NOW))
+    signature = _sign(body, timestamp)
+    assert ap.verify_signature(body, timestamp=timestamp, signature=signature, secret=SECRET, now=NOW) is None
 
 
 def test_tampered_body_is_refused():

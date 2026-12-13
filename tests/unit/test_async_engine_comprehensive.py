@@ -562,8 +562,9 @@ class TestApplyFill:
 
         e.on_fill = bad_callback
         fill = Fill("af6", "XAUUSD", 1.0, 2000.0, datetime.now(UTC), "buy")
-        # Should not raise
         await e._apply_fill(o, fill)
+        assert o.status == OrderStatus.FILLED
+        assert o.filled_qty == pytest.approx(1.0)
         await e.shutdown()
 
 
@@ -719,7 +720,7 @@ class TestSimulateFillGuard:
     @pytest.mark.asyncio
     async def test_simulate_fill_limit_order_no_fill_path(self):
         """Limit order where price is not hit — goes to delayed fill path."""
-        e = AsyncExecutionEngine(broker_configs=_PAPER_CFG, paper_mode=True, paper_rng_seed=99)
+        e = AsyncExecutionEngine(broker_configs=_PAPER_CFG, paper_mode=True, paper_rng_seed=0)
         e.price_cache["XAUUSD"] = {
             "bid": 1999.0,
             "ask": 2001.0,
@@ -729,5 +730,9 @@ class TestSimulateFillGuard:
         # Buy limit at 1800 — far below ask, won't fill immediately
         o = _mk_order("lim_no_fill", order_type=OrderType.LIMIT, price=1800.0, qty=0.01)
         # Patch delayed fill to avoid sleeping
-        with patch.object(e, "_delayed_fill_simulation", new=AsyncMock(return_value=None)):
+        delayed_fill = AsyncMock(return_value=None)
+        with patch.object(e, "_delayed_fill_simulation", new=delayed_fill):
             await e._simulate_fill(o)
+            assert o.status == OrderStatus.SUBMITTED
+            await asyncio.gather(*tuple(e._tasks))
+        delayed_fill.assert_awaited_once_with(o)

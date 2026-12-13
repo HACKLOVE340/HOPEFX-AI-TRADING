@@ -534,7 +534,8 @@ class TestSelectAll:
         import json
 
         decisions = self.sel.select_all([self._xau(), self._btc(), self._eur()])
-        json.dumps([d.to_dict() for d in decisions])  # must not raise
+        payload = [decision.to_dict() for decision in decisions]
+        assert json.loads(json.dumps(payload)) == payload
 
 
 # ---------------------------------------------------------------------------

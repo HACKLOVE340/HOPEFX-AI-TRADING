@@ -28,6 +28,8 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock
 
+import pytest
+
 
 class TestInstanceScalerRecovery(unittest.TestCase):
     """Verify the agent scaler persists and recovers state across restarts."""
@@ -94,12 +96,12 @@ class TestInstanceScalerRecovery(unittest.TestCase):
         scaler, mock_store = self._make_scaler()
 
         inst = scaler.spawn("analyst", workload="test")
-        self.assertIsNotNone(inst)
+        assert inst is not None
 
         # ConfigStore.set should have been called twice: instances + budget
         set_calls = [c.args[0] for c in mock_store.set.call_args_list]
-        self.assertIn("agent_scaler:instances", set_calls)
-        self.assertIn("agent_scaler:role_budget_used", set_calls)
+        assert "agent_scaler:instances" in set_calls
+        assert "agent_scaler:role_budget_used" in set_calls
 
     def test_scaler_persists_state_after_complete(self) -> None:
         """Completing an instance persists the released budget state."""
@@ -112,7 +114,7 @@ class TestInstanceScalerRecovery(unittest.TestCase):
 
         # Budget should have been persisted after completion
         set_calls = [c.args[0] for c in mock_store.set.call_args_list]
-        self.assertIn("agent_scaler:role_budget_used", set_calls)
+        assert "agent_scaler:role_budget_used" in set_calls
 
     def test_budget_release_is_idempotent(self) -> None:
         """Releasing budget twice is a no-op (second release is zeroed)."""
@@ -215,10 +217,10 @@ class TestInstanceScalerRecovery(unittest.TestCase):
         scaler, _ = self._make_scaler()
 
         inst = scaler.spawn("analyst", workload="test")
-        self.assertIsNotNone(inst)
+        assert inst is not None
         # Without registry, approval is False
         approved = getattr(inst, "_approved", False)
-        self.assertFalse(approved)
+        assert not approved
 
     def test_start_refuses_unapproved_instance(self) -> None:
         """Starting an unapproved instance is refused."""
@@ -227,7 +229,7 @@ class TestInstanceScalerRecovery(unittest.TestCase):
         inst = scaler.spawn("analyst", workload="test")
         # No registry → not approved → start refused
         result = scaler.start(inst.instance_id)
-        self.assertFalse(result)
+        assert result is False
 
 
 class TestCrossWorkerBudgetStore(unittest.TestCase):
@@ -288,14 +290,14 @@ class TestCrossWorkerBudgetStore(unittest.TestCase):
             window_s=3600.0,
         )
 
-        self.assertFalse(accepted)
-        self.assertIn("cap", response.lower())
+        assert accepted is False
+        assert "cap" in response.lower()
 
     def test_reserve_validates_parameters(self) -> None:
         """Reserve raises ValueError on invalid parameters."""
         store, _ = self._make_redis_store()
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             store.reserve(
                 period="2026-11",
                 operator="",
@@ -308,7 +310,7 @@ class TestCrossWorkerBudgetStore(unittest.TestCase):
                 window_s=3600.0,
             )
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             store.reserve(
                 period="2026-11",
                 operator="op|bad",
@@ -357,7 +359,7 @@ class TestCrossWorkerBudgetStore(unittest.TestCase):
         """Settle raises ValueError on negative or non-finite actual."""
         store, _ = self._make_redis_store()
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             store.settle(period="2026-11", token="tok-1", operator="op-1", actual=-1.0)
 
     def test_get_spend_decodes_bytes_keys(self) -> None:
@@ -446,26 +448,25 @@ class TestBudgetModuleSharedStore(unittest.TestCase):
         mock_store.shared = True
         mock_store.reserve.return_value = (True, "reserved")
         budget.set_store(mock_store)
+        self.addCleanup(budget.set_store, None)
 
         result = budget.reserve("op-1", 1.0)
-        self.assertIsNotNone(result)
+        assert result is not None
+        assert result.token == "reserved"
+        assert result.operator == "op-1"
+        assert result.estimated_usd == 1.0
+        mock_store.reserve.assert_called_once()
 
-        # Cleanup
-        budget.set_store(None)
-
-    def test_reserve_fails_closed_without_shared_store(self) -> None:
-        """Without a shared store, reservation fails closed for deployed traffic."""
+    def test_dev_reservation_uses_local_counter_without_claiming_shared(self) -> None:
+        """A development reservation returns no distributed token without a shared store."""
         from ai.gateway import budget
 
         budget.set_store(None)
+        self.addCleanup(budget.set_store, None)
 
-        # In dev (no shared store), reserve still returns a reservation
-        # using the in-memory counter — but store_is_shared() is False
-        # so the caller knows the ceiling is NOT binding across workers.
-        self.assertFalse(budget.store_is_shared())
-
-        # Cleanup
-        budget.set_store(None)
+        assert budget.store_is_shared() is False
+        assert budget.reserve("local-only-test", 1.0) is None
+        assert budget.store_is_shared() is False
 
 
 if __name__ == "__main__":
