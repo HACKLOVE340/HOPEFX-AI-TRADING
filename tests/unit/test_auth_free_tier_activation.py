@@ -98,14 +98,14 @@ def affiliate(monkeypatch):
 def test_an_unauthenticated_caller_is_refused(anon_client, mgr):
     r = anon_client.post("/api/auth/activate-free-tier", json={})
 
-    assert r.status_code in (401, 403), "this route creates subscriptions; it must know who is asking"
+    assert r.status_code == 401, "this route creates subscriptions; it must know who is asking"
     mgr.create_subscription.assert_not_called()
 
 
 def test_an_unauthenticated_caller_cannot_grant_to_a_chosen_user(anon_client, mgr):
     r = anon_client.post("/api/auth/activate-free-tier", json={"user_id": "victim-999"})
 
-    assert r.status_code in (401, 403)
+    assert r.status_code == 401
     mgr.create_subscription.assert_not_called()
 
 
@@ -238,4 +238,4 @@ def test_the_refusal_comes_from_the_repair(monkeypatch):
     r2 = TestClient(repaired, raise_server_exceptions=False).post(
         "/api/auth/activate-free-tier", json={"user_id": "victim-999"}
     )
-    assert r2.status_code in (401, 403)
+    assert r2.status_code == 401

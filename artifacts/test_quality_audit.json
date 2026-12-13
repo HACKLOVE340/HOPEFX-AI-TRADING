@@ -60,7 +60,6 @@
   "tests/unit/test_async_engine_comprehensive.py": 2,
   "tests/unit/test_async_engine_delayed_fill.py": 5,
   "tests/unit/test_audit_log_hash_chain.py": 1,
-  "tests/unit/test_auth_free_tier_activation.py": 3,
   "tests/unit/test_authorized_scan.py": 1,
   "tests/unit/test_authorized_scan_is_mounted_in_production.py": 1,
   "tests/unit/test_auto_heal_github_pr.py": 6,
@@ -507,7 +506,7 @@
  "counts": {
   "MOCK-ONLY": 293,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 83,
+  "RANGE-OK-4XX": 80,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
@@ -14610,51 +14609,6 @@
    "note": "passing on [401, 403]",
    "snippet": "rollback.status_code in {401, 403, 409}",
    "test": "test_an_observation_has_nothing_to_checkpoint_or_roll_back"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_auth_free_tier_activation.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 101,
-   "note": "passing on [401, 403]",
-   "snippet": "r.status_code in (401, 403)",
-   "test": "test_an_unauthenticated_caller_is_refused"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_auth_free_tier_activation.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 108,
-   "note": "passing on [401, 403]",
-   "snippet": "r.status_code in (401, 403)",
-   "test": "test_an_unauthenticated_caller_cannot_grant_to_a_chosen_user"
-  },
-  {
-   "extra": {
-    "severe": [],
-    "statuses": [
-     401,
-     403
-    ]
-   },
-   "file": "tests/unit/test_auth_free_tier_activation.py",
-   "kind": "RANGE-OK-4XX",
-   "line": 241,
-   "note": "passing on [401, 403]",
-   "snippet": "r2.status_code in (401, 403)",
-   "test": "test_the_refusal_comes_from_the_repair"
   },
   {
    "extra": {
