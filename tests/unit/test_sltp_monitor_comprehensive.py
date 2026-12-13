@@ -170,7 +170,10 @@ class TestSLTPMonitorLifecycle:
     @pytest.mark.asyncio
     async def test_stop_without_start_safe(self):
         monitor = SLTPMonitor(_pm(), _broker(), {})
-        await monitor.stop()  # must not raise
+        await monitor.stop()
+
+        assert monitor._running is False
+        assert monitor._task is None
 
 
 # ── _check_all_positions ───────────────────────────────────────────────────────
@@ -180,24 +183,36 @@ class TestCheckAllPositions:
     @pytest.mark.asyncio
     async def test_no_positions_noop(self):
         pm = _pm(positions={})
-        monitor = SLTPMonitor(pm, _broker(), {})
-        await monitor._check_all_positions()  # must not raise
+        broker = _broker()
+        monitor = SLTPMonitor(pm, broker, {})
+        await monitor._check_all_positions()
+
+        pm.get_all_positions.assert_called_once()
+        broker.place_order.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_no_mid_price_skips(self):
         pos = _pos(side="BUY", sl=1950.0)
         pm = _pm(positions={"XAUUSD": pos})
-        monitor = SLTPMonitor(pm, _broker(), {})  # empty tick cache
-        await monitor._check_all_positions()  # must not raise
+        broker = _broker()
+        monitor = SLTPMonitor(pm, broker, {})
+        await monitor._check_all_positions()
+
+        assert monitor._closing == set()
+        broker.place_order.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_zero_mid_price_skips(self):
         pos = _pos(side="BUY", sl=1950.0)
         pm = _pm(positions={"XAUUSD": pos})
+        broker = _broker()
         tick = MagicMock()
         tick.mid = 0.0
-        monitor = SLTPMonitor(pm, _broker(), {"XAUUSD": tick})
-        await monitor._check_all_positions()  # must not raise
+        monitor = SLTPMonitor(pm, broker, {"XAUUSD": tick})
+        await monitor._check_all_positions()
+
+        assert monitor._closing == set()
+        broker.place_order.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_already_closing_skips(self):
@@ -226,15 +241,24 @@ class TestCheckAllPositions:
 
     @pytest.mark.asyncio
     async def test_pm_none_returns_early(self):
-        monitor = SLTPMonitor(None, _broker(), {})
-        await monitor._check_all_positions()  # must not raise
+        broker = _broker()
+        monitor = SLTPMonitor(None, broker, {})
+        await monitor._check_all_positions()
+
+        broker.place_order.assert_not_called()
+        assert monitor._closing == set()
 
     @pytest.mark.asyncio
-    async def test_pm_raises_handled(self):
+    async def test_pm_raises_handled(self, caplog):
+        caplog.set_level("DEBUG", logger="execution.sl_tp_monitor")
         pm = MagicMock()
         pm.get_all_positions = MagicMock(side_effect=RuntimeError("db error"))
-        monitor = SLTPMonitor(pm, _broker(), {})
-        await monitor._check_all_positions()  # must not raise
+        broker = _broker()
+        monitor = SLTPMonitor(pm, broker, {})
+        await monitor._check_all_positions()
+
+        assert "could not get positions: db error" in caplog.text
+        broker.place_order.assert_not_called()
 
 
 # ── _close_position ────────────────────────────────────────────────────────────

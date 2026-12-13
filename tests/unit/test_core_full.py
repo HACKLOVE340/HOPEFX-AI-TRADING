@@ -43,7 +43,9 @@ UTC = timezone.utc
 
 class TestSignalEngineHelpers:
     def test_module_importable(self):
-        import core.signal_engine  # noqa: F401
+        from core import signal_engine
+
+        assert callable(signal_engine.run_signal_engine)
 
     def test_ml_available_is_bool(self):
         from core.signal_engine import _ML_AVAILABLE
@@ -84,6 +86,9 @@ class TestSignalEngineHelpers:
 
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
+
+        assert task.done()
+        assert task.cancelled() or task.exception() is None
 
 
 # ===========================================================================
@@ -137,15 +142,15 @@ class TestStartupFactoriesHelpers:
         # Returns None when broker is not configured in test env
         assert result is None or result is not None
 
-    def test_run_startup_stress_tests_no_crash(self):
+    def test_run_startup_stress_tests_reports_severe_scenarios(self, caplog):
         from core.startup_factories import run_startup_stress_tests
 
         mock_rm = MagicMock()
-        mock_rm.config = MagicMock()
-        mock_rm.config.max_drawdown_pct = 0.10
-        mock_rm.config.daily_loss_limit_pct = 0.05
-        # Should not raise
+        mock_rm.current_balance = 100_000.0
         run_startup_stress_tests(mock_rm)
+
+        assert "2008 Financial Crisis" in caplog.text
+        assert "projects 38.0% portfolio loss" in caplog.text
 
 
 # ===========================================================================
@@ -242,7 +247,10 @@ class TestStrategyOrchestra:
             "test",
             {"strategy_id": "s1", "pnl": 100.0, "return_pct": 0.01},
         )
-        orch._on_position_closed(event)  # should not raise
+        orch._on_position_closed(event)
+
+        assert orch.performance["s1"].total_signals == 1
+        assert orch._returns_buffer["s1"][-1] == pytest.approx(100.0)
 
 
 # ===========================================================================
@@ -289,15 +297,22 @@ class TestSecretsManager:
 
     def test_stop_no_crash(self):
         sm = self._make_sm()
-        sm.stop()  # should not raise
+        sm._running = True
+
+        sm.stop()
+
+        assert sm._running is False
 
     def test_load_from_env(self):
         sm = self._make_sm()
+        sm._cache.clear()
         with patch.dict(
             os.environ,
-            {"SECURITY_JWT_SECRET": "jwt-val-32-chars-long-enough!!"},  # pragma: allowlist secret
+            {"JWT_SECRET_KEY": "jwt-val-32-chars-long-enough!!"},  # pragma: allowlist secret
         ):
-            sm._load_from_env()  # should not raise
+            sm._load_from_env()
+
+        assert sm.get("jwt_secret_key") == "jwt-val-32-chars-long-enough!!"
 
     def test_get_sync_returns_value(self):
         sm = self._make_sm()
@@ -311,7 +326,12 @@ class TestSecretsManager:
     @pytest.mark.asyncio
     async def test_refresh_env_backend_no_crash(self):
         sm = self._make_sm()
-        await sm.refresh()  # should not raise
+        sm._cache.clear()
+        with patch.dict(os.environ, {"JWT_SECRET_KEY": "refresh-secret-value"}):
+            await sm.refresh()
+
+        assert sm.get("jwt_secret_key") == "refresh-secret-value"
+        assert sm._last_refresh is not None
 
     @pytest.mark.asyncio
     async def test_refresh_loop_cancellable(self):
@@ -324,6 +344,9 @@ class TestSecretsManager:
 
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
+
+        assert task.done()
+        assert sm._running is False
 
 
 class TestGetSecretHelper:
@@ -394,8 +417,10 @@ class TestPositionReconciler:
     @pytest.mark.asyncio
     async def test_reconcile_once_no_positions(self):
         rec = self._make_reconciler()
-        # Should not raise when DB returns empty positions
         await rec._reconcile_once()
+
+        assert rec._cycles == 1
+        assert rec._mismatches == 0
 
     @pytest.mark.asyncio
     async def test_reconcile_once_increments_cycles(self):
@@ -407,7 +432,10 @@ class TestPositionReconciler:
     async def test_reconcile_once_db_import_error_no_crash(self):
         rec = self._make_reconciler()
         with patch.dict("sys.modules", {"database.models": None}):
-            await rec._reconcile_once()  # should not raise
+            await rec._reconcile_once()
+
+        assert rec._cycles == 1
+        assert rec._mismatches == 0
 
     def test_start_reconciler_function_importable(self):
         from core.position_reconciler import start_reconciler
@@ -453,9 +481,11 @@ class TestOutboxRelay:
     @pytest.mark.asyncio
     async def test_relay_batch_no_db_no_crash(self):
         relay = self._make_relay()
-        # _relay_batch should return silently when no DB session is available
         with patch("core.outbox._get_db_session", return_value=None):
-            await relay._relay_batch()  # should not raise
+            result = await relay._relay_batch()
+
+        assert result is None
+        assert relay._running is False
 
     def test_outbox_constants_positive(self):
         from core.outbox import BATCH_SIZE, MAX_ATTEMPTS, RELAY_INTERVAL_SECONDS
@@ -546,11 +576,17 @@ class TestStrategyOrchestraExtended:
 
     def test_activate_nonexistent_no_crash(self):
         orch = self._make_orchestra()
-        orch.activate_strategy("NonExistent")  # must not raise
+        orch.activate_strategy("NonExistent")
+
+        assert "NonExistent" not in orch.active_strategies
+        assert "NonExistent" not in orch.strategies
 
     def test_deactivate_nonexistent_no_crash(self):
         orch = self._make_orchestra()
-        orch.deactivate_strategy("NonExistent")  # must not raise
+        orch.deactivate_strategy("NonExistent")
+
+        assert "NonExistent" not in orch.active_strategies
+        assert "NonExistent" not in orch.strategies
 
     def test_get_heatmap_data(self):
         orch = self._make_orchestra()
@@ -643,14 +679,17 @@ class TestOutboxRelayExtended:
         assert BATCH_SIZE > 0
         assert MAX_ATTEMPTS > 0
 
-    def test_write_outbox_event_no_session(self):
+    def test_write_outbox_event_no_session(self, caplog):
         from core.outbox import write_outbox_event
         from unittest.mock import MagicMock
 
         session = MagicMock()
         session.add.side_effect = ImportError("no model")
-        # Must not raise
+
         write_outbox_event(session, "TEST_EVENT", "hopefx:test", {"key": "val"})
+
+        assert "outbox: failed to queue TEST_EVENT: no model" in caplog.text
+        session.add.assert_called_once()
 
     def test_write_outbox_event_standalone_no_db(self):
         """write_outbox_event_standalone returns False when no DB session factory is available.
@@ -691,7 +730,10 @@ class TestOutboxRelayExtended:
         from core.outbox import OutboxRelay
 
         relay = OutboxRelay()
-        await relay._relay_batch()  # no DB — must not raise
+        result = await relay._relay_batch()
+
+        assert result is None
+        assert relay._running is False
 
 
 # ── PositionReconciler — extended coverage ────────────────────────────────────

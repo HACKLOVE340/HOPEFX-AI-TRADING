@@ -63,30 +63,36 @@ def test_validate_startup_env_exits_when_oanda_missing(monkeypatch):
         _validate_startup_env()
 
 
-def test_validate_startup_env_passes_with_oanda_vars(monkeypatch):
+def test_validate_startup_env_passes_with_oanda_vars(monkeypatch, caplog):
     monkeypatch.setenv("OANDA_API_KEY", "fake-key")
     monkeypatch.setenv("OANDA_ACCOUNT_ID", "fake-account")
     # Should not raise — model registry check may warn but not exit in dev
-    with patch.object(ml_mod, "_verify_model_registry", return_value=None):
-        _validate_startup_env()  # no SystemExit
+    with patch.object(ml_mod, "_verify_model_registry", return_value=None) as verify_registry:
+        _validate_startup_env()
+
+    verify_registry.assert_called_once()
 
 
 # ── _verify_model_registry ────────────────────────────────────────────────────
 
 
-def test_verify_model_registry_no_crash_when_import_fails(monkeypatch):
+def test_verify_model_registry_no_crash_when_import_fails(monkeypatch, caplog):
     monkeypatch.setenv("APP_ENV", "development")
     with patch.dict("sys.modules", {"ml.model_registry": None}):
-        _verify_model_registry()  # must not raise
+        _verify_model_registry()
+
+    assert "ModelRegistry" in caplog.text
 
 
-def test_verify_model_registry_dev_env_non_fatal(monkeypatch):
+def test_verify_model_registry_dev_env_non_fatal(monkeypatch, caplog):
     monkeypatch.setenv("APP_ENV", "development")
 
     # ModelRegistry is imported inside _verify_model_registry(), so patch
     # the class in its source module, not in core.main_loop's namespace.
     with patch("ml.model_registry.ModelRegistry", side_effect=ImportError("no ml")):
-        _verify_model_registry()  # non-fatal in dev — must not raise
+        _verify_model_registry()
+
+    assert "no ml" in caplog.text
 
 
 def test_verify_model_registry_production_exits_on_failure(monkeypatch):
@@ -135,12 +141,14 @@ async def test_checkpoint_writes_file(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_checkpoint_handles_os_error(tmp_path):
+async def test_checkpoint_handles_os_error(tmp_path, caplog):
     with _patch_all_subsystems():
         loop = MainLoop()
         loop._start_time = None
-        with patch("builtins.open", side_effect=OSError("disk full")):
-            await loop._checkpoint()  # must not raise
+        with patch("pathlib.Path.open", side_effect=OSError("disk full")):
+            await loop._checkpoint()
+
+        assert "MainLoop: checkpoint write failed: disk full" in caplog.text
 
 
 # ── MainLoop.run — cancellation ───────────────────────────────────────────────
@@ -170,6 +178,7 @@ async def test_main_loop_run_cancels_cleanly(monkeypatch):
     fault.run.side_effect = _hang
 
     mock_bus = MagicMock()
+    mock_bus.connect = AsyncMock()
     mock_bus.subscribe = MagicMock(return_value=_aiter([]))
     mock_bus.close = AsyncMock()
     mock_bus.metrics = MagicMock(return_value={})
@@ -189,10 +198,18 @@ async def test_main_loop_run_cancels_cleanly(monkeypatch):
         task = asyncio.create_task(loop.run())
         await asyncio.sleep(0.05)
         task.cancel()
-        try:
+        with pytest.raises(asyncio.CancelledError):
             await task
-        except (asyncio.CancelledError, Exception):
-            pass  # expected
+
+        assert task.done()
+        assert [component.stop.await_count for component in (ingest, news, strategy, gatekeeper, router, fault)] == [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+        ]
 
 
 def _aiter(items):
@@ -251,7 +268,9 @@ def test_main_loop_hands_its_router_a_risk_manager_gate():
 
 
 @pytest.mark.asyncio
-async def test_stop_all_with_no_tasks():
+async def test_stop_all_with_no_tasks(caplog):
+    caplog.set_level("INFO", logger="core.main_loop")
+
     with _patch_all_subsystems():
         loop = MainLoop()
         loop._tasks = []
@@ -263,12 +282,15 @@ async def test_stop_all_with_no_tasks():
 
         with patch.object(ml_mod, "bus", mock_bus):
             with patch("pathlib.Path.mkdir"):
-                with patch("builtins.open", side_effect=OSError("no write")):
+                with patch("pathlib.Path.open", side_effect=OSError("no write")):
                     await loop._stop_all()
+
+        mock_bus.close.assert_awaited_once()
+        assert "MainLoop: shutdown complete." in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_stop_all_handles_stop_errors():
+async def test_stop_all_handles_stop_errors(caplog):
     with _patch_all_subsystems():
         loop = MainLoop()
         loop._tasks = []
@@ -287,8 +309,13 @@ async def test_stop_all_handles_stop_errors():
         mock_bus.metrics = MagicMock(return_value={})
 
         with patch.object(ml_mod, "bus", mock_bus):
-            with patch("builtins.open", side_effect=OSError("no write")):
-                await loop._stop_all()  # must not raise
+            with patch("pathlib.Path.open", side_effect=OSError("no write")):
+                await loop._stop_all()
+
+        assert "MainLoop: fix_router stop error: stop error" in caplog.text
+        assert "MainLoop: gatekeeper stop error: stop error" in caplog.text
+        loop._strategy.stop.assert_awaited_once()
+        loop._ingest.stop.assert_awaited_once()
 
 
 # ── MainLoop._breach_watcher ──────────────────────────────────────────────────
@@ -371,7 +398,7 @@ def test_verify_model_registry_empty_versions_bootstraps(monkeypatch):
     mock_reg.bootstrap_from_meta.assert_called_once()
 
 
-def test_verify_model_registry_bootstrap_returns_none(monkeypatch):
+def test_verify_model_registry_bootstrap_returns_none(monkeypatch, caplog):
     monkeypatch.setenv("APP_ENV", "development")
 
     mock_reg = MagicMock()
@@ -380,10 +407,14 @@ def test_verify_model_registry_bootstrap_returns_none(monkeypatch):
     mock_cls = MagicMock(return_value=mock_reg)
 
     with patch.dict("sys.modules", {"ml.model_registry": MagicMock(ModelRegistry=mock_cls)}):
-        ml_mod._verify_model_registry()  # must not raise
+        ml_mod._verify_model_registry()
+
+    assert "bootstrap failed" in caplog.text
+    assert "advanced_oos.pkl not found" in caplog.text
 
 
-def test_verify_model_registry_active_version_integrity_ok(monkeypatch):
+def test_verify_model_registry_active_version_integrity_ok(monkeypatch, caplog):
+    caplog.set_level("INFO", logger="core.main_loop")
     monkeypatch.setenv("APP_ENV", "development")
 
     mock_reg = MagicMock()
@@ -392,7 +423,9 @@ def test_verify_model_registry_active_version_integrity_ok(monkeypatch):
     mock_cls = MagicMock(return_value=mock_reg)
 
     with patch.dict("sys.modules", {"ml.model_registry": MagicMock(ModelRegistry=mock_cls)}):
-        ml_mod._verify_model_registry()  # must not raise
+        ml_mod._verify_model_registry()
+
+    assert "ModelRegistry: SHA-256 OK" in caplog.text
 
 
 def test_verify_model_registry_integrity_fail_exits_in_production(monkeypatch):

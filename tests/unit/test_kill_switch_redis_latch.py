@@ -94,17 +94,23 @@ class TestRedisLatchPaths:
             ks._write_redis_latch("test reason")
         assert mock_r.set.call_count == 2
 
-    def test_write_redis_latch_no_redis_non_fatal(self, tmp_path):
+    def test_write_redis_latch_no_redis_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         with patch.object(ks, "_get_latch_redis", return_value=None):
-            ks._write_redis_latch("test reason")  # should not raise
+            ks._write_redis_latch("test reason")
 
-    def test_write_redis_latch_exception_non_fatal(self, tmp_path):
+        assert ks._latch_broadcast_ok is False
+        assert "KILL SWITCH NOT BROADCAST — no Redis client available" in caplog.text
+
+    def test_write_redis_latch_exception_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         mock_r = MagicMock()
         mock_r.set.side_effect = RuntimeError("redis down")
         with patch.object(ks, "_get_latch_redis", return_value=mock_r):
-            ks._write_redis_latch("test reason")  # should not raise
+            ks._write_redis_latch("test reason")
+
+        assert ks._latch_broadcast_ok is False
+        assert "writing the Redis latch failed (redis down)" in caplog.text
 
     def test_clear_redis_latch_calls_delete(self, tmp_path):
         ks = _ks(tmp_path)
@@ -118,12 +124,15 @@ class TestRedisLatchPaths:
         with patch.object(ks, "_get_latch_redis", return_value=None):
             ks._clear_redis_latch()  # should not raise
 
-    def test_clear_redis_latch_exception_non_fatal(self, tmp_path):
+    def test_clear_redis_latch_exception_non_fatal(self, tmp_path, caplog):
+        caplog.set_level("DEBUG", logger="kill_switch")
         ks = _ks(tmp_path)
         mock_r = MagicMock()
         mock_r.delete.side_effect = RuntimeError("redis down")
         with patch.object(ks, "_get_latch_redis", return_value=mock_r):
-            ks._clear_redis_latch()  # should not raise
+            ks._clear_redis_latch()
+
+        assert "could not clear Redis latch (non-fatal): redis down" in caplog.text
 
 
 # ---------------------------------------------------------------------------

@@ -185,15 +185,18 @@ class TestEventBus:
         assert ks.is_active() is True
         ks.reset_for_testing()
 
-    def test_set_event_bus_subscribe_error(self):
+    def test_set_event_bus_subscribe_error(self, caplog):
         ks = _fresh_ks()
 
         class BrokenBus:
             def subscribe(self, *a, **kw):
                 raise RuntimeError("bus error")
 
-        # Should not raise
-        ks.set_event_bus(BrokenBus())
+        bus = BrokenBus()
+        ks.set_event_bus(bus)
+
+        assert "Could not subscribe kill switch to legacy event bus: bus error" in caplog.text
+        assert getattr(ks, "_legacy_subscribed_bus", None) is not bus
 
 
 # ── stop() ───────────────────────────────────────────────────────────────────
@@ -243,15 +246,19 @@ class TestCreateRouter:
 
 
 class TestCheckBrokerCod:
-    def test_no_broker_available(self):
+    def test_no_broker_available(self, caplog):
+        caplog.set_level("DEBUG", logger="kill_switch")
         ks = _fresh_ks()
 
         async def _run():
             await ks._check_broker_cod()
 
-        asyncio.run(_run())  # should not raise
+        asyncio.run(_run())
 
-    def test_broker_with_cod_check(self):
+        assert "no active broker yet — CoD check deferred" in caplog.text
+
+    def test_broker_with_cod_check(self, caplog):
+        caplog.set_level("INFO", logger="kill_switch")
         ks = _fresh_ks()
 
         class FakeBroker:
@@ -276,7 +283,10 @@ class TestCheckBrokerCod:
 
         asyncio.run(_run())
 
-    def test_broker_without_cod_check(self):
+        assert "broker-level CoD check completed for FakeBroker" in caplog.text
+
+    def test_broker_without_cod_check(self, caplog):
+        caplog.set_level("INFO", logger="kill_switch")
         ks = _fresh_ks()
 
         class FakeBroker:
@@ -296,14 +306,18 @@ class TestCheckBrokerCod:
 
         asyncio.run(_run())
 
+        assert "OANDABroker has built-in Cancel-on-Disconnect" in caplog.text
+
 
 # ── _broker_cancel_all branches ───────────────────────────────────────────────
 
 
 class TestBrokerCancelAll:
-    def test_no_broker_skips(self):
+    def test_no_broker_skips(self, caplog):
         ks = _fresh_ks()
-        ks._broker_cancel_all("test")  # should not raise
+        ks._broker_cancel_all("test")
+
+        assert "no active broker found — skipping broker cancel" in caplog.text
 
     def test_broker_sync_cancel(self):
         ks = _fresh_ks()
@@ -328,7 +342,7 @@ class TestBrokerCancelAll:
             del sys.modules["execution.engine"]
         assert FakeBroker.called
 
-    def test_broker_no_cancel_method(self):
+    def test_broker_no_cancel_method(self, caplog):
         ks = _fresh_ks()
 
         class FakeBroker:
@@ -341,16 +355,19 @@ class TestBrokerCancelAll:
         mod.get_active_broker = lambda: FakeBroker()
         sys.modules["execution.engine"] = mod
         try:
-            ks._broker_cancel_all("test")  # should not raise
+            ks._broker_cancel_all("test")
         finally:
             del sys.modules["execution.engine"]
+
+        assert "NoCancelBroker has no cancel_all_orders method" in caplog.text
 
 
 # ── _check_broker_cod via smart_router fallback ───────────────────────────────
 
 
 class TestCheckBrokerCodFallbacks:
-    def test_via_smart_router(self):
+    def test_via_smart_router(self, caplog):
+        caplog.set_level("INFO", logger="kill_switch")
         ks = _fresh_ks()
 
         class FakeBroker:
@@ -378,7 +395,9 @@ class TestCheckBrokerCodFallbacks:
 
         asyncio.run(_run())
 
-    def test_broker_cod_raises_non_fatal(self):
+        assert "RouterBroker has built-in Cancel-on-Disconnect" in caplog.text
+
+    def test_broker_cod_raises_non_fatal(self, caplog):
         ks = _fresh_ks()
 
         class FakeBroker:
@@ -401,6 +420,8 @@ class TestCheckBrokerCodFallbacks:
 
         asyncio.run(_run())
 
+        assert "broker CoD check raised on ErrorBroker (non-fatal): cod error" in caplog.text
+
 
 # ── _broker_cancel_all async path ─────────────────────────────────────────────
 
@@ -408,9 +429,10 @@ class TestCheckBrokerCodFallbacks:
 class TestBrokerCancelAllAsync:
     def test_async_cancel_no_running_loop(self):
         ks = _fresh_ks()
+        completed = []
 
         async def _async_cancel():
-            pass
+            completed.append(True)
 
         class FakeBroker:
             name = "AsyncBroker"
@@ -425,12 +447,14 @@ class TestBrokerCancelAllAsync:
         mod.get_active_broker = lambda: FakeBroker()
         sys.modules["execution.engine"] = mod
         try:
-            # Called outside event loop — triggers asyncio.run() path
             ks._broker_cancel_all("async test")
         finally:
             sys.modules.pop("execution.engine", None)
 
-    def test_broker_cancel_exception_swallowed(self):
+        assert completed == [True]
+        assert ks.last_broker_cancel_outcome == "unknown"
+
+    def test_broker_cancel_exception_swallowed(self, caplog):
         ks = _fresh_ks()
 
         class FakeBroker:
@@ -446,9 +470,12 @@ class TestBrokerCancelAllAsync:
         mod.get_active_broker = lambda: FakeBroker()
         sys.modules["execution.engine"] = mod
         try:
-            ks._broker_cancel_all("exc test")  # should not raise
+            ks._broker_cancel_all("exc test")
         finally:
             sys.modules.pop("execution.engine", None)
+
+        assert ks.last_broker_cancel_outcome == "unknown"
+        assert "broker cancellation outcome UNKNOWN: cancel failed" in caplog.text
 
 
 # ── callbacks ─────────────────────────────────────────────────────────────────

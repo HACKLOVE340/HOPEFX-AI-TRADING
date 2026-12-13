@@ -266,7 +266,8 @@ class TestNotificationManagerExtended:
 
         with caplog.at_level(logging.INFO):
             mgr._send_console("Test info message", NotificationLevel.INFO)
-        # Just verify the method runs without exception; log may go to different logger
+
+        assert "[NOTIFICATION] Test info message" in caplog.text
 
     def test_send_console_warning(self, mgr, caplog):
         from notifications.manager import NotificationLevel
@@ -274,17 +275,23 @@ class TestNotificationManagerExtended:
         with caplog.at_level(logging.WARNING):
             mgr._send_console("Test warning", NotificationLevel.WARNING)
 
+        assert "[NOTIFICATION] Test warning" in caplog.text
+
     def test_send_console_error(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
         with caplog.at_level(logging.ERROR):
             mgr._send_console("Test error", NotificationLevel.ERROR)
 
+        assert "[NOTIFICATION] Test error" in caplog.text
+
     def test_send_console_critical(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
         with caplog.at_level(logging.CRITICAL):
             mgr._send_console("Test critical", NotificationLevel.CRITICAL)
+
+        assert "[NOTIFICATION] Test critical" in caplog.text
 
     def test_notify_console_channel(self, mgr):
         from notifications.manager import NotificationChannel, NotificationLevel
@@ -294,6 +301,9 @@ class TestNotificationManagerExtended:
             mgr.enabled_channels.append(NotificationChannel.CONSOLE)
         mgr.send("Test", level=NotificationLevel.INFO, channels=[NotificationChannel.CONSOLE])
 
+        assert mgr.notification_history[-1]["message"] == "Test"
+        assert mgr.notification_history[-1]["channels"] == [NotificationChannel.CONSOLE]
+
     def test_notify_multiple_channels(self, mgr):
         from notifications.manager import NotificationChannel, NotificationLevel
 
@@ -301,18 +311,19 @@ class TestNotificationManagerExtended:
             mgr.enabled_channels.append(NotificationChannel.CONSOLE)
         if NotificationChannel.DISCORD not in mgr.enabled_channels:
             mgr.enabled_channels.append(NotificationChannel.DISCORD)
-        mgr.send(
-            "Test",
-            level=NotificationLevel.INFO,
-            channels=[NotificationChannel.CONSOLE, NotificationChannel.DISCORD],
-        )
+        channels = [NotificationChannel.CONSOLE, NotificationChannel.DISCORD]
+        mgr.send("Test", level=NotificationLevel.INFO, channels=channels)
+
+        assert mgr.notification_history[-1]["message"] == "Test"
+        assert mgr.notification_history[-1]["channels"] == channels
 
     def test_notify_discord_no_webhook(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.DEBUG):
             mgr._send_discord("Test", NotificationLevel.INFO, None)
-        # Should log that webhook not configured
+
+        assert "Discord webhook not configured; skipping" in caplog.text
 
     def test_send_discord_with_webhook(self, mgr):
         from notifications.manager import NotificationLevel
@@ -367,16 +378,18 @@ class TestNotificationManagerExtended:
             # urlopen must NOT be called because http scheme is rejected
             mock_urlopen.assert_not_called()
 
-    def test_notify_error_handling(self, mgr):
+    def test_notify_error_handling(self, mgr, caplog):
         from notifications.manager import NotificationChannel, NotificationLevel
 
         """Notification handler errors should not crash."""
         if NotificationChannel.CONSOLE not in mgr.enabled_channels:
             mgr.enabled_channels.append(NotificationChannel.CONSOLE)
         with patch.object(mgr, "_send_console", side_effect=RuntimeError("test")):
-            # The send method catches exceptions, should not propagate
             mgr.send(
                 "Test",
                 level=NotificationLevel.INFO,
                 channels=[NotificationChannel.CONSOLE],
             )
+
+        assert "Notification channel" in caplog.text
+        assert mgr.notification_history[-1]["message"] == "Test"

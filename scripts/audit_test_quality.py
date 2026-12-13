@@ -168,6 +168,10 @@ def _asserting_helpers(tree: ast.AST) -> set[str]:
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _has_assert(node):
             direct[node.name] = node
+        elif isinstance(node, ast.ClassDef):
+            for method in node.body:
+                if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and _has_assert(method):
+                    direct[method.name] = method
     names = set(direct)
     for _ in range(2):  # a helper that delegates to another helper
         for name, node in direct.items():
@@ -186,6 +190,14 @@ def _has_assert(body_node: ast.AST, helpers: set[str] | None = None) -> bool:
             f = n.func
             name = getattr(f, "attr", None) or getattr(f, "id", "")
             if helpers and isinstance(f, ast.Name) and name in helpers:
+                return True
+            if (
+                helpers
+                and isinstance(f, ast.Attribute)
+                and isinstance(f.value, ast.Name)
+                and f.value.id == "self"
+                and f.attr in helpers
+            ):
                 return True
             # unittest.TestCase's rich assertion API is broader than the few
             # legacy spellings below (assertIsNone, assertIn, assertRaisesRegex,
@@ -792,6 +804,18 @@ def test_delegates_its_check():
 class TestExample(unittest.TestCase):
     def test_assertion_method_is_not_vacuous(self):
         self.assertIsNone(result.value)
+""",
+        "VACUOUS",
+        False,
+    ),
+    "class_asserting_helper_counts": (
+        """
+class TestExample:
+    def _assert_result(self, result):
+        assert result.ok is True
+
+    def test_delegates_to_method(self):
+        self._assert_result(run())
 """,
         "VACUOUS",
         False,

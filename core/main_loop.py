@@ -136,11 +136,14 @@ class MainLoop:
 
         logger.info("MainLoop: all sub-systems running.")
 
-        # Block until shutdown is requested
-        await self._shutdown_event.wait()
-
-        logger.info("MainLoop: shutdown initiated.")
-        await self._stop_all()
+        # Block until shutdown is requested. A cancelled runner is also a
+        # shutdown path: do not leave child services and their broker/stream
+        # resources alive when an orchestrator stops this task.
+        try:
+            await self._shutdown_event.wait()
+        finally:
+            logger.info("MainLoop: shutdown initiated.")
+            await self._stop_all()
 
     # ── shutdown ──────────────────────────────────────────────────────────────
 

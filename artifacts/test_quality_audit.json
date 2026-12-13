@@ -96,8 +96,7 @@
   "tests/unit/test_core_all.py": 7,
   "tests/unit/test_core_event_bus.py": 2,
   "tests/unit/test_core_event_bus_legacy.py": 1,
-  "tests/unit/test_core_full.py": 15,
-  "tests/unit/test_core_main_loop.py": 10,
+  "tests/unit/test_core_main_loop.py": 2,
   "tests/unit/test_core_outbox_extended.py": 6,
   "tests/unit/test_core_position_reconciler_extended.py": 3,
   "tests/unit/test_core_router_registry.py": 2,
@@ -209,9 +208,9 @@
   "tests/unit/test_kill_switch_activation_state.py": 2,
   "tests/unit/test_kill_switch_broadcast_visibility.py": 1,
   "tests/unit/test_kill_switch_broker_cancel_resolution.py": 3,
-  "tests/unit/test_kill_switch_env_and_flag_file.py": 12,
+  "tests/unit/test_kill_switch_env_and_flag_file.py": 2,
   "tests/unit/test_kill_switch_load.py": 5,
-  "tests/unit/test_kill_switch_redis_latch.py": 15,
+  "tests/unit/test_kill_switch_redis_latch.py": 12,
   "tests/unit/test_kill_switch_routes_say_when_they_failed.py": 1,
   "tests/unit/test_kill_switch_stops_the_ai.py": 4,
   "tests/unit/test_langfuse_observability.py": 1,
@@ -366,13 +365,12 @@
   "tests/unit/test_risk_fia_compliance.py": 1,
   "tests/unit/test_risk_lookahead_guard.py": 2,
   "tests/unit/test_risk_manager_shim.py": 5,
-  "tests/unit/test_risk_notification_extended.py": 12,
+  "tests/unit/test_risk_notification_extended.py": 4,
   "tests/unit/test_risk_orchestrator_record_defaults.py": 4,
   "tests/unit/test_risk_prop_enforcer.py": 3,
   "tests/unit/test_risk_prop_engine.py": 3,
   "tests/unit/test_risk_rules.py": 1,
   "tests/unit/test_risk_self_trade_prevention.py": 1,
-  "tests/unit/test_risk_sizing_refuses_non_finite.py": 6,
   "tests/unit/test_rl_oof_evidence.py": 1,
   "tests/unit/test_rl_shared_learning_state.py": 1,
   "tests/unit/test_robust_predictor_branches.py": 1,
@@ -394,7 +392,7 @@
   "tests/unit/test_signal_engine_shared_rl_advisory.py": 1,
   "tests/unit/test_signal_execution_score_contract.py": 2,
   "tests/unit/test_simple_backtesting_modules.py": 3,
-  "tests/unit/test_sltp_monitor_comprehensive.py": 8,
+  "tests/unit/test_sltp_monitor_comprehensive.py": 3,
   "tests/unit/test_smart_router_comprehensive.py": 2,
   "tests/unit/test_smart_router_venue_scoring.py": 2,
   "tests/unit/test_sniper_entry_engine_batch4.py": 1,
@@ -460,14 +458,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 276,
+  "MOCK-ONLY": 278,
   "NO-PRODUCTION": 97,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 544
+  "VACUOUS": 487
  },
  "findings": [
   {
@@ -982,222 +980,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_event_bus_run_stops_on_flag"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 45,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_module_importable(self):",
-   "test": "test_module_importable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 74,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_run_signal_engine_exits_cleanly_when_cancelled"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 140,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_run_startup_stress_tests_no_crash(self):",
-   "test": "test_run_startup_stress_tests_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 235,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_position_closed_event_no_crash(self):",
-   "test": "test_position_closed_event_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 290,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_stop_no_crash(self):",
-   "test": "test_stop_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 294,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_load_from_env(self):",
-   "test": "test_load_from_env"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 312,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_refresh_env_backend_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 317,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_refresh_loop_cancellable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 395,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_reconcile_once_no_positions"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 407,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_reconcile_once_db_import_error_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 454,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_relay_batch_no_db_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 547,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_activate_nonexistent_no_crash(self):",
-   "test": "test_activate_nonexistent_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 551,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_deactivate_nonexistent_no_crash(self):",
-   "test": "test_deactivate_nonexistent_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 646,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_write_outbox_event_no_session(self):",
-   "test": "test_write_outbox_event_no_session"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_full.py",
-   "kind": "VACUOUS",
-   "line": 690,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_relay_batch_no_session"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 66,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_validate_startup_env_passes_with_oanda_vars(monkeypatch):",
-   "test": "test_validate_startup_env_passes_with_oanda_vars"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 77,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_verify_model_registry_no_crash_when_import_fails(monkeypatch):",
-   "test": "test_verify_model_registry_no_crash_when_import_fails"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 83,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_verify_model_registry_dev_env_non_fatal(monkeypatch):",
-   "test": "test_verify_model_registry_dev_env_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 138,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_checkpoint_handles_os_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 150,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_main_loop_run_cancels_cleanly"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 254,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_stop_all_with_no_tasks"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 271,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_stop_all_handles_stop_errors"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 374,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_verify_model_registry_bootstrap_returns_none(monkeypatch):",
-   "test": "test_verify_model_registry_bootstrap_returns_none"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_core_main_loop.py",
-   "kind": "VACUOUS",
-   "line": 386,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_verify_model_registry_active_version_integrity_ok(monkeypatch):",
-   "test": "test_verify_model_registry_active_version_integrity_ok"
   },
   {
    "extra": {},
@@ -2533,96 +2315,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 188,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_set_event_bus_subscribe_error(self):",
-   "test": "test_set_event_bus_subscribe_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 246,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_no_broker_available(self):",
-   "test": "test_no_broker_available"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 254,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_broker_with_cod_check(self):",
-   "test": "test_broker_with_cod_check"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 279,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_broker_without_cod_check(self):",
-   "test": "test_broker_without_cod_check"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 304,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_no_broker_skips(self):",
-   "test": "test_no_broker_skips"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 331,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_broker_no_cancel_method(self):",
-   "test": "test_broker_no_cancel_method"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 353,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_via_smart_router(self):",
-   "test": "test_via_smart_router"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 381,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_broker_cod_raises_non_fatal(self):",
-   "test": "test_broker_cod_raises_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 409,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_async_cancel_no_running_loop(self):",
-   "test": "test_async_cancel_no_running_loop"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "VACUOUS",
-   "line": 433,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_broker_cancel_exception_swallowed(self):",
-   "test": "test_broker_cancel_exception_swallowed"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_kill_switch_load.py",
    "kind": "VACUOUS",
    "line": 348,
@@ -2643,25 +2335,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 97,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_write_redis_latch_no_redis_non_fatal(self, tmp_path):",
-   "test": "test_write_redis_latch_no_redis_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 102,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_write_redis_latch_exception_non_fatal(self, tmp_path):",
-   "test": "test_write_redis_latch_exception_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 116,
+   "line": 122,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_clear_redis_latch_no_redis_non_fatal(self, tmp_path):",
    "test": "test_clear_redis_latch_no_redis_non_fatal"
@@ -2670,16 +2344,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 121,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_clear_redis_latch_exception_non_fatal(self, tmp_path):",
-   "test": "test_clear_redis_latch_exception_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 323,
+   "line": 332,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_write_k8s_configmap_skips_outside_pod(self, tmp_path):",
    "test": "test_write_k8s_configmap_skips_outside_pod"
@@ -2688,7 +2353,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 329,
+   "line": 338,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_write_k8s_configmap_sync_path(self, tmp_path):",
    "test": "test_write_k8s_configmap_sync_path"
@@ -2697,7 +2362,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 351,
+   "line": 360,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_write_k8s_configmap_sync_exception_non_fatal(self, tmp_path):",
    "test": "test_write_k8s_configmap_sync_exception_non_fatal"
@@ -2706,7 +2371,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 414,
+   "line": 423,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_sentry_alert_called_on_activate(self, tmp_path):",
    "test": "test_sentry_alert_called_on_activate"
@@ -2715,7 +2380,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 431,
+   "line": 440,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_sentry_exception_non_fatal(self, tmp_path):",
    "test": "test_sentry_exception_non_fatal"
@@ -2724,7 +2389,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 445,
+   "line": 454,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_email_alert_exception_non_fatal(self, tmp_path):",
    "test": "test_email_alert_exception_non_fatal"
@@ -2733,7 +2398,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 728,
+   "line": 737,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_clear_state_oserror_non_fatal(self, tmp_path):",
    "test": "test_clear_state_oserror_non_fatal"
@@ -2742,7 +2407,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 845,
+   "line": 854,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_write_k8s_configmap_async_patch_success"
@@ -2751,7 +2416,7 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 871,
+   "line": 880,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_write_k8s_configmap_async_patch_exception"
@@ -4542,82 +4207,10 @@
    "extra": {},
    "file": "tests/unit/test_risk_notification_extended.py",
    "kind": "VACUOUS",
-   "line": 264,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_send_console_info(self, mgr, caplog):",
-   "test": "test_send_console_info"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 271,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_send_console_warning(self, mgr, caplog):",
-   "test": "test_send_console_warning"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 277,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_send_console_error(self, mgr, caplog):",
-   "test": "test_send_console_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 283,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_send_console_critical(self, mgr, caplog):",
-   "test": "test_send_console_critical"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 289,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_notify_console_channel(self, mgr):",
-   "test": "test_notify_console_channel"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 297,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_notify_multiple_channels(self, mgr):",
-   "test": "test_notify_multiple_channels"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 310,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_notify_discord_no_webhook(self, mgr, caplog):",
-   "test": "test_notify_discord_no_webhook"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 342,
+   "line": 353,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_send_discord_import_error_fallback(self, mgr):",
    "test": "test_send_discord_import_error_fallback"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_notification_extended.py",
-   "kind": "VACUOUS",
-   "line": 370,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_notify_error_handling(self, mgr):",
-   "test": "test_notify_error_handling"
   },
   {
    "extra": {},
@@ -4717,60 +4310,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_remove_nonexistent_no_crash(self):",
    "test": "test_remove_nonexistent_no_crash"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_sizing_refuses_non_finite.py",
-   "kind": "VACUOUS",
-   "line": 57,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_nan_entry_price_sizes_nothing(self):",
-   "test": "test_nan_entry_price_sizes_nothing"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_sizing_refuses_non_finite.py",
-   "kind": "VACUOUS",
-   "line": 60,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_infinite_entry_price_sizes_nothing(self):",
-   "test": "test_infinite_entry_price_sizes_nothing"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_sizing_refuses_non_finite.py",
-   "kind": "VACUOUS",
-   "line": 63,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_nan_equity_sizes_nothing(self):",
-   "test": "test_nan_equity_sizes_nothing"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_sizing_refuses_non_finite.py",
-   "kind": "VACUOUS",
-   "line": 66,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_infinite_equity_sizes_nothing(self):",
-   "test": "test_infinite_equity_sizes_nothing"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_sizing_refuses_non_finite.py",
-   "kind": "VACUOUS",
-   "line": 69,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_negative_infinite_equity_sizes_nothing(self):",
-   "test": "test_negative_infinite_equity_sizes_nothing"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_risk_sizing_refuses_non_finite.py",
-   "kind": "VACUOUS",
-   "line": 72,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_size_order_path_refuses_nan_tick_directly(self):",
-   "test": "test_size_order_path_refuses_nan_tick_directly"
   },
   {
    "extra": {},
@@ -4897,60 +4436,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_matplotlib_unavailable_import_branch(self, monkeypatch):",
    "test": "test_matplotlib_unavailable_import_branch"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_sltp_monitor_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 171,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_stop_without_start_safe"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_sltp_monitor_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 181,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_no_positions_noop"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_sltp_monitor_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 187,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_no_mid_price_skips"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_sltp_monitor_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 194,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_zero_mid_price_skips"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_sltp_monitor_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 228,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_pm_none_returns_early"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_sltp_monitor_comprehensive.py",
-   "kind": "VACUOUS",
-   "line": 233,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_pm_raises_handled"
   },
   {
    "extra": {},
@@ -7327,7 +6812,18 @@
    },
    "file": "tests/unit/test_core_main_loop.py",
    "kind": "MOCK-ONLY",
-   "line": 357,
+   "line": 66,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "verify_registry.assert_called_once()",
+   "test": "test_validate_startup_env_passes_with_oanda_vars"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/unit/test_core_main_loop.py",
+   "kind": "MOCK-ONLY",
+   "line": 384,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_reg.bootstrap_from_meta.assert_called_once()",
    "test": "test_verify_model_registry_empty_versions_bootstraps"
@@ -8306,7 +7802,7 @@
    },
    "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
    "kind": "MOCK-ONLY",
-   "line": 458,
+   "line": 485,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert called_with == ['callback test']",
    "test": "test_callback_called_on_activate"
@@ -8361,7 +7857,7 @@
    },
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "MOCK-ONLY",
-   "line": 109,
+   "line": 115,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_r.delete.assert_called_once()",
    "test": "test_clear_redis_latch_calls_delete"
@@ -9296,7 +8792,7 @@
    },
    "file": "tests/unit/test_risk_notification_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 317,
+   "line": 328,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_post.assert_called_once()",
    "test": "test_send_discord_with_webhook"
@@ -9307,7 +8803,7 @@
    },
    "file": "tests/unit/test_risk_notification_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 329,
+   "line": 340,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_post.assert_called_once()",
    "test": "test_send_discord_with_metadata_fields"
@@ -9318,7 +8814,7 @@
    },
    "file": "tests/unit/test_risk_notification_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 356,
+   "line": 367,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_urlopen.assert_not_called()",
    "test": "test_send_discord_http_scheme_rejected"
@@ -9446,11 +8942,22 @@
   },
   {
    "extra": {
+    "assertions": 2
+   },
+   "file": "tests/unit/test_sltp_monitor_comprehensive.py",
+   "kind": "MOCK-ONLY",
+   "line": 184,
+   "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "pm.get_all_positions.assert_called_once()",
+   "test": "test_no_positions_noop"
+  },
+  {
+   "extra": {
     "assertions": 1
    },
    "file": "tests/unit/test_sltp_monitor_comprehensive.py",
    "kind": "MOCK-ONLY",
-   "line": 203,
+   "line": 218,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_close.assert_not_called()",
    "test": "test_already_closing_skips"
@@ -9461,7 +8968,7 @@
    },
    "file": "tests/unit/test_sltp_monitor_comprehensive.py",
    "kind": "MOCK-ONLY",
-   "line": 215,
+   "line": 230,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_close.assert_called_once()",
    "test": "test_sl_breach_triggers_close"
