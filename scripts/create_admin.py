@@ -63,7 +63,9 @@ logger = logging.getLogger(__name__)
 
 
 def _get_engine():
-    db_url = os.environ.get("DATABASE_URL", "sqlite:///hopefx.db")
+    from database.dsn import sync_database_url
+
+    db_url = sync_database_url(os.environ.get("DATABASE_URL", "sqlite:///hopefx.db"))
     connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
     return create_engine(db_url, connect_args=connect_args)
 

@@ -215,7 +215,9 @@ def open_read_only_engine(database_url: str) -> Engine:
         return sa.create_engine(ro_url)
     # Non-SQLite (PostgreSQL etc.): rely on read_only_connection() to enforce
     # READ ONLY per-transaction; the engine itself is a normal one.
-    return sa.create_engine(database_url)
+    from database.dsn import sync_database_url
+
+    return sa.create_engine(sync_database_url(database_url))
 
 
 def _read_only_transaction(engine: Engine):

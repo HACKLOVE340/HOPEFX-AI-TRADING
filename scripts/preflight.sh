@@ -119,12 +119,16 @@ DB_RC=0
 DB_CHECK=$(python3 - 2>"${DB_ERR_FILE}" <<'PYEOF'
 import sys, os
 try:
+    import importlib.util
     from sqlalchemy import create_engine, text
-    url = os.environ["DATABASE_URL"]
-    # Normalise async drivers for sync check
-    url = url.replace("postgresql+asyncpg://", "postgresql://") \
-             .replace("sqlite+aiosqlite:///", "sqlite:///") \
-             .replace("postgres://", "postgresql://", 1)
+    # The app's own rule for a sync URL (database/dsn.py), loaded by path so the
+    # check does not import the database package and its models. Under
+    # SQLAlchemy 2.1 a bare postgresql:// selects psycopg 3, which is not
+    # installed: this step used to die with "No module named 'psycopg'".
+    _spec = importlib.util.spec_from_file_location("hopefx_dsn", os.path.join("database", "dsn.py"))
+    _dsn = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_dsn)
+    url = _dsn.sync_database_url(os.environ["DATABASE_URL"])
     engine = create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 5} if "postgresql" in url else {})
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))

@@ -579,13 +579,15 @@ async def init_database(s: Any) -> Any:
 
     conn_str = s.config.database.get_connection_string()
 
-    # Normalise async driver prefixes — create_engine (sync) cannot use
-    # aiosqlite or asyncpg.  _ConfigDatabaseDefaults.get_connection_string()
-    # already normalises, but other config implementations may not.
-    if conn_str.startswith("sqlite+aiosqlite://"):
-        conn_str = conn_str.replace("sqlite+aiosqlite://", "sqlite://", 1)
-    elif conn_str.startswith("postgresql+asyncpg://"):
-        conn_str = conn_str.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+    # Give the URL a driver the sync create_engine can open: async drivers
+    # become sync ones, and a PostgreSQL URL that names no driver gets psycopg2.
+    # Under SQLAlchemy 2.1 a bare postgresql:// selects psycopg 3, which is not
+    # installed, so the app's main engine failed with "No module named
+    # 'psycopg'" (database/dsn.py has the rule; config objects keep returning
+    # DATABASE_URL as written).
+    from database.dsn import sync_database_url
+
+    conn_str = sync_database_url(conn_str)
 
     # Block SQLite in multi-worker deployments — concurrent OS-process writes
     # corrupt the database.  PostgreSQL is required for any production setup.

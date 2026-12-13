@@ -52,19 +52,18 @@ except Exception as _exc:
 config = context.config
 
 # Allow DATABASE_URL env var to override alembic.ini.
-# Normalise async/cloud driver prefixes so Alembic uses a sync engine:
-#   sqlite+aiosqlite:///       → sqlite:///
-#   postgresql+asyncpg://      → postgresql://
-#   postgres://                → postgresql://   (Heroku / Railway style)
+# Give it a driver a sync engine can open (database/dsn.py):
+#   sqlite+aiosqlite://              → sqlite://
+#   postgresql+asyncpg:// / +aiopg   → postgresql+psycopg2://
+#   postgresql:// / postgres://      → postgresql+psycopg2://
+# The last line matters since SQLAlchemy 2.1: a bare postgresql:// selects
+# psycopg 3, which is not installed, and the migration died with
+# "No module named 'psycopg'".
+from database.dsn import sync_database_url
+
 db_url = os.getenv("DATABASE_URL")
 if db_url:
-    db_url = (
-        db_url.replace("sqlite+aiosqlite:///", "sqlite:///")
-        .replace("postgresql+asyncpg://", "postgresql://")
-        .replace("postgresql+aiopg://", "postgresql://")
-        # Heroku/Railway use "postgres://" which SQLAlchemy 1.4+ rejects
-        .replace("postgres://", "postgresql://", 1)
-    )
+    db_url = sync_database_url(db_url)
     # ConfigParser treats "%" as interpolation syntax; a percent-encoded
     # URL (password with %40, unix-socket host=%2Ftmp) must be escaped.
     config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))

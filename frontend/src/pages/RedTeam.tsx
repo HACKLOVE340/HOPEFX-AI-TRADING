@@ -92,7 +92,7 @@ export default function RedTeam() {
               className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                 tab === t.id
                   ? 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)] border border-red-800/50'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                  : 'text-slate-400 hover:text-ink hover:bg-slate-800/40'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -289,7 +289,7 @@ function OverviewTab({
       {/* Kill switch / policy gateway status layer */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-slate-200">Policy Gateway & Kill Switch</h3>
+          <h3 className="text-sm font-semibold text-ink">Policy Gateway & Kill Switch</h3>
           <StatusBadge active={!posture.data?.kill_switch_active} activeLabel="Active" inactiveLabel="Killed" />
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -301,7 +301,7 @@ function OverviewTab({
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-3">
             <p className="text-xs text-slate-500 mb-1">Policy Scopes</p>
-            <p className="text-sm font-semibold text-slate-200">
+            <p className="text-sm font-semibold text-ink">
               {posture.data?.policy_scopes?.length ?? 0} scopes
             </p>
           </div>
@@ -313,7 +313,7 @@ function OverviewTab({
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-3">
             <p className="text-xs text-slate-500 mb-1">Blocked Actions</p>
-            <p className="text-sm font-semibold text-slate-200">
+            <p className="text-sm font-semibold text-ink">
               {posture.data?.blocked_actions ?? 0}
             </p>
           </div>
@@ -321,7 +321,7 @@ function OverviewTab({
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
-        <h3 className="text-sm font-semibold text-slate-200 mb-3">Self-Assessment Status</h3>
+        <h3 className="text-sm font-semibold text-ink mb-3">Self-Assessment Status</h3>
         <SelfAssessmentSummary />
       </div>
     </div>
@@ -343,7 +343,7 @@ function StatCard({
     critical: 'text-red-400',
     high: 'text-orange-400',
     warning: 'text-amber-400',
-    neutral: 'text-slate-200',
+    neutral: 'text-ink',
   }[tone];
 
   return (
@@ -391,7 +391,7 @@ function MetricsTab({
         <span className="text-sm text-slate-400">
           {metrics.length} metrics derived from actual records — click to drill down
         </span>
-        <button onClick={() => q.refetch()} className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1">
+        <button onClick={() => q.refetch()} className="text-xs text-slate-400 hover:text-ink flex items-center gap-1">
           <RefreshCw className="w-3 h-3" /> Refetch
         </button>
       </div>
@@ -406,10 +406,10 @@ function MetricsTab({
           >
             <div className="flex items-center gap-2">
               {expanded[m.metric_id] ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-              <span className="text-sm font-medium text-slate-200">{m.name}</span>
+              <span className="text-sm font-medium text-ink">{m.name}</span>
               {m.category && <span className="text-xs text-slate-600 px-1.5 py-0.5 rounded bg-slate-800/50">{m.category}</span>}
             </div>
-            <span className="text-lg font-bold text-slate-100">
+            <span className="text-lg font-bold text-strong">
               {m.value}
               <span className="text-xs text-slate-500 ml-1">{m.unit}</span>
             </span>
@@ -419,11 +419,11 @@ function MetricsTab({
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
                 <div>
                   <span className="text-slate-500">Description:</span>
-                  <p className="text-slate-300 mt-0.5">{m.description}</p>
+                  <p className="text-ink mt-0.5">{m.description}</p>
                 </div>
                 <div>
                   <span className="text-slate-500">Source:</span>
-                  <p className="text-slate-300 mt-0.5">{m.source}</p>
+                  <p className="text-ink mt-0.5">{m.source}</p>
                   <span className="text-slate-600">ID: {m.metric_id}</span>
                 </div>
               </div>
@@ -470,7 +470,7 @@ function FindingsTab({
         id: string; title: string; severity: string; status: string;
         surface: string; technique: string;
       }) => {
-        const sevColor = f.severity === 'critical' ? 'text-red-400' : f.severity === 'high' ? 'text-orange-400' : 'text-slate-300';
+        const sevColor = f.severity === 'critical' ? 'text-red-400' : f.severity === 'high' ? 'text-orange-400' : 'text-ink';
         return (
           <div key={f.id} className="rounded-lg border border-slate-800 bg-slate-900/30 overflow-hidden">
             <button
@@ -480,7 +480,7 @@ function FindingsTab({
               <div className="flex items-center gap-2 min-w-0">
                 {expanded[f.id] ? <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />}
                 <span className={`text-xs font-semibold ${sevColor} uppercase shrink-0`}>{f.severity}</span>
-                <span className="text-sm text-slate-200 truncate">{f.title}</span>
+                <span className="text-sm text-ink truncate">{f.title}</span>
               </div>
               <span className="text-xs text-slate-500 shrink-0">{f.status}</span>
             </button>
@@ -489,19 +489,19 @@ function FindingsTab({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <span className="text-slate-500">Finding ID:</span>
-                    <p className="text-slate-300">{f.id}</p>
+                    <p className="text-ink">{f.id}</p>
                   </div>
                   <div>
                     <span className="text-slate-500">Status:</span>
-                    <p className="text-slate-300">{f.status}</p>
+                    <p className="text-ink">{f.status}</p>
                   </div>
                   <div>
                     <span className="text-slate-500">Surface:</span>
-                    <p className="text-slate-300">{f.surface}</p>
+                    <p className="text-ink">{f.surface}</p>
                   </div>
                   <div>
                     <span className="text-slate-500">Technique:</span>
-                    <p className="text-slate-300">{f.technique}</p>
+                    <p className="text-ink">{f.technique}</p>
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -601,7 +601,7 @@ function ChallengeTab() {
         return (
           <div key={v.challenge_id} className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-medium text-slate-200">{v.finding_id}</span>
+              <span className="text-sm font-medium text-ink">{v.finding_id}</span>
               <span className={`text-xs font-semibold ${confColor}`}>{v.confidence}</span>
             </div>
             <p className="text-xs text-slate-500 mb-2">{v.summary}</p>
@@ -609,7 +609,7 @@ function ChallengeTab() {
               {v.questions.map((qm: { question: string; passed: boolean }, i: number) => (
                 <div key={i} className="flex items-center gap-2 text-xs">
                   {qm.passed ? <CheckCircle2 className="w-3 h-3 text-green-400" /> : <XCircle className="w-3 h-3 text-red-400" />}
-                  <span className={qm.passed ? 'text-slate-300' : 'text-red-300'}>{qm.question}</span>
+                  <span className={qm.passed ? 'text-ink' : 'text-red-300'}>{qm.question}</span>
                 </div>
               ))}
             </div>
@@ -654,7 +654,7 @@ function ScenariosTab({
           >
             <div className="flex items-center gap-2">
               {expanded[s.scenario_id] ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-              <span className="text-sm font-medium text-slate-200">{s.title}</span>
+              <span className="text-sm font-medium text-ink">{s.title}</span>
             </div>
             <span className="text-xs text-slate-500">{s.affected_domain} · {s.authorization_level}</span>
           </button>
@@ -711,7 +711,7 @@ function FrameworksTab({
           >
             <div className="flex items-center gap-2">
               {expanded[framework] ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-              <span className="text-sm font-semibold text-slate-200">{framework}</span>
+              <span className="text-sm font-semibold text-ink">{framework}</span>
             </div>
             <span className="text-xs text-slate-500">{items.length} mappings</span>
           </button>
@@ -725,7 +725,7 @@ function FrameworksTab({
                 return (
                   <div key={m.mapping_id} className="rounded-lg border border-slate-800 bg-slate-900/30 p-3">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-medium text-slate-300">{m.control_id} · {m.control_name}</span>
+                      <span className="text-xs font-medium text-ink">{m.control_id} · {m.control_name}</span>
                       <span className={`text-xs font-semibold ${resColor}`}>{m.result}</span>
                     </div>
                     <p className="text-xs text-slate-500">Owner: {m.owner}</p>
@@ -795,7 +795,7 @@ function AdaptersTab({
             <div className="flex items-center justify-between p-3 border-b border-slate-800">
               <div className="flex items-center gap-2 min-w-0">
                 {expanded[a.adapter_id] ? <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />}
-                <span className="text-sm font-medium text-slate-200 truncate">{a.title}</span>
+                <span className="text-sm font-medium text-ink truncate">{a.title}</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <span className={`w-2 h-2 rounded-full ${a.healthy ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
@@ -817,7 +817,7 @@ function AdaptersTab({
                 <div className="space-y-2 pt-2 border-t border-slate-800 mt-2">
                   <div>
                     <span className="text-xs text-slate-500">Adapter ID:</span>
-                    <p className="text-xs text-slate-300 font-mono">{a.adapter_id}</p>
+                    <p className="text-xs text-ink font-mono">{a.adapter_id}</p>
                   </div>
                   <div>
                     <span className="text-xs text-slate-500">Capabilities:</span>
@@ -829,7 +829,7 @@ function AdaptersTab({
                   </div>
                   <div>
                     <span className="text-xs text-slate-500">Operating Level:</span>
-                    <p className="text-xs text-slate-300">{a.level}</p>
+                    <p className="text-xs text-ink">{a.level}</p>
                   </div>
                 </div>
               )}

@@ -172,7 +172,9 @@ def analyze_query_performance(query_name: str) -> list[dict]:
 
     from sqlalchemy import create_engine, text
 
-    engine = create_engine(database_uri)
+    from database.dsn import sync_database_url
+
+    engine = create_engine(sync_database_url(database_uri))
     t0 = time.perf_counter()
     with engine.connect() as conn:
         result = conn.execute(text(query))
