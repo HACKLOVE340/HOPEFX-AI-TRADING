@@ -154,15 +154,19 @@ class TestSLTPMonitorLifecycle:
         from execution.sl_tp_monitor import SLTPMonitor
 
         m = SLTPMonitor(None, None, {})
-        # Should not raise when pm is None
         await m._check_all_positions()
+        assert m._closing == set()
 
     @pytest.mark.asyncio
     async def test_check_all_positions_no_breach(self):
         from execution.sl_tp_monitor import SLTPMonitor
 
+        calls = []
+
         class FakePM:
             def get_all_positions(self):
+                calls.append("read")
+
                 class Pos:
                     position_id = "p1"
                     symbol = "XAUUSD"
@@ -180,10 +184,13 @@ class TestSLTPMonitorLifecycle:
 
         ticks["XAUUSD"] = Tick()
         m = SLTPMonitor(FakePM(), None, ticks)
-        await m._check_all_positions()  # no breach → no close task
+        await m._check_all_positions()
+        assert calls == ["read"]
+        assert m._closing == set()
 
     @pytest.mark.asyncio
-    async def test_check_all_positions_pm_raises(self):
+    async def test_check_all_positions_pm_raises(self, caplog):
+        caplog.set_level("DEBUG")
         from execution.sl_tp_monitor import SLTPMonitor
 
         class BadPM:
@@ -191,8 +198,9 @@ class TestSLTPMonitorLifecycle:
                 raise RuntimeError("redis down")
 
         m = SLTPMonitor(BadPM(), None, {})
-        # Should not propagate
         await m._check_all_positions()
+        assert "SLTPMonitor: could not get positions: redis down" in caplog.text
+        assert m._closing == set()
 
 
 # ── PositionManager ───────────────────────────────────────────────────────────
