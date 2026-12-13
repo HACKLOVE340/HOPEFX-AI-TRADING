@@ -11,6 +11,7 @@ an explicit ``save_config`` still raises.
 from __future__ import annotations
 
 import errno
+import json
 import logging
 from pathlib import Path
 
@@ -61,5 +62,7 @@ def test_other_write_errors_still_propagate(tmp_path, monkeypatch):
 
 def test_a_writable_directory_still_gets_the_default_file(tmp_path):
     mgr = ConfigManager(config_dir=str(tmp_path))
-    mgr.load_config("production")
-    assert (tmp_path / "config.production.json").exists()
+    cfg = mgr.load_config("production")
+    written = json.loads((tmp_path / "config.production.json").read_text(encoding="utf-8"))
+    assert written["environment"] == "production"
+    assert written["app_name"] == cfg.app_name
