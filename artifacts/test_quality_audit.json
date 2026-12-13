@@ -1,5 +1,5 @@
 {
- "audited_files": 2271,
+ "audited_files": 2272,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 11,
   "tests/e2e/test_dashboard_realtime.py": 8,
@@ -837,7 +837,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 119,
+   "line": 112,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_a_halted_risk_manager_stops_the_order"
@@ -846,7 +846,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 130,
+   "line": 123,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_an_oversized_order_is_refused"
@@ -855,7 +855,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 143,
+   "line": 136,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_no_risk_manager_means_no_order"
@@ -864,7 +864,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 153,
+   "line": 146,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_a_risk_manager_that_raises_refuses_rather_than_permits"
@@ -873,7 +873,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 168,
+   "line": 161,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_unreconciled_fill_blocks_brain_order"
@@ -882,7 +882,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 184,
+   "line": 177,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_a_permitted_trade_still_reaches_the_broker"
@@ -891,7 +891,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 211,
+   "line": 204,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_missing_broker_fails_closed_after_risk_approval"
@@ -900,7 +900,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 222,
+   "line": 215,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_malformed_quantity_never_reaches_risk_or_broker"
@@ -909,7 +909,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "VACUOUS",
-   "line": 235,
+   "line": 228,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_closing_a_position_is_still_allowed_when_trading_is_halted"
@@ -2520,7 +2520,7 @@
    "extra": {},
    "file": "tests/unit/test_execution_engine_deep.py",
    "kind": "VACUOUS",
-   "line": 665,
+   "line": 658,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_recorder_error_does_not_raise(self):",
    "test": "test_recorder_error_does_not_raise"
@@ -2529,7 +2529,7 @@
    "extra": {},
    "file": "tests/unit/test_execution_engine_deep.py",
    "kind": "VACUOUS",
-   "line": 677,
+   "line": 670,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_recorder_import_error_does_not_raise(self):",
    "test": "test_recorder_import_error_does_not_raise"
@@ -2538,7 +2538,7 @@
    "extra": {},
    "file": "tests/unit/test_execution_engine_deep.py",
    "kind": "VACUOUS",
-   "line": 758,
+   "line": 751,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_exception_does_not_raise(self):",
    "test": "test_exception_does_not_raise"
@@ -3681,7 +3681,7 @@
    "extra": {},
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "VACUOUS",
-   "line": 195,
+   "line": 188,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_empty_positions_no_close(self):",
    "test": "test_empty_positions_no_close"
@@ -3690,7 +3690,7 @@
    "extra": {},
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "VACUOUS",
-   "line": 209,
+   "line": 202,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_zero_quantity_skips_close(self):",
    "test": "test_zero_quantity_skips_close"
@@ -8672,7 +8672,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 119,
+   "line": 112,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_market_order.assert_not_called()",
    "test": "test_a_halted_risk_manager_stops_the_order"
@@ -8683,7 +8683,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 130,
+   "line": 123,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_market_order.assert_not_called()",
    "test": "test_an_oversized_order_is_refused"
@@ -8694,7 +8694,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 143,
+   "line": 136,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_market_order.assert_not_called()",
    "test": "test_no_risk_manager_means_no_order"
@@ -8705,7 +8705,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 153,
+   "line": 146,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_market_order.assert_not_called()",
    "test": "test_a_risk_manager_that_raises_refuses_rather_than_permits"
@@ -8716,7 +8716,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 168,
+   "line": 161,
    "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "risk.validate_trade.assert_not_called()",
    "test": "test_unreconciled_fill_blocks_brain_order"
@@ -8727,7 +8727,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 184,
+   "line": 177,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_market_order.assert_awaited_once()",
    "test": "test_a_permitted_trade_still_reaches_the_broker"
@@ -8738,7 +8738,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 211,
+   "line": 204,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "risk.validate_trade.assert_not_called()",
    "test": "test_missing_broker_fails_closed_after_risk_approval"
@@ -8749,7 +8749,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 222,
+   "line": 215,
    "note": "all 2 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "risk.validate_trade.assert_not_called()",
    "test": "test_malformed_quantity_never_reaches_risk_or_broker"
@@ -8760,7 +8760,7 @@
    },
    "file": "tests/unit/test_brain_orders_pass_the_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 235,
+   "line": 228,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.close_position.assert_awaited_once_with('pos-1')",
    "test": "test_closing_a_position_is_still_allowed_when_trading_is_halted"
@@ -9321,7 +9321,7 @@
    },
    "file": "tests/unit/test_execution_engine_deep.py",
    "kind": "MOCK-ONLY",
-   "line": 639,
+   "line": 632,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_recorder.record_signal.assert_called_once()",
    "test": "test_records_when_signal_price_in_metadata"
@@ -9332,7 +9332,7 @@
    },
    "file": "tests/unit/test_execution_engine_deep.py",
    "kind": "MOCK-ONLY",
-   "line": 652,
+   "line": 645,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_recorder.record_signal.assert_not_called()",
    "test": "test_skips_when_no_signal_price"
@@ -9343,7 +9343,7 @@
    },
    "file": "tests/unit/test_execution_engine_deep.py",
    "kind": "MOCK-ONLY",
-   "line": 727,
+   "line": 720,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_cb.record_trade.assert_called_once_with(pnl=50.0, model_version='v1')",
    "test": "test_records_pnl_when_model_version_present"
@@ -9354,7 +9354,7 @@
    },
    "file": "tests/unit/test_execution_engine_deep.py",
    "kind": "MOCK-ONLY",
-   "line": 744,
+   "line": 737,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_cb.record_trade.assert_not_called()",
    "test": "test_skips_when_no_model_version"
@@ -10190,7 +10190,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 195,
+   "line": 188,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_order.assert_not_called()",
    "test": "test_empty_positions_no_close"
@@ -10201,7 +10201,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 209,
+   "line": 202,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.place_order.assert_not_called()",
    "test": "test_zero_quantity_skips_close"
@@ -10212,7 +10212,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 510,
+   "line": 503,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_escalate.assert_called_once()",
    "test": "test_broker_level_cancel_called_when_positions_remain"
@@ -10223,7 +10223,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 534,
+   "line": 527,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "ib_mock.reqGlobalCancel.assert_called_once()",
    "test": "test_broker_level_cancel_calls_ibkr_global_cancel"
@@ -10234,7 +10234,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 550,
+   "line": 543,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.cancel_all_orders.assert_called_once()",
    "test": "test_broker_level_cancel_falls_back_to_cancel_all_orders"
@@ -14732,5 +14732,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38222
+ "test_functions": 38233
 }
