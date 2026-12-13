@@ -385,7 +385,6 @@
   "tests/unit/test_setup_py_metadata.py": 1,
   "tests/unit/test_shared_paper_tick_bridge.py": 2,
   "tests/unit/test_shared_rl_candidate_lifecycle.py": 1,
-  "tests/unit/test_shared_state_integrity.py": 1,
   "tests/unit/test_sharpe_circuit_breaker.py": 8,
   "tests/unit/test_signal_engine_shared_rl_advisory.py": 1,
   "tests/unit/test_signal_execution_score_contract.py": 2,
@@ -457,7 +456,7 @@
  },
  "counts": {
   "MOCK-ONLY": 278,
-  "NO-PRODUCTION": 97,
+  "NO-PRODUCTION": 96,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
@@ -3332,7 +3331,7 @@
    "extra": {},
    "file": "tests/unit/test_order_fill_eligibility.py",
    "kind": "VACUOUS",
-   "line": 677,
+   "line": 680,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_cancel_all_pending"
@@ -8862,7 +8861,7 @@
    },
    "file": "tests/unit/test_trade_executor_comprehensive.py",
    "kind": "MOCK-ONLY",
-   "line": 315,
+   "line": 318,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "ex.risk_manager.update_equity.assert_called_once()",
    "test": "test_close_updates_risk_manager_equity"
@@ -10370,26 +10369,6 @@
    "extra": {
     "roots": [
      "__future__",
-     "dataclasses",
-     "datetime",
-     "importlib",
-     "pathlib",
-     "pytest",
-     "sys",
-     "types"
-    ]
-   },
-   "file": "tests/unit/test_shared_state_integrity.py",
-   "kind": "NO-PRODUCTION",
-   "line": 13,
-   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
-   "snippet": "__future__, dataclasses, datetime, importlib, types",
-   "test": "22 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
      "pathlib",
      "re"
     ]
@@ -11368,7 +11347,7 @@
    },
    "file": "tests/unit/test_a_refused_order_leaves_a_record.py",
    "kind": "RANGE-OK-4XX",
-   "line": 644,
+   "line": 647,
    "note": "passing on [404]",
    "snippet": "unclaimed.status_code in (404, 405)",
    "test": "test_the_two_reads_are_reachable_in_the_assembled_app"
@@ -12169,5 +12148,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38234
+ "test_functions": 38238
 }
