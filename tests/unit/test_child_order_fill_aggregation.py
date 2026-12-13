@@ -52,14 +52,20 @@ class TestPartialFillAggregator:
         state = self.agg.record_fill("ord6", 0.03, 2350.0)
         assert state.remaining_lots == pytest.approx(0.07)
 
-    def test_callback_error_does_not_propagate(self):
+    def test_callback_error_does_not_propagate(self, caplog):
+        caplog.set_level("DEBUG")
+
         def bad_cb(s):
             raise RuntimeError("callback error")
 
         self.agg.on_complete(bad_cb)
         self.agg.register("ord7", "XAUUSD", "long", 0.01)
-        # Should not raise even though callback raises
-        self.agg.record_fill("ord7", 0.01, 2350.0)
+        state = self.agg.record_fill("ord7", 0.01, 2350.0)
+
+        assert state is not None
+        assert state.is_complete
+        assert self.agg.pending_count() == 0
+        assert "PartialFillAggregator callback error: callback error" in caplog.text
 
     def test_timeout_triggers_complete(self):
         from unittest.mock import patch
