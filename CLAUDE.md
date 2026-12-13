@@ -144,6 +144,7 @@ is always today's. Everything below is the shape; that command is the state.
 | What binds every group? | `docs/ai/specs/GROUP4_CONSTITUTION.md` — T0, twelve Articles, INV-01…21 |
 | How do I recover the database? | `docs/runbooks/database-restore.md` |
 | How do I run or deploy it on macOS, Windows or a VPS — and why won't `.env` generate? | **`DEPLOYMENT.md`** — one table routes every target; `docs/LOCAL_DEVELOPMENT.md` is macOS + Windows. `.env` comes from `scripts/bootstrap_dev.py` (local; the `start.sh` / `start.ps1` / `start.bat` launchers call it) or `scripts/bootstrap_env.py` / `deployments/gen_env.sh` (server) — never by copying `.env.example`, whose placeholders startup validation rejects in both modes. Measured 2026-10-01 (§E60): a repo path with a space broke `source .env`, a Windows-written `.env` was CRLF, `vps_bootstrap.sh` never started the nginx its certificate step needs. `test_generated_env_loads_identically_everywhere.py` · `test_vps_env_generators_agree.py` · `test_setup_docs_name_a_working_env_generator.py`. Seven dead deployment artifacts await an owner decision — MASTER_OUTSTANDING §A21 |
+| How do I run paper trading end to end while no model can serve it? | `execution/paper_test_signal.py` — a labelled moving-average-cross TEST SIGNAL (no edge, never evidence) through `RiskManager` into `PaperTradingBroker`; paper only, off unless `PAPER_TEST_SIGNAL_ENABLED=true`. `PAPER_TEST_SIGNAL_ENABLED=true python scripts/paper_test_signal_replay.py` (pre-2024-07-10 bars only) · `pytest --noconftest tests/unit/test_paper_test_signal_lifecycle.py` |
 | How do I run the model without a market feed? | `python scripts/predict_offline.py` · `ml/cached_series.py` |
 | How are multi-instrument retrain candidates produced, packaged, and promoted? | `scripts/retrain_model_bundle.py` validates approved multi-year D1 inputs; `scripts/ci/package_model_bundle.py` publishes an unauthenticated review-only archive, never activation-eligible. `docs/runbooks/model-bundle-promotion.md` and MASTER_OUTSTANDING §A0 record why activation remains refused. |
 | Is the feature-drift guard running, and what is it measuring? | `python scripts/drift_guard_report.py` · ADR 0019 — most of today's z is zero-filled features, not drift |
@@ -2044,3 +2045,41 @@ Not done: `/api/news/geopolitical/events` still serves the static baseline for d
 included; the frontend's `GeopoliticalPanel` does not read `data_available`, and `chart-api.ts` still types `risk_score` /
 `global_risk_score` as `number` (by reading, not run: the panel shows HOLD, an "UNKNOWN" badge and a `—` gauge
 label for a `null` score, and does not crash). No live World Monitor, GDELT, ACLED or ReliefWeb run.
+
+
+## Paper TEST SIGNAL: a labelled moving-average cross drives the paper lifecycle — 2026-12-13
+
+The ML model cannot serve paper trading now (the feature check refuses `xgb_horizon5_v3`; the newer candidate
+stays in staging, unpromoted, owner decision 2026-12-13), so `execution/paper_test_signal.py` runs the paper
+lifecycle on a simple moving-average cross to check the plumbing. **It is a test signal with no measured edge,
+and nothing it produces is evidence of performance.** Every decision carries `TEST_SIGNAL_LABEL`, every paper
+position it opens carries model version `paper-test-signal:sma-cross`, and its summary says
+`evidence_of_edge: false`.
+
+`PaperTestSignalRunner(broker, risk_manager, symbol)` reuses existing parts only:
+`strategies/ma_crossover.MovingAverageCrossover` makes the signal, `RiskManager.assess_risk` and
+`calculate_position_size` approve and size it (the same calls `core/signal_engine.py::_assess_risk_and_size`
+makes), and `PaperTradingBroker` fills it with a stop-loss and take-profit. One closed bar per `on_bar`: the
+bar is refused unless every price is finite, positive and inside its own high/low; the broker is marked at the
+close (brackets checked); a cross the same way as the open position is a hold; an opposite cross closes in full
+and then opens the new side if risk approves. `partial_close(fraction)` and `close()` exist for the rest of
+the lifecycle. After a restart the book comes back from Redis; the moving averages live in memory, so
+`warm_up(bars)` replays the earlier bars without trading.
+
+**Paper only.** The runner refuses to start unless `PAPER_TEST_SIGNAL_ENABLED=true` (default false), the
+broker is a `PaperTradingBroker` (anything else is refused, whatever it calls itself), a risk manager is
+given, and none of `TRADING_MODE=live`, `LIVE_TRADING_ENABLED`, `FEATURE_LIVE_TRADING` is set. It does not
+touch the REST order route, the authority ladder, the model registry or `core/signal_engine.py`'s gates.
+
+`PAPER_TEST_SIGNAL_ENABLED=true python scripts/paper_test_signal_replay.py --symbol XAUUSD` replays committed
+daily bars brokerless and prints the paper book at the end. It reads only bars before the frozen test split
+(2024-07-10) and refuses a later `--end`. Its figures are the paper account's arithmetic on a no-edge signal;
+never present them as a result.
+
+Evidence: `tests/unit/test_paper_test_signal_lifecycle.py` (market data in, signal, risk refusal and approval,
+fill, position, marks moving unrealised P&L, partial close, opposite-cross reversal, balance = initial + realised
+history, restart through Redis with the next cross closing the restored position, the frozen-split refusal).
+The analytics test (`api/performance._personal_equity_and_trades` reads the same book) needs FastAPI and was
+not run where this was written. **Not done:** no live market feed is wired to `on_bar` (the paper runner's
+FIXRouter path refuses dict orders through `RiskManagerGate` by design), and the shared signal engine is
+unchanged.

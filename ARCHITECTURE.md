@@ -397,6 +397,10 @@ and Recent Trades. Closed trades alone count as performance trades. The startup
 signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
 `SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
 
+The labelled moving-average-cross TEST SIGNAL (`execution/paper_test_signal.py`, 2026-12-13) drives this
+same paper broker through `RiskManager` while no model can serve paper trading. It is a plumbing check with no
+measured edge, paper only, off unless `PAPER_TEST_SIGNAL_ENABLED=true`; see CLAUDE.md for its limits.
+
 Verification and remaining limits are recorded in
 `docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify
 the alternative paper engine, multi-worker coherence, atomic recovery during
