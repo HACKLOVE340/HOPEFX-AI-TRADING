@@ -65,7 +65,10 @@ def test_signal_engine_decision_is_captured_with_every_component(monkeypatch):
         return 1.0
 
     async def place(*a, **k):
+        # _place_order_and_notify returns True only for a broker-confirmed, measured fill;
+        # a double that returns nothing reads as an unconfirmed order (failed:order_not_confirmed).
         placed.append(a)
+        return True
 
     monkeypatch.setattr(se, "_assess_risk_and_size", size)
     monkeypatch.setattr(se, "_place_order_and_notify", place)
@@ -80,6 +83,24 @@ def test_signal_engine_decision_is_captured_with_every_component(monkeypatch):
     assert len({r.decided_at for r in rows}) == 1
     assert {r.p_up for r in rows if r.component_name == "ml_model"} == {0.7}
     assert st.actions("platform") == {"executed": 1}
+
+
+def test_an_unconfirmed_fill_is_captured_as_not_executed(monkeypatch):
+    se = _engine(monkeypatch)
+
+    async def size(*a, **k):
+        return 1.0
+
+    async def place(*a, **k):
+        return False
+
+    monkeypatch.setattr(se, "_assess_risk_and_size", size)
+    monkeypatch.setattr(se, "_place_order_and_notify", place)
+    out = asyncio.run(se._execute_and_capture(_State(), "XAUUSD", _payload(), data={"close": 2001.0}))
+    assert out == "failed:order_not_confirmed"
+    from ai.learning.decision_capture import get_capture_store
+
+    assert get_capture_store().actions("platform") == {"failed:order_not_confirmed": 1}
 
 
 def test_refusals_are_captured_too(monkeypatch):
@@ -99,7 +120,10 @@ def test_capture_failure_cannot_change_trading(monkeypatch):
         return 1.0
 
     async def place(*a, **k):
+        # _place_order_and_notify returns True only for a broker-confirmed, measured fill;
+        # a double that returns nothing reads as an unconfirmed order (failed:order_not_confirmed).
         placed.append(a)
+        return True
 
     def boom(*a, **k):
         raise RuntimeError("disk full")

@@ -23,9 +23,32 @@ import pytest
 # ── Fixtures: mock config_store ─────────────────────────────────────────────
 
 
+def _snapshot_modules(*prefixes: str) -> dict:
+    """The sys.modules entries a fixture is about to replace, so teardown can put them back.
+
+    Deleting a real module on teardown, instead of restoring it, leaves every module that
+    imported it holding the old object while the next import creates a new one. That split
+    made `api.state_store` write through the real ConfigStore while the `safe_platform_store`
+    fixture had patched the fresh instance, so tests later in the same shard failed with
+    "staging write failed" depending on test order.
+    """
+    return {name: mod for name, mod in sys.modules.items() if name.startswith(prefixes)}
+
+
+def _restore_modules(saved: dict, *prefixes: str) -> None:
+    for name in [n for n in sys.modules if n.startswith(prefixes)]:
+        if name not in saved:
+            del sys.modules[name]
+    sys.modules.update(saved)
+
+
 @pytest.fixture()
 def mock_config_store():
     """A mock ConfigStore that behaves like the real one without Redis/DB."""
+    yield from _fake_config_store()
+
+
+def _fake_config_store():
     store = types.ModuleType("core.config_store")
 
     class _Store:
@@ -45,15 +68,16 @@ def mock_config_store():
 
     instance = _Store()
     store.config_store = instance
+    saved = _snapshot_modules("core.config_store")
     sys.modules["core.config_store"] = store
     yield instance
-    if "core.config_store" in sys.modules:
-        del sys.modules["core.config_store"]
+    _restore_modules(saved, "core.config_store")
 
 
 @pytest.fixture()
 def mock_devices_package():
     """Mock the devices package and its submodules for OperationLedger tests."""
+    saved = _snapshot_modules("devices", "persistence")
     devices = types.ModuleType("devices")
     devices.__path__ = []  # mark as package
     sys.modules["devices"] = devices
@@ -150,9 +174,7 @@ def mock_devices_package():
 
     yield devices
 
-    for name in list(sys.modules):
-        if name.startswith("devices") or name.startswith("persistence"):
-            del sys.modules[name]
+    _restore_modules(saved, "devices", "persistence")
 
 
 def _load_module(name: str, path: str):
@@ -508,3 +530,16 @@ class TestOperationLedgerDurability:
         record_end = source.index("def ", record_start + 10)
         record_body = source[record_start:record_end]
         assert "_persist()" in record_body, "record() must call _persist()"
+
+
+def test_the_module_fixtures_put_the_real_modules_back():
+    """A later test must see the same core.config_store and devices objects as an earlier one."""
+    import core.config_store as real_config_store
+
+    before = sys.modules["core.config_store"]
+    gen = _fake_config_store()
+    next(gen)
+    assert sys.modules["core.config_store"] is not before
+    with pytest.raises(StopIteration):
+        next(gen)
+    assert sys.modules["core.config_store"] is before is real_config_store
