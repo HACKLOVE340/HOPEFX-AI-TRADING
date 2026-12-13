@@ -32,7 +32,6 @@
   "tests/unit/test_advanced_ai_is_superseded.py": 1,
   "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
-  "tests/unit/test_agent_network_agents_delegate_and_never_invent.py": 1,
   "tests/unit/test_agent_scaler_budget_recovery.py": 3,
   "tests/unit/test_ai_cache.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
@@ -70,7 +69,7 @@
   "tests/unit/test_bug_fixes_session3.py": 1,
   "tests/unit/test_cache_config.py": 4,
   "tests/unit/test_card_ui_events_are_audited_without_content.py": 1,
-  "tests/unit/test_celery_app_tasks.py": 3,
+  "tests/unit/test_celery_app_tasks.py": 2,
   "tests/unit/test_change_record_gate_injections.py": 1,
   "tests/unit/test_chaos.py": 12,
   "tests/unit/test_chart_analysis.py": 1,
@@ -478,14 +477,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 285,
+  "MOCK-ONLY": 287,
   "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 78,
   "RANGE-OK-5XX": 37,
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 690
+  "VACUOUS": 686
  },
  "findings": [
   {
@@ -523,15 +522,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_update_exception_does_not_raise(self, monkeypatch):",
    "test": "test_update_exception_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_agent_network_agents_delegate_and_never_invent.py",
-   "kind": "VACUOUS",
-   "line": 298,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_the_new_watchers_survive_a_run_with_no_live_services():",
-   "test": "test_the_new_watchers_survive_a_run_with_no_live_services"
   },
   {
    "extra": {},
@@ -820,33 +810,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_symbol_missing_from_prices_skipped(self):",
    "test": "test_symbol_missing_from_prices_skipped"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_celery_app_tasks.py",
-   "kind": "VACUOUS",
-   "line": 437,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_register_celery_health_is_a_no_op_without_celery(monkeypatch) -> None:",
-   "test": "test_register_celery_health_is_a_no_op_without_celery"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_celery_app_tasks.py",
-   "kind": "VACUOUS",
-   "line": 471,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_register_celery_health_survives_redis_errors(monkeypatch) -> None:",
-   "test": "test_register_celery_health_survives_redis_errors"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_celery_app_tasks.py",
-   "kind": "VACUOUS",
-   "line": 552,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_without_celery_the_health_registration_does_nothing(without_celery) -> None:",
-   "test": "test_without_celery_the_health_registration_does_nothing"
   },
   {
    "extra": {},
@@ -8509,6 +8472,28 @@
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "self.mock_redis.close.assert_called_once()",
    "test": "test_close"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/unit/test_celery_app_tasks.py",
+   "kind": "MOCK-ONLY",
+   "line": 437,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "assert redis.calls == []",
+   "test": "test_register_celery_health_is_a_no_op_without_celery"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/unit/test_celery_app_tasks.py",
+   "kind": "MOCK-ONLY",
+   "line": 561,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "assert redis.calls == []",
+   "test": "test_without_celery_the_health_registration_does_nothing"
   },
   {
    "extra": {
