@@ -23,11 +23,11 @@
 | G13. Monitoring/operational handoff | Alerts for stale data, readiness, provider/model errors, queue lag and rejected actions; owner/runbooks defined and alerts exercised. | **OPEN** | No monitoring/runtime drill. |
 | G14. Security/dependency triage | Review npm findings and backend security/release configuration; document remediations and residual exposure. | **OPEN** | npm reported 20 audit findings (2 low, 18 moderate); triage not completed. |
 
-## Model cost rule (2026-12-12, proposed ADRs 0075 and 0076)
+## Model cost rule (2026-12-12; ADRs 0075 and 0076 accepted 2026-12-13 by ADR 0077; ADR 0078 proposed)
 
 Gate M and Gate D charge every trade at least the cost the paper broker measured: **4.1 bps** per trade, fill against mid (`ml/saved_models/paper_evidence.json`, read through `ml/trade_costs.py`). That figure comes from the paper simulator's slippage model, not a real venue; real fills may cost more.
 
-Both gates also always compute and print the model's result at a **6 bps stress cost** (`ml.trade_costs.STRESS_COST_BPS`). The stress figure never changes a gate's verdict. **Before a model is considered for live trading it must also stay profitable at 6 bps.** This rule is recorded here only; it is not wired into any live-trading control, and live trading stays disabled.
+Both gates also always compute and print the model's result at a **6 bps stress cost** (`ml.trade_costs.STRESS_COST_BPS`). The stress figure never changes a gate's verdict. **Before a model trades live it must also stay profitable at 6 bps.** Since 2026-12-13 this is enforced in code (proposed ADR 0078): `api.trading._check_live_deployment_gates` runs `ml.verify_model.live_cost_stress_failures()` on every real-broker order and refuses with 503 when the active model's realised ledger loses money at 6 bps, or when that cannot be measured. Gate D's own verdict is unchanged. This only adds a refusal; live trading stays disabled until the owner turns it on after every gate.
 
 ## Release rule
 

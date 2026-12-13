@@ -17,12 +17,12 @@
 #
 #   AB_COST_BPS     default: the MEASURED cost in ml/saved_models/paper_evidence.json
 #                   (summary.measured_cost_bps_per_trade, 4.1 bps on 2026-11-18).
-#                   An override may only RAISE it (proposed ADR 0075).
+#                   An override may only RAISE it (ADR 0075, accepted by 0077).
 #
 # The A/B trains an XGBoost with a fixed random_state on a committed CSV, so the
 # result is deterministic.
 #
-# ── The edge requirement (proposed ADR 0075, 2026-12-12) ────────────────────
+# ── The edge requirement (ADR 0075, accepted by 0077, 2026-12-12) ────────────────────
 # On top of the ADR 0058 verdict below, and never instead of it, a pass needs a
 # real edge, recomputed from the per-bar OOS series the A/B records:
 #   * accuracy above ALWAYS-UP, ALWAYS-DOWN and the trend rule, each with the 95%
@@ -69,7 +69,7 @@
 # economics are also COSTLESS: no spread is charged, so beating the baseline on
 # Sharpe here does not mean the strategy makes money. The 2.5 bps ledger behind
 # Gate D says the same model loses. Owner decision OD-05 made it charge
-# 2.5 bps; proposed ADR 0075 charges the measured 4.1 bps and adds the edge
+# 2.5 bps; ADR 0075, accepted by 0077 charges the measured 4.1 bps and adds the edge
 # requirement above, which closes this limitation once the owner accepts it.
 #
 # — economics carries the verdict only when it wins on BOTH measures, so a
@@ -274,7 +274,7 @@ def _luck_check(
     return out
 
 
-# ── The edge requirement (proposed ADR 0075, 2026-12-12) ────────────────────
+# ── The edge requirement (ADR 0075, accepted by 0077, 2026-12-12) ────────────────────
 # Everything above is the regression guard ADR 0058 defined. It could pass a
 # model that knows nothing: the accuracy clause compared the ML only with the
 # trend rule at a 0.0 floor, never with always-predict-the-majority, and never
@@ -599,7 +599,7 @@ def main() -> int:
         return _skip(f"ML deps unavailable ({exc})")
 
     # The cost charged per trade is the one the paper broker MEASURED (fill
-    # against mid), not the configured 2.5 bps (proposed ADR 0075). AB_COST_BPS
+    # against mid), not the configured 2.5 bps (ADR 0075, accepted by 0077). AB_COST_BPS
     # may only raise it. This is also what ml.ab_baseline charges, so PSR, the
     # trial ledger and the edge check all read the same costed returns.
     cost_bps, cost_problem = _resolve_cost_bps(os.getenv("AB_COST_BPS", ""), _measured_cost_bps())

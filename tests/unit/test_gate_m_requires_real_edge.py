@@ -1,7 +1,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Gate M must fail a model that has no real edge (proposed ADR 0075).
+"""Gate M must fail a model that has no real edge (ADR 0075, accepted by 0077).
 
 ## What was wrong
 

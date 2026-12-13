@@ -338,7 +338,7 @@ def validate_trade_evidence(
         return False, "trade evidence requires a finite annualization_factor", {"n_trades": n}
     if factor != 10:
         return False, "trade evidence annualization_factor must equal the gate's fixed factor 10", {"n_trades": n}
-    # The gate charges at least the MEASURED cost (proposed ADR 0076, owner
+    # The gate charges at least the MEASURED cost (ADR 0076, accepted by 0077, owner
     # decision 2026-12-12). A ledger whose mean recorded cost is below the paper
     # broker's measured cost per trade is topped up by the difference on every
     # row, so the verdict is judged at the measured cost whatever cost the ledger
@@ -601,6 +601,56 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
     return failures
 
 
+def live_cost_stress_failures(
+    *,
+    evidence_path: Path | None = None,
+    artifact_sha256: str | None = None,
+    expected_horizon: int | None = None,
+) -> list[str]:
+    """Hard pre-live check: the active model must stay profitable at the stress cost.
+
+    Proposed ADR 0077 (owner request 2026-12-13, "put that rule into the code").
+    Gate D's verdict is unchanged: it judges at the measured cost and only
+    REPORTS the 6 bps stress. This check is the separate rule that a model must
+    also make money at ``STRESS_COST_BPS`` before a live order is accepted. It is
+    called by ``api.trading._check_live_deployment_gates`` on every real-broker
+    order, after ``verify()``.
+
+    It reads the same artifact-bound, realised trade ledger ``verify()`` reads.
+    Anything it cannot measure is a refusal, never a pass: no registry, no
+    ledger, a reconstruction instead of realised fills, a ledger that does not
+    reconcile, or no measured cost. Returns refusals; empty means it passed.
+    """
+    from ml.trade_costs import STRESS_COST_BPS
+
+    if evidence_path is None or artifact_sha256 is None:
+        try:
+            reg = json.loads(_REGISTRY.read_text())
+            entry = reg["versions"][reg["active_version"]]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return [f"{STRESS_COST_BPS:.0f} bps cost stress unmeasured — active model unreadable from registry: {exc}"]
+        if artifact_sha256 is None:
+            artifact_sha256 = str(entry.get("sha256", ""))
+        if expected_horizon is None:
+            expected_horizon = entry.get("horizon")
+        if evidence_path is None:
+            served = _SYMLINK.resolve() if _SYMLINK.is_symlink() and _SYMLINK.exists() else None
+            meta_path = _sidecar_for(served) if served is not None else _META
+            evidence_path = meta_path.parent / "trade_evidence.json"
+
+    _ok, reason, metrics = validate_trade_evidence(evidence_path, artifact_sha256, expected_horizon=expected_horizon)
+    if "stress_profitable" not in metrics:
+        return [f"{STRESS_COST_BPS:.0f} bps cost stress unmeasured — {reason}"]
+    if metrics["stress_profitable"] is not True:
+        return [
+            f"the active model loses money at the {metrics['stress_cost_bps']:.2f} bps stress cost "
+            f"(mean net {metrics['stress_mean_net_return']:+.6f} per trade, Sharpe "
+            f"{metrics['stress_sharpe']:.4f}); a model must stay profitable at "
+            f"{metrics['stress_cost_bps']:.2f} bps before it trades live"
+        ]
+    return []
+
+
 def _cost_line(entry: dict) -> str:
     """Gate D's Sharpe at the measured cost and at the stress cost, always printed."""
     evidence = _TRADE_EVIDENCE
@@ -615,7 +665,7 @@ def _cost_line(entry: dict) -> str:
         "gate needs 1.0) | "
         f"stress at {metrics['stress_cost_bps']:.2f} bps: Sharpe {metrics['stress_sharpe']:.4f}, "
         f"mean net {metrics['stress_mean_net_return']:+.6f} "
-        f"({'profitable' if metrics['stress_profitable'] else 'NOT profitable'}; reported, not gated)"
+        f"({'profitable' if metrics['stress_profitable'] else 'NOT profitable'}; not gated here, required before live orders)"
     )
 
 

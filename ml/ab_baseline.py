@@ -325,7 +325,7 @@ def run_ab(
         # The per-bar OOS window, so Gate M recomputes its edge check (accuracy
         # against every simple baseline with a paired block bootstrap, AUC, and
         # costed economics) from the data instead of trusting a summary
-        # (proposed ADR 0075). Forward returns are GROSS: the gate charges its
+        # (ADR 0075, accepted by 0077). Forward returns are GROSS: the gate charges its
         # own measured cost. Aligned row for row with ``ml.trade_returns``.
         "oos_series": {
             "y": [int(v) for v in y_oos_arr],

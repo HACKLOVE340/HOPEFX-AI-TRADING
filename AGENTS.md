@@ -330,7 +330,7 @@ CI skips `e2e` and `slow` markers automatically (`-m "not slow and not e2e"`).
 | Gate J | `scripts/ci/gate_j_circular_imports.py` | No module-level circular imports in guarded packages |
 | Gate K | `scripts/ci/gate_k_requirements_consistency.py` | Lock file covers all direct deps; no CI version downgrades |
 | Gate L | `scripts/ci/gate_l_safety_invariants.py` | Safety-critical env defaults stay safe (`BROKER_TYPE`, `FEATURE_LIVE_TRADING`, `DRIFT_BLOCK`, `STALE_MODEL_BLOCK`, `WS_AUTH_REQUIRED`, `REDIS_FORCE_TLS`) |
-| Gate M | `scripts/ci/gate_m_ml_edge.py` | ML still beats the rule baseline on the leakage-safe OOS split, and (proposed ADR 0075) beats always-up, always-down and the rule beyond noise and makes money after the measured 4.1 bps cost |
+| Gate M | `scripts/ci/gate_m_ml_edge.py` | ML still beats the rule baseline on the leakage-safe OOS split, and (ADR 0075, accepted by 0077) beats always-up, always-down and the rule beyond noise and makes money after the measured 4.1 bps cost |
 
 | Broken imports | `scripts/ci/gate_broken_imports.py` | No `from x import Y` where `Y` is undefined in `x` |
 

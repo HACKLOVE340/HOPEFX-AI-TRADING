@@ -4,7 +4,7 @@
 """The trade cost the model gates charge, from the one place it was measured.
 
 Gate M (``scripts/ci/gate_m_ml_edge.py``) and Gate D (``ml/verify_model.py``)
-both charge this cost (proposed ADRs 0075 and 0076, owner decision 2026-12-12). It is the
+both charge this cost (ADRs 0075 and 0076, accepted by 0077, owner decision 2026-12-12). It is the
 mean per-trade cost the paper broker measured on its own closed trades, fill
 against mid (``ml/saved_models/paper_evidence.json``,
 ``summary.measured_cost_bps_per_trade``; 4.106 bps over 82 trades, recorded
