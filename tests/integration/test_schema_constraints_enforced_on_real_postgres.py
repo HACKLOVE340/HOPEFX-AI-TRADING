@@ -167,6 +167,9 @@ EXPECTED_GUARD_NAMES: frozenset[str] = frozenset(
         "uq_lifecycle_component",
         "uq_recon_period_provider",
         "uq_tax_report_period_jurisdiction",
+        # One record per broker fill the books could not reconcile (alembic a6d7e8f9c001): the
+        # pre-trade gate counts these rows, so a duplicate (account_id, order_ref) would double-count.
+        "uq_unreconciled_fill_account_order",
         "uq_wallet_txn_user_reference",
         "uq_watchlist_user_symbol",
     }
