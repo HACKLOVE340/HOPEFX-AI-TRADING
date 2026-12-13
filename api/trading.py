@@ -517,9 +517,10 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
     Block production order execution unless the AuthorityGate permits it.
 
     Placing an order is a RESTRICTED-level action (production financial
-    operation). The AuthorityGate requires an explicit approval token
-    issued by a superadmin, the token's operator must match the caller,
-    and 2FA must be verified server-side.
+    operation). It needs a server-verified second factor, then a single-use,
+    unexpired approval token, issued by a different account for exactly this
+    order (symbol, side, quantity) and for this caller, taken atomically from
+    the approval store (``ai/authority/order_approval.py``).
 
     Paper broker orders are exempt — they are not production financial
     actions. This exemption is deliberate: paper trading is a simulation
@@ -533,22 +534,14 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
     if broker_type == "paper" and not force_live:
         return  # paper orders are simulations, not production financial actions
 
-    from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError
+    from ai.authority.ladder import AuthorityError
+    from ai.authority.order_approval import authorize_live_order
 
-    gate = AuthorityGate(
-        max_level=AuthorityLevel.RESTRICTED,
-        operator_id=user.sub,
-        require_2fa=True,
-    )
-
-    # The approval token must be supplied by the caller (superadmin-issued).
-    # In a production deployment, this would come from a prior
-    # /api/nucleus/authority/approval call or a signed request header.
-    approval_token = getattr(order, "approval_token", None) or ""
     # Live money needs a PROVED second factor (owner decision 2026-12-06, Greptile P2 on PR 420).
     # `factor_policy_satisfied` is True for an account that never enrolled TOTP, which let a
     # stolen password satisfy this gate; here the raw claim is read instead. Paper orders returned
-    # above, so they are unaffected. A missing claim reads as not proved (fail closed).
+    # above, so they are unaffected. A missing claim reads as not proved (fail closed). Checked
+    # before the token is touched, so a session without a proved factor does not spend it.
     _2fa_verified = bool(getattr(user, "two_factor_verified", False))
     if not _2fa_verified:
         raise HTTPException(
@@ -559,18 +552,40 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
             ),
         )
 
+    # The approval (2026-12-13). This used to build a fresh AuthorityGate here, whose
+    # token table was always empty, so no token could ever pass, and the action it
+    # checked named only the symbol. Now the token is taken atomically out of the same
+    # store /api/nucleus/authority/approval writes, and must name this exact order
+    # (symbol, side, quantity), this account as the placer, a DIFFERENT account as the
+    # approver, the restricted level and an unexpired time (ai/authority/order_approval.py).
+    # A refused token is already spent. The token itself is never logged or echoed.
+    approval_token = getattr(order, "approval_token", None) or ""
     try:
-        gate.check(
-            AuthorityLevel.RESTRICTED,
-            action=f"place_order:{getattr(order, 'symbol', 'unknown')}",
-            approval_token=approval_token or None,
-            _2fa_verified=_2fa_verified,
+        authorize_live_order(
+            approval_token,
+            placer_id=str(getattr(user, "sub", "") or ""),
+            symbol=getattr(order, "symbol", None),
+            side=getattr(order, "side", None),
+            quantity=getattr(order, "quantity", None),
+            consume=lambda token: _consume_order_approval(token, user),
         )
     except AuthorityError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Authority ladder refusal: {exc}",
         ) from exc
+
+
+def _consume_order_approval(token: str, user: Any) -> dict | None:
+    """Take one approval out of the shared approval store, atomically (single use).
+
+    The store and its getdel are ``api.nucleus._consume_approval``'s, the same
+    path ``/authority/execute`` spends tokens through, so a token cannot be spent
+    once there and again here.
+    """
+    from api.nucleus import _consume_approval
+
+    return _consume_approval(token, user)
 
 
 # ---------------------------------------------------------------------------
@@ -673,6 +688,10 @@ class OrderRequest(BaseModel):
     take_profit: float | None = Field(None, gt=0, description="Take-profit price (optional)")
     trailing_distance: float | None = Field(None, gt=0, description="Trailing stop distance in price units")
     comment: str | None = Field(None, max_length=128)
+    # A live order's approval from a second person (ai/authority/order_approval.py).
+    # Excluded from model_dump and repr, so it never reaches the decision ledger, the
+    # idempotency record or a log line. Paper orders ignore it.
+    approval_token: str | None = Field(None, max_length=256, exclude=True, repr=False)
 
     @field_validator("symbol")
     @classmethod
@@ -818,6 +837,9 @@ class OHLCVBar(BaseModel):
     volume: float
     source: str | None = None
     historical_only: bool = False
+    # True when the bar is known or suspected not to be a venue print (a tick-built
+    # bar that took a synthetic or unproven tick). None when the source says nothing.
+    is_synthetic: bool | None = None
 
 
 # ---------------------------------------------------------------------------

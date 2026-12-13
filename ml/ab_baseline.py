@@ -360,7 +360,21 @@ def _synthetic_ohlcv(n: int = 1500, seed: int = 7) -> pd.DataFrame:
     )
 
 
-def _load_csv(path: str) -> pd.DataFrame:
+def _load_csv(path: str, *, include_synthetic: bool | None = None) -> pd.DataFrame:
+    """The A/B's bars: synthetic bars dropped unless asked for (2026-12-13).
+
+    A flat bar (open == high == low == close) or a row the file tags
+    ``is_synthetic`` is not a market print (``core.bar_provenance``); Gate M used
+    to score on 813 of them in the frozen gold file. ``include_synthetic`` (or
+    ``AB_INCLUDE_SYNTHETIC=1``) keeps them, to reproduce a figure recorded before
+    this default. The count dropped is logged.
+    """
+    import os
+
+    from core.bar_provenance import drop_synthetic_bars
+
+    if include_synthetic is None:
+        include_synthetic = os.getenv("AB_INCLUDE_SYNTHETIC", "").strip().lower() in ("1", "true", "yes")
     df = pd.read_csv(path)
     cols = {c.lower(): c for c in df.columns}
     ts = cols.get("timestamp") or cols.get("date") or cols.get("time")
@@ -369,6 +383,15 @@ def _load_csv(path: str) -> pd.DataFrame:
         df.index = dt.dt.tz_localize(None)
         df = df.drop(columns=[ts])
     df.columns = [c.lower() for c in df.columns]
+    if not include_synthetic:
+        df, counts = drop_synthetic_bars(df)
+        if counts:
+            logger.info(
+                "A/B data: dropped %d synthetic bar(s) from %s (%s); AB_INCLUDE_SYNTHETIC=1 keeps them",
+                sum(counts.values()),
+                path,
+                ", ".join(f"{k}={v}" for k, v in sorted(counts.items())),
+            )
     return df[["open", "high", "low", "close", "volume"]].dropna()
 
 

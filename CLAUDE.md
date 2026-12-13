@@ -1474,6 +1474,10 @@ is always empty); and tokens issued through `/authority/approval` live in a stor
 why no test saw it. Owner decision 2026-12-06: record it and wire it at the live milestone; nothing
 changed here. MASTER_OUTSTANDING §A31.
 
+**Update 2026-12-13:** the gate is now wired, and stricter than "a token": see "A live order needs a second
+person's single-use approval for that exact order — 2026-12-13" at the end of this file. Live orders are still
+refused in practice, because nothing issues the two-person token yet.
+
 
 ## The market-data WebSocket needs a token like the REST routes beside it — 2026-12-06
 
@@ -2039,3 +2043,53 @@ Not done: `/api/news/geopolitical/events` still serves the static baseline for d
 included; the frontend's `GeopoliticalPanel` does not read `data_available`, and `chart-api.ts` still types `risk_score` /
 `global_risk_score` as `number` (by reading, not run: the panel shows HOLD, an "UNKNOWN" badge and a `—` gauge
 label for a `null` score, and does not crash). No live World Monitor, GDELT, ACLED or ReliefWeb run.
+
+
+## Rows are tagged real or synthetic; training and Gate M drop the synthetic ones by default — 2026-12-13
+
+The old 0.5734 accuracy was partly leakage from bars no market printed (flat gap fills). Until now no row
+carried its own tag. `core/bar_provenance.py` is the one rule: a row is synthetic when its writer says so,
+when it carries an `is_synthetic` that is not a real boolean (fail closed), or when it is a flat bar
+(open == high == low == close). False means "not known to be synthetic"; a CSV cannot prove more.
+
+* **Writers.** `data_feed/redis_tick_writer.build_tick_payload` / `RedisTickWriter.write` stamp the five
+  provenance fields `data_layer.types.provenance_from_record` reads back; no boolean flag is stored synthetic /
+  `provenance_unknown`. `data_feed/multi_source_feed` (yfinance, Alpha Vantage, Twelve Data) says
+  `is_synthetic=False`. `cache/market_data_cache.cache_tick` / `cache_ticks` tag every cached tick (`TickData`
+  gained optional provenance fields). `data_layer/aggregator/ohlcv_builder.py` marks its own gap-fill bars
+  `is_synthetic=True`, and `data_layer/tick_bars.py` serves `is_synthetic` per bar (any synthetic or unproven
+  tick in the bar, a gap fill, or an unreadable span), also on `OHLCVBar` in `/api/trading/ohlcv`.
+* **Readers.** `ml.cached_series.load_cached_daily` now drops synthetic bars by default (`exclude_flat=True`
+  was opt-in); `ml.train_advanced.fetch_gold_ohlcv` drops them after the plausibility gate
+  (`exclude_synthetic=False` keeps them); `ml/ab_baseline._load_csv` (Gate M) drops them unless
+  `AB_INCLUDE_SYNTHETIC=1`. `scripts/measure_symbol_data.py` and `scripts/predict_offline.py` pass
+  `exclude_flat=False` on purpose (raw measurement, offline prediction).
+* **Effect.** XAUUSD frozen file: 813 of 6,571 bars dropped by default, 63 of them in the 2020+ clean window.
+  Gate M's next run scores on fewer bars, so its numbers will move; it was not re-run here (no sklearn/xgboost).
+  `scripts/measure_component_skill.py --check` still passes; the gold ledger was not re-measured.
+* Evidence: `tests/unit/test_rows_are_tagged_real_or_synthetic.py` (13; 7 failed on the old writers, the other 6
+  test the new rule itself). Not covered: `data_layer/cache/redis_store.py`, the replay engine and the
+  standalone `local_price_feed.py` were not changed; other bar CSV exporters were not audited.
+
+## A live order needs a second person's single-use approval for that exact order — 2026-12-13
+
+Measured before: `api/trading.py::_check_authority_ladder` built a fresh `AuthorityGate` whose token table was
+empty, so a token genuinely issued by `POST /api/nucleus/authority/approval` was refused, and `OrderRequest` had no
+field for one. Not a bypass: every live order was refused. Wired naively it would have been weak: the action named
+the symbol only (one token passes any size or side), and a token records no approver (self-approval, against
+directive 16).
+
+Now `ai/authority/order_approval.py::authorize_live_order` takes the token atomically out of the same store
+`/authority/execute` uses (`api.nucleus._consume_approval`, via `_consume_order_approval`) and refuses unless the
+record is `restricted`, its action is exactly `place_order:<SYMBOL>:<side>:<quantity>`, its operator is the placer,
+its `approver_id` is a different account, and it has not expired. A refused token is already spent. The proved
+second factor is checked first, so an unproved session does not spend a token. `OrderRequest.approval_token` is
+excluded from `model_dump` and `repr`. Paper orders are unchanged.
+
+**Still refused in practice:** `/authority/approval` binds the token to the issuer and writes no `approver_id`, so
+no token it issues can pass. A two-person issuance route (a superadmin approving a named trader's exact order) is
+the owner's decision and is not built. GraphQL `placeOrder` and the hedge route carry no token, so live orders there
+stay refused. The engine, SmartRouter and copy-trading paths use their own approval tokens and were not changed.
+Evidence: `tests/unit/test_live_order_needs_a_second_persons_single_use_approval.py` (27 pass here; the 4 route tests
+need FastAPI, which is not installed in this session, and were not run).
+
