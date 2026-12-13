@@ -43,8 +43,6 @@ def test_the_probe_no_longer_swallows_the_candidate_error():
     from security.code_analyzer import scan_codebase
 
     hits = [
-        f
-        for f in scan_codebase()
-        if f.file == "scripts/correction_register.py" and f.category == "swallowed_exception"
+        f for f in scan_codebase() if f.file == "scripts/correction_register.py" and f.category == "swallowed_exception"
     ]
     assert not hits, hits
