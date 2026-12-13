@@ -209,7 +209,7 @@
   "tests/unit/test_kill_switch_broker_cancel_resolution.py": 3,
   "tests/unit/test_kill_switch_env_and_flag_file.py": 2,
   "tests/unit/test_kill_switch_load.py": 5,
-  "tests/unit/test_kill_switch_redis_latch.py": 12,
+  "tests/unit/test_kill_switch_redis_latch.py": 3,
   "tests/unit/test_kill_switch_routes_say_when_they_failed.py": 1,
   "tests/unit/test_kill_switch_stops_the_ai.py": 4,
   "tests/unit/test_langfuse_observability.py": 1,
@@ -234,7 +234,6 @@
   "tests/unit/test_ml_ab_testing.py": 4,
   "tests/unit/test_ml_advanced_ai.py": 2,
   "tests/unit/test_ml_advanced_feature_engineer.py": 2,
-  "tests/unit/test_ml_continuous_learning.py": 8,
   "tests/unit/test_ml_drift_detector.py": 5,
   "tests/unit/test_ml_evaluation_reports.py": 2,
   "tests/unit/test_ml_explainability.py": 1,
@@ -464,7 +463,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 479
+  "VACUOUS": 462
  },
  "findings": [
   {
@@ -2262,91 +2261,10 @@
    "extra": {},
    "file": "tests/unit/test_kill_switch_redis_latch.py",
    "kind": "VACUOUS",
-   "line": 122,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_clear_redis_latch_no_redis_non_fatal(self, tmp_path):",
-   "test": "test_clear_redis_latch_no_redis_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 332,
+   "line": 337,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_write_k8s_configmap_skips_outside_pod(self, tmp_path):",
    "test": "test_write_k8s_configmap_skips_outside_pod"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 338,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_write_k8s_configmap_sync_path(self, tmp_path):",
-   "test": "test_write_k8s_configmap_sync_path"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 360,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_write_k8s_configmap_sync_exception_non_fatal(self, tmp_path):",
-   "test": "test_write_k8s_configmap_sync_exception_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 423,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_sentry_alert_called_on_activate(self, tmp_path):",
-   "test": "test_sentry_alert_called_on_activate"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 440,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_sentry_exception_non_fatal(self, tmp_path):",
-   "test": "test_sentry_exception_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 454,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_email_alert_exception_non_fatal(self, tmp_path):",
-   "test": "test_email_alert_exception_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 737,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_clear_state_oserror_non_fatal(self, tmp_path):",
-   "test": "test_clear_state_oserror_non_fatal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 854,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_write_k8s_configmap_async_patch_success"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "VACUOUS",
-   "line": 880,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_write_k8s_configmap_async_patch_exception"
   },
   {
    "extra": {},
@@ -2617,78 +2535,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_it_does_not_look_ahead(self, engineer):",
    "test": "test_it_does_not_look_ahead"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 225,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_it_is_json_serialisable(self):",
-   "test": "test_it_is_json_serialisable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 241,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_drifted_report_serialises(self):",
-   "test": "test_a_drifted_report_serialises"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 244,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_a_stable_report_serialises(self):",
-   "test": "test_a_stable_report_serialises"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 464,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_the_report_is_serialisable(self):",
-   "test": "test_the_report_is_serialisable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 487,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_removing_an_unknown_version_is_not_an_error(self):",
-   "test": "test_removing_an_unknown_version_is_not_an_error"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 577,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_recording_pnl_for_an_unknown_version_is_ignored(self):",
-   "test": "test_recording_pnl_for_an_unknown_version_is_ignored"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 712,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_the_history_is_json_serialisable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_continuous_learning.py",
-   "kind": "VACUOUS",
-   "line": 731,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_health_is_json_serialisable(self):",
-   "test": "test_health_is_json_serialisable"
   },
   {
    "extra": {},
