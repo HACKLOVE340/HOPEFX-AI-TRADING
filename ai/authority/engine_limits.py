@@ -10,7 +10,7 @@ refused.
 
 Directive 16 (``docs/ai/OWNER_DIRECTIVES.md``): owner self-approval does not apply
 to live trading, so the proposer cannot approve their own limits. The owner asked on
-2026-12-13 for a solo-owner rule instead (ADR 0075, accepted 2026-12-13): the pinned owner
+2026-12-13 for a solo-owner rule instead (ADR 0079, accepted 2026-12-13): the pinned owner
 account may approve its own limits with a fresh TOTP, marked ``self_approved``. That
 path exists only behind ``ai/authority/solo_owner.py``, which is off until the owner
 sets ``HOPEFX_SOLO_OWNER_APPROVALS=on``.

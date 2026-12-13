@@ -111,7 +111,7 @@ def check_order_approval_record(
         )
     if approver == placer:
         # Directive 16: no self-approval of live trading. The one exception is the
-        # solo-owner rule in ADR 0075 (accepted 2026-12-13): the pinned owner account, with the
+        # solo-owner rule in ADR 0079 (accepted 2026-12-13): the pinned owner account, with the
         # switch on, on an approval the ledger marked self_approved (fresh TOTP).
         # The switch and the pin are read again here, at spend time, so turning the
         # switch off also stops self-approvals already given.

@@ -1,8 +1,8 @@
-# 0075. A solo owner approves their own live orders, inside standing limits
+# 0079. A solo owner approves their own live orders, inside standing limits
 
 - Status: accepted
-- Numbering: 0075 on this branch, the next free number here. Draft PR 441 also adds a 0075 to 0078; when this
-  branch is rebased onto it, this record becomes 0079 and every reference to "ADR 0075 (solo owner)" moves with it.
+- Numbering: first drafted as 0075; renumbered 0079 on 2026-12-13 when the branch was rebased onto main, which
+  already holds 0075 to 0078 (the Gate M and Gate D cost records from PR 441). The owner accepted it as "0075".
 - Date: 2026-12-13
 - Decided by: **not yet accepted.** The owner, Hop, stated the direction on a voice call on 2026-12-13,
   relayed through the coordinating session. His words, as the server copied them:

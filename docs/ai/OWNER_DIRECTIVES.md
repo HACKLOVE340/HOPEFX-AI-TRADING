@@ -120,7 +120,7 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     TOTP, 24h time-lock, automated independent holdout re-run, weekly-review
     entry), weaker than two people, with the statistical gate unchanged; scans,
     red-team closure, interventions, HRI and the code quorum stay as decided.
-    *Narrowed 2026-12-13 ([ADR 0075](../decisions/0075-solo-owner-approves-own-live-orders-inside-standing-limits.md), accepted in [ADR 0076](../decisions/0076-owner-accepts-0075-solo-owner-approvals.md)):*
+    *Narrowed 2026-12-13 ([ADR 0079](../decisions/0079-solo-owner-approves-own-live-orders-inside-standing-limits.md), accepted in [ADR 0080](../decisions/0080-owner-accepts-0079-solo-owner-approvals.md)):*
     the owner, as the only owner and admin, may approve their own live order and their own standing limits for
     the engine, with a fresh TOTP, one exact order at a time, single-use, expiring, marked `self_approved`, and only
     inside the standing limits. It applies only to the one named owner account and only when

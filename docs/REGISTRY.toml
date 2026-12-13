@@ -7692,8 +7692,36 @@ state = "draft"
 note = "PROPOSED, not accepted: a live order is refused unless the active model stays profitable at the 6 bps stress cost (api/trading.py::_check_live_deployment_gates via ml.verify_model.live_cost_stress_failures). Built on the owner's 'Fix it'; acceptance pending."
 
 [[document]]
+path = "docs/decisions/0079-solo-owner-approves-own-live-orders-inside-standing-limits.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted by 0080 (2026-12-13; drafted as 0075): engine live orders need a per-strategy standing limit (default 0, fail closed); the pinned owner may self-approve one manual order with a fresh TOTP behind HOPEFX_SOLO_OWNER_APPROVALS, which is off."
+
+[[document]]
+path = "docs/decisions/0080-owner-accepts-0079-solo-owner-approvals.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-12-13 (drafted as 0076): the owner's voice approval of ADR 0079. Accepting it turns no switch on."
+
+[[document]]
 path = "docs/decisions/outcomes/0077.md"
 tier = "T2"
 subject = "0077"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0079.md"
+tier = "T2"
+subject = "0079"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0080.md"
+tier = "T2"
+subject = "0080"
 owner = "hacklove340"
 state = "draft"

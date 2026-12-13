@@ -15,7 +15,7 @@ his own manual orders inside the same limits. These tests pin:
 * switch off, or a paper broker, changes nothing;
 * limits need a second admin with a fresh TOTP; self-approval of limits or of a live
   order is refused unless the solo-owner switch is on AND the account is the pinned
-  owner (ADR 0075, proposed); the switch is re-read when a self-approval is spent;
+  owner (ADR 0079, proposed); the switch is re-read when a self-approval is spent;
 * every engine path that sends a live order checks the limits before its broker call,
   after its kill-switch and risk checks;
 * a manual live order must fit the limits under ``manual``, checked before the

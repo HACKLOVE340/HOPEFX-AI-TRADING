@@ -259,7 +259,7 @@ class DurableLiveOrderApprovalStore:
     def approve(
         self, request_id: str, *, approver: str, ttl_seconds: float, note: str = "", self_approved: bool = False
     ) -> dict[str, Any]:
-        """Approve one request. *self_approved* is the policy's solo-owner decision (ADR 0075, proposed).
+        """Approve one request. *self_approved* is the policy's solo-owner decision (ADR 0079, proposed).
 
         Without it the requester can never approve their own request; with it the
         event is marked ``self_approved`` so the record, the spend and any review can
