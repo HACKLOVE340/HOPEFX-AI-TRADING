@@ -2083,16 +2083,16 @@ carried its own tag. `utils/bar_provenance.py` is the one rule (re-exported as `
 when it carries an `is_synthetic` that is not a real boolean (fail closed), or when it is a flat bar
 (open == high == low == close). False means "not known to be synthetic"; a CSV cannot prove more.
 
-* **Writers.** `data_feed/redis_tick_writer.build_tick_payload` / `RedisTickWriter.write` stamp the five
+* **Writers.** `data_feed/redis_tick_writer.py::build_tick_payload` / `RedisTickWriter.write` stamp the five
   provenance fields `data_layer.types.provenance_from_record` reads back; no boolean flag is stored synthetic /
   `provenance_unknown`. `data_feed/multi_source_feed` (yfinance, Alpha Vantage, Twelve Data) says
-  `is_synthetic=False`. `cache/market_data_cache.cache_tick` / `cache_ticks` tag every cached tick (`TickData`
+  `is_synthetic=False`. `cache/market_data_cache.py::cache_tick` / `cache_ticks` tag every cached tick (`TickData`
   gained optional provenance fields). `data_layer/aggregator/ohlcv_builder.py` marks its own gap-fill bars
   `is_synthetic=True`, and `data_layer/tick_bars.py` serves `is_synthetic` per bar (any synthetic or unproven
   tick in the bar, a gap fill, or an unreadable span), also on `OHLCVBar` in `/api/trading/ohlcv`.
 * **Readers.** `ml.cached_series.load_cached_daily` now drops synthetic bars by default (`exclude_flat=True`
   was opt-in); `ml.train_advanced.fetch_gold_ohlcv` drops them after the plausibility gate
-  (`exclude_synthetic=False` keeps them); `ml/ab_baseline._load_csv` (Gate M) drops them unless
+  (`exclude_synthetic=False` keeps them); `ml/ab_baseline.py::_load_csv` (Gate M) drops them unless
   `AB_INCLUDE_SYNTHETIC=1`. `scripts/measure_symbol_data.py` and `scripts/predict_offline.py` pass
   `exclude_flat=False` on purpose (raw measurement, offline prediction).
 * **Effect.** XAUUSD frozen file: 813 of 6,571 bars dropped by default, 63 of them in the 2020+ clean window.
