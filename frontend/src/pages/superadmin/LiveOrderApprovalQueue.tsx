@@ -69,24 +69,24 @@ function Decision({ request, onDone }: { request: LiveApprovalRequest; onDone: (
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-      <label htmlFor={`${uid}-code`}>TOTP code (read it now)</label>
+      <label id={`${uid}-code-label`} htmlFor={`${uid}-code`}>TOTP code (read it now)</label>
       <input
-        id={`${uid}-code`}
+        id={`${uid}-code`} aria-labelledby={`${uid}-code-label`}
         inputMode="numeric"
         autoComplete="one-time-code"
         value={code}
         onChange={(e) => setCode(e.target.value)}
         maxLength={8}
       />
-      <label htmlFor={`${uid}-note`}>Note (required to reject)</label>
-      <input id={`${uid}-note`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+      <label id={`${uid}-note-label`} htmlFor={`${uid}-note`}>Note (required to reject)</label>
+      <input id={`${uid}-note`} aria-labelledby={`${uid}-note-label`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
       <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
         <button
           type="button"
           style={buttonStyle}
           disabled={busy || code.trim().length < 6}
           onClick={() => void approve()}
-          aria-label={`Approve ${request.side} ${request.quantity} ${request.symbol} for ${request.requested_by}`}
+          aria-label={`Approve this exact order: ${request.side} ${request.quantity} ${request.symbol} for ${request.requested_by}`}
         >
           Approve this exact order
         </button>

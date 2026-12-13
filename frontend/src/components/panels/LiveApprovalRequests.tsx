@@ -76,15 +76,15 @@ export const LiveApprovalRequests: React.FC<{ symbol: string }> = ({ symbol }) =
         same order on the ticket within 15 minutes and the approval is used once.
       </p>
       <form onSubmit={(e) => void submit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        <label htmlFor={`${uid}-side`}>Side for {symbol}</label>
-        <select id={`${uid}-side`} value={side} onChange={(e) => setSide(e.target.value === 'sell' ? 'sell' : 'buy')}>
+        <label id={`${uid}-side-label`} htmlFor={`${uid}-side`}>Side for {symbol}</label>
+        <select id={`${uid}-side`} aria-labelledby={`${uid}-side-label`} value={side} onChange={(e) => setSide(e.target.value === 'sell' ? 'sell' : 'buy')}>
           <option value="buy">Buy</option>
           <option value="sell">Sell</option>
         </select>
-        <label htmlFor={`${uid}-qty`}>Quantity</label>
-        <input id={`${uid}-qty`} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
-        <label htmlFor={`${uid}-reason`}>Reason</label>
-        <input id={`${uid}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+        <label id={`${uid}-qty-label`} htmlFor={`${uid}-qty`}>Quantity</label>
+        <input id={`${uid}-qty`} aria-labelledby={`${uid}-qty-label`} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+        <label id={`${uid}-reason-label`} htmlFor={`${uid}-reason`}>Reason</label>
+        <input id={`${uid}-reason`} aria-labelledby={`${uid}-reason-label`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
         <button type="submit" disabled={busy}>Ask for approval</button>
       </form>
       {error && <ErrorBanner message={error} />}
