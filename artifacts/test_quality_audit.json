@@ -73,7 +73,6 @@
   "tests/unit/test_broker_order_state_and_serialisation.py": 3,
   "tests/unit/test_broker_sdk_guards.py": 1,
   "tests/unit/test_brokers_base.py": 2,
-  "tests/unit/test_brokers_base_retry.py": 2,
   "tests/unit/test_brokers_connectors_full.py": 2,
   "tests/unit/test_brokers_data_missing.py": 1,
   "tests/unit/test_brokers_manager_full.py": 7,
@@ -500,7 +499,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 735
+  "VACUOUS": 733
  },
  "findings": [
   {
@@ -1042,24 +1041,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_tokens_replenish_over_time"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_brokers_base_retry.py",
-   "kind": "VACUOUS",
-   "line": 148,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_acquire_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_brokers_base_retry.py",
-   "kind": "VACUOUS",
-   "line": 153,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_acquire_multiple_times"
   },
   {
    "extra": {},
