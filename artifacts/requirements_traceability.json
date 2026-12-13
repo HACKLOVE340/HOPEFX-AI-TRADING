@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "59d084e55",
+  "head": "b0abb98c",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -694,7 +694,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 23,
+      "assertions_in_citing_files": 26,
       "cited_via": "path",
       "key": "gate:gate_c_docker_compose",
       "kind": "gate",
@@ -703,8 +703,9 @@
       "real_boundary": false,
       "source": "scripts/ci/gate_c_docker_compose.py:1",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_compose_pids_limits_agree.py",
         "tests/unit/test_gate_c_docker_compose_injections.py"
       ]
     },
@@ -754,7 +755,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 177,
+      "assertions_in_citing_files": 179,
       "cited_via": "path",
       "key": "gate:gate_d_model_accuracy",
       "kind": "gate",
@@ -946,7 +947,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 109,
+      "assertions_in_citing_files": 231,
       "cited_via": "path",
       "key": "gate:gate_m_ml_edge",
       "kind": "gate",
@@ -955,11 +956,13 @@
       "real_boundary": true,
       "source": "scripts/ci/gate_m_ml_edge.py:1",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 7,
       "test_files": [
         "tests/unit/test_gate_m_ml_edge_injections.py",
+        "tests/unit/test_gate_m_requires_real_edge.py",
         "tests/unit/test_gate_m_trial_ledger.py",
         "tests/unit/test_no_metric_is_measured_on_invalid_bars.py",
+        "tests/unit/test_the_blocked_findings_document_stays_true.py",
         "tests/unit/test_the_models_four_numbers_stay_reconcilable.py"
       ]
     },
@@ -996,7 +999,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 57,
+      "assertions_in_citing_files": 59,
       "cited_via": "path",
       "key": "gate:gate_sweep",
       "kind": "gate",
@@ -6131,7 +6134,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 331,
+      "assertions_in_citing_files": 372,
       "cited_via": "path",
       "key": "invariant:verify_webhook_signature",
       "kind": "invariant",
@@ -6140,10 +6143,11 @@
       "real_boundary": true,
       "source": "invariants/integrations.py:53",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/unit/test_invariants_platform.py",
+        "tests/unit/test_stripe_event_claim_is_a_lease.py",
         "tests/unit/test_subscription_state_survives_restart.py"
       ]
     },
@@ -6208,7 +6212,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 34,
+      "assertions_in_citing_files": 38,
       "cited_via": "path",
       "key": "route:DELETE /api/auth/account",
       "kind": "route",
@@ -6217,13 +6221,14 @@
       "real_boundary": true,
       "source": "api/settings_extended.py:489",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/integration/test_account_deletion_witness_holds_without_the_spa_shell.py",
         "tests/integration/test_money_and_access_boundaries.py"
       ]
     },
     {
-      "assertions_in_citing_files": 94,
+      "assertions_in_citing_files": 98,
       "cited_via": "path",
       "key": "route:DELETE /api/auth/sessions",
       "kind": "route",
@@ -6241,16 +6246,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 150,
+      "assertions_in_citing_files": 162,
       "cited_via": "path",
       "key": "route:DELETE /orders/{order_id}",
       "kind": "route",
       "name": "DELETE /orders/{order_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:4707",
+      "source": "api/trading.py:5185",
       "status": "COVERED",
-      "test_count": 66,
+      "test_count": 68,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
@@ -6261,16 +6266,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 951,
+      "assertions_in_citing_files": 1010,
       "cited_via": "path",
       "key": "route:DELETE /positions",
       "kind": "route",
       "name": "DELETE /positions",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:3902",
+      "source": "api/trading.py:4380",
       "status": "COVERED",
-      "test_count": 61,
+      "test_count": 64,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -6288,9 +6293,9 @@
       "name": "DELETE /positions/{position_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:3711",
+      "source": "api/trading.py:4180",
       "status": "COVERED",
-      "test_count": 111,
+      "test_count": 121,
       "test_files": [
         "tests/e2e/test_full_pipeline_wiring.py",
         "tests/e2e/test_trading_flow.py",
@@ -6301,7 +6306,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 180,
+      "assertions_in_citing_files": 192,
       "cited_via": "path",
       "key": "route:DELETE /{order_id}",
       "kind": "route",
@@ -6310,7 +6315,7 @@
       "real_boundary": true,
       "source": "api/advanced_orders.py:292",
       "status": "COVERED",
-      "test_count": 11,
+      "test_count": 12,
       "test_files": [
         "tests/integration/test_crypto_order_cancel.py",
         "tests/integration/test_p0_read_routes_and_an_upload.py",
@@ -6387,7 +6392,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 94,
+      "assertions_in_citing_files": 98,
       "cited_via": "path",
       "key": "route:GET /api/auth/sessions",
       "kind": "route",
@@ -6429,18 +6434,18 @@
       "real_boundary": true,
       "source": "api/nucleus.py:648",
       "status": "COVERED",
-      "test_count": 6,
+      "test_count": 10,
       "test_files": [
         "tests/integration/test_authority_ladder_routes.py",
+        "tests/unit/test_authority_deactivate_needs_the_operator_token.py",
         "tests/unit/test_graphql_and_hedge_share_the_order_route.py",
         "tests/unit/test_hedge_is_refused_on_a_netting_venue.py",
         "tests/unit/test_hedge_route_requires_confirmation.py",
-        "tests/unit/test_nucleus_routes_and_approval_store.py",
-        "tests/unit/test_trading_unavailable_guards.py"
+        "tests/unit/test_live_orders_need_a_proved_second_factor.py"
       ]
     },
     {
-      "assertions_in_citing_files": 312,
+      "assertions_in_citing_files": 356,
       "cited_via": "path",
       "key": "route:GET /balance",
       "kind": "route",
@@ -6449,7 +6454,7 @@
       "real_boundary": true,
       "source": "api/billing.py:990",
       "status": "COVERED",
-      "test_count": 34,
+      "test_count": 35,
       "test_files": [
         "tests/e2e/test_full_pipeline_wiring.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
@@ -6476,7 +6481,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 374,
+      "assertions_in_citing_files": 403,
       "cited_via": "path",
       "key": "route:GET /equity-curve",
       "kind": "route",
@@ -6485,7 +6490,7 @@
       "real_boundary": true,
       "source": "api/performance.py:557",
       "status": "COVERED",
-      "test_count": 30,
+      "test_count": 33,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
@@ -6576,7 +6581,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 536,
+      "assertions_in_citing_files": 550,
       "cited_via": "path",
       "key": "route:GET /login",
       "kind": "route",
@@ -6585,7 +6590,7 @@
       "real_boundary": true,
       "source": "api/pages.py:117",
       "status": "COVERED",
-      "test_count": 23,
+      "test_count": 24,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -6603,7 +6608,7 @@
       "name": "GET /marketplace/creators/{creator_id}/balance",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/monetization.py:1607",
+      "source": "api/monetization.py:1622",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -6623,7 +6628,7 @@
       "real_boundary": true,
       "source": "api/pnl_dashboard.py:605",
       "status": "COVERED",
-      "test_count": 55,
+      "test_count": 63,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/e2e/test_full_pipeline_wiring.py",
@@ -6634,16 +6639,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1614,
+      "assertions_in_citing_files": 1726,
       "cited_via": "path",
       "key": "route:GET /orders",
       "kind": "route",
       "name": "GET /orders",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:2945",
+      "source": "api/trading.py:3296",
       "status": "COVERED",
-      "test_count": 58,
+      "test_count": 64,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_broker.py",
@@ -6654,16 +6659,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 150,
+      "assertions_in_citing_files": 162,
       "cited_via": "path",
       "key": "route:GET /orders/{order_id}",
       "kind": "route",
       "name": "GET /orders/{order_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:3068",
+      "source": "api/trading.py:3419",
       "status": "COVERED",
-      "test_count": 56,
+      "test_count": 57,
       "test_files": [
         "tests/integration/test_modify_order_risk_gate.py",
         "tests/integration/test_p0_read_routes_and_an_upload.py",
@@ -6681,7 +6686,7 @@
       "name": "GET /orders/{order_id}/risk-decision",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:3099",
+      "source": "api/trading.py:3450",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -6690,7 +6695,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 951,
+      "assertions_in_citing_files": 1010,
       "cited_via": "path",
       "key": "route:GET /positions",
       "kind": "route",
@@ -6699,7 +6704,7 @@
       "real_boundary": true,
       "source": "api/portfolio.py:617",
       "status": "COVERED",
-      "test_count": 32,
+      "test_count": 34,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -6710,7 +6715,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 122,
+      "assertions_in_citing_files": 127,
       "cited_via": "path",
       "key": "route:GET /rebalancer/status",
       "kind": "route",
@@ -6742,7 +6747,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 344,
+      "assertions_in_citing_files": 347,
       "cited_via": "path",
       "key": "route:GET /reset-password",
       "kind": "route",
@@ -6786,18 +6791,18 @@
       "real_boundary": true,
       "source": "api/pnl_dashboard.py:544",
       "status": "COVERED",
-      "test_count": 19,
+      "test_count": 20,
       "test_files": [
         "tests/system/test_connect_to_life.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_audit_log_hash_chain.py",
         "tests/unit/test_compliance_coverage_ext.py",
-        "tests/unit/test_connect_to_life_supervisor.py",
-        "tests/unit/test_direct_broker_fallback_is_authorized.py"
+        "tests/unit/test_connect_to_life_supervisor.py"
       ]
     },
     {
-      "assertions_in_citing_files": 383,
+      "assertions_in_citing_files": 399,
       "cited_via": "path",
       "key": "route:GET /trades",
       "kind": "route",
@@ -6806,7 +6811,7 @@
       "real_boundary": true,
       "source": "api/journal.py:213",
       "status": "COVERED",
-      "test_count": 12,
+      "test_count": 13,
       "test_files": [
         "tests/e2e/test_trading_flow.py",
         "tests/integration/test_api_routing.py",
@@ -6824,7 +6829,7 @@
       "name": "GET /trades/export",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:7018",
+      "source": "api/trading.py:7519",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -6841,15 +6846,16 @@
       "real_boundary": true,
       "source": "api/journal.py:326",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_record_routes_resolve.py",
+        "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py",
         "tests/unit/test_the_journal_can_store_and_return_an_entry.py"
       ]
     },
     {
-      "assertions_in_citing_files": 809,
+      "assertions_in_citing_files": 868,
       "cited_via": "path",
       "key": "route:GET /trading/positions",
       "kind": "route",
@@ -6858,7 +6864,7 @@
       "real_boundary": true,
       "source": "api/superadmin/trading_oversight.py:201",
       "status": "COVERED",
-      "test_count": 76,
+      "test_count": 79,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -6869,7 +6875,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 180,
+      "assertions_in_citing_files": 192,
       "cited_via": "path",
       "key": "route:GET /{order_id}",
       "kind": "route",
@@ -6878,7 +6884,7 @@
       "real_boundary": true,
       "source": "api/advanced_orders.py:347",
       "status": "COVERED",
-      "test_count": 11,
+      "test_count": 12,
       "test_files": [
         "tests/integration/test_crypto_order_cancel.py",
         "tests/integration/test_p0_read_routes_and_an_upload.py",
@@ -7001,7 +7007,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2077,
+      "assertions_in_citing_files": 2194,
       "cited_via": "path",
       "key": "route:PATCH /order",
       "kind": "route",
@@ -7010,7 +7016,7 @@
       "real_boundary": true,
       "source": "api/watchlist.py:421",
       "status": "COVERED",
-      "test_count": 72,
+      "test_count": 78,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
@@ -7021,16 +7027,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 150,
+      "assertions_in_citing_files": 162,
       "cited_via": "path",
       "key": "route:PATCH /orders/{order_id}",
       "kind": "route",
       "name": "PATCH /orders/{order_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:5252",
+      "source": "api/trading.py:5730",
       "status": "COVERED",
-      "test_count": 23,
+      "test_count": 24,
       "test_files": [
         "tests/integration/test_modify_order_fault_injection.py",
         "tests/integration/test_modify_order_risk_gate.py",
@@ -7048,7 +7054,7 @@
       "name": "PATCH /positions/{position_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:4227",
+      "source": "api/trading.py:4705",
       "status": "COVERED",
       "test_count": 14,
       "test_files": [
@@ -7070,14 +7076,14 @@
       "real_boundary": true,
       "source": "api/journal.py:355",
       "status": "COVERED",
-      "test_count": 6,
+      "test_count": 7,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_record_routes_resolve.py",
         "tests/unit/test_ai_durability_acknowledgement.py",
         "tests/unit/test_bug_fixes_session3.py",
-        "tests/unit/test_operator_memory_durability.py",
-        "tests/unit/test_the_journal_can_store_and_return_an_entry.py"
+        "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py",
+        "tests/unit/test_operator_memory_durability.py"
       ]
     },
     {
@@ -7104,7 +7110,7 @@
       "name": "POST /affiliate/{affiliate_id}/withdraw",
       "priority": "P0",
       "real_boundary": false,
-      "source": "api/monetization.py:1697",
+      "source": "api/monetization.py:1712",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -7174,11 +7180,12 @@
       "real_boundary": true,
       "source": "api/gateway.py:228",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/integration/test_mcc_signal_pipeline.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
         "tests/unit/test_mcc_kill_switch_closes_and_config.py",
+        "tests/unit/test_mcc_kill_switch_closes_the_book.py",
         "tests/unit/test_mcc_unit.py",
         "tests/unit/test_startup_resilience_handoffs.py"
       ]
@@ -7191,7 +7198,7 @@
       "name": "POST /api/v1/orders",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/gateway.py:250",
+      "source": "api/gateway.py:252",
       "status": "COVERED",
       "test_count": 22,
       "test_files": [
@@ -7247,9 +7254,10 @@
       "real_boundary": true,
       "source": "api/nucleus.py:842",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/integration/test_authority_ladder_routes.py",
+        "tests/unit/test_authority_deactivate_needs_the_operator_token.py",
         "tests/unit/test_nucleus_routes_and_approval_store.py"
       ]
     },
@@ -7366,16 +7374,16 @@
       "name": "POST /kill_switch/activate",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/nuclear.py:316",
+      "source": "api/nuclear.py:334",
       "status": "COVERED",
-      "test_count": 9,
+      "test_count": 10,
       "test_files": [
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_action_dispatcher.py",
+        "tests/unit/test_authority_deactivate_needs_the_operator_token.py",
         "tests/unit/test_gatekeeper_deep.py",
         "tests/unit/test_kill_switch_single_instance.py",
-        "tests/unit/test_news_blackout_windows.py",
-        "tests/unit/test_redteam_capability_suite.py"
+        "tests/unit/test_news_blackout_windows.py"
       ]
     },
     {
@@ -7386,16 +7394,16 @@
       "name": "POST /kill_switch/deactivate",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/nuclear.py:331",
+      "source": "api/nuclear.py:349",
       "status": "COVERED",
-      "test_count": 7,
+      "test_count": 8,
       "test_files": [
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_action_dispatcher.py",
+        "tests/unit/test_authority_deactivate_needs_the_operator_token.py",
         "tests/unit/test_gatekeeper_deep.py",
         "tests/unit/test_news_blackout_windows.py",
-        "tests/unit/test_redteam_capability_suite.py",
-        "tests/unit/test_redteam_testing_quality_engineering.py"
+        "tests/unit/test_redteam_capability_suite.py"
       ]
     },
     {
@@ -7416,16 +7424,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2077,
+      "assertions_in_citing_files": 2194,
       "cited_via": "path",
       "key": "route:POST /order",
       "kind": "route",
       "name": "POST /order",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:2486",
+      "source": "api/trading.py:2710",
       "status": "COVERED",
-      "test_count": 232,
+      "test_count": 250,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_full_pipeline_wiring.py",
@@ -7436,16 +7444,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1614,
+      "assertions_in_citing_files": 1726,
       "cited_via": "path",
       "key": "route:POST /orders",
       "kind": "route",
       "name": "POST /orders",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:2486",
+      "source": "api/trading.py:2710",
       "status": "COVERED",
-      "test_count": 216,
+      "test_count": 234,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_full_pipeline_wiring.py",
@@ -7463,7 +7471,7 @@
       "name": "POST /position-size",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:7219",
+      "source": "api/trading.py:7720",
       "status": "COVERED",
       "test_count": 27,
       "test_files": [
@@ -7483,7 +7491,7 @@
       "name": "POST /positions/{position_id}/hedge",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:4467",
+      "source": "api/trading.py:4945",
       "status": "COVERED",
       "test_count": 11,
       "test_files": [
@@ -7503,7 +7511,7 @@
       "name": "POST /positions/{position_id}/partial-close",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:4327",
+      "source": "api/trading.py:4805",
       "status": "COVERED",
       "test_count": 13,
       "test_files": [
@@ -7594,7 +7602,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 383,
+      "assertions_in_citing_files": 399,
       "cited_via": "path",
       "key": "route:POST /trades",
       "kind": "route",
@@ -7603,7 +7611,7 @@
       "real_boundary": true,
       "source": "api/journal.py:250",
       "status": "COVERED",
-      "test_count": 13,
+      "test_count": 14,
       "test_files": [
         "tests/e2e/test_trading_flow.py",
         "tests/integration/test_api_routing.py",
@@ -7636,17 +7644,18 @@
       "name": "POST /users/{user_id}/reset-password",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/admin.py:1603",
+      "source": "api/admin.py:1641",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
         "tests/unit/test_admin_password_reset.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_audit_fixes.py"
       ]
     },
     {
-      "assertions_in_citing_files": 78,
+      "assertions_in_citing_files": 82,
       "cited_via": "path",
       "key": "route:POST /withdraw",
       "kind": "route",
@@ -7719,7 +7728,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2077,
+      "assertions_in_citing_files": 2194,
       "cited_via": "path",
       "key": "route:PUT /order",
       "kind": "route",
@@ -7728,7 +7737,7 @@
       "real_boundary": true,
       "source": "api/watchlist.py:468",
       "status": "COVERED",
-      "test_count": 71,
+      "test_count": 77,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
@@ -7849,7 +7858,7 @@
       "name": "DELETE /chat/history",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:873",
+      "source": "api/brain.py:874",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -7858,6 +7867,19 @@
         "tests/unit/test_cross_tenant_access_matrix.py",
         "tests/unit/test_operator_memory_durability.py"
       ]
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:DELETE /conversations/{conversation_id}",
+      "kind": "route",
+      "name": "DELETE /conversations/{conversation_id}",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/chat.py:1139",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
     },
     {
       "assertions_in_citing_files": 47,
@@ -7890,16 +7912,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 616,
+      "assertions_in_citing_files": 645,
       "cited_via": "path",
       "key": "route:DELETE /history",
       "kind": "route",
       "name": "DELETE /history",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/chat.py:635",
+      "source": "api/chat.py:1249",
       "status": "COVERED",
-      "test_count": 17,
+      "test_count": 18,
       "test_files": [
         "tests/integration/test_api_db_flow.py",
         "tests/integration/test_api_routing.py",
@@ -8005,9 +8027,10 @@
       "real_boundary": false,
       "source": "api/superadmin/reporting.py:311",
       "status": "WEAK",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py",
+        "tests/unit/test_db_store_delete_keys_and_failures.py",
         "tests/unit/test_redis_cache_manager.py",
         "tests/unit/test_secrets_vault.py"
       ]
@@ -8022,15 +8045,16 @@
       "real_boundary": false,
       "source": "api/superadmin/reporting.py:311",
       "status": "WEAK",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py",
+        "tests/unit/test_db_store_delete_keys_and_failures.py",
         "tests/unit/test_redis_cache_manager.py",
         "tests/unit/test_secrets_vault.py"
       ]
     },
     {
-      "assertions_in_citing_files": 381,
+      "assertions_in_citing_files": 384,
       "cited_via": "path",
       "key": "route:DELETE /reset",
       "kind": "route",
@@ -8050,18 +8074,20 @@
       ]
     },
     {
-      "assertions_in_citing_files": 41,
+      "assertions_in_citing_files": 42,
       "cited_via": "path",
       "key": "route:DELETE /rooms/{room_id}/messages/{msg_id}",
       "kind": "route",
       "name": "DELETE /rooms/{room_id}/messages/{msg_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:455",
+      "source": "api/community_chat.py:665",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 4,
       "test_files": [
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
         "tests/unit/test_community_chat_private_rooms.py",
+        "tests/unit/test_community_foundation.py",
         "tests/unit/test_user_resources_are_owner_scoped.py"
       ]
     },
@@ -8073,7 +8099,7 @@
       "name": "DELETE /rooms/{room_id}/messages/{msg_id}/reactions/{emoji}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:511",
+      "source": "api/community_chat.py:694",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -8137,14 +8163,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 72,
+      "assertions_in_citing_files": 74,
       "cited_via": "path",
       "key": "route:DELETE /strategies/{strategy_id}",
       "kind": "route",
       "name": "DELETE /strategies/{strategy_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:933",
+      "source": "api/brain.py:934",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -8190,8 +8216,9 @@
       "real_boundary": false,
       "source": "api/accounts.py:822",
       "status": "WEAK",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
+        "tests/unit/test_community_store_rules.py",
         "tests/unit/test_phases_17_26_extended.py",
         "tests/unit/test_teams_router.py"
       ]
@@ -8277,6 +8304,19 @@
       ]
     },
     {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:DELETE /workspace/pins/{pin_id}",
+      "kind": "route",
+      "name": "DELETE /workspace/pins/{pin_id}",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/chat.py:1241",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
       "assertions_in_citing_files": 25,
       "cited_via": "path",
       "key": "route:DELETE /{alert_id}",
@@ -8339,7 +8379,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 224,
+      "assertions_in_citing_files": 230,
       "cited_via": "path",
       "key": "route:DELETE /{symbol}",
       "kind": "route",
@@ -8348,7 +8388,7 @@
       "real_boundary": true,
       "source": "api/watchlist.py:392",
       "status": "COVERED",
-      "test_count": 15,
+      "test_count": 16,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/integration/test_api_routing.py",
@@ -8374,16 +8414,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 44576,
+      "assertions_in_citing_files": 48885,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
       "name": "GET /",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1088",
+      "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1801,
+      "test_count": 1948,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -8443,7 +8483,7 @@
       "name": "GET /acceptance-gates",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:188",
+      "source": "api/redteam.py:191",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -8452,7 +8492,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1208,
+      "assertions_in_citing_files": 1269,
       "cited_via": "path",
       "key": "route:GET /account",
       "kind": "route",
@@ -8461,14 +8501,14 @@
       "real_boundary": true,
       "source": "api/performance.py:166",
       "status": "COVERED",
-      "test_count": 32,
+      "test_count": 37,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
+        "tests/integration/test_account_deletion_witness_holds_without_the_spa_shell.py",
         "tests/integration/test_api_routing.py",
         "tests/integration/test_money_and_access_boundaries.py",
-        "tests/integration/test_p0_weak_routes_and_three_lies.py",
-        "tests/integration/test_paper_user_lifecycle_contract.py"
+        "tests/integration/test_p0_weak_routes_and_three_lies.py"
       ]
     },
     {
@@ -8487,7 +8527,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 198,
+      "assertions_in_citing_files": 203,
       "cited_via": "path",
       "key": "route:GET /accuracy",
       "kind": "route",
@@ -8507,7 +8547,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 160,
+      "assertions_in_citing_files": 315,
       "cited_via": "path",
       "key": "route:GET /actions",
       "kind": "route",
@@ -8516,12 +8556,14 @@
       "real_boundary": true,
       "source": "api/devices.py:379",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 7,
       "test_files": [
         "tests/unit/test_ci_deploy_evidence.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_on_the_migrated_schema.py",
+        "tests/unit/test_community_self_grant_needs_a_fresh_totp.py",
         "tests/unit/test_devices_operative_api.py",
-        "tests/unit/test_operative_actions_are_journalled.py",
-        "tests/unit/test_the_open_items_need_the_world_not_a_patch.py"
+        "tests/unit/test_operative_actions_are_journalled.py"
       ]
     },
     {
@@ -8540,7 +8582,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 476,
+      "assertions_in_citing_files": 481,
       "cited_via": "path",
       "key": "route:GET /active",
       "kind": "route",
@@ -8560,23 +8602,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 409,
+      "assertions_in_citing_files": 412,
       "cited_via": "path",
       "key": "route:GET /activity",
       "kind": "route",
       "name": "GET /activity",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:712",
+      "source": "api/admin.py:713",
       "status": "COVERED",
-      "test_count": 6,
+      "test_count": 7,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_api.py",
         "tests/unit/test_auth_coverage_ext.py",
-        "tests/unit/test_auth_gates.py",
-        "tests/unit/test_phases_17_26_extended.py"
+        "tests/unit/test_auth_gates.py"
       ]
     },
     {
@@ -8587,7 +8629,7 @@
       "name": "GET /adapters",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:209",
+      "source": "api/redteam.py:212",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -8598,7 +8640,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 314,
+      "assertions_in_citing_files": 318,
       "cited_via": "path",
       "key": "route:GET /affiliate",
       "kind": "route",
@@ -8640,7 +8682,7 @@
       "name": "GET /affiliate/{affiliate_id}/commissions",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1678",
+      "source": "api/monetization.py:1693",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -8817,23 +8859,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 619,
+      "assertions_in_citing_files": 622,
       "cited_via": "path",
       "key": "route:GET /alerts",
       "kind": "route",
       "name": "GET /alerts",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1234",
+      "source": "api/admin.py:1272",
       "status": "COVERED",
-      "test_count": 19,
+      "test_count": 20,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_compliance_risk.py",
         "tests/integration/test_record_routes_resolve.py",
         "tests/system/test_production_readiness.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
-        "tests/unit/test_alert_engine_extended.py"
+        "tests/unit/test_admin_router_users_and_ops.py"
       ]
     },
     {
@@ -8927,7 +8969,7 @@
       "real_boundary": true,
       "source": "api/nuclear_strategy.py:126",
       "status": "COVERED",
-      "test_count": 67,
+      "test_count": 70,
       "test_files": [
         "tests/unit/test_ab_test_actually_backtests_the_named_strategy.py",
         "tests/unit/test_account_info_contract.py",
@@ -8938,7 +8980,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 191,
+      "assertions_in_citing_files": 196,
       "cited_via": "path",
       "key": "route:GET /api/admin/audit-log",
       "kind": "route",
@@ -8947,14 +8989,14 @@
       "real_boundary": true,
       "source": "api/platform.py:571",
       "status": "COVERED",
-      "test_count": 16,
+      "test_count": 17,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_read_routes_refuse_instead_of_reporting_none.py",
         "tests/integration/test_route_truthfulness_ratchet.py",
         "tests/system/test_smoke_critical.py",
-        "tests/unit/test_audit_log_hash_chain.py",
-        "tests/unit/test_audit_trail_returns_its_fields.py"
+        "tests/unit/test_admin_router_users_and_ops.py",
+        "tests/unit/test_audit_log_hash_chain.py"
       ]
     },
     {
@@ -8967,14 +9009,15 @@
       "real_boundary": false,
       "source": "api/platform.py:595",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_audit_trail_returns_its_fields.py",
         "tests/unit/test_auth_coverage_ext.py"
       ]
     },
     {
-      "assertions_in_citing_files": 122,
+      "assertions_in_citing_files": 127,
       "cited_via": "path",
       "key": "route:GET /api/admin/feature-flags",
       "kind": "route",
@@ -9006,7 +9049,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 249,
+      "assertions_in_citing_files": 254,
       "cited_via": "path",
       "key": "route:GET /api/admin/users",
       "kind": "route",
@@ -9015,14 +9058,14 @@
       "real_boundary": true,
       "source": "api/platform.py:367",
       "status": "COVERED",
-      "test_count": 8,
+      "test_count": 9,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
-        "tests/unit/test_api_exception_leak_fixes.py",
-        "tests/unit/test_app_surface_is_discoverable.py"
+        "tests/unit/test_admin_router_users_and_ops.py",
+        "tests/unit/test_api_exception_leak_fixes.py"
       ]
     },
     {
@@ -9222,9 +9265,10 @@
       "real_boundary": true,
       "source": "api/settings_new_endpoints.py:154",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
-        "tests/integration/test_compliance_risk.py"
+        "tests/integration/test_compliance_risk.py",
+        "tests/unit/test_safe_platform_state_transactions.py"
       ]
     },
     {
@@ -9301,7 +9345,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 228,
+      "assertions_in_citing_files": 384,
       "cited_via": "path",
       "key": "route:GET /api/status",
       "kind": "route",
@@ -9310,14 +9354,14 @@
       "real_boundary": true,
       "source": "api/status.py:191",
       "status": "COVERED",
-      "test_count": 8,
+      "test_count": 11,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/system/test_production_wiring.py",
         "tests/unit/test_api_endpoint_doc_is_generated.py",
-        "tests/unit/test_gate_frontend_initial_payload.py",
-        "tests/unit/test_k6_load_tests.py",
-        "tests/unit/test_paper_trading_gate.py"
+        "tests/unit/test_capability_adapters_edge_paths.py",
+        "tests/unit/test_chat_cards_do_not_wait_for_the_model.py",
+        "tests/unit/test_gate_frontend_initial_payload.py"
       ]
     },
     {
@@ -9336,7 +9380,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 52,
+      "assertions_in_citing_files": 96,
       "cited_via": "path",
       "key": "route:GET /api/status/incidents",
       "kind": "route",
@@ -9345,8 +9389,9 @@
       "real_boundary": false,
       "source": "api/status.py:261",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
+        "tests/unit/test_generative_ui_builders.py",
         "tests/unit/test_status_uptime_no_data_is_not_100.py",
         "tests/unit/test_the_assistant_can_look_things_up.py"
       ]
@@ -9429,16 +9474,18 @@
     },
     {
       "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "cited_via": "handler",
       "key": "route:GET /api/v1/brain/state",
       "kind": "route",
       "name": "GET /api/v1/brain/state",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:488",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "source": "api/server.py:482",
+      "status": "WEAK",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_trading_unmeasured_figures_are_none.py"
+      ]
     },
     {
       "assertions_in_citing_files": 0,
@@ -9448,7 +9495,7 @@
       "name": "GET /api/v1/logs/recent",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:506",
+      "source": "api/server.py:500",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -9461,7 +9508,7 @@
       "name": "GET /api/v1/metrics/json",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:498",
+      "source": "api/server.py:492",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -9476,7 +9523,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 926,
+      "test_count": 1006,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -9509,8 +9556,9 @@
       "real_boundary": true,
       "source": "api/security/fixes.py:152",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
+        "tests/integration/test_api_routing.py",
         "tests/unit/test_chart_history_comes_from_the_bundled_exports.py",
         "tests/unit/test_dukascopy_data_is_not_committed.py",
         "tests/unit/test_retrain_workflow_checks_its_own_output.py"
@@ -9547,7 +9595,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 958,
+      "assertions_in_citing_files": 1033,
       "cited_via": "path",
       "key": "route:GET /audit",
       "kind": "route",
@@ -9556,7 +9604,7 @@
       "real_boundary": true,
       "source": "api/professional_control_plane.py:97",
       "status": "COVERED",
-      "test_count": 73,
+      "test_count": 79,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_authority_ladder_routes.py",
@@ -9567,38 +9615,39 @@
       ]
     },
     {
-      "assertions_in_citing_files": 330,
+      "assertions_in_citing_files": 338,
       "cited_via": "path",
       "key": "route:GET /audit-log",
       "kind": "route",
       "name": "GET /audit-log",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1656",
+      "source": "api/admin.py:1694",
       "status": "COVERED",
-      "test_count": 18,
+      "test_count": 19,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_read_routes_refuse_instead_of_reporting_none.py",
         "tests/integration/test_route_truthfulness_ratchet.py",
         "tests/system/test_smoke_critical.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
-        "tests/unit/test_audit_log_hash_chain.py"
+        "tests/unit/test_admin_router_users_and_ops.py"
       ]
     },
     {
-      "assertions_in_citing_files": 148,
+      "assertions_in_citing_files": 151,
       "cited_via": "path",
       "key": "route:GET /audit-log/export",
       "kind": "route",
       "name": "GET /audit-log/export",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1309",
+      "source": "api/admin.py:1347",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_audit_trail_returns_its_fields.py",
         "tests/unit/test_auth_coverage_ext.py"
       ]
@@ -9613,8 +9662,9 @@
       "real_boundary": false,
       "source": "api/superadmin/audit.py:94",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_audit_trail_returns_its_fields.py"
       ]
     },
@@ -9628,14 +9678,14 @@
       "real_boundary": false,
       "source": "api/superadmin/auto_healing.py:468",
       "status": "WEAK",
-      "test_count": 14,
+      "test_count": 15,
       "test_files": [
         "tests/integration/test_read_routes_refuse_instead_of_reporting_none.py",
         "tests/integration/test_route_truthfulness_ratchet.py",
         "tests/system/test_smoke_critical.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_audit_log_hash_chain.py",
-        "tests/unit/test_audit_trail_returns_its_fields.py",
-        "tests/unit/test_capability_audit_compliance.py"
+        "tests/unit/test_audit_trail_returns_its_fields.py"
       ]
     },
     {
@@ -9761,17 +9811,19 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "assertions_in_citing_files": 5,
+      "cited_via": "path",
       "key": "route:GET /av/threats",
       "kind": "route",
       "name": "GET /av/threats",
       "priority": "P1",
       "real_boundary": false,
       "source": "api/security_dashboard.py:564",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "status": "COVERED",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_security_routes_refuse_non_admins.py"
+      ]
     },
     {
       "assertions_in_citing_files": 0,
@@ -9787,7 +9839,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 363,
+      "assertions_in_citing_files": 370,
       "cited_via": "path",
       "key": "route:GET /backtest",
       "kind": "route",
@@ -9814,11 +9866,12 @@
       "name": "GET /backup-codes",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/two_factor.py:332",
+      "source": "api/two_factor.py:345",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
-        "tests/unit/test_two_factor.py"
+        "tests/unit/test_two_factor.py",
+        "tests/unit/test_two_factor_routes_end_to_end.py"
       ]
     },
     {
@@ -9842,7 +9895,7 @@
       "name": "GET /blue-team",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ai_os.py:285",
+      "source": "api/ai_os.py:282",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -9850,18 +9903,19 @@
       ]
     },
     {
-      "assertions_in_citing_files": 122,
+      "assertions_in_citing_files": 127,
       "cited_via": "path",
       "key": "route:GET /brain-state",
       "kind": "route",
       "name": "GET /brain-state",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:6641",
+      "source": "api/trading.py:7135",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
-        "tests/integration/test_api_routing.py"
+        "tests/integration/test_api_routing.py",
+        "tests/unit/test_trading_unmeasured_figures_are_none.py"
       ]
     },
     {
@@ -9947,7 +10001,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 428,
+      "assertions_in_citing_files": 437,
       "cited_via": "path",
       "key": "route:GET /cache",
       "kind": "route",
@@ -9956,14 +10010,14 @@
       "real_boundary": true,
       "source": "api/ai_core.py:325",
       "status": "COVERED",
-      "test_count": 17,
+      "test_count": 18,
       "test_files": [
         "tests/unit/test_ai_cache.py",
         "tests/unit/test_ai_core_model_discovery_and_directory.py",
         "tests/unit/test_ai_core_surface.py",
+        "tests/unit/test_auth_revocation_store_settings_are_read_safely.py",
         "tests/unit/test_auth_revocation_target_and_redaction.py",
-        "tests/unit/test_cached_series_nan_integrity.py",
-        "tests/unit/test_coverage_gate_ratchet.py"
+        "tests/unit/test_cached_series_nan_integrity.py"
       ]
     },
     {
@@ -9989,7 +10043,7 @@
       "name": "GET /calendar",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/news_feed.py:204",
+      "source": "api/news_feed.py:207",
       "status": "COVERED",
       "test_count": 6,
       "test_files": [
@@ -10096,7 +10150,7 @@
       "real_boundary": true,
       "source": "api/ai_core_jobs.py:18",
       "status": "COVERED",
-      "test_count": 32,
+      "test_count": 35,
       "test_files": [
         "tests/integration/test_runner_control_plane_boundary.py",
         "tests/unit/test_activation_bridge.py",
@@ -10175,7 +10229,7 @@
       "name": "GET /challenge",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:127",
+      "source": "api/redteam.py:131",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -10246,6 +10300,25 @@
       "test_count": 1,
       "test_files": [
         "tests/unit/test_nucleus_routes_and_approval_store.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 110,
+      "cited_via": "path",
+      "key": "route:GET /community/status",
+      "kind": "route",
+      "name": "GET /community/status",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/community_chat.py:896",
+      "status": "COVERED",
+      "test_count": 5,
+      "test_files": [
+        "tests/unit/test_chat_does_not_wait_on_the_local_probe.py",
+        "tests/unit/test_chat_is_fast_on_a_slow_local_model.py",
+        "tests/unit/test_chat_status_lists_every_model.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_every_ai_surface_routes_through_the_chain.py"
       ]
     },
     {
@@ -10381,7 +10454,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 337,
+      "assertions_in_citing_files": 346,
       "cited_via": "path",
       "key": "route:GET /config",
       "kind": "route",
@@ -10412,6 +10485,41 @@
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 125,
+      "cited_via": "path",
+      "key": "route:GET /conversations",
+      "kind": "route",
+      "name": "GET /conversations",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/chat.py:1084",
+      "status": "COVERED",
+      "test_count": 5,
+      "test_files": [
+        "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py",
+        "tests/unit/test_assistant_conversations_are_saved.py",
+        "tests/unit/test_assistant_saved_replies_keep_feedback_and_titles.py",
+        "tests/unit/test_chat_fails_over_across_local_models.py",
+        "tests/unit/test_workspace_pins_are_owner_scoped.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "handler",
+      "key": "route:GET /conversations/{conversation_id}",
+      "kind": "route",
+      "name": "GET /conversations/{conversation_id}",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/chat.py:1108",
+      "status": "WEAK",
+      "test_count": 2,
+      "test_files": [
+        "tests/unit/test_chat_history_is_per_user.py",
+        "tests/unit/test_chat_memory_writers.py"
+      ]
     },
     {
       "assertions_in_citing_files": 0,
@@ -10535,19 +10643,20 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 409,
+      "assertions_in_citing_files": 412,
       "cited_via": "path",
       "key": "route:GET /dashboard-data",
       "kind": "route",
       "name": "GET /dashboard-data",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:793",
+      "source": "api/admin.py:794",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_api.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_auth_gates.py"
@@ -10561,7 +10670,7 @@
       "name": "GET /data-model",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:197",
+      "source": "api/redteam.py:200",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -10603,7 +10712,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 17,
+      "assertions_in_citing_files": 19,
       "cited_via": "path",
       "key": "route:GET /deep",
       "kind": "route",
@@ -10630,10 +10739,11 @@
       "real_boundary": false,
       "source": "api/ai_core.py:1239",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_ai_core_actions_paths.py",
-        "tests/unit/test_ai_core_defensive_intelligence.py"
+        "tests/unit/test_ai_core_defensive_intelligence.py",
+        "tests/unit/test_ai_core_governed_action_paths.py"
       ]
     },
     {
@@ -10664,13 +10774,13 @@
       "name": "GET /depth/{symbol}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:5293",
+      "source": "api/trading.py:5771",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 137,
+      "assertions_in_citing_files": 138,
       "cited_via": "path",
       "key": "route:GET /diagnostics",
       "kind": "route",
@@ -10817,7 +10927,7 @@
       "name": "GET /dm/{target_user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:541",
+      "source": "api/community_chat.py:824",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -11017,7 +11127,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 588,
+      "assertions_in_citing_files": 593,
       "cited_via": "path",
       "key": "route:GET /engine",
       "kind": "route",
@@ -11037,7 +11147,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 122,
+      "assertions_in_citing_files": 127,
       "cited_via": "path",
       "key": "route:GET /engine-health",
       "kind": "route",
@@ -11115,7 +11225,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 557,
+      "assertions_in_citing_files": 603,
       "cited_via": "path",
       "key": "route:GET /evals",
       "kind": "route",
@@ -11124,14 +11234,14 @@
       "real_boundary": true,
       "source": "api/ai_core.py:342",
       "status": "COVERED",
-      "test_count": 15,
+      "test_count": 17,
       "test_files": [
         "tests/unit/test_ai_core_surface.py",
         "tests/unit/test_ai_evals_store_shared_report.py",
         "tests/unit/test_ai_operations_surface_api.py",
+        "tests/unit/test_chat_cards_do_not_wait_for_the_model.py",
         "tests/unit/test_durability_is_visible_to_an_operator.py",
-        "tests/unit/test_eval_budget_lane.py",
-        "tests/unit/test_eval_retrieval_baseline.py"
+        "tests/unit/test_eval_budget_lane.py"
       ]
     },
     {
@@ -11144,14 +11254,14 @@
       "real_boundary": true,
       "source": "api/geospatial.py:547",
       "status": "COVERED",
-      "test_count": 9,
+      "test_count": 10,
       "test_files": [
         "tests/unit/test_ai_core_council.py",
         "tests/unit/test_cached_series_is_multi_symbol.py",
         "tests/unit/test_edge_diagnosis.py",
         "tests/unit/test_geospatial_surface_api.py",
-        "tests/unit/test_panel_evidence_contract.py",
-        "tests/unit/test_review_surfaces_are_served_in_the_app.py"
+        "tests/unit/test_hdwallet_uses_coincurve_not_ecdsa.py",
+        "tests/unit/test_panel_evidence_contract.py"
       ]
     },
     {
@@ -11168,7 +11278,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 507,
+      "assertions_in_citing_files": 525,
       "cited_via": "path",
       "key": "route:GET /export",
       "kind": "route",
@@ -11177,14 +11287,14 @@
       "real_boundary": true,
       "source": "api/journal.py:648",
       "status": "COVERED",
-      "test_count": 9,
+      "test_count": 10,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
         "tests/unit/test_auth_coverage_ext.py",
+        "tests/unit/test_frontend_capability_map.py",
         "tests/unit/test_market_data_freshness_is_measured.py",
-        "tests/unit/test_paper_trading_lifecycle.py",
-        "tests/unit/test_pnl_dashboard_routes.py"
+        "tests/unit/test_paper_trading_lifecycle.py"
       ]
     },
     {
@@ -11203,7 +11313,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 122,
+      "assertions_in_citing_files": 127,
       "cited_via": "path",
       "key": "route:GET /factor/status",
       "kind": "route",
@@ -11231,7 +11341,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 122,
+      "assertions_in_citing_files": 127,
       "cited_via": "path",
       "key": "route:GET /feature-flags",
       "kind": "route",
@@ -11282,25 +11392,25 @@
       "real_boundary": true,
       "source": "api/macro.py:244",
       "status": "COVERED",
-      "test_count": 22,
+      "test_count": 23,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_e2e_wiring.py",
         "tests/unit/test_chart_history_and_training_data.py",
         "tests/unit/test_coverage_boost_ml2.py",
         "tests/unit/test_coverage_boost_ml_features.py",
-        "tests/unit/test_hub_capability_registry.py"
+        "tests/unit/test_gbpusd_forward_recorder.py"
       ]
     },
     {
-      "assertions_in_citing_files": 359,
+      "assertions_in_citing_files": 360,
       "cited_via": "path",
       "key": "route:GET /feed",
       "kind": "route",
       "name": "GET /feed",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/news_feed.py:114",
+      "source": "api/news_feed.py:116",
       "status": "COVERED",
       "test_count": 15,
       "test_files": [
@@ -11509,7 +11619,7 @@
       "name": "GET /findings",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:81",
+      "source": "api/redteam.py:83",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -11527,7 +11637,7 @@
       "name": "GET /fine-tuning",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ai_os.py:341",
+      "source": "api/ai_os.py:338",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -11572,7 +11682,7 @@
       "name": "GET /frameworks",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:173",
+      "source": "api/redteam.py:176",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -11699,20 +11809,22 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "assertions_in_citing_files": 5,
+      "cited_via": "path",
       "key": "route:GET /heal/status",
       "kind": "route",
       "name": "GET /heal/status",
       "priority": "P1",
       "real_boundary": false,
       "source": "api/security_dashboard.py:410",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "status": "COVERED",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_security_routes_refuse_non_admins.py"
+      ]
     },
     {
-      "assertions_in_citing_files": 1547,
+      "assertions_in_citing_files": 1680,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -11721,7 +11833,7 @@
       "real_boundary": true,
       "source": "api/advanced_orders.py:338",
       "status": "COVERED",
-      "test_count": 64,
+      "test_count": 67,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -11817,16 +11929,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 616,
+      "assertions_in_citing_files": 645,
       "cited_via": "path",
       "key": "route:GET /history",
       "kind": "route",
       "name": "GET /history",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/nuclear.py:299",
+      "source": "api/nuclear.py:317",
       "status": "COVERED",
-      "test_count": 17,
+      "test_count": 18,
       "test_files": [
         "tests/integration/test_api_db_flow.py",
         "tests/integration/test_api_routing.py",
@@ -11931,7 +12043,7 @@
       "name": "GET /insights",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:1350",
+      "source": "api/brain.py:1351",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -11963,7 +12075,7 @@
       "real_boundary": true,
       "source": "api/safe_agent_platform.py:2146",
       "status": "COVERED",
-      "test_count": 8,
+      "test_count": 9,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_alert_evidence_ladder.py",
@@ -12029,26 +12141,28 @@
       "real_boundary": true,
       "source": "api/ai_os.py:199",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_ai_os_api.py",
         "tests/unit/test_knowledge_registry_rules.py",
+        "tests/unit/test_pii_filter.py",
         "tests/unit/test_the_assistant_knows_the_platform.py"
       ]
     },
     {
-      "assertions_in_citing_files": 163,
+      "assertions_in_citing_files": 166,
       "cited_via": "path",
       "key": "route:GET /kyc/pending",
       "kind": "route",
       "name": "GET /kyc/pending",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:477",
+      "source": "api/admin.py:478",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_auth_gates.py"
       ]
@@ -12061,16 +12175,16 @@
       "name": "GET /kyc/{user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/admin.py:605",
+      "source": "api/admin.py:606",
       "status": "COVERED",
-      "test_count": 9,
+      "test_count": 10,
       "test_files": [
         "tests/system/test_smoke_critical.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_audit_log_hash_chain.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_compliance_all.py",
-        "tests/unit/test_compliance_coverage_ext.py",
-        "tests/unit/test_compliance_error_privacy.py"
+        "tests/unit/test_compliance_coverage_ext.py"
       ]
     },
     {
@@ -12090,7 +12204,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 469,
+      "assertions_in_citing_files": 474,
       "cited_via": "path",
       "key": "route:GET /latest",
       "kind": "route",
@@ -12167,7 +12281,7 @@
       "name": "GET /learning",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ai_os.py:325",
+      "source": "api/ai_os.py:322",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -12186,7 +12300,7 @@
       "name": "GET /levels",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8063",
+      "source": "api/trading.py:8655",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -12210,7 +12324,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 56,
+      "assertions_in_citing_files": 430,
       "cited_via": "path",
       "key": "route:GET /list",
       "kind": "route",
@@ -12219,14 +12333,15 @@
       "real_boundary": true,
       "source": "api/backtesting.py:986",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_ai_core_mcp_route.py",
+        "tests/unit/test_geopolitical_risk_sources_and_clients.py",
         "tests/unit/test_mcp_readonly.py"
       ]
     },
     {
-      "assertions_in_citing_files": 835,
+      "assertions_in_citing_files": 852,
       "cited_via": "path",
       "key": "route:GET /live",
       "kind": "route",
@@ -12235,7 +12350,7 @@
       "real_boundary": true,
       "source": "api/health.py:940",
       "status": "COVERED",
-      "test_count": 47,
+      "test_count": 50,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -12309,18 +12424,19 @@
       ]
     },
     {
-      "assertions_in_citing_files": 163,
+      "assertions_in_citing_files": 166,
       "cited_via": "path",
       "key": "route:GET /logs",
       "kind": "route",
       "name": "GET /logs",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:367",
+      "source": "api/admin.py:368",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_auth_gates.py"
       ]
@@ -12389,18 +12505,19 @@
       ]
     },
     {
-      "assertions_in_citing_files": 341,
+      "assertions_in_citing_files": 344,
       "cited_via": "path",
       "key": "route:GET /maintenance",
       "kind": "route",
       "name": "GET /maintenance",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1899",
+      "source": "api/admin.py:1941",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
@@ -12412,7 +12529,7 @@
       "name": "GET /market-analysis",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:1334",
+      "source": "api/brain.py:1335",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -12447,7 +12564,7 @@
       "name": "GET /marketplace/creators/{creator_id}/payouts",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1631",
+      "source": "api/monetization.py:1646",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12460,7 +12577,7 @@
       "name": "GET /marketplace/creators/{creator_id}/transactions",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1623",
+      "source": "api/monetization.py:1638",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -12491,7 +12608,7 @@
       "name": "GET /marketplace/platform/revenue",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1669",
+      "source": "api/monetization.py:1684",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -12572,7 +12689,7 @@
       "name": "GET /marketplace/submissions/creator/{creator_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1496",
+      "source": "api/monetization.py:1511",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12585,7 +12702,7 @@
       "name": "GET /marketplace/submissions/pending",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1489",
+      "source": "api/monetization.py:1504",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -12600,7 +12717,7 @@
       "name": "GET /marketplace/submissions/{submission_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1504",
+      "source": "api/monetization.py:1519",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12640,7 +12757,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2130,
+      "assertions_in_citing_files": 2508,
       "cited_via": "path",
       "key": "route:GET /me",
       "kind": "route",
@@ -12649,14 +12766,14 @@
       "real_boundary": true,
       "source": "api/profiles.py:417",
       "status": "COVERED",
-      "test_count": 59,
+      "test_count": 72,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
         "tests/integration/test_auth_flow.py",
         "tests/integration/test_support_desk_end_to_end.py",
         "tests/unit/test_admin_job_catalogue.py",
-        "tests/unit/test_an_unmeasured_metric_is_absent_never_zero.py"
+        "tests/unit/test_always_long_baseline_refuses_an_empty_window.py"
       ]
     },
     {
@@ -12704,7 +12821,7 @@
       "name": "GET /missions",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ai_os.py:225",
+      "source": "api/ai_os.py:222",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -12719,7 +12836,7 @@
       "name": "GET /missions/{mission:path}/collaboration",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ai_os.py:239",
+      "source": "api/ai_os.py:236",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12822,7 +12939,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 459,
+      "assertions_in_citing_files": 464,
       "cited_via": "path",
       "key": "route:GET /ml/models",
       "kind": "route",
@@ -12934,7 +13051,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 861,
+      "assertions_in_citing_files": 866,
       "cited_via": "path",
       "key": "route:GET /models",
       "kind": "route",
@@ -12943,7 +13060,7 @@
       "real_boundary": true,
       "source": "api/ai_core.py:431",
       "status": "COVERED",
-      "test_count": 37,
+      "test_count": 39,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/integration/test_api_routing.py",
@@ -12963,11 +13080,14 @@
       "real_boundary": true,
       "source": "api/safe_agent_platform.py:1139",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 6,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/unit/test_ai_operations_surface_api.py",
-        "tests/unit/test_api_health_readiness_fail_closed.py"
+        "tests/unit/test_api_health_readiness_fail_closed.py",
+        "tests/unit/test_bonded_integration.py",
+        "tests/unit/test_model_health_card_is_a_selector_only_lookup.py",
+        "tests/unit/test_the_assistant_can_look_things_up.py"
       ]
     },
     {
@@ -12999,19 +13119,110 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 171,
+      "assertions_in_citing_files": 154,
+      "cited_via": "path",
+      "key": "route:GET /moderation/actions",
+      "kind": "route",
+      "name": "GET /moderation/actions",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/community_chat.py:977",
+      "status": "COVERED",
+      "test_count": 3,
+      "test_files": [
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_on_the_migrated_schema.py",
+        "tests/unit/test_community_self_grant_needs_a_fresh_totp.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 96,
+      "cited_via": "path",
+      "key": "route:GET /moderation/grants",
+      "kind": "route",
+      "name": "GET /moderation/grants",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:990",
+      "status": "COVERED",
+      "test_count": 3,
+      "test_files": [
+        "tests/unit/test_community_on_the_migrated_schema.py",
+        "tests/unit/test_community_self_grant_needs_a_fresh_totp.py",
+        "tests/unit/test_community_staff_powers_are_granted.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 117,
+      "cited_via": "path",
+      "key": "route:GET /moderation/me",
+      "kind": "route",
+      "name": "GET /moderation/me",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/community_chat.py:914",
+      "status": "COVERED",
+      "test_count": 3,
+      "test_files": [
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
+        "tests/unit/test_community_self_grant_needs_a_fresh_totp.py",
+        "tests/unit/test_community_staff_powers_are_granted.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 249,
+      "cited_via": "path",
+      "key": "route:GET /moderation/reports",
+      "kind": "route",
+      "name": "GET /moderation/reports",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/community_chat.py:919",
+      "status": "COVERED",
+      "test_count": 5,
+      "test_files": [
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
+        "tests/unit/test_community_cross_worker_and_privacy.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_room_authority_is_not_borrowed.py",
+        "tests/unit/test_community_staff_powers_are_granted.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 300,
+      "cited_via": "path",
+      "key": "route:GET /moderation/sanctions",
+      "kind": "route",
+      "name": "GET /moderation/sanctions",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/community_chat.py:941",
+      "status": "COVERED",
+      "test_count": 8,
+      "test_files": [
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
+        "tests/unit/test_community_cross_worker_and_privacy.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_on_the_migrated_schema.py",
+        "tests/unit/test_community_pending_invites_are_listed.py",
+        "tests/unit/test_community_room_authority_is_not_borrowed.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 174,
       "cited_via": "path",
       "key": "route:GET /monitoring",
       "kind": "route",
       "name": "GET /monitoring",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1106",
+      "source": "api/admin.py:1120",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 5,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_gate_c_docker_compose_injections.py"
       ]
@@ -13103,7 +13314,7 @@
       "name": "GET /notices",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/chat.py:752",
+      "source": "api/chat.py:1382",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -13131,7 +13342,7 @@
       "name": "GET /nuclear-score",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/news_feed.py:164",
+      "source": "api/news_feed.py:167",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -13178,9 +13389,9 @@
       "name": "GET /ohlcv/{symbol:path}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:6418",
+      "source": "api/trading.py:6996",
       "status": "WEAK",
-      "test_count": 30,
+      "test_count": 31,
       "test_files": [
         "tests/integration/test_redis.py",
         "tests/unit/test_brain.py",
@@ -13191,22 +13402,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 7,
+      "assertions_in_citing_files": 133,
       "cited_via": "path",
       "key": "route:GET /online",
       "kind": "route",
       "name": "GET /online",
       "priority": "P1",
-      "real_boundary": false,
-      "source": "api/community_chat.py:570",
+      "real_boundary": true,
+      "source": "api/community_chat.py:863",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 7,
       "test_files": [
         "tests/unit/test_advanced_ai_is_superseded.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_on_the_migrated_schema.py",
         "tests/unit/test_ml_inference_training.py",
         "tests/unit/test_ml_online_learner.py",
-        "tests/unit/test_online_learner.py",
-        "tests/unit/test_online_learning.py"
+        "tests/unit/test_online_learner.py"
       ]
     },
     {
@@ -13255,22 +13467,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 374,
+      "assertions_in_citing_files": 377,
       "cited_via": "path",
       "key": "route:GET /overview",
       "kind": "route",
       "name": "GET /overview",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1115",
+      "source": "api/admin.py:1129",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 7,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_overview_sends_null_for_unmeasured.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_core_compat_router.py",
-        "tests/unit/test_status_reads_the_live_kill_switch.py",
-        "tests/unit/test_superadmin.py"
+        "tests/unit/test_status_reads_the_live_kill_switch.py"
       ]
     },
     {
@@ -13283,14 +13496,14 @@
       "real_boundary": true,
       "source": "api/presence_world_page.py:171",
       "status": "COVERED",
-      "test_count": 29,
+      "test_count": 31,
       "test_files": [
+        "tests/integration/test_account_deletion_witness_holds_without_the_spa_shell.py",
+        "tests/integration/test_money_and_access_boundaries.py",
         "tests/unit/test_admin_ui_field_contracts.py",
         "tests/unit/test_ai_operations_surface_api.py",
         "tests/unit/test_audit_trail_returns_its_fields.py",
-        "tests/unit/test_codeql_path_and_regex_hardening.py",
-        "tests/unit/test_every_spa_route_serves_the_app.py",
-        "tests/unit/test_feed_singleton_and_env_audit.py"
+        "tests/unit/test_codeql_path_and_regex_hardening.py"
       ]
     },
     {
@@ -13357,7 +13570,7 @@
       "name": "GET /patterns",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8220",
+      "source": "api/trading.py:8812",
       "status": "WEAK",
       "test_count": 5,
       "test_files": [
@@ -13409,7 +13622,7 @@
       "name": "GET /performance/summary",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:7310",
+      "source": "api/trading.py:7811",
       "status": "COVERED",
       "test_count": 6,
       "test_files": [
@@ -13429,13 +13642,14 @@
       "name": "GET /performance/{strategy_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7370",
+      "source": "api/trading.py:7871",
       "status": "WEAK",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_api.py",
         "tests/unit/test_strategies.py",
-        "tests/unit/test_strategy_manager.py"
+        "tests/unit/test_strategy_manager.py",
+        "tests/unit/test_trading_unmeasured_figures_are_none.py"
       ]
     },
     {
@@ -13562,7 +13776,7 @@
       "name": "GET /posture",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:47",
+      "source": "api/redteam.py:48",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -13621,22 +13835,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 268,
+      "assertions_in_citing_files": 285,
       "cited_via": "path",
       "key": "route:GET /prices",
       "kind": "route",
       "name": "GET /prices",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:6084",
+      "source": "api/trading.py:6560",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_db_flow.py",
         "tests/integration/test_api_routing.py",
         "tests/unit/test_canonical_quotes.py",
-        "tests/unit/test_core_compat_router.py"
+        "tests/unit/test_core_compat_router.py",
+        "tests/unit/test_frontend_capability_map.py"
       ]
     },
     {
@@ -13675,7 +13890,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 129,
+      "assertions_in_citing_files": 131,
       "cited_via": "path",
       "key": "route:GET /privacy",
       "kind": "route",
@@ -13791,7 +14006,7 @@
       "real_boundary": true,
       "source": "api/safe_agent_platform.py:1895",
       "status": "COVERED",
-      "test_count": 13,
+      "test_count": 14,
       "test_files": [
         "tests/unit/test_ai_control_plane_authorization.py",
         "tests/unit/test_ai_operations_surface_api.py",
@@ -13815,7 +14030,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 197,
+      "assertions_in_citing_files": 202,
       "cited_via": "path",
       "key": "route:GET /public",
       "kind": "route",
@@ -13946,14 +14161,14 @@
       "real_boundary": true,
       "source": "api/health.py:968",
       "status": "COVERED",
-      "test_count": 36,
+      "test_count": 38,
       "test_files": [
         "tests/unit/test_ai_core_defensive_intelligence.py",
+        "tests/unit/test_ai_core_governed_action_paths.py",
         "tests/unit/test_ai_nucleus_phase4.py",
         "tests/unit/test_ai_routing_overhead.py",
         "tests/unit/test_api_health_readiness_fail_closed.py",
-        "tests/unit/test_async_db_pool_accepts_every_dsn_spelling.py",
-        "tests/unit/test_async_pool_listens_only_for_real_events.py"
+        "tests/unit/test_async_db_pool_accepts_every_dsn_spelling.py"
       ]
     },
     {
@@ -14004,19 +14219,22 @@
     },
     {
       "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "cited_via": "handler",
       "key": "route:GET /redteam/observability",
       "kind": "route",
       "name": "GET /redteam/observability",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/admin.py:948",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "source": "api/admin.py:949",
+      "status": "WEAK",
+      "test_count": 2,
+      "test_files": [
+        "tests/unit/test_admin_router_rules.py",
+        "tests/unit/test_redteam_findings_unreadable_is_not_zero.py"
+      ]
     },
     {
-      "assertions_in_citing_files": 167,
+      "assertions_in_citing_files": 178,
       "cited_via": "path",
       "key": "route:GET /refresh",
       "kind": "route",
@@ -14025,7 +14243,7 @@
       "real_boundary": true,
       "source": "api/macro.py:215",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 11,
       "test_files": [
         "tests/integration/test_auth_flow.py",
         "tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py",
@@ -14036,7 +14254,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 315,
+      "assertions_in_citing_files": 320,
       "cited_via": "path",
       "key": "route:GET /regime",
       "kind": "route",
@@ -14045,7 +14263,7 @@
       "real_boundary": true,
       "source": "api/nuclear_strategy.py:207",
       "status": "COVERED",
-      "test_count": 19,
+      "test_count": 21,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
@@ -14063,7 +14281,7 @@
       "name": "GET /regime/history",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7738",
+      "source": "api/trading.py:8330",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -14071,7 +14289,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 334,
+      "assertions_in_citing_files": 348,
       "cited_via": "path",
       "key": "route:GET /register",
       "kind": "route",
@@ -14080,7 +14298,7 @@
       "real_boundary": true,
       "source": "api/pages.py:123",
       "status": "COVERED",
-      "test_count": 19,
+      "test_count": 20,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -14091,7 +14309,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 172,
+      "assertions_in_citing_files": 183,
       "cited_via": "path",
       "key": "route:GET /registry",
       "kind": "route",
@@ -14100,7 +14318,7 @@
       "real_boundary": true,
       "source": "api/portfolio_allocator.py:338",
       "status": "COVERED",
-      "test_count": 38,
+      "test_count": 40,
       "test_files": [
         "tests/unit/test_advanced_predictor.py",
         "tests/unit/test_agent_loop_consults_registry.py",
@@ -14238,7 +14456,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 954,
+      "assertions_in_citing_files": 1206,
       "cited_via": "path",
       "key": "route:GET /report",
       "kind": "route",
@@ -14247,7 +14465,7 @@
       "real_boundary": true,
       "source": "api/tca.py:50",
       "status": "COVERED",
-      "test_count": 19,
+      "test_count": 25,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_admin_draft_improvement.py",
@@ -14329,7 +14547,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 159,
+      "assertions_in_citing_files": 408,
       "cited_via": "path",
       "key": "route:GET /reports",
       "kind": "route",
@@ -14338,7 +14556,7 @@
       "real_boundary": true,
       "source": "api/superadmin/reporting.py:190",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 15,
       "test_files": [
         "tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py",
         "tests/unit/test_admin_draft_improvement.py",
@@ -14364,7 +14582,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 369,
+      "assertions_in_citing_files": 371,
       "cited_via": "path",
       "key": "route:GET /results",
       "kind": "route",
@@ -14434,22 +14652,23 @@
       "real_boundary": true,
       "source": "api/ai_core_actions.py:157",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_ai_core_governed_action_paths.py",
         "tests/unit/test_ai_core_governed_actions.py"
       ]
     },
     {
-      "assertions_in_citing_files": 1421,
+      "assertions_in_citing_files": 1556,
       "cited_via": "path",
       "key": "route:GET /risk",
       "kind": "route",
       "name": "GET /risk",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:7477",
+      "source": "api/trading.py:7987",
       "status": "COVERED",
-      "test_count": 46,
+      "test_count": 50,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -14467,36 +14686,37 @@
       "name": "GET /risk-decisions/{decision_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:3161",
+      "source": "api/trading.py:3512",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 63,
+      "assertions_in_citing_files": 64,
       "cited_via": "path",
       "key": "route:GET /risk-limits",
       "kind": "route",
       "name": "GET /risk-limits",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:1044",
+      "source": "api/trading.py:1127",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_gate_check_sequence_is_published.py",
-        "tests/unit/test_risk_limits_route_states_the_limits.py"
+        "tests/unit/test_risk_limits_route_states_the_limits.py",
+        "tests/unit/test_toolcalling_governance.py"
       ]
     },
     {
-      "assertions_in_citing_files": 466,
+      "assertions_in_citing_files": 471,
       "cited_via": "path",
       "key": "route:GET /risk-metrics",
       "kind": "route",
       "name": "GET /risk-metrics",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:7245",
+      "source": "api/trading.py:7746",
       "status": "COVERED",
       "test_count": 6,
       "test_files": [
@@ -14594,7 +14814,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 207,
+      "assertions_in_citing_files": 214,
       "cited_via": "path",
       "key": "route:GET /rl/status",
       "kind": "route",
@@ -14603,37 +14823,41 @@
       "real_boundary": true,
       "source": "api/ml.py:1500",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_ml_package_imports_without_web_framework.py",
         "tests/unit/test_superadmin.py"
       ]
     },
     {
-      "assertions_in_citing_files": 113,
+      "assertions_in_citing_files": 452,
       "cited_via": "path",
       "key": "route:GET /rooms",
       "kind": "route",
       "name": "GET /rooms",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:371",
+      "source": "api/community_chat.py:615",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 14,
       "test_files": [
         "tests/unit/test_api_endpoint_doc_is_generated.py",
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
         "tests/unit/test_community_chat_private_rooms.py",
-        "tests/unit/test_user_resources_are_owner_scoped.py"
+        "tests/unit/test_community_cross_worker_and_privacy.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_on_the_migrated_schema.py"
       ]
     },
     {
-      "assertions_in_citing_files": 113,
+      "assertions_in_citing_files": 116,
       "cited_via": "path",
       "key": "route:GET /rooms/{room_id}",
       "kind": "route",
       "name": "GET /rooms/{room_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:381",
+      "source": "api/community_chat.py:629",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -14642,14 +14866,27 @@
       ]
     },
     {
-      "assertions_in_citing_files": 113,
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:GET /rooms/{room_id}/members",
+      "kind": "route",
+      "name": "GET /rooms/{room_id}/members",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:726",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 116,
       "cited_via": "path",
       "key": "route:GET /rooms/{room_id}/messages",
       "kind": "route",
       "name": "GET /rooms/{room_id}/messages",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:403",
+      "source": "api/community_chat.py:634",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -14686,7 +14923,7 @@
       "name": "GET /scenarios",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:163",
+      "source": "api/redteam.py:166",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -14715,7 +14952,26 @@
       ]
     },
     {
-      "assertions_in_citing_files": 276,
+      "assertions_in_citing_files": 361,
+      "cited_via": "path",
+      "key": "route:GET /search",
+      "kind": "route",
+      "name": "GET /search",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/community_chat.py:790",
+      "status": "COVERED",
+      "test_count": 5,
+      "test_files": [
+        "tests/unit/test_capability_adapters_edge_paths.py",
+        "tests/unit/test_capability_catalog_and_adapters.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_staff_powers_are_granted.py",
+        "tests/unit/test_the_commands_we_tell_operators_to_run_work.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 282,
       "cited_via": "path",
       "key": "route:GET /security",
       "kind": "route",
@@ -14724,7 +14980,7 @@
       "real_boundary": true,
       "source": "api/pages.py:144",
       "status": "COVERED",
-      "test_count": 20,
+      "test_count": 22,
       "test_files": [
         "tests/integration/test_money_records_refuse_unstored_writes.py",
         "tests/unit/test_a_finding_becomes_a_proposal_two_humans_approve.py",
@@ -14902,7 +15158,7 @@
       "name": "GET /self-assessment",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/redteam.py:104",
+      "source": "api/redteam.py:108",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -14966,14 +15222,14 @@
       "real_boundary": true,
       "source": "api/data_layer.py:223",
       "status": "COVERED",
-      "test_count": 12,
+      "test_count": 13,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_api_endpoint_doc_is_generated.py",
         "tests/unit/test_brokers_data_missing.py",
         "tests/unit/test_data_layer_summaries_resolve.py",
         "tests/unit/test_gate_g_import_discipline_injections.py",
-        "tests/unit/test_news_blackout_windows.py"
+        "tests/unit/test_geopolitical_risk_sources_and_clients.py"
       ]
     },
     {
@@ -14997,7 +15253,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 324,
+      "assertions_in_citing_files": 333,
       "cited_via": "path",
       "key": "route:GET /sessions",
       "kind": "route",
@@ -15017,73 +15273,76 @@
       ]
     },
     {
-      "assertions_in_citing_files": 583,
+      "assertions_in_citing_files": 587,
       "cited_via": "path",
       "key": "route:GET /settings",
       "kind": "route",
       "name": "GET /settings",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:659",
+      "source": "api/admin.py:660",
       "status": "COVERED",
-      "test_count": 18,
+      "test_count": 19,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
         "tests/unit/test_admin_password_reset.py",
-        "tests/unit/test_api.py",
-        "tests/unit/test_api_endpoint_doc_is_generated.py"
+        "tests/unit/test_admin_router_rules.py",
+        "tests/unit/test_api.py"
       ]
     },
     {
-      "assertions_in_citing_files": 148,
+      "assertions_in_citing_files": 151,
       "cited_via": "path",
       "key": "route:GET /settings-data",
       "kind": "route",
       "name": "GET /settings-data",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:659",
+      "source": "api/admin.py:660",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_api.py",
         "tests/unit/test_auth_coverage_ext.py"
       ]
     },
     {
-      "assertions_in_citing_files": 148,
+      "assertions_in_citing_files": 151,
       "cited_via": "path",
       "key": "route:GET /settings-page",
       "kind": "route",
       "name": "GET /settings-page",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1100",
+      "source": "api/admin.py:1114",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_auth_coverage_ext.py"
       ]
     },
     {
-      "assertions_in_citing_files": 219,
+      "assertions_in_citing_files": 222,
       "cited_via": "path",
       "key": "route:GET /settings/system",
       "kind": "route",
       "name": "GET /settings/system",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1870",
+      "source": "api/admin.py:1912",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
-        "tests/unit/test_admin_endpoints_behaviour.py"
+        "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py"
       ]
     },
     {
@@ -15145,7 +15404,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1098,
+      "assertions_in_citing_files": 1213,
       "cited_via": "path",
       "key": "route:GET /signal",
       "kind": "route",
@@ -15154,7 +15413,7 @@
       "real_boundary": true,
       "source": "api/nuclear_strategy.py:159",
       "status": "COVERED",
-      "test_count": 49,
+      "test_count": 51,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -15193,7 +15452,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 827,
+      "assertions_in_citing_files": 942,
       "cited_via": "path",
       "key": "route:GET /signals",
       "kind": "route",
@@ -15202,7 +15461,7 @@
       "real_boundary": true,
       "source": "api/ai_presence_signals.py:187",
       "status": "COVERED",
-      "test_count": 27,
+      "test_count": 28,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -15213,7 +15472,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 29,
+      "assertions_in_citing_files": 26,
       "cited_via": "path",
       "key": "route:GET /snapshot",
       "kind": "route",
@@ -15222,10 +15481,12 @@
       "real_boundary": false,
       "source": "api/macro.py:106",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_api_endpoint_doc_is_generated.py",
-        "tests/unit/test_k6_load_tests.py"
+        "tests/unit/test_k6_load_tests.py",
+        "tests/unit/test_route_authorization_matrix.py",
+        "tests/unit/test_the_nuclear_snapshot_requires_a_token.py"
       ]
     },
     {
@@ -15273,7 +15534,7 @@
       "real_boundary": true,
       "source": "api/health.py:1149",
       "status": "COVERED",
-      "test_count": 54,
+      "test_count": 55,
       "test_files": [
         "tests/unit/test_advanced_orders_report_custody.py",
         "tests/unit/test_alembic_url_with_percent_encoding.py",
@@ -15301,7 +15562,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 811,
+      "assertions_in_citing_files": 816,
       "cited_via": "path",
       "key": "route:GET /stats",
       "kind": "route",
@@ -15310,7 +15571,7 @@
       "real_boundary": true,
       "source": "api/journal.py:416",
       "status": "COVERED",
-      "test_count": 52,
+      "test_count": 54,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api_routing.py",
@@ -15321,16 +15582,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1767,
+      "assertions_in_citing_files": 2176,
       "cited_via": "path",
       "key": "route:GET /status",
       "kind": "route",
       "name": "GET /status",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:293",
+      "source": "api/admin.py:294",
       "status": "COVERED",
-      "test_count": 49,
+      "test_count": 62,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -15419,16 +15680,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 895,
+      "assertions_in_citing_files": 905,
       "cited_via": "path",
       "key": "route:GET /strategies",
       "kind": "route",
       "name": "GET /strategies",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1094",
+      "source": "api/admin.py:1108",
       "status": "COVERED",
-      "test_count": 13,
+      "test_count": 14,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/integration/test_api_db_flow.py",
@@ -15439,14 +15700,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 72,
+      "assertions_in_citing_files": 74,
       "cited_via": "path",
       "key": "route:GET /strategies/{strategy_id}",
       "kind": "route",
       "name": "GET /strategies/{strategy_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:921",
+      "source": "api/brain.py:922",
       "status": "COVERED",
       "test_count": 9,
       "test_files": [
@@ -15479,7 +15740,7 @@
       "name": "GET /stress-test",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7763",
+      "source": "api/trading.py:8355",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -15539,7 +15800,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 515,
+      "assertions_in_citing_files": 517,
       "cited_via": "path",
       "key": "route:GET /subscription",
       "kind": "route",
@@ -15604,7 +15865,7 @@
       "real_boundary": true,
       "source": "api/ai_core.py:639",
       "status": "COVERED",
-      "test_count": 17,
+      "test_count": 18,
       "test_files": [
         "tests/integration/test_api_db_flow.py",
         "tests/integration/test_compliance_risk.py",
@@ -15710,7 +15971,7 @@
       "name": "GET /symbol/{symbol}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:5622",
+      "source": "api/trading.py:6100",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -15723,7 +15984,7 @@
       "name": "GET /symbols",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:5591",
+      "source": "api/trading.py:6069",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -15740,7 +16001,7 @@
       "name": "GET /symbols/search",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:5603",
+      "source": "api/trading.py:6081",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -15821,36 +16082,38 @@
       ]
     },
     {
-      "assertions_in_citing_files": 392,
+      "assertions_in_citing_files": 395,
       "cited_via": "path",
       "key": "route:GET /system-info",
       "kind": "route",
       "name": "GET /system-info",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:648",
+      "source": "api/admin.py:649",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 5,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_api.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_auth_gates.py"
       ]
     },
     {
-      "assertions_in_citing_files": 392,
+      "assertions_in_citing_files": 395,
       "cited_via": "path",
       "key": "route:GET /system-metrics",
       "kind": "route",
       "name": "GET /system-metrics",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:922",
+      "source": "api/admin.py:923",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 5,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_api.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_auth_gates.py"
@@ -15932,17 +16195,20 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "assertions_in_citing_files": 115,
+      "cited_via": "path",
       "key": "route:GET /tags",
       "kind": "route",
       "name": "GET /tags",
       "priority": "P1",
       "real_boundary": false,
       "source": "api/journal.py:518",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "status": "COVERED",
+      "test_count": 2,
+      "test_files": [
+        "tests/unit/test_ollama_server_http_contract.py",
+        "tests/unit/test_ollama_server_paths.py"
+      ]
     },
     {
       "assertions_in_citing_files": 252,
@@ -15974,14 +16240,14 @@
       "real_boundary": true,
       "source": "api/ai_core_tasks.py:333",
       "status": "COVERED",
-      "test_count": 7,
+      "test_count": 8,
       "test_files": [
         "tests/unit/test_ai_core_governed_actions.py",
         "tests/unit/test_ai_core_tasks.py",
         "tests/unit/test_ai_operations_surface_api.py",
+        "tests/unit/test_safe_platform_state_transactions.py",
         "tests/unit/test_shared_state_integrity.py",
-        "tests/unit/test_supervisor_approval_covers_the_delegation.py",
-        "tests/unit/test_supervisor_reviewer_sees_what_they_approve.py"
+        "tests/unit/test_supervisor_approval_covers_the_delegation.py"
       ]
     },
     {
@@ -16136,7 +16402,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 713,
+      "assertions_in_citing_files": 718,
       "cited_via": "path",
       "key": "route:GET /tick",
       "kind": "route",
@@ -16145,7 +16411,7 @@
       "real_boundary": true,
       "source": "api/data_layer.py:134",
       "status": "COVERED",
-      "test_count": 52,
+      "test_count": 55,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
@@ -16195,7 +16461,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 122,
+      "assertions_in_citing_files": 127,
       "cited_via": "path",
       "key": "route:GET /tick-feed/status",
       "kind": "route",
@@ -16420,7 +16686,7 @@
       "name": "GET /trendlines",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8191",
+      "source": "api/trading.py:8783",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -16476,23 +16742,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 743,
+      "assertions_in_citing_files": 752,
       "cited_via": "path",
       "key": "route:GET /users",
       "kind": "route",
       "name": "GET /users",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1410",
+      "source": "api/admin.py:1448",
       "status": "COVERED",
-      "test_count": 15,
+      "test_count": 16,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
         "tests/unit/test_admin_password_reset.py",
-        "tests/unit/test_admin_ui_field_contracts.py"
+        "tests/unit/test_admin_router_users_and_ops.py"
       ]
     },
     {
@@ -16503,9 +16769,9 @@
       "name": "GET /users/{user_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1449",
+      "source": "api/admin.py:1487",
       "status": "COVERED",
-      "test_count": 33,
+      "test_count": 42,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
@@ -16579,7 +16845,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 106,
+      "assertions_in_citing_files": 108,
       "cited_via": "path",
       "key": "route:GET /walk-forward",
       "kind": "route",
@@ -16814,7 +17080,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 172,
+      "assertions_in_citing_files": 207,
       "cited_via": "path",
       "key": "route:GET /workspace",
       "kind": "route",
@@ -16823,13 +17089,29 @@
       "real_boundary": true,
       "source": "api/nucleus.py:484",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_frontend_page_shell_ratchet.py",
         "tests/unit/test_nucleus_routes_and_approval_store.py",
         "tests/unit/test_nucleus_workspace_scope_and_review.py",
-        "tests/unit/test_symlink_integrity.py"
+        "tests/unit/test_symlink_integrity.py",
+        "tests/unit/test_workspace_pins_are_owner_scoped.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 35,
+      "cited_via": "path",
+      "key": "route:GET /workspace/pins",
+      "kind": "route",
+      "name": "GET /workspace/pins",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/chat.py:1212",
+      "status": "COVERED",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_workspace_pins_are_owner_scoped.py"
       ]
     },
     {
@@ -16855,7 +17137,7 @@
       "name": "GET /world-model",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ai_os.py:271",
+      "source": "api/ai_os.py:268",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -16863,14 +17145,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 421,
+      "assertions_in_citing_files": 426,
       "cited_via": "path",
       "key": "route:GET /ws/live/stats",
       "kind": "route",
       "name": "GET /ws/live/stats",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ws_live.py:2228",
+      "source": "api/ws_live.py:2246",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -17064,7 +17346,7 @@
       "name": "PATCH /affiliate/{affiliate_id}/payment-method",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1755",
+      "source": "api/monetization.py:1770",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -17126,6 +17408,19 @@
       "test_files": [
         "tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py"
       ]
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:PATCH /conversations/{conversation_id}",
+      "kind": "route",
+      "name": "PATCH /conversations/{conversation_id}",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/chat.py:1126",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
     },
     {
       "assertions_in_citing_files": 0,
@@ -17391,16 +17686,16 @@
       "name": "PATCH /users/{user_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1471",
+      "source": "api/admin.py:1509",
       "status": "COVERED",
-      "test_count": 8,
+      "test_count": 9,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
         "tests/unit/test_admin_password_reset.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_api_exception_leak_fixes.py",
-        "tests/unit/test_audit_fixes.py",
-        "tests/unit/test_auth_coverage_ext.py"
+        "tests/unit/test_audit_fixes.py"
       ]
     },
     {
@@ -17485,16 +17780,18 @@
     },
     {
       "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "cited_via": "handler",
       "key": "route:PATCH /{notif_id}/read",
       "kind": "route",
       "name": "PATCH /{notif_id}/read",
       "priority": "P1",
       "real_boundary": false,
       "source": "api/notifications.py:255",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "status": "WEAK",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_community_store_rules.py"
+      ]
     },
     {
       "assertions_in_citing_files": 57,
@@ -17512,7 +17809,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 44576,
+      "assertions_in_citing_files": 48885,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17521,7 +17818,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1802,
+      "test_count": 1949,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -17574,7 +17871,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 355,
+      "assertions_in_citing_files": 360,
       "cited_via": "path",
       "key": "route:POST /activate",
       "kind": "route",
@@ -17702,7 +17999,7 @@
       "name": "POST /ai-analysis",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7551",
+      "source": "api/trading.py:8061",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -17768,7 +18065,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 619,
+      "assertions_in_citing_files": 622,
       "cited_via": "path",
       "key": "route:POST /alerts",
       "kind": "route",
@@ -17795,7 +18092,7 @@
       "name": "POST /analyze",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:1236",
+      "source": "api/brain.py:1237",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -17830,9 +18127,10 @@
       "real_boundary": true,
       "source": "api/settings_new_endpoints.py:489",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_bug_fixes_session3.py"
       ]
     },
@@ -17885,10 +18183,11 @@
       "real_boundary": false,
       "source": "api/settings_new_endpoints.py:554",
       "status": "WEAK",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
         "tests/unit/test_admin_password_reset.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_core_email_service.py",
         "tests/unit/test_core_health.py",
         "tests/unit/test_superadmin.py"
@@ -17904,8 +18203,9 @@
       "real_boundary": false,
       "source": "api/platform.py:387",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
@@ -17932,8 +18232,9 @@
       "real_boundary": false,
       "source": "api/platform.py:407",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
@@ -18218,7 +18519,7 @@
       "name": "POST /api/v1/brain/pause",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:472",
+      "source": "api/server.py:466",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -18231,7 +18532,7 @@
       "name": "POST /api/v1/brain/resume",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:480",
+      "source": "api/server.py:474",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -18281,7 +18582,7 @@
       "name": "POST /api/v1/system/shutdown",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:541",
+      "source": "api/server.py:535",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -18336,14 +18637,14 @@
       "real_boundary": true,
       "source": "api/security/fixes.py:229",
       "status": "COVERED",
-      "test_count": 16,
+      "test_count": 17,
       "test_files": [
+        "tests/integration/test_api_routing.py",
         "tests/unit/test_a_finding_becomes_a_proposal_two_humans_approve.py",
         "tests/unit/test_ai_operations_surface_api.py",
         "tests/unit/test_authorized_scan.py",
         "tests/unit/test_auto_heal_github_pr.py",
-        "tests/unit/test_chart_history_comes_from_the_bundled_exports.py",
-        "tests/unit/test_dukascopy_data_is_not_committed.py"
+        "tests/unit/test_chart_history_comes_from_the_bundled_exports.py"
       ]
     },
     {
@@ -18448,31 +18749,34 @@
     },
     {
       "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "cited_via": "handler",
       "key": "route:POST /backup-codes/regenerate",
       "kind": "route",
       "name": "POST /backup-codes/regenerate",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/two_factor.py:356",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "source": "api/two_factor.py:369",
+      "status": "WEAK",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_two_factor_routes_end_to_end.py"
+      ]
     },
     {
-      "assertions_in_citing_files": 219,
+      "assertions_in_citing_files": 222,
       "cited_via": "path",
       "key": "route:POST /backup/trigger",
       "kind": "route",
       "name": "POST /backup/trigger",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1777",
+      "source": "api/admin.py:1815",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_bug_fixes_session3.py"
       ]
     },
@@ -18490,19 +18794,20 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 341,
+      "assertions_in_citing_files": 344,
       "cited_via": "path",
       "key": "route:POST /broadcast",
       "kind": "route",
       "name": "POST /broadcast",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1953",
+      "source": "api/admin.py:1995",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
@@ -18569,23 +18874,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 472,
+      "assertions_in_citing_files": 1310,
       "cited_via": "path",
       "key": "route:POST /chat",
       "kind": "route",
       "name": "POST /chat",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:730",
+      "source": "api/brain.py:731",
       "status": "COVERED",
-      "test_count": 71,
+      "test_count": 105,
       "test_files": [
+        "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py",
         "tests/system/test_connect_to_life.py",
+        "tests/unit/test_a_greeting_is_a_small_prompt.py",
         "tests/unit/test_agent_loop_consults_registry.py",
         "tests/unit/test_agentic_converse_loop.py",
-        "tests/unit/test_alertmanager_config.py",
-        "tests/unit/test_api_endpoint_doc_is_generated.py",
-        "tests/unit/test_api_exception_leak_fixes.py"
+        "tests/unit/test_alertmanager_config.py"
       ]
     },
     {
@@ -18596,7 +18901,7 @@
       "name": "POST /complete",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:1065",
+      "source": "api/brain.py:1066",
       "status": "COVERED",
       "test_count": 6,
       "test_files": [
@@ -18694,6 +18999,25 @@
       "test_files": []
     },
     {
+      "assertions_in_citing_files": 125,
+      "cited_via": "path",
+      "key": "route:POST /conversations",
+      "kind": "route",
+      "name": "POST /conversations",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/chat.py:1094",
+      "status": "COVERED",
+      "test_count": 5,
+      "test_files": [
+        "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py",
+        "tests/unit/test_assistant_conversations_are_saved.py",
+        "tests/unit/test_assistant_saved_replies_keep_feedback_and_titles.py",
+        "tests/unit/test_chat_fails_over_across_local_models.py",
+        "tests/unit/test_workspace_pins_are_owner_scoped.py"
+      ]
+    },
+    {
       "assertions_in_citing_files": 0,
       "cited_via": "handler",
       "key": "route:POST /copies/{copy_id}/pause",
@@ -18750,8 +19074,9 @@
       "real_boundary": true,
       "source": "api/payments.py:275",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 7,
       "test_files": [
+        "tests/integration/test_test_quality_ratchet.py",
         "tests/unit/test_billing_payments_idempotency.py",
         "tests/unit/test_crypto_deposit_address_is_unique_per_payment.py",
         "tests/unit/test_crypto_deposit_addresses_are_real.py",
@@ -18769,14 +19094,14 @@
       "real_boundary": true,
       "source": "api/dynamic_strategies.py:190",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 11,
       "test_files": [
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_action_dispatcher.py",
         "tests/unit/test_auth_coverage_ext.py",
+        "tests/unit/test_authority_deactivate_needs_the_operator_token.py",
         "tests/unit/test_core_full.py",
-        "tests/unit/test_core_strategy_orchestra.py",
-        "tests/unit/test_kill_switch_clear_is_audited.py"
+        "tests/unit/test_core_strategy_orchestra.py"
       ]
     },
     {
@@ -18894,16 +19219,16 @@
       "name": "POST /disable",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/two_factor.py:298",
+      "source": "api/two_factor.py:309",
       "status": "COVERED",
-      "test_count": 6,
+      "test_count": 7,
       "test_files": [
         "tests/unit/test_a_lost_second_factor_can_be_cleared.py",
         "tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py",
         "tests/unit/test_auth_router_account_endpoints.py",
         "tests/unit/test_auth_service_second_factor_and_lockout.py",
         "tests/unit/test_auto_rollback.py",
-        "tests/unit/test_write_route_reachability_is_measured.py"
+        "tests/unit/test_two_factor_routes_end_to_end.py"
       ]
     },
     {
@@ -18953,16 +19278,21 @@
     },
     {
       "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "cited_via": "handler",
       "key": "route:POST /dm/{target_user_id}",
       "kind": "route",
       "name": "POST /dm/{target_user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/community_chat.py:551",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "source": "api/community_chat.py:840",
+      "status": "WEAK",
+      "test_count": 4,
+      "test_files": [
+        "tests/unit/test_community_cross_worker_and_privacy.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_store_rules.py",
+        "tests/unit/test_community_store_write_path_is_rechecked.py"
+      ]
     },
     {
       "assertions_in_citing_files": 50,
@@ -19016,7 +19346,7 @@
       "name": "POST /embed",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/brain.py:1131",
+      "source": "api/brain.py:1132",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -19026,14 +19356,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 249,
+      "assertions_in_citing_files": 254,
       "cited_via": "path",
       "key": "route:POST /emergency-stop",
       "kind": "route",
       "name": "POST /emergency-stop",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:6755",
+      "source": "api/trading.py:7256",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -19055,8 +19385,9 @@
       "real_boundary": true,
       "source": "api/superadmin/platform.py:925",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 5,
       "test_files": [
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_brain_decisions_and_regimes.py",
         "tests/unit/test_pause_gate_is_fail_closed.py",
         "tests/unit/test_platform_kill_switch_policy.py",
@@ -19073,14 +19404,14 @@
       "real_boundary": true,
       "source": "api/superadmin/platform.py:941",
       "status": "COVERED",
-      "test_count": 7,
+      "test_count": 8,
       "test_files": [
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_kill_switch_integration.py",
         "tests/unit/test_pause_gate_is_fail_closed.py",
         "tests/unit/test_platform_kill_switch_policy.py",
         "tests/unit/test_position_size_recommendations.py",
-        "tests/unit/test_settings_kill_switch_isolation.py",
-        "tests/unit/test_superadmin.py"
+        "tests/unit/test_settings_kill_switch_isolation.py"
       ]
     },
     {
@@ -19129,7 +19460,7 @@
       "name": "POST /event",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/nuclear.py:142",
+      "source": "api/nuclear.py:160",
       "status": "COVERED",
       "test_count": 18,
       "test_files": [
@@ -19142,7 +19473,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 666,
+      "assertions_in_citing_files": 668,
       "cited_via": "path",
       "key": "route:POST /execute",
       "kind": "route",
@@ -19151,14 +19482,14 @@
       "real_boundary": true,
       "source": "api/nucleus.py:458",
       "status": "COVERED",
-      "test_count": 13,
+      "test_count": 14,
       "test_files": [
         "tests/integration/test_authority_ladder_routes.py",
         "tests/unit/test_agentic_loop.py",
         "tests/unit/test_ai_operations_surface_api.py",
+        "tests/unit/test_authority_deactivate_needs_the_operator_token.py",
         "tests/unit/test_hub_chat_context.py",
-        "tests/unit/test_nucleus_routes_and_approval_store.py",
-        "tests/unit/test_operator_close_is_allowed_under_a_halt.py"
+        "tests/unit/test_nucleus_routes_and_approval_store.py"
       ]
     },
     {
@@ -19171,9 +19502,10 @@
       "real_boundary": false,
       "source": "api/ai_core_actions.py:114",
       "status": "WEAK",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_ai_core_actions_paths.py",
+        "tests/unit/test_ai_core_governed_action_paths.py",
         "tests/unit/test_ai_core_governed_actions.py"
       ]
     },
@@ -19207,14 +19539,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 27,
+      "assertions_in_citing_files": 28,
       "cited_via": "path",
       "key": "route:POST /feedback",
       "kind": "route",
       "name": "POST /feedback",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/chat.py:363",
+      "source": "api/chat.py:563",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -19396,7 +19728,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 543,
+      "assertions_in_citing_files": 710,
       "cited_via": "path",
       "key": "route:POST /generate",
       "kind": "route",
@@ -19405,7 +19737,7 @@
       "real_boundary": true,
       "source": "api/safe_agent_platform.py:556",
       "status": "COVERED",
-      "test_count": 20,
+      "test_count": 23,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/system/test_proof_artifacts.py",
@@ -19528,7 +19860,7 @@
       "name": "POST /hedge/activate",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/nuclear.py:258",
+      "source": "api/nuclear.py:276",
       "status": "COVERED",
       "test_count": 9,
       "test_files": [
@@ -19548,7 +19880,7 @@
       "name": "POST /hedge/deactivate",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/nuclear.py:281",
+      "source": "api/nuclear.py:299",
       "status": "COVERED",
       "test_count": 9,
       "test_files": [
@@ -19645,22 +19977,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 134,
+      "assertions_in_citing_files": 137,
       "cited_via": "path",
       "key": "route:POST /kyc/decide",
       "kind": "route",
       "name": "POST /kyc/decide",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:512",
+      "source": "api/admin.py:513",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
-        "tests/unit/test_admin_endpoints_behaviour.py"
+        "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py"
       ]
     },
     {
-      "assertions_in_citing_files": 92,
+      "assertions_in_citing_files": 94,
       "cited_via": "path",
       "key": "route:POST /license/validate",
       "kind": "route",
@@ -19749,18 +20082,19 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 341,
+      "assertions_in_citing_files": 344,
       "cited_via": "path",
       "key": "route:POST /maintenance",
       "kind": "route",
       "name": "POST /maintenance",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1913",
+      "source": "api/admin.py:1955",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
@@ -19785,7 +20119,7 @@
       "name": "POST /marketplace/creators/stripe-account",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1639",
+      "source": "api/monetization.py:1654",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -19820,7 +20154,7 @@
       "name": "POST /marketplace/payouts/process",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1655",
+      "source": "api/monetization.py:1670",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -19869,7 +20203,7 @@
       "name": "POST /marketplace/sales",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1577",
+      "source": "api/monetization.py:1592",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -19901,7 +20235,7 @@
       "name": "POST /marketplace/submissions/{submission_id}/approve",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1518",
+      "source": "api/monetization.py:1533",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -19914,7 +20248,7 @@
       "name": "POST /marketplace/submissions/{submission_id}/reject",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1531",
+      "source": "api/monetization.py:1546",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -19927,7 +20261,7 @@
       "name": "POST /marketplace/submit",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1466",
+      "source": "api/monetization.py:1481",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -20060,6 +20394,104 @@
     {
       "assertions_in_citing_files": 0,
       "cited_via": "nothing",
+      "key": "route:POST /moderation/moderators/{target_user_id}",
+      "kind": "route",
+      "name": "POST /moderation/moderators/{target_user_id}",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:1054",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:POST /moderation/moderators/{target_user_id}/revoke",
+      "kind": "route",
+      "name": "POST /moderation/moderators/{target_user_id}/revoke",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:1061",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:POST /moderation/reports/{report_id}/resolve",
+      "kind": "route",
+      "name": "POST /moderation/reports/{report_id}/resolve",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:927",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 300,
+      "cited_via": "path",
+      "key": "route:POST /moderation/sanctions",
+      "kind": "route",
+      "name": "POST /moderation/sanctions",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/community_chat.py:947",
+      "status": "COVERED",
+      "test_count": 8,
+      "test_files": [
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
+        "tests/unit/test_community_cross_worker_and_privacy.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_on_the_migrated_schema.py",
+        "tests/unit/test_community_pending_invites_are_listed.py",
+        "tests/unit/test_community_room_authority_is_not_borrowed.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:POST /moderation/sanctions/{sanction_id}/lift",
+      "kind": "route",
+      "name": "POST /moderation/sanctions/{sanction_id}/lift",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:972",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:POST /moderation/support-staff/{target_user_id}",
+      "kind": "route",
+      "name": "POST /moderation/support-staff/{target_user_id}",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:1068",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:POST /moderation/support-staff/{target_user_id}/revoke",
+      "kind": "route",
+      "name": "POST /moderation/support-staff/{target_user_id}/revoke",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:1075",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
       "key": "route:POST /multi-symbol",
       "kind": "route",
       "name": "POST /multi-symbol",
@@ -20093,7 +20525,7 @@
       "name": "POST /notices/seen",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/chat.py:765",
+      "source": "api/chat.py:1395",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -20286,7 +20718,7 @@
       "name": "POST /paper/start",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:6703",
+      "source": "api/trading.py:7204",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -20299,7 +20731,7 @@
       "name": "POST /paper/stop",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:6733",
+      "source": "api/trading.py:7234",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -20339,23 +20771,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 505,
+      "assertions_in_citing_files": 508,
       "cited_via": "path",
       "key": "route:POST /pause",
       "kind": "route",
       "name": "POST /pause",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:380",
+      "source": "api/admin.py:381",
       "status": "COVERED",
-      "test_count": 13,
+      "test_count": 14,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_alert_engine_extended.py",
         "tests/unit/test_auth_gates.py",
         "tests/unit/test_brain_decisions_and_regimes.py",
-        "tests/unit/test_chat_commands_only_the_owner_writes.py",
-        "tests/unit/test_pause_gate_is_fail_closed.py"
+        "tests/unit/test_chat_commands_only_the_owner_writes.py"
       ]
     },
     {
@@ -20469,9 +20901,10 @@
       "real_boundary": true,
       "source": "api/superadmin/platform.py:588",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
@@ -20544,7 +20977,7 @@
       "real_boundary": false,
       "source": "api/ml.py:804",
       "status": "WEAK",
-      "test_count": 197,
+      "test_count": 207,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/e2e/test_full_pipeline_wiring.py",
@@ -20786,7 +21219,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 334,
+      "assertions_in_citing_files": 348,
       "cited_via": "path",
       "key": "route:POST /register",
       "kind": "route",
@@ -20795,7 +21228,7 @@
       "real_boundary": true,
       "source": "api/dynamic_strategies.py:132",
       "status": "COVERED",
-      "test_count": 28,
+      "test_count": 29,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -20935,7 +21368,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 954,
+      "assertions_in_citing_files": 1206,
       "cited_via": "path",
       "key": "route:POST /report",
       "kind": "route",
@@ -20944,7 +21377,7 @@
       "real_boundary": true,
       "source": "api/web_vitals.py:115",
       "status": "COVERED",
-      "test_count": 17,
+      "test_count": 23,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_admin_draft_improvement.py",
@@ -20979,14 +21412,14 @@
       "real_boundary": false,
       "source": "api/superadmin/reporting.py:203",
       "status": "WEAK",
-      "test_count": 8,
+      "test_count": 9,
       "test_files": [
         "tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py",
         "tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py",
+        "tests/unit/test_data_layer_quality_engine_behaviour.py",
         "tests/unit/test_monetization.py",
         "tests/unit/test_phases_17_26.py",
-        "tests/unit/test_phases_17_26_extended.py",
-        "tests/unit/test_slippage_models.py"
+        "tests/unit/test_phases_17_26_extended.py"
       ]
     },
     {
@@ -20999,14 +21432,14 @@
       "real_boundary": false,
       "source": "api/superadmin/reporting.py:203",
       "status": "WEAK",
-      "test_count": 8,
+      "test_count": 9,
       "test_files": [
         "tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py",
         "tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py",
+        "tests/unit/test_data_layer_quality_engine_behaviour.py",
         "tests/unit/test_monetization.py",
         "tests/unit/test_phases_17_26.py",
-        "tests/unit/test_phases_17_26_extended.py",
-        "tests/unit/test_slippage_models.py"
+        "tests/unit/test_phases_17_26_extended.py"
       ]
     },
     {
@@ -21026,7 +21459,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 381,
+      "assertions_in_citing_files": 384,
       "cited_via": "path",
       "key": "route:POST /reset",
       "kind": "route",
@@ -21046,23 +21479,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 552,
+      "assertions_in_citing_files": 555,
       "cited_via": "path",
       "key": "route:POST /resume",
       "kind": "route",
       "name": "POST /resume",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:404",
+      "source": "api/admin.py:405",
       "status": "COVERED",
-      "test_count": 16,
+      "test_count": 17,
       "test_files": [
         "tests/integration/test_money_records_refuse_unstored_writes.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_alert_engine_extended.py",
         "tests/unit/test_auth_gates.py",
-        "tests/unit/test_chat_commands_only_the_owner_writes.py",
-        "tests/unit/test_kill_switch_integration.py"
+        "tests/unit/test_chat_commands_only_the_owner_writes.py"
       ]
     },
     {
@@ -21095,8 +21528,9 @@
       "real_boundary": true,
       "source": "api/ai_core_actions.py:162",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_ai_core_governed_action_paths.py",
         "tests/unit/test_ai_core_governed_actions.py"
       ]
     },
@@ -21110,8 +21544,9 @@
       "real_boundary": false,
       "source": "api/ai_core_actions.py:173",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_ai_core_governed_action_paths.py",
         "tests/unit/test_ai_core_governed_actions.py"
       ]
     },
@@ -21129,18 +21564,19 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 134,
+      "assertions_in_citing_files": 137,
       "cited_via": "path",
       "key": "route:POST /risk-settings",
       "kind": "route",
       "name": "POST /risk-settings",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:431",
+      "source": "api/admin.py:432",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
-        "tests/unit/test_admin_endpoints_behaviour.py"
+        "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py"
       ]
     },
     {
@@ -21220,31 +21656,94 @@
       ]
     },
     {
-      "assertions_in_citing_files": 113,
+      "assertions_in_citing_files": 452,
       "cited_via": "path",
       "key": "route:POST /rooms",
       "kind": "route",
       "name": "POST /rooms",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:386",
+      "source": "api/community_chat.py:622",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 14,
       "test_files": [
         "tests/unit/test_api_endpoint_doc_is_generated.py",
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
         "tests/unit/test_community_chat_private_rooms.py",
-        "tests/unit/test_user_resources_are_owner_scoped.py"
+        "tests/unit/test_community_cross_worker_and_privacy.py",
+        "tests/unit/test_community_foundation.py",
+        "tests/unit/test_community_on_the_migrated_schema.py"
       ]
     },
     {
-      "assertions_in_citing_files": 113,
+      "assertions_in_citing_files": 0,
+      "cited_via": "handler",
+      "key": "route:POST /rooms/{room_id}/invite",
+      "kind": "route",
+      "name": "POST /rooms/{room_id}/invite",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:752",
+      "status": "WEAK",
+      "test_count": 3,
+      "test_files": [
+        "tests/unit/test_phases_17_26.py",
+        "tests/unit/test_phases_17_26_extended.py",
+        "tests/unit/test_teams_router.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:POST /rooms/{room_id}/join",
+      "kind": "route",
+      "name": "POST /rooms/{room_id}/join",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:736",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "nothing",
+      "key": "route:POST /rooms/{room_id}/leave",
+      "kind": "route",
+      "name": "POST /rooms/{room_id}/leave",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:742",
+      "status": "ABSENT",
+      "test_count": 0,
+      "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "handler",
+      "key": "route:POST /rooms/{room_id}/members/{target_user_id}/remove",
+      "kind": "route",
+      "name": "POST /rooms/{room_id}/members/{target_user_id}/remove",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:769",
+      "status": "WEAK",
+      "test_count": 3,
+      "test_files": [
+        "tests/unit/test_community_store_rules.py",
+        "tests/unit/test_phases_17_26_extended.py",
+        "tests/unit/test_teams_router.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 116,
       "cited_via": "path",
       "key": "route:POST /rooms/{room_id}/messages",
       "kind": "route",
       "name": "POST /rooms/{room_id}/messages",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:414",
+      "source": "api/community_chat.py:647",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -21253,14 +21752,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 41,
+      "assertions_in_citing_files": 42,
       "cited_via": "path",
       "key": "route:POST /rooms/{room_id}/messages/{msg_id}/reactions",
       "kind": "route",
       "name": "POST /rooms/{room_id}/messages/{msg_id}/reactions",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:490",
+      "source": "api/community_chat.py:685",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -21268,14 +21767,45 @@
       ]
     },
     {
-      "assertions_in_citing_files": 41,
+      "assertions_in_citing_files": 0,
+      "cited_via": "handler",
+      "key": "route:POST /rooms/{room_id}/messages/{msg_id}/report",
+      "kind": "route",
+      "name": "POST /rooms/{room_id}/messages/{msg_id}/report",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:702",
+      "status": "WEAK",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_execution_fix_adapter.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 0,
+      "cited_via": "handler",
+      "key": "route:POST /rooms/{room_id}/moderators/{target_user_id}",
+      "kind": "route",
+      "name": "POST /rooms/{room_id}/moderators/{target_user_id}",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:779",
+      "status": "WEAK",
+      "test_count": 2,
+      "test_files": [
+        "tests/unit/test_community_banned_moderators_lose_moderation.py",
+        "tests/unit/test_community_store_rules.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 42,
       "cited_via": "path",
       "key": "route:POST /rooms/{room_id}/read",
       "kind": "route",
       "name": "POST /rooms/{room_id}/read",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:530",
+      "source": "api/community_chat.py:710",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -21283,7 +21813,22 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1585,
+      "assertions_in_citing_files": 0,
+      "cited_via": "handler",
+      "key": "route:POST /rooms/{room_id}/slow-mode",
+      "kind": "route",
+      "name": "POST /rooms/{room_id}/slow-mode",
+      "priority": "P1",
+      "real_boundary": false,
+      "source": "api/community_chat.py:717",
+      "status": "WEAK",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_community_store_rules.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 1594,
       "cited_via": "path",
       "key": "route:POST /run",
       "kind": "route",
@@ -21508,7 +22053,7 @@
       "name": "POST /set_risk",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/nuclear.py:235",
+      "source": "api/nuclear.py:253",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -21519,88 +22064,91 @@
       ]
     },
     {
-      "assertions_in_citing_files": 583,
+      "assertions_in_citing_files": 587,
       "cited_via": "path",
       "key": "route:POST /settings",
       "kind": "route",
       "name": "POST /settings",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:672",
+      "source": "api/admin.py:673",
       "status": "COVERED",
-      "test_count": 18,
+      "test_count": 19,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
         "tests/unit/test_admin_password_reset.py",
-        "tests/unit/test_api.py",
-        "tests/unit/test_api_endpoint_doc_is_generated.py"
+        "tests/unit/test_admin_router_rules.py",
+        "tests/unit/test_api.py"
       ]
     },
     {
-      "assertions_in_citing_files": 148,
+      "assertions_in_citing_files": 151,
       "cited_via": "path",
       "key": "route:POST /settings-data",
       "kind": "route",
       "name": "POST /settings-data",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:672",
+      "source": "api/admin.py:673",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_rules.py",
         "tests/unit/test_api.py",
         "tests/unit/test_auth_coverage_ext.py"
       ]
     },
     {
-      "assertions_in_citing_files": 219,
+      "assertions_in_citing_files": 222,
       "cited_via": "path",
       "key": "route:POST /settings/system",
       "kind": "route",
       "name": "POST /settings/system",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:1876",
+      "source": "api/admin.py:1918",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
-        "tests/unit/test_admin_endpoints_behaviour.py"
+        "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_admin_router_users_and_ops.py"
       ]
     },
     {
-      "assertions_in_citing_files": 134,
+      "assertions_in_citing_files": 137,
       "cited_via": "path",
       "key": "route:POST /settings/test-smtp",
       "kind": "route",
       "name": "POST /settings/test-smtp",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/admin.py:2001",
+      "source": "api/admin.py:2043",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/unit/test_admin_endpoints_behaviour.py",
         "tests/unit/test_admin_password_reset.py",
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_core_email_service.py",
         "tests/unit/test_core_health.py",
         "tests/unit/test_superadmin.py"
       ]
     },
     {
-      "assertions_in_citing_files": 54,
+      "assertions_in_citing_files": 78,
       "cited_via": "path",
       "key": "route:POST /setup",
       "kind": "route",
       "name": "POST /setup",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/two_factor.py:240",
+      "source": "api/two_factor.py:251",
       "status": "COVERED",
-      "test_count": 15,
+      "test_count": 18,
       "test_files": [
         "tests/unit/test_a_lost_second_factor_can_be_cleared.py",
         "tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py",
@@ -21751,7 +22299,7 @@
       "real_boundary": false,
       "source": "api/professional_control_plane.py:181",
       "status": "WEAK",
-      "test_count": 90,
+      "test_count": 94,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/integration/test_the_execution_path_end_to_end.py",
@@ -21837,14 +22385,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 895,
+      "assertions_in_citing_files": 905,
       "cited_via": "path",
       "key": "route:POST /strategies",
       "kind": "route",
       "name": "POST /strategies",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:7151",
+      "source": "api/trading.py:7652",
       "status": "COVERED",
       "test_count": 16,
       "test_files": [
@@ -21864,7 +22412,7 @@
       "name": "POST /strategies/{strategy_id}/activate",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/brain.py:963",
+      "source": "api/brain.py:964",
       "status": "WEAK",
       "test_count": 7,
       "test_files": [
@@ -21884,7 +22432,7 @@
       "name": "POST /strategies/{strategy_id}/backtest",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/brain.py:946",
+      "source": "api/brain.py:947",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -21897,7 +22445,7 @@
       "name": "POST /strategies/{strategy_id}/deactivate",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/brain.py:977",
+      "source": "api/brain.py:978",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -21914,7 +22462,7 @@
       "name": "POST /strategies/{strategy_id}/start",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7197",
+      "source": "api/trading.py:7698",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -21930,7 +22478,7 @@
       "name": "POST /strategies/{strategy_id}/stop",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7205",
+      "source": "api/trading.py:7706",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -21939,23 +22487,23 @@
       ]
     },
     {
-      "assertions_in_citing_files": 218,
+      "assertions_in_citing_files": 405,
       "cited_via": "path",
       "key": "route:POST /stream",
       "kind": "route",
       "name": "POST /stream",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/chat.py:395",
+      "source": "api/chat.py:686",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 19,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/unit/test_ai_core_tasks.py",
         "tests/unit/test_api_endpoint_doc_is_generated.py",
-        "tests/unit/test_auth_coverage_ext.py",
-        "tests/unit/test_chat_stream_endpoint.py",
-        "tests/unit/test_data_layer.py"
+        "tests/unit/test_assistant_conversations_are_saved.py",
+        "tests/unit/test_assistant_saved_replies_keep_feedback_and_titles.py",
+        "tests/unit/test_auth_coverage_ext.py"
       ]
     },
     {
@@ -22032,7 +22580,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 301,
+      "assertions_in_citing_files": 303,
       "cited_via": "path",
       "key": "route:POST /subscribe",
       "kind": "route",
@@ -22041,7 +22589,7 @@
       "real_boundary": true,
       "source": "api/monetization.py:359",
       "status": "COVERED",
-      "test_count": 76,
+      "test_count": 77,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -22250,8 +22798,9 @@
       "real_boundary": true,
       "source": "api/superadmin/system_health.py:255",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_bug_fixes_session3.py",
         "tests/unit/test_superadmin.py"
       ]
@@ -22279,8 +22828,9 @@
       "real_boundary": false,
       "source": "api/superadmin/system_health.py:255",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_bug_fixes_session3.py"
       ]
     },
@@ -22333,14 +22883,14 @@
       "real_boundary": true,
       "source": "api/ai_core_tasks.py:306",
       "status": "COVERED",
-      "test_count": 57,
+      "test_count": 62,
       "test_files": [
         "tests/system/test_core_system.py",
+        "tests/unit/test_ai_core_governed_action_paths.py",
         "tests/unit/test_ai_core_governed_actions.py",
         "tests/unit/test_ai_core_tasks.py",
         "tests/unit/test_ai_operations_surface_api.py",
-        "tests/unit/test_assistant_deadline_no_duplicate_calls.py",
-        "tests/unit/test_async_engine_comprehensive.py"
+        "tests/unit/test_assistant_deadline_no_duplicate_calls.py"
       ]
     },
     {
@@ -22477,7 +23027,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2838,
+      "assertions_in_citing_files": 3069,
       "cited_via": "path",
       "key": "route:POST /test",
       "kind": "route",
@@ -22486,14 +23036,14 @@
       "real_boundary": true,
       "source": "api/notifications.py:338",
       "status": "COVERED",
-      "test_count": 546,
+      "test_count": 567,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
         "tests/e2e/test_e2e_wiring.py",
         "tests/e2e/test_full_pipeline_wiring.py",
         "tests/e2e/test_trading_flow.py",
-        "tests/integration/test_affiliate_payout_truthfulness.py"
+        "tests/integration/test_account_deletion_witness_holds_without_the_spa_shell.py"
       ]
     },
     {
@@ -22534,7 +23084,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 713,
+      "assertions_in_citing_files": 718,
       "cited_via": "path",
       "key": "route:POST /tick",
       "kind": "route",
@@ -22707,6 +23257,21 @@
       ]
     },
     {
+      "assertions_in_citing_files": 17,
+      "cited_via": "path",
+      "key": "route:POST /ui-events",
+      "kind": "route",
+      "name": "POST /ui-events",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/chat.py:1164",
+      "status": "COVERED",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_card_ui_events_are_audited_without_content.py"
+      ]
+    },
+    {
       "assertions_in_citing_files": 0,
       "cited_via": "nothing",
       "key": "route:POST /unblock-ip",
@@ -22802,10 +23367,11 @@
       "name": "POST /users/{user_id}/ban",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/admin.py:1560",
+      "source": "api/admin.py:1598",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
@@ -22830,15 +23396,16 @@
       "name": "POST /users/{user_id}/unban",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/admin.py:1571",
+      "source": "api/admin.py:1609",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/unit/test_admin_router_users_and_ops.py",
         "tests/unit/test_superadmin.py"
       ]
     },
     {
-      "assertions_in_citing_files": 773,
+      "assertions_in_citing_files": 775,
       "cited_via": "path",
       "key": "route:POST /validate",
       "kind": "route",
@@ -22865,9 +23432,9 @@
       "name": "POST /verify",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/two_factor.py:267",
+      "source": "api/two_factor.py:278",
       "status": "COVERED",
-      "test_count": 20,
+      "test_count": 21,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_auth_flow.py",
@@ -22959,7 +23526,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 533,
+      "assertions_in_citing_files": 576,
       "cited_via": "path",
       "key": "route:POST /webhook",
       "kind": "route",
@@ -22968,7 +23535,7 @@
       "real_boundary": true,
       "source": "api/payments.py:497",
       "status": "COVERED",
-      "test_count": 19,
+      "test_count": 20,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/unit/test_agentphone_adapter.py",
@@ -22979,7 +23546,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 186,
+      "assertions_in_citing_files": 227,
       "cited_via": "path",
       "key": "route:POST /webhook/stripe",
       "kind": "route",
@@ -22988,7 +23555,7 @@
       "real_boundary": true,
       "source": "api/billing.py:449",
       "status": "COVERED",
-      "test_count": 11,
+      "test_count": 12,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/integration/test_marketplace_purchase_is_recorded.py",
@@ -23139,6 +23706,21 @@
       ]
     },
     {
+      "assertions_in_citing_files": 35,
+      "cited_via": "path",
+      "key": "route:POST /workspace/pins",
+      "kind": "route",
+      "name": "POST /workspace/pins",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/chat.py:1219",
+      "status": "COVERED",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_workspace_pins_are_owner_scoped.py"
+      ]
+    },
+    {
       "assertions_in_citing_files": 86,
       "cited_via": "path",
       "key": "route:POST /workspace/verify/{entry_id}",
@@ -23256,7 +23838,7 @@
       "real_boundary": false,
       "source": "api/ai_core_jobs.py:58",
       "status": "COVERED",
-      "test_count": 200,
+      "test_count": 209,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_crypto_order_cancel.py",
@@ -23365,7 +23947,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 224,
+      "assertions_in_citing_files": 230,
       "cited_via": "path",
       "key": "route:POST /{symbol}",
       "kind": "route",
@@ -23374,7 +23956,7 @@
       "real_boundary": true,
       "source": "api/watchlist.py:358",
       "status": "COVERED",
-      "test_count": 17,
+      "test_count": 18,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/integration/test_api_db_flow.py",
@@ -23394,7 +23976,7 @@
       "real_boundary": false,
       "source": "api/support.py:325",
       "status": "COVERED",
-      "test_count": 192,
+      "test_count": 209,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/integration/test_api_routing.py",
@@ -23431,7 +24013,7 @@
       "real_boundary": false,
       "source": "api/support.py:330",
       "status": "COVERED",
-      "test_count": 95,
+      "test_count": 101,
       "test_files": [
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/integration/test_modify_order_fault_injection.py",
@@ -23451,14 +24033,14 @@
       "real_boundary": false,
       "source": "api/support.py:335",
       "status": "COVERED",
-      "test_count": 45,
+      "test_count": 56,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_sub_account_transfer_durability.py",
         "tests/integration/test_support_desk_end_to_end.py",
+        "tests/unit/test_a_greeting_is_a_small_prompt.py",
         "tests/unit/test_agentic_converse_loop.py",
-        "tests/unit/test_algo_child_fill_refusal.py",
-        "tests/unit/test_async_engine_delayed_fill.py"
+        "tests/unit/test_algo_child_fill_refusal.py"
       ]
     },
     {
@@ -23471,7 +24053,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 674,
+      "test_count": 730,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
@@ -23482,7 +24064,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 21,
+      "assertions_in_citing_files": 23,
       "cited_via": "path",
       "key": "route:PUT /audio-retention",
       "kind": "route",
@@ -23525,7 +24107,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2130,
+      "assertions_in_citing_files": 2508,
       "cited_via": "path",
       "key": "route:PUT /me",
       "kind": "route",
@@ -23534,14 +24116,14 @@
       "real_boundary": true,
       "source": "api/profiles.py:439",
       "status": "COVERED",
-      "test_count": 59,
+      "test_count": 72,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
         "tests/integration/test_auth_flow.py",
         "tests/integration/test_support_desk_end_to_end.py",
         "tests/unit/test_admin_job_catalogue.py",
-        "tests/unit/test_an_unmeasured_metric_is_absent_never_zero.py"
+        "tests/unit/test_always_long_baseline_refuses_an_empty_window.py"
       ]
     },
     {
@@ -23632,7 +24214,7 @@
       "name": "WEBSOCKET /ws/audit-events",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ws_live.py:2697",
+      "source": "api/ws_live.py:2715",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -23643,14 +24225,14 @@
       ]
     },
     {
-      "assertions_in_citing_files": 41,
+      "assertions_in_citing_files": 42,
       "cited_via": "path",
       "key": "route:WEBSOCKET /ws/chat/{room_id}",
       "kind": "route",
       "name": "WEBSOCKET /ws/chat/{room_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/community_chat.py:594",
+      "source": "api/community_chat.py:1085",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -23658,16 +24240,16 @@
       ]
     },
     {
-      "assertions_in_citing_files": 476,
+      "assertions_in_citing_files": 493,
       "cited_via": "path",
       "key": "route:WEBSOCKET /ws/live",
       "kind": "route",
       "name": "WEBSOCKET /ws/live",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ws_live.py:1968",
+      "source": "api/ws_live.py:1986",
       "status": "COVERED",
-      "test_count": 58,
+      "test_count": 60,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -23685,7 +24267,7 @@
       "name": "WEBSOCKET /ws/notifications",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ws_live.py:2598",
+      "source": "api/ws_live.py:2616",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -23702,7 +24284,7 @@
       "name": "WEBSOCKET /ws/nuclear",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ws_live.py:2435",
+      "source": "api/ws_live.py:2453",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -23756,7 +24338,7 @@
       "name": "WEBSOCKET /ws/v1/stream",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/gateway.py:320",
+      "source": "api/gateway.py:322",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -23774,9 +24356,9 @@
         "COVERED": 345
       },
       "route": {
-        "ABSENT": 257,
-        "COVERED": 630,
-        "WEAK": 202
+        "ABSENT": 261,
+        "COVERED": 646,
+        "WEAK": 213
       }
     },
     "covered_without_real_boundary": [
@@ -24134,6 +24716,7 @@
       "route:GET /api/indicators",
       "route:GET /api/status/incidents",
       "route:GET /api/v1/status",
+      "route:GET /av/threats",
       "route:GET /calculator/history",
       "route:GET /capabilities/registry",
       "route:GET /channels",
@@ -24145,14 +24728,15 @@
       "route:GET /elite/account-manager",
       "route:GET /elite/support/tickets",
       "route:GET /generate/jobs",
+      "route:GET /heal/status",
       "route:GET /history-coverage",
       "route:GET /invoices",
       "route:GET /kyc/{user_id}",
       "route:GET /latency-histogram",
       "route:GET /masters",
       "route:GET /model-drift",
+      "route:GET /moderation/grants",
       "route:GET /my-copies",
-      "route:GET /online",
       "route:GET /payments/flutterwave/status",
       "route:GET /prop-firm-status",
       "route:GET /prop-firm/challenges",
@@ -24166,6 +24750,7 @@
       "route:GET /spans",
       "route:GET /stripe/config",
       "route:GET /symbols",
+      "route:GET /tags",
       "route:GET /terms",
       "route:GET /traces",
       "route:GET /trading/accounts",
@@ -24203,6 +24788,6 @@
     ],
     "p0_absent": [],
     "p0_weak": [],
-    "requirements": 1499
+    "requirements": 1530
   }
 }
