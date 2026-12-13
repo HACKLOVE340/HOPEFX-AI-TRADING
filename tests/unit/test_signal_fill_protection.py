@@ -23,7 +23,7 @@ async def test_signal_fill_keeps_brackets_and_closes_with_realized_outcome(monke
     broker.connected = True
     broker.update_market_price("XAUUSD", 2000)
     payload = {"confidence": 0.8, "entry_price": 2000, "stop_loss": 1990, "take_profit": 2040}
-    await signal_engine._place_order_and_notify(broker, SimpleNamespace(), "XAUUSD", "BUY", 2, payload)
+    assert await signal_engine._place_order_and_notify(broker, SimpleNamespace(), "XAUUSD", "BUY", 2, payload) is True
     assert broker.positions["XAUUSD"].stop_loss == pytest.approx(1990)
     assert broker.positions["XAUUSD"].take_profit == pytest.approx(2040)
     broker.update_market_price("XAUUSD", mark)
@@ -41,9 +41,10 @@ async def test_signal_acknowledgement_never_counts_as_a_fill(monkeypatch, status
 
     fills = []
     monkeypatch.setattr(signal_engine, "_record_paper_gate_fill", lambda: fills.append("fill"))
-    await signal_engine._place_order_and_notify(
+    result = await signal_engine._place_order_and_notify(
         Venue(), SimpleNamespace(), "XAUUSD", "BUY", 2, {"confidence": 0.8, "entry_price": 2000}
     )
+    assert result is False
     assert fills == []
 
 
@@ -59,8 +60,11 @@ async def test_signal_partial_fill_reports_the_measured_quantity(monkeypatch):
         reported.append(quantity)
 
     monkeypatch.setattr(signal_engine, "_broadcast_fill", capture)
-    await signal_engine._place_order_and_notify(
-        Venue(), SimpleNamespace(), "XAUUSD", "BUY", 2, {"confidence": 0.8, "entry_price": 2000}
+    assert (
+        await signal_engine._place_order_and_notify(
+            Venue(), SimpleNamespace(), "XAUUSD", "BUY", 2, {"confidence": 0.8, "entry_price": 2000}
+        )
+        is True
     )
     assert reported == pytest.approx([0.5])
 
@@ -74,7 +78,8 @@ async def test_signal_unidentified_or_boolean_fill_never_counts(monkeypatch, ord
 
     fills = []
     monkeypatch.setattr(signal_engine, "_record_paper_gate_fill", lambda: fills.append("fill"))
-    await signal_engine._place_order_and_notify(
+    result = await signal_engine._place_order_and_notify(
         Venue(), SimpleNamespace(), "XAUUSD", "BUY", 2, {"confidence": 0.8, "entry_price": 2000}
     )
+    assert result is False
     assert fills == []

@@ -406,7 +406,7 @@ class TestSignalEngineGateFaultInjection:
         with patch("core.signal_engine._AUTO_TRADE", False):
             await _execute_if_approved(app_state, "XAUUSD", self._make_signal_payload())
 
-        app_state.broker.place_market_order.assert_not_called()
+        assert app_state.broker.place_market_order.call_count == 0
 
     @pytest.mark.asyncio
     async def test_live_trading_gate_exception_blocks_trade(self) -> None:
@@ -420,7 +420,7 @@ class TestSignalEngineGateFaultInjection:
         ):
             await _execute_if_approved(app_state, "XAUUSD", self._make_signal_payload())
 
-        app_state.broker.place_market_order.assert_not_called()
+        assert app_state.broker.place_market_order.call_count == 0
 
     @pytest.mark.asyncio
     async def test_missing_risk_manager_blocks_trade(self) -> None:
@@ -436,7 +436,7 @@ class TestSignalEngineGateFaultInjection:
         ):
             await _execute_if_approved(app_state, "XAUUSD", self._make_signal_payload())
 
-        app_state.broker.place_market_order.assert_not_called()
+        assert app_state.broker.place_market_order.call_count == 0
 
     @pytest.mark.asyncio
     async def test_risk_assessment_exception_blocks_trade(self) -> None:
@@ -452,24 +452,30 @@ class TestSignalEngineGateFaultInjection:
         ):
             await _execute_if_approved(app_state, "XAUUSD", self._make_signal_payload())
 
-        app_state.broker.place_market_order.assert_not_called()
+        assert app_state.broker.place_market_order.call_count == 0
 
     @pytest.mark.asyncio
-    async def test_broker_place_order_exception_does_not_propagate(self) -> None:
+    async def test_broker_place_order_exception_does_not_propagate(self, caplog, monkeypatch) -> None:
         """A broker exception on place_market_order must be caught and logged."""
         from core.signal_engine import _execute_if_approved
 
         broker = AsyncMock()
         broker.place_market_order = AsyncMock(side_effect=ConnectionError("broker unreachable"))
         app_state = self._make_app_state(broker=broker)
+        monkeypatch.setenv("ENGINE_AUTOSTART", "true")
+        payload = self._make_signal_payload()
+        payload.update(prediction_measured=True, signal_grade="GOOD", signal_strength_score=0.8)
 
         with (
             patch("core.signal_engine._AUTO_TRADE", True),
             patch("core.signal_engine._check_live_trading_gate", return_value=True),
             patch("core.signal_engine._assess_risk_and_size", AsyncMock(return_value=0.5)),
         ):
-            # Must not raise — broker errors are caught inside _execute_if_approved
-            await _execute_if_approved(app_state, "XAUUSD", self._make_signal_payload())
+            result = await _execute_if_approved(app_state, "XAUUSD", payload)
+
+        assert result == "failed:order_not_confirmed"
+        assert broker.place_market_order.await_count == 1
+        assert "broker unreachable" in caplog.text
 
     @pytest.mark.asyncio
     async def test_invalid_direction_blocks_trade(self) -> None:
@@ -486,7 +492,7 @@ class TestSignalEngineGateFaultInjection:
         ):
             await _execute_if_approved(app_state, "XAUUSD", payload)
 
-        app_state.broker.place_market_order.assert_not_called()
+        assert app_state.broker.place_market_order.call_count == 0
 
 
 # ---------------------------------------------------------------------------

@@ -1645,7 +1645,7 @@ class TestExecuteIfApproved:
             risk_mgr = MagicMock()
             app_state = _make_app_state(broker=broker, risk_manager=risk_mgr)
             sized = _AsyncRecorder(result=2.5)
-            notified = _AsyncRecorder(result=None)
+            notified = _AsyncRecorder(result=True)
             payload = _graded(self._payload())
 
             with (
@@ -1665,6 +1665,23 @@ class TestExecuteIfApproved:
                 f"the quantity that reaches the broker must be the one the risk manager returned: {notify_args}"
             )
             assert broker.seen == [], "the notifier owns the broker call; placing here too would double the order"
+        finally:
+            se._AUTO_TRADE = original
+
+    async def test_unconfirmed_fill_is_not_reported_as_executed(self):
+        original = se._AUTO_TRADE
+        se._AUTO_TRADE = True
+        try:
+            app_state = _make_app_state(broker=MagicMock(), risk_manager=MagicMock())
+            with (
+                patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}),
+                patch("core.signal_engine._check_live_trading_gate", return_value=True),
+                patch("core.signal_engine._assess_risk_and_size", new=_AsyncRecorder(result=1.0)),
+                patch("core.signal_engine._place_order_and_notify", new=_AsyncRecorder(result=False)) as place,
+            ):
+                result = await se._execute_if_approved(app_state, "XAUUSD", _graded(self._payload()))
+            assert result == "failed:order_not_confirmed"
+            assert place.count == 1
         finally:
             se._AUTO_TRADE = original
 
@@ -2429,7 +2446,7 @@ class TestPlaceOrderAndNotify:
             patch("core.signal_engine._record_paper_gate_fill", new=gate),
             patch("core.signal_engine._notify_online_learner", new=learner),
         ):
-            assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, payload) is None
+            assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, payload) is True
         assert broker.seen == [
             {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0, "stop_loss": 1950.0, "take_profit": 2100.0}
         ], broker.seen
@@ -2468,7 +2485,7 @@ class TestPlaceOrderAndNotify:
                 patch("core.signal_engine._notify_online_learner"),
             ):
                 assert (
-                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is True
                 )
         assert ws.count == 1 and ws.seen[0][1]["price"] == 2001.0, ws.seen
         assert compliance.count == 1, compliance.seen
@@ -2495,7 +2512,7 @@ class TestPlaceOrderAndNotify:
             patch("core.signal_engine._record_paper_gate_fill", new=gate),
             patch("core.signal_engine._notify_online_learner", new=learner),
         ):
-            assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+            assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is True
         assert gate.count == 1, gate.seen
         assert learner.count == 1, learner.seen
         assert learner.seen[0][0][:2] == ("XAUUSD", "BUY"), learner.seen[0][0]
@@ -2504,9 +2521,10 @@ class TestPlaceOrderAndNotify:
         broker = MagicMock()
         broker.place_market_order = AsyncMock(side_effect=RuntimeError("order rejected"))
         app_state = _make_app_state(broker=broker)
-        # Broker errors are caught and logged — function returns None, never raises.
+        # Broker errors are caught, reported as unconfirmed, and never raise.
         with patch("core.signal_engine.logger") as mock_logger:
-            await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload())
+            result = await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload())
+        assert result is False
         mock_logger.error.assert_called()
         logged_args = " ".join(str(a) for call in mock_logger.error.call_args_list for a in call.args)
         assert "order rejected" in logged_args
@@ -2557,7 +2575,7 @@ class TestPlaceOrderAndNotify:
                 patch("core.signal_engine._notify_online_learner", new=learner),
             ):
                 assert (
-                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is True
                 )
         assert ws.count == 1 and gate.count == 1 and learner.count == 1, (ws.count, gate.count, learner.count)
         assert "Compliance log_trade failed" not in caplog.text, (

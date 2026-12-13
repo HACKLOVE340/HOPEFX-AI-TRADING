@@ -1767,9 +1767,12 @@ async def _place_order_and_notify(
     direction: str,
     quantity: float,
     signal_payload: dict[str, Any],
-) -> None:
+) -> bool:
     """
     Place a market order and fire all post-fill side-effects.
+
+    Returns True only when the broker confirms an identifiable, measured fill.
+    A submitted, rejected, failed, or unmeasured order is never reported as executed.
 
     Side-effects (all best-effort, never raise):
       - Compliance audit log
@@ -1786,7 +1789,7 @@ async def _place_order_and_notify(
             ensure_symbol_unblocked(symbol)
         except Exception as exc:
             logger.critical("Auto-trade refused by unreconciled-fill barrier for %s: %s", symbol, exc)
-            return
+            return False
 
         provenance = {}
         model_version = signal_payload.get("model_version")
@@ -1817,7 +1820,7 @@ async def _place_order_and_notify(
             quantity,
             exc,
         )
-        return
+        return False
 
     # Validate the order result before recording the fill.
     order_status = getattr(order, "status", None) or (order.get("status") if isinstance(order, dict) else None)
@@ -1832,11 +1835,11 @@ async def _place_order_and_notify(
             order_status,
             reason,
         )
-        return
+        return False
 
     if order_status not in ("filled", "partial", "partially_filled"):
         logger.warning("Auto-trade acknowledgement is not a confirmed fill: %s status=%s", symbol, order_status)
-        return
+        return False
 
     def _field(name: str) -> Any:
         return order.get(name) if isinstance(order, dict) else getattr(order, name, None)
@@ -1845,16 +1848,16 @@ async def _place_order_and_notify(
     raw_price = _field("average_fill_price") or _field("average_price") or _field("fill_price")
     if not (_field("order_id") or _field("id")) or isinstance(raw_quantity, bool) or isinstance(raw_price, bool):
         logger.error("Auto-trade fill is not identifiable or numeric for %s; reconciliation required", symbol)
-        return
+        return False
     try:
         filled_quantity = float(raw_quantity)
         fill_price = float(raw_price)
     except (TypeError, ValueError, OverflowError):
         logger.error("Auto-trade fill could not be measured for %s; reconciliation required", symbol)
-        return
+        return False
     if not math.isfinite(filled_quantity) or filled_quantity <= 0 or not math.isfinite(fill_price) or fill_price <= 0:
         logger.error("Auto-trade fill has invalid measurements for %s; reconciliation required", symbol)
-        return
+        return False
     quantity = filled_quantity
 
     order_id = getattr(order, "id", None) or (order.get("order_id") if isinstance(order, dict) else "unknown")
@@ -1872,6 +1875,7 @@ async def _place_order_and_notify(
     await _broadcast_fill(app_state, symbol, direction, quantity, order, signal_payload)
     _record_paper_gate_fill()
     _notify_online_learner(symbol, direction, quantity, order, signal_payload)
+    return True
 
 
 def _log_compliance(
@@ -2113,10 +2117,12 @@ async def _execute_if_approved(
         return "refused:risk_manager"
 
     try:
-        await _place_order_and_notify(broker, app_state, symbol, direction, quantity, signal_payload)
+        fill_confirmed = await _place_order_and_notify(broker, app_state, symbol, direction, quantity, signal_payload)
     except Exception as exc:
         logger.error("Auto-trade order failed for %s: %s", symbol, exc)
         return "failed:order_error"
+    if not fill_confirmed:
+        return "failed:order_not_confirmed"
     return "executed"
 
 
