@@ -1792,8 +1792,13 @@ locally.
 * **`import ml` needed FastAPI.** `ml/__init__.py` imported
   `api.error_details.safe_error` at module level, which runs `api/__init__.py`
   and the whole web surface; the stdlib-only lineage workflow installs nothing
-  and failed at import. The import now sits in the one `except` arm that uses
-  it. No integrity check or message changed.
+  and failed at import. The import first moved into the one `except` arm that
+  uses it, which `tests/unit/test_exception_info_exposure.py` refuses (a
+  function-local import is how a sweep misses a path); since 2026-12-13 the
+  helper lives in stdlib-only `core/error_details.py`, `api.error_details`
+  re-exports the same function (log name `api.error_details` unchanged), and
+  `ml/__init__.py` imports it from `core` at module level. No integrity check or
+  message changed.
   `tests/unit/test_ml_package_imports_without_web_framework.py` (2 of 3 failed
   before). **Still failing in that workflow:** `scripts/experiment_lineage.py
   check` reports a sha256 mismatch for `ml/saved_models/registry.json` in
