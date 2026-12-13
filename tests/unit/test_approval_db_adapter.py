@@ -69,7 +69,10 @@ class TestProductionStorageRules:
 
     def test_outside_production_nothing_is_required(self, monkeypatch):
         monkeypatch.setenv("APP_ENV", "test")
-        adb.validate_production_storage()  # no raise
+
+        result = adb.validate_production_storage()
+
+        assert result is None
 
     def test_production_without_a_database_url_is_refused(self, monkeypatch):
         self._production(monkeypatch)
