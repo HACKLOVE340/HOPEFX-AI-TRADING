@@ -112,15 +112,16 @@ def test_set_does_not_publish_uncommitted_value_when_db_fails():
 # ── set — Redis error is non-fatal ───────────────────────────────────────────
 
 
-def test_set_redis_error_non_fatal():
+def test_set_redis_error_non_fatal(caplog):
     cs = ConfigStore()
     r = MagicMock()
     r.set.side_effect = ConnectionError("redis down")
-    r.publish.side_effect = ConnectionError("redis down")
     cs._redis = lambda: r
-    cs._db_session = lambda: None
-    # Must not raise
-    cs.set("key", "value")
+    cs._db_set = MagicMock(return_value=True)
+
+    assert cs.set("key", "value") is True
+    cs._db_set.assert_called_once_with("key", "value", changed_by="system")
+    assert "ConfigStore.set Redis write failed (DB write succeeded): redis down" in caplog.text
 
 
 # ── delete — no backends ─────────────────────────────────────────────────────
@@ -136,18 +137,23 @@ def test_delete_returns_false_when_no_db():
 
 def test_delete_removes_from_redis():
     cs, r = _store_with_redis({"del_key": "val"})
-    cs._db_session = lambda: None
-    cs.delete("del_key")
+    cs._db_delete = MagicMock(return_value=True)
+    assert cs.delete("del_key") is True
     r.delete.assert_called_once_with("hopefx:config:del_key")
 
 
-def test_delete_redis_error_non_fatal():
+def test_delete_redis_error_non_fatal(caplog):
+    caplog.set_level("DEBUG")
     cs = ConfigStore()
     r = MagicMock()
     r.delete.side_effect = ConnectionError("redis down")
     cs._redis = lambda: r
-    cs._db_session = lambda: None
-    cs.delete("key")  # must not raise
+    cs._db_delete = MagicMock(return_value=True)
+
+    assert cs.delete("key") is True
+    r.delete.assert_called_once_with("hopefx:config:key")
+    cs._db_delete.assert_called_once_with("key")
+    assert "ConfigStore.delete Redis failed: redis down" in caplog.text
 
 
 # ── Redis key prefix ──────────────────────────────────────────────────────────
