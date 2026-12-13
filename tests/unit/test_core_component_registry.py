@@ -239,9 +239,13 @@ async def test_summary_returns_status_dict():
 
 
 @pytest.mark.asyncio
-async def test_print_table_no_crash():
+async def test_print_table_logs_component_statuses(caplog):
+    caplog.set_level("INFO")
     reg = ComponentRegistry()
     reg.register("a", _ok_factory, required=True)
     reg.register("b", _fail_factory, required=False)
     await reg.start_all(_AppState())
-    reg.print_table()  # must not raise
+    reg.print_table()
+    assert "Startup Summary" in caplog.text
+    assert "[OK]   REQ a" in caplog.text
+    assert "[FAIL] opt b" in caplog.text
