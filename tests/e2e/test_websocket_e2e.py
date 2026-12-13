@@ -139,13 +139,8 @@ class TestWebSocketHandshake:
             ws.receive_text()
             ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
 
-            for _ in range(3):
-                try:
-                    resp = json.loads(ws.receive_text())
-                    if resp.get("type") == "auth_ok":
-                        break
-                except Exception:
-                    break
+            auth_messages = [json.loads(ws.receive_text()) for _ in range(3)]
+            assert any(message.get("type") == "auth_ok" for message in auth_messages)
 
             ws.send_text(
                 json.dumps(
@@ -155,7 +150,12 @@ class TestWebSocketHandshake:
                     }
                 )
             )
-            # No exception = subscribe was accepted
+            responses = [json.loads(ws.receive_text()) for _ in range(3)]
+            assert any(
+                response.get("type") == "subscribed"
+                and set(response.get("channels", [])) == {"prices", "positions", "signals", "account"}
+                for response in responses
+            )
 
     def test_ws_heartbeat_ping(self, client):
         """Client ping -> server pong (or heartbeat echo)."""
@@ -167,23 +167,12 @@ class TestWebSocketHandshake:
             ws.receive_text()
             ws.send_text(json.dumps({"type": "auth", "token": f"Bearer {token}"}))
 
-            for _ in range(3):
-                try:
-                    resp = json.loads(ws.receive_text())
-                    if resp.get("type") == "auth_ok":
-                        break
-                except Exception:
-                    break
+            auth_messages = [json.loads(ws.receive_text()) for _ in range(3)]
+            assert any(message.get("type") == "auth_ok" for message in auth_messages)
 
             ws.send_text(json.dumps({"type": "ping"}))
-
-            # Pong is optional -- server may not implement it.
-            for _ in range(5):
-                try:
-                    if json.loads(ws.receive_text()).get("type") in ("pong", "heartbeat"):
-                        break
-                except Exception:
-                    break
+            responses = [json.loads(ws.receive_text()) for _ in range(3)]
+            assert any(response.get("type") == "pong" for response in responses)
 
 
 class TestWebSocketRateLimiting:

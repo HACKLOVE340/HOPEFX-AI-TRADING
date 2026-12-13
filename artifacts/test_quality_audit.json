@@ -5,7 +5,7 @@
   "tests/e2e/test_dashboard_realtime.py": 21,
   "tests/e2e/test_e2e_wiring.py": 3,
   "tests/e2e/test_full_pipeline_wiring.py": 2,
-  "tests/e2e/test_websocket_e2e.py": 3,
+  "tests/e2e/test_websocket_e2e.py": 1,
   "tests/integration/test_api.py": 7,
   "tests/integration/test_api_db_flow.py": 1,
   "tests/integration/test_authority_ladder_routes.py": 2,
@@ -528,7 +528,7 @@
   "SKIP-SKIPIF": 34,
   "SKIP-XFAIL": 2,
   "TAUTOLOGY": 70,
-  "VACUOUS": 810
+  "VACUOUS": 808
  },
  "findings": [
   {
@@ -616,25 +616,7 @@
    "extra": {},
    "file": "tests/e2e/test_websocket_e2e.py",
    "kind": "VACUOUS",
-   "line": 132,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_ws_subscribe_after_auth(self, client):",
-   "test": "test_ws_subscribe_after_auth"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_websocket_e2e.py",
-   "kind": "VACUOUS",
-   "line": 160,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_ws_heartbeat_ping(self, client):",
-   "test": "test_ws_heartbeat_ping"
-  },
-  {
-   "extra": {},
-   "file": "tests/e2e/test_websocket_e2e.py",
-   "kind": "VACUOUS",
-   "line": 192,
+   "line": 181,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_multiple_connections_from_same_ip(self, client):",
    "test": "test_multiple_connections_from_same_ip"
