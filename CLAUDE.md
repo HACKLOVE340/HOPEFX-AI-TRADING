@@ -2075,4 +2075,3 @@ refused `vol_target:no_bar_provider` until `core/vol_target_engine_feed.py` wire
 (28), injection rows `vol_target_portfolio_cap_reduce_only` and `vol_target_trimmer_reduce_only_fail_closed` in
 `docs/GATE_EVIDENCE.toml`. Not run here: `test_vol_target_api_paths.py`, `test_vol_target_trim_release_route.py`, the runner and `wire()` (need fastapi); T6 is `tests/unit/test_vol_target_engine_feed_and_tracing.py`. Not built:
 HAR shadow (D6), phase-2 `PreTradeGate` check, T8. No paper or broker run.
-

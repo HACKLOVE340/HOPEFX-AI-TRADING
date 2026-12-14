@@ -255,6 +255,7 @@ def test_the_suite_shards_both_interpreters_eight_ways():
     assert matrix["python-version"] == ["3.11", "3.12"]
     assert "test" not in _jobs("tests.yml")
 
+
 def test_the_durations_file_names_its_source():
     doc = json.loads((REPO / "scripts" / "ci" / "test_durations.json").read_text())
     assert "47288838320" in doc["_source"]
