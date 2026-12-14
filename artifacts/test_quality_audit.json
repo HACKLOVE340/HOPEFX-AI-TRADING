@@ -1,5 +1,5 @@
 {
- "audited_files": 2273,
+ "audited_files": 2284,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -610,7 +610,7 @@
    "extra": {},
    "file": "tests/e2e/test_e2e_wiring.py",
    "kind": "VACUOUS",
-   "line": 605,
+   "line": 610,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_startup_validator_passes_in_dev_with_jwt_only(self, monkeypatch):",
    "test": "test_startup_validator_passes_in_dev_with_jwt_only"
@@ -16586,5 +16586,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38250
+ "test_functions": 38405
 }

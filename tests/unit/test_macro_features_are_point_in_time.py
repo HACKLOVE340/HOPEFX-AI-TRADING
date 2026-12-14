@@ -228,6 +228,7 @@ def test_store_output_is_not_delayed_a_second_time() -> None:
 
     out = mf.add_macro_features(bars, macro_df=aligned)
     pd.testing.assert_series_equal(out["macro_vix_level"], aligned["vix"].rename("macro_vix_level"), check_freq=False)
+    assert out["macro_vix_level"].notna().any(), "two all-missing series would compare equal and prove nothing"
 
 
 def test_the_training_matrix_drops_bars_that_had_no_macro_instead_of_learning_zeros() -> None:

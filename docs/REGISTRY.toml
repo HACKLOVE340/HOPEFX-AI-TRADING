@@ -7697,3 +7697,28 @@ tier = "T2"
 subject = "0077"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "scripts/research/trend_vol_2026_12_12/README.md"
+tier = "T3"
+subject = "research_trend_vol_2026_12_12_readme"
+owner = "hacklove340"
+state = "active"
+note = "How to rerun the volatility-targeted trend study and where its inputs come from."
+
+[[document]]
+path = "scripts/research/trend_vol_2026_12_12/PREREG.md"
+tier = "T3"
+subject = "research_trend_vol_2026_12_12_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for the volatility-targeted trend study. Frozen; sha256 in PREREG.sha256."
+
+[[document]]
+path = "scripts/research/trend_vol_2026_12_12/RESULTS.md"
+tier = "T3"
+subject = "research_trend_vol_2026_12_12_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of the ten pre-registered trend trials, run once on development data: no trial passes. Snapshot; summary.json is the source."
+
