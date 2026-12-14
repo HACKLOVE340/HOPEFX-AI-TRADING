@@ -67,6 +67,14 @@ spec:
         # Admin job run records (api/admin_jobs.py) beside the journal: the repo root is read-only.
         - name: HOPEFX_ADMIN_JOBS_STORE
           value: /app/state/admin_jobs.sqlite3
+        # The key vault (security/vault.py) defaults to data/keys/ in the read-only
+        # image layer; that mkdir raised EROFS and the required key_manager aborted startup.
+        - name: HOPEFX_KEY_STORE_PATH
+          value: /app/state/keys/
+        # The WGC macro feed caches under data/wgc_cache by default; that mkdir raised
+        # EROFS and the data-layer orchestrator never started.
+        - name: WGC_CACHE_DIR
+          value: /app/state/wgc_cache
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
