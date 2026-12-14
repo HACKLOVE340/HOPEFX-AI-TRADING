@@ -169,7 +169,13 @@ class TestDailyBarCache:
 def _paper_broker():
     from brokers.paper_trading import PaperTradingBroker
 
-    return PaperTradingBroker()
+    broker = PaperTradingBroker()
+    # Positions are placed straight into the in-memory book below. With a reachable
+    # Redis (CI has one) the shared book is read through the Redis snapshot, which
+    # never held them, so every test saw an empty book. The book reader is under
+    # test here, not persistence.
+    broker._redis_state = None
+    return broker
 
 
 def _put(broker, symbol, side, qty, entry):
