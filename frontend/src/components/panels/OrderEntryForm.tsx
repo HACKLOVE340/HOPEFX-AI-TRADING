@@ -430,7 +430,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
     const ok = await confirm({
       title:        'Place this order?',
       description:  lines.join('\n'),
-      confirmLabel: side === 'buy' ? 'Buy' : 'Sell',
+      // §D3: the button names the action and its size, e.g. "Sell 0.5 XAUUSD".
+      confirmLabel: `${side === 'buy' ? 'Buy' : 'Sell'} ${qtyNum} ${symbol}`,
       variant:      'danger',
       // Page audit 2026-11-24: on a stale feed the warning was skimmable and
       // Confirm was one click. It now needs an explicit tick; the server's own

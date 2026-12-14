@@ -73,7 +73,7 @@ describe('OrderEntryForm sends the key', () => {
     const submitAndConfirm = async () => {
       await act(async () => { fireEvent.submit(form!); });
       const dialog = await screen.findByRole('dialog');
-      await userEvent.click(within(dialog).getByRole('button', { name: /^(buy|sell)$/i }));
+      await userEvent.click(within(dialog).getByRole('button', { name: /^(buy|sell) [\d.]+ \S+$/i }));
     };
 
     await submitAndConfirm();

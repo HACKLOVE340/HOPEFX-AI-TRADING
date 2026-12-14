@@ -522,6 +522,9 @@ export const tradingApi = {
   placeOrder:     (order: object, idempotencyKey?: string) =>
     api.post('/trading/orders', order, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
   closePosition:  (id: string)    => api.delete(`/trading/positions/${id}`),
+  /** A new opposite-side order beside the position; one Idempotency-Key per intended hedge. 409 on a netting venue. */
+  hedgePosition:  (id: string, idempotencyKey: string) =>
+    api.post(`/trading/positions/${encodeURIComponent(id)}/hedge`, undefined, { headers: { 'Idempotency-Key': idempotencyKey } }),
   partialClosePosition: (id: string, quantity: number) =>
     api.post(`/trading/positions/${id}/partial-close`, { quantity }),
   modifyPosition: (id: string, payload: { stop_loss?: number; take_profit?: number; trailing_stop?: number }) =>

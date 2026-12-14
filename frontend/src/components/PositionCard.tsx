@@ -5,8 +5,9 @@
  *   - Live P&L display (updated from WS price ticks)
  *   - Inline SL/TP modification
  *   - Partial close
- *   - Full close with confirmation
- *   - Hedge button
+ *   - Full and partial close, each confirmed with the order it sends (lib/positionActions.ts)
+ *   - Hedge, confirmed, with one Idempotency-Key per intended hedge; on a netting
+ *     account the server refuses it and the card says to close instead
  *   - Position details (margin, leverage, swap, commission)
  */
 import { useState, useCallback } from 'react'
@@ -17,6 +18,9 @@ import {
 import { useStore } from '../store'
 import { tradingApi } from '../hooks/useApi'
 import type { Position } from '../store'
+import { useConfirm } from './ConfirmDialog'
+import { orderKeyFor, settleOrderKey, submitOutcomeUnknown } from '../lib/orderIdempotency'
+import { closeConfirm, hedgeConfirm, isNettingRefusal, partialCloseConfirm } from '../lib/positionActions'
 
 interface Props {
   position: Position
@@ -37,6 +41,10 @@ export function PositionCard({ position, compact = false }: Props) {
   const [closing, setClosing] = useState(false)
   const [hedging, setHedging] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  // Set when the server refused a hedge because this account nets positions.
+  const [hedgeUnavailable, setHedgeUnavailable] = useState<string | null>(null)
+  const confirm = useConfirm()
 
   const side = position.side ?? position.direction ?? 'long'
   const isLong = side === 'long'
@@ -55,6 +63,7 @@ export function PositionCard({ position, compact = false }: Props) {
 
   const handleClose = useCallback(async () => {
     if (closing) return
+    if (!(await confirm({ ...closeConfirm(position), variant: 'danger' }))) return
     setClosing(true)
     try {
       await tradingApi.closePosition(position.id)
@@ -64,7 +73,7 @@ export function PositionCard({ position, compact = false }: Props) {
     } finally {
       setClosing(false)
     }
-  }, [position.id, closing, removePosition])
+  }, [position, closing, removePosition, confirm])
 
   const handlePartialClose = useCallback(async () => {
     const qty = parseFloat(partialQty)
@@ -72,6 +81,7 @@ export function PositionCard({ position, compact = false }: Props) {
       showError('Partial close quantity must be > 0 and < position size')
       return
     }
+    if (!(await confirm({ ...partialCloseConfirm(position, qty), variant: 'danger' }))) return
     try {
       const res = await tradingApi.partialClosePosition(position.id, qty)
       upsertPosition(res.data)
@@ -80,7 +90,7 @@ export function PositionCard({ position, compact = false }: Props) {
     } catch (err: any) {
       showError(err?.response?.data?.detail ?? 'Partial close failed')
     }
-  }, [position.id, position.size, partialQty, upsertPosition])
+  }, [position, partialQty, upsertPosition, confirm])
 
   const handleModifySL = useCallback(async () => {
     const sl = parseFloat(slValue) || null
@@ -106,17 +116,32 @@ export function PositionCard({ position, compact = false }: Props) {
 
   const handleHedge = useCallback(async () => {
     if (hedging) return
+    const ok = await confirm({ ...hedgeConfirm(position), variant: 'danger' })
+    if (!ok) return
+    // One key per intended hedge of this position; reused only when the last
+    // attempt's outcome was unknown, so a retry cannot double the book.
+    const ticket = `hedge:${position.id}:${position.size}`
+    const key = orderKeyFor(ticket)
     setHedging(true)
     try {
-      const res = await (tradingApi as any).hedgePosition(position.id)
-      const hedgeData = res.data as any
-      // hedge_order is recorded server-side; the store has no upsertOrder
+      const res = await tradingApi.hedgePosition(position.id, key)
+      settleOrderKey(ticket, false)
+      const st = String((res.data as any)?.status ?? '')
+      setNotice(res.status === 202 ? `Hedge order accepted, not yet filled${st ? ` (${st})` : ''}.` : 'Hedge order filled.')
+      setTimeout(() => setNotice(null), 6000)
     } catch (err: any) {
-      showError(err?.response?.data?.detail ?? 'Hedge failed')
+      settleOrderKey(ticket, submitOutcomeUnknown(err))
+      const status = err?.response?.status
+      const detail = err?.response?.data?.detail
+      if (isNettingRefusal(status, detail)) {
+        setHedgeUnavailable(String(detail))
+      } else {
+        showError(typeof detail === 'string' ? detail : 'Hedge failed')
+      }
     } finally {
       setHedging(false)
     }
-  }, [position.id, hedging])
+  }, [position, hedging, confirm])
 
   if (compact) {
     return (
@@ -166,6 +191,12 @@ export function PositionCard({ position, compact = false }: Props) {
         <div className="flex items-center gap-2 px-4 py-2 bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] border-b border-red-500/20 text-red-400 text-xs rounded-t-xl">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           {error}
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="flex items-center gap-2 px-4 py-2 border-b border-[var(--border)] text-xs text-[var(--gain)] rounded-t-xl" data-testid="position-notice">
+          <Check className="w-3.5 h-3.5 shrink-0" />
+          {notice}
         </div>
       )}
 
@@ -361,6 +392,11 @@ export function PositionCard({ position, compact = false }: Props) {
           </div>
 
           {/* Hedge */}
+          {hedgeUnavailable ? (
+            <p className="text-xs text-slate-400 px-3 py-1.5" data-testid="hedge-unavailable">
+              Hedging is not available on this account: it nets positions, so an opposite order would close this one. Close the position instead.
+            </p>
+          ) : (
           <button
             onClick={handleHedge}
             disabled={hedging}
@@ -369,6 +405,7 @@ export function PositionCard({ position, compact = false }: Props) {
             <GitBranch className="w-3.5 h-3.5" />
             {hedging ? 'Placing hedge…' : 'Hedge position'}
           </button>
+          )}
         </div>
       )}
     </div>

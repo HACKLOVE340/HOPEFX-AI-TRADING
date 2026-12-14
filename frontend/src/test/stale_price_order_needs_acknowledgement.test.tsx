@@ -51,7 +51,7 @@ describe('an order on a stale price needs an explicit acknowledgement', () => {
     await mount();
     await userEvent.click(screen.getByRole('button', { name: /buy 1 XAUUSD/i }));
     await screen.findByText('Place this order?');
-    const confirm = screen.getByRole('button', { name: /^buy$/i });
+    const confirm = screen.getByRole('button', { name: /^buy [\d.]+ \S+$/i });
     expect(confirm).toBeDisabled();
     await userEvent.click(confirm);
     expect(place).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe('an order on a stale price needs an explicit acknowledgement', () => {
     await userEvent.click(screen.getByRole('button', { name: /buy 1 XAUUSD/i }));
     await screen.findByText('Place this order?');
     expect(screen.queryByRole('checkbox')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /^buy$/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^buy [\d.]+ \S+$/i }));
     await waitFor(() => expect(place).toHaveBeenCalledTimes(1));
   });
 });

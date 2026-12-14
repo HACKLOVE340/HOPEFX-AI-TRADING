@@ -61,7 +61,7 @@ describe('real order form reports the acknowledgement rather than the requested 
     </ConfirmDialogProvider></QueryClientProvider>);
     await userEvent.click(screen.getByRole('button', { name: /buy 2 XAUUSD/i }));
     await screen.findByText('Place this order?');
-    await userEvent.click(screen.getByRole('button', { name: /^buy$/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^buy [\d.]+ \S+$/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(scenario.want));
     expect(screen.getByRole('alert')).not.toHaveTextContent(/undefined|NaN/);
   });
