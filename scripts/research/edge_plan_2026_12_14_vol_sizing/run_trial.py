@@ -23,9 +23,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO))
 
-from risk.vol_targeting import t10_series  # noqa: E402
-from ml.validation import trial_ledger  # noqa: E402
-from ml.validation.selection_bias import SharpeTest, deflated_sharpe  # noqa: E402
+from risk.vol_targeting import t10_series
+from ml.validation import trial_ledger
+from ml.validation.selection_bias import SharpeTest, deflated_sharpe
 
 SEALED = pd.Timestamp("2024-07-10")
 COST = 0.0006  # 6 bps per unit of notional traded
@@ -118,7 +118,7 @@ def all_branch_trials() -> dict[str, float]:
                           cwd=REPO, capture_output=True, text=True, check=True).stdout.split()  # fmt: skip
     seen: dict[str, float] = {}
     for ref in refs + ["HEAD"]:
-        r = subprocess.run(["git", "show", f"{ref}:{LEDGER_REL}"], cwd=REPO, capture_output=True, text=True)
+        r = subprocess.run(["git", "show", f"{ref}:{LEDGER_REL}"], cwd=REPO, capture_output=True, text=True, check=False)
         if r.returncode:
             continue
         for line in r.stdout.splitlines():
@@ -179,8 +179,9 @@ def main() -> int:
         "1_dsr_ge_0.95": dsr_val is not None and dsr_val >= 0.95,
         "2_net_sharpe_gt_0.5": s_c > 0.5,
         "3_trades_ge_100": total_trades >= 100,
-        "4_both_halves": all(h["sharpe_candidate"] > 0 and h["sharpe_candidate"] > h["sharpe_benchmark"]
-                             for h in halves.values()),  # fmt: skip
+        "4_both_halves": all(
+            h["sharpe_candidate"] > 0 and h["sharpe_candidate"] > h["sharpe_benchmark"] for h in halves.values()
+        ),
         "5_maxdd_le_1.5x_benchmark": abs(dd_c) <= 1.5 * abs(dd_b),
         "6_sharpe_gt_benchmark": s_c > s_b,
     }
