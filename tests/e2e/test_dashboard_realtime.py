@@ -80,7 +80,12 @@ class TestFrontendPageRoutes:
         assert r.status_code == 200
 
     def test_stream_dashboard_page(self, client):
-        r = client.get("/stream")
+        # /stream needs a token (docs/ROUTE_AUTH_MATRIX.json, "GET /stream":
+        # auth token, min_role starter; core/page_routes.py). Anonymous is 401;
+        # this test predated that and asserted the page was open.
+        assert client.get("/stream").status_code == 401
+        token = _mint_token("trader")
+        r = client.get("/stream", headers={"Authorization": f"Bearer {token}"})
         assert r.status_code in (200, 404)
 
     def test_paper_trading_page(self, client):
@@ -247,8 +252,14 @@ class TestWebSocketLiveConnectivity:
             pass
 
     def test_ws_live_stats_endpoint(self, client):
-        """WebSocket stats endpoint must return connection count."""
-        r = client.get("/ws/live/stats")
+        """WebSocket stats endpoint must return connection count.
+
+        It needs a token ("GET /ws/live/stats" in docs/ROUTE_AUTH_MATRIX.json),
+        so anonymous is 401 and an authenticated caller gets the count.
+        """
+        assert client.get("/ws/live/stats").status_code == 401
+        token = _mint_token("trader")
+        r = client.get("/ws/live/stats", headers={"Authorization": f"Bearer {token}"})
         assert r.status_code in (200, 404)
         if r.status_code == 200:
             body = r.json()
