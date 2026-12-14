@@ -64,7 +64,9 @@ docker info >/dev/null 2>&1 || { echo "UNMEASURED: the docker daemon is not reac
 
 COMMIT="$(git -C "$REPO" rev-parse --verify "${REF}^{commit}")" || { echo "unknown ref: $REF" >&2; exit 2; }
 SHORT="${COMMIT:0:8}"
-OUT="$REPO/.local_ci/container/$SHORT-py$PY"
+# LOCAL_CONTAINER_CI_OUT moves the results (the tests point it at a temporary
+# directory, so a test run never writes a clone into the working tree).
+OUT="${LOCAL_CONTAINER_CI_OUT:-$REPO/.local_ci/container}/$SHORT-py$PY"
 SRC="$OUT/src"
 TAG="hopefx-local-ci:py$PY-$(sha256sum "$REPO/requirements-ci.lock.txt" | cut -c1-12)"
 RUN_ID="hlci-$SHORT-$$"
