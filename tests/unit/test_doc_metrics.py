@@ -454,7 +454,13 @@ class TestTheBranchDistanceIsRatcheted:
             check=True,
         ).stdout.strip()
         assert measured["commits_ahead"] == int(ahead)
-        assert measured["files_ahead"] > 0
+        # On a branch ahead of main some file must differ. On main itself
+        # (a push to main, where HEAD is origin/main) the distance is zero and
+        # no file differs; asserting `> 0` there made every push to main red.
+        if int(ahead) > 0:
+            assert measured["files_ahead"] > 0
+        else:
+            assert measured["files_ahead"] == 0
         assert measured["commits_behind"] >= 0
 
     @pytest.mark.parametrize(
@@ -661,6 +667,11 @@ class TestTheCommitBoundaryDoesNotMakeItPermanentlyRed:
         before = _branch_distance_at(REPO, _previous_on_branch(REPO))
         if not here or not before:
             pytest.skip("origin/main or HEAD's previous commit is not available in this checkout")
+        if here["commits_ahead"] == 0:
+            # HEAD is main itself (a push to main): there is no branch distance,
+            # and HEAD's parent is on main too, so both distances are zero.
+            assert before["commits_ahead"] == 0
+            pytest.skip("HEAD is origin/main; the one-commit tolerance applies only to a branch ahead of main")
         assert before["commits_ahead"] == here["commits_ahead"] - 1
 
         doc = tmp_path / "PLAN.md"

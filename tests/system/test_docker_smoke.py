@@ -671,3 +671,36 @@ def test_app_key_store_is_on_the_writable_state_volume() -> None:
     key_store = app["environment"]["HOPEFX_KEY_STORE_PATH"]
     mounts = [v.split(":")[1] for v in app["volumes"] if isinstance(v, str) and ":" in v]
     assert any(key_store.startswith(m.rstrip("/") + "/") for m in mounts), (key_store, mounts)
+
+
+def test_app_wgc_cache_is_on_the_writable_state_volume() -> None:
+    """data_layer/feeds/macro/wgc.py caches under WGC_CACHE_DIR (default
+    data/wgc_cache). On the app's read-only root that mkdir raised EROFS and the
+    data-layer orchestrator failed every start attempt (stack smoke test on 7ca3c63f)."""
+    root = Path(__file__).resolve().parents[2]
+    app = yaml.safe_load((root / "docker-compose.yml").read_text())["services"]["app"]
+    assert app.get("read_only") is True
+    cache = app["environment"]["WGC_CACHE_DIR"]
+    mounts = [v.split(":")[1] for v in app["volumes"] if isinstance(v, str) and ":" in v]
+    assert any(cache.startswith(m.rstrip("/") + "/") for m in mounts), (cache, mounts)
+
+
+@pytest.mark.parametrize("manifest", ["deployments/k8s/deployment.yaml", "k8s/k8s-deployment.yaml"])
+def test_k8s_read_only_pods_keep_key_store_and_wgc_cache_on_the_state_volume(manifest: str) -> None:
+    """Both k8s pods run readOnlyRootFilesystem; the key store and the WGC cache
+    default to data/ in the image layer, where mkdir raises EROFS."""
+    root = Path(__file__).resolve().parents[2]
+    docs = [d for d in yaml.safe_load_all((root / manifest).read_text()) if d and d.get("kind") == "Deployment"]
+    checked = 0
+    for doc in docs:
+        for container in doc["spec"]["template"]["spec"]["containers"]:
+            if not (container.get("securityContext") or {}).get("readOnlyRootFilesystem"):
+                continue
+            env = {e["name"]: e.get("value") for e in container.get("env", [])}
+            mounts = [m["mountPath"] for m in container.get("volumeMounts", [])]
+            for name in ("HOPEFX_KEY_STORE_PATH", "WGC_CACHE_DIR"):
+                value = env.get(name)
+                assert value, (manifest, container["name"], name)
+                assert any(value.startswith(m.rstrip("/") + "/") for m in mounts), (manifest, name, value, mounts)
+            checked += 1
+    assert checked, f"{manifest}: no read-only container found"

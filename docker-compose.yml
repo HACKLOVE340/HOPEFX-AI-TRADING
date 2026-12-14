@@ -71,6 +71,9 @@ services:
       # The key vault (security/vault.py) defaults to data/keys/ under the read-only
       # root; mkdir there raised EROFS and the REQUIRED key_manager aborted startup.
       HOPEFX_KEY_STORE_PATH: /app/state/keys/
+      # The WGC macro feed caches under data/wgc_cache by default; on this read-only
+      # root that mkdir raised EROFS and the data-layer orchestrator never started.
+      WGC_CACHE_DIR: /app/state/wgc_cache
       API_PORT: "8000"
       # ── Constitutional invariant enforcement (docs/INVARIANT_ROLLOUT.md) ──
       # Default monitor = observe + log, never block. Flip to enforce only
