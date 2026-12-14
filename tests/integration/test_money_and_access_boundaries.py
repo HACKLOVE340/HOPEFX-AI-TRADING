@@ -59,9 +59,20 @@ def _headers(sub: str, role: str = "user") -> dict:
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(app, raise_server_exceptions=False) as c:
-        _ensure_user_schema()
-        yield c
+    # The access-token blacklist lives in Redis, and auth refuses (503) when it cannot be asked:
+    # correct in production, and nothing these tests examine. The correction register runs this
+    # file with REDIS_URL pointed at an unreachable port, so every authenticated request here was
+    # a 503 and TEST-FIXTURE-REPOINTS-THE-DB-SINGLETON-AND-NEVER-RESTORES-IT read OPEN (8 failures)
+    # whenever no Redis happened to be up. An in-memory empty blacklist stands in for the store;
+    # the fail-closed path itself is held by test_revocation_check_unavailable_refuses_the_token.py.
+    mp = pytest.MonkeyPatch()
+    mp.setattr("auth.service.is_access_token_revoked", lambda jti: False)
+    try:
+        with TestClient(app, raise_server_exceptions=False) as c:
+            _ensure_user_schema()
+            yield c
+    finally:
+        mp.undo()
 
 
 def _ensure_user_schema() -> None:
