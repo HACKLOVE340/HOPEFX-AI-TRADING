@@ -90,7 +90,8 @@ def _fake_docker(tmp_path: Path) -> tuple[dict[str, str], Path]:
     docker = bin_dir / "docker"
     docker.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\nexit 0\n', encoding="utf-8")
     docker.chmod(0o755)
-    return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}, calls
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "LOCAL_CONTAINER_CI_OUT": str(tmp_path / "out")}
+    return env, calls
 
 
 def test_the_summary_survives_job_names_with_spaces(tmp_path: Path) -> None:
