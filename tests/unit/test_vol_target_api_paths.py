@@ -121,7 +121,9 @@ class TestOrderRoute:
     @pytest.mark.asyncio
     async def test_flag_off_reads_nothing(self, route, monkeypatch):
         monkeypatch.delenv(vt.FLAG)
-        assert await route.check(500.0) == []
+        # 50 is larger than the 20 the layer refuses with the flag on, and under the
+        # route's own MAX_ORDER_QUANTITY (100), which rejected the old 500 first.
+        assert await route.check(50.0) == []
         assert route.bar_calls == []
 
 

@@ -1,12 +1,12 @@
 {
   "tool": "audit-2026-10/write_route_reachability.py",
   "frontend_files_scanned": 886,
-  "write_routes_total": 588,
+  "write_routes_total": 589,
   "called_from_the_frontend": 387,
   "mentioned_but_never_called": 14,
   "headless_by_rule": 4,
-  "unreferenced_anywhere": 183,
-  "no_call_site": 197,
+  "unreferenced_anywhere": 184,
+  "no_call_site": 198,
   "denominator": "write routes of the assembled app (POST/PUT/PATCH/DELETE, deduplicated by method+path). 'called' means the path appears in front-end source with a call token (`.post(`/`.put(`/`.patch(`/`.delete(`/`fetch(`/`method: 'POST'`) that is still open at the path, or a `method: 'POST'` token within 300 characters; 'mentioned' means the path appears only as text (a comment or doc string), which is not evidence that a screen reaches it; 'headless_by_rule' means the route matched the named HEADLESS_BY_RULE list and is listed with its reason; the remainder is 'unreferenced_anywhere'. A call site is *not* proof the screen renders or the operator can use it \u2014 it is proof something in the front end calls it.",
   "called": [
     {
@@ -246,19 +246,19 @@
     {
       "method": "DELETE",
       "path": "/api/v1/trading/orders/{order_id}",
-      "handler": "api/trading.py:5181",
+      "handler": "api/trading.py:5308",
       "call_site": "frontend/src/pages/Orders.tsx:114"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/trading/positions",
-      "handler": "api/trading.py:4375",
+      "handler": "api/trading.py:4502",
       "call_site": "frontend/src/hooks/useApi.ts:527"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/trading/positions/{position_id}",
-      "handler": "api/trading.py:4175",
+      "handler": "api/trading.py:4302",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:422"
     },
     {
@@ -360,7 +360,7 @@
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/engine/config",
-      "handler": "api/superadmin/platform.py:802",
+      "handler": "api/superadmin/platform.py:873",
       "call_site": "frontend/src/hooks/useApi.ts:1024"
     },
     {
@@ -408,7 +408,7 @@
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/platform/config",
-      "handler": "api/superadmin/platform.py:562",
+      "handler": "api/superadmin/platform.py:630",
       "call_site": "frontend/src/hooks/useApi.ts:1002"
     },
     {
@@ -456,13 +456,13 @@
     {
       "method": "PATCH",
       "path": "/api/v1/trading/orders/{order_id}",
-      "handler": "api/trading.py:5726",
+      "handler": "api/trading.py:5853",
       "call_site": "frontend/src/pages/Orders.tsx:114"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/trading/positions/{position_id}",
-      "handler": "api/trading.py:4701",
+      "handler": "api/trading.py:4828",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:422"
     },
     {
@@ -1788,19 +1788,19 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/kill-switch",
-      "handler": "api/superadmin/platform.py:818",
+      "handler": "api/superadmin/platform.py:889",
       "call_site": "frontend/src/hooks/useApi.ts:559"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/pause",
-      "handler": "api/superadmin/platform.py:924",
+      "handler": "api/superadmin/platform.py:995",
       "call_site": "frontend/src/hooks/useApi.ts:557"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/resume",
-      "handler": "api/superadmin/platform.py:940",
+      "handler": "api/superadmin/platform.py:1011",
       "call_site": "frontend/src/hooks/useApi.ts:558"
     },
     {
@@ -1920,19 +1920,19 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/platform/broadcast",
-      "handler": "api/superadmin/platform.py:587",
+      "handler": "api/superadmin/platform.py:658",
       "call_site": "frontend/src/hooks/useApi.ts:1008"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/platform/maintenance",
-      "handler": "api/superadmin/platform.py:573",
+      "handler": "api/superadmin/platform.py:644",
       "call_site": "frontend/src/hooks/useApi.ts:1007"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/platform/test-smtp",
-      "handler": "api/superadmin/platform.py:975",
+      "handler": "api/superadmin/platform.py:1051",
       "call_site": "frontend/src/hooks/useApi.ts:1005"
     },
     {
@@ -2190,43 +2190,43 @@
     {
       "method": "POST",
       "path": "/api/v1/trading/ai-analysis",
-      "handler": "api/trading.py:8060",
+      "handler": "api/trading.py:8187",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:379"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/emergency-stop",
-      "handler": "api/trading.py:7255",
+      "handler": "api/trading.py:7382",
       "call_site": "frontend/src/hooks/useApi.ts:539"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/orders",
-      "handler": "api/trading.py:2697",
+      "handler": "api/trading.py:2824",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:407"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/paper/start",
-      "handler": "api/trading.py:7203",
+      "handler": "api/trading.py:7330",
       "call_site": "frontend/src/hooks/useApi.ts:564"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/paper/stop",
-      "handler": "api/trading.py:7233",
+      "handler": "api/trading.py:7360",
       "call_site": "frontend/src/hooks/useApi.ts:565"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/position-size",
-      "handler": "api/trading.py:7719",
+      "handler": "api/trading.py:7846",
       "call_site": "frontend/src/hooks/useApi.ts:1471"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/positions/{position_id}/partial-close",
-      "handler": "api/trading.py:4801",
+      "handler": "api/trading.py:4928",
       "call_site": "frontend/src/hooks/useApi.ts:524"
     },
     {
@@ -2322,7 +2322,7 @@
     {
       "method": "PUT",
       "path": "/api/v1/superadmin/platform/config/full",
-      "handler": "api/superadmin/platform.py:955",
+      "handler": "api/superadmin/platform.py:1026",
       "call_site": "frontend/src/hooks/useApi.ts:1003"
     },
     {
@@ -2408,7 +2408,7 @@
     {
       "method": "POST",
       "path": "/api/v1/trading/order",
-      "handler": "api/trading.py:2697",
+      "handler": "api/trading.py:2824",
       "mention": "frontend/src/test/security_fixes_api_contract.test.ts:8"
     },
     {
@@ -2542,7 +2542,7 @@
     {
       "method": "DELETE",
       "path": "/api/v1/trading/strategies/{strategy_id}",
-      "handler": "api/trading.py:7689",
+      "handler": "api/trading.py:7816",
       "mention": null
     },
     {
@@ -3393,6 +3393,12 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/superadmin/risk/vol-target/trim/release",
+      "handler": "api/superadmin/vol_target_trim.py:64",
+      "mention": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/superadmin/scans/approvals",
       "handler": "security/authorized_scan/api.py:188",
       "mention": null
@@ -3496,25 +3502,25 @@
     {
       "method": "POST",
       "path": "/api/v1/trading/positions/{position_id}/hedge",
-      "handler": "api/trading.py:4941",
+      "handler": "api/trading.py:5068",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies",
-      "handler": "api/trading.py:7651",
+      "handler": "api/trading.py:7778",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies/{strategy_id}/start",
-      "handler": "api/trading.py:7697",
+      "handler": "api/trading.py:7824",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies/{strategy_id}/stop",
-      "handler": "api/trading.py:7705",
+      "handler": "api/trading.py:7832",
       "mention": null
     },
     {
