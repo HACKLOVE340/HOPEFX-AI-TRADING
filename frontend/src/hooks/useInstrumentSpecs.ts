@@ -35,7 +35,7 @@
  * position ~150× too small.
  */
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toSlashSymbol } from '../lib/utils';
 import { tradingApi } from './useApi';
@@ -226,3 +226,39 @@ export function useInstrumentSpecs(): InstrumentSpecs {
 }
 
 export default useInstrumentSpecs;
+
+// ── Price precision (standard §D8) ───────────────────────────────────────────
+
+/**
+ * Decimals a price of this instrument is shown to: the decimals of its pip size
+ * from `GET /api/trading/symbols` (XAU/USD 0.01 → 2, EUR/USD 0.0001 → 4,
+ * BTC/USD 1 → 0). Null when the pip size is not a usable number.
+ */
+export function priceDecimals(pipSize: number | undefined): number | null {
+  if (typeof pipSize !== 'number' || !Number.isFinite(pipSize) || pipSize <= 0) return null;
+  for (let d = 0; d <= 10; d++) {
+    if (Math.abs(Math.round(pipSize * 10 ** d) - pipSize * 10 ** d) < 1e-9) return d;
+  }
+  return 10;
+}
+
+/**
+ * Price at the instrument's precision. An instrument the catalogue does not
+ * list keeps the figure as the server sent it rather than inventing a rounding.
+ */
+export function formatInstrumentPrice(
+  value: number | null | undefined,
+  symbol: string,
+  specs: Record<string, InstrumentSpec>,
+): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const d = priceDecimals(specs[toSlashPair(symbol)]?.pipSize);
+  return d === null ? String(value) : value.toFixed(d);
+}
+
+/** `fmt(symbol, price)` bound to the current catalogue. */
+export function usePriceFormatter(): (symbol: string, value: number | null | undefined) => string {
+  const { specs } = useInstrumentSpecs();
+  return useCallback((symbol: string, value: number | null | undefined) =>
+    formatInstrumentPrice(value, symbol, specs), [specs]);
+}

@@ -38,7 +38,7 @@ standard), **disconnected** (built, not reachable or not wired to its route),
 | Item | Status | Note |
 |---|---|---|
 | Money confirms restate every figure and name the action, e.g. "Sell 0.50 XAUUSD" (§D3) | built for the order ticket and the position card (close, partial close, hedge) | `lib/positionActions.ts`; other money buttons (close-all, superadmin) not yet checked |
-| Prices at the instrument's precision from `/api/trading/symbols` (§D8) | partial | |
+| Prices at the instrument's precision from `/api/trading/symbols` (§D8) | partial | `usePriceFormatter` / `formatInstrumentPrice` in `hooks/useInstrumentSpecs.ts` (decimals of the pip size); used by the position card. Other pages still `toFixed(2)` a price |
 | Live-order approval page | in PR #448 | not duplicated here |
 | Orders blotter filters, position drill-down | in PR #442 | not duplicated here |
 | Hedge labelled a close on netting venues (§A31 item 6) | built after the refusal | the Hedge button was dead (it called a `tradingApi.hedgePosition` that did not exist); it now confirms, sends an Idempotency-Key and, on the 409, says "close the position instead". The card cannot say so before the first press: no route reports whether the account nets |

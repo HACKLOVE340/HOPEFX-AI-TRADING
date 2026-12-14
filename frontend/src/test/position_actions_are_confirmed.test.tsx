@@ -43,19 +43,35 @@ describe('confirm text', () => {
   });
 });
 
+describe('price precision (§D8)', () => {
+  it('follows the pip size, not a literal 2', async () => {
+    const { priceDecimals, formatInstrumentPrice, BUILTIN_SPECS } = await import('../hooks/useInstrumentSpecs');
+    expect(priceDecimals(0.0001)).toBe(4);
+    expect(priceDecimals(0.01)).toBe(2);
+    expect(priceDecimals(1)).toBe(0);
+    expect(priceDecimals(Number.NaN)).toBeNull();
+    expect(formatInstrumentPrice(1.083456, 'EURUSD', BUILTIN_SPECS)).toBe('1.0835');
+    expect(formatInstrumentPrice(2350.3, 'XAUUSD', BUILTIN_SPECS)).toBe('2350.30');
+    expect(formatInstrumentPrice(1.2, 'NOTLISTED', BUILTIN_SPECS)).toBe('1.2');
+    expect(formatInstrumentPrice(undefined, 'XAUUSD', BUILTIN_SPECS)).toBe('—');
+  });
+});
+
 describe('PositionCard', () => {
   beforeEach(() => { vi.resetModules(); });
 
   async function mount(api: Record<string, unknown>) {
     vi.doMock('../hooks/useApi', async () => {
       const actual = await vi.importActual<Record<string, unknown>>('../hooks/useApi');
-      return { ...actual, tradingApi: { ...(actual.tradingApi as object), ...api } };
+      return { ...actual, tradingApi: { ...(actual.tradingApi as object), symbols: vi.fn().mockRejectedValue(new Error('offline')), ...api } };
     });
     const { PositionCard } = await import('../components/PositionCard');
     const { ConfirmDialogProvider } = await import('../components/ConfirmDialog');
     const { _resetOrderKeys } = await import('../lib/orderIdempotency');
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
     _resetOrderKeys();
-    render(<ConfirmDialogProvider><PositionCard position={long as never} /></ConfirmDialogProvider>);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={qc}><ConfirmDialogProvider><PositionCard position={long as never} /></ConfirmDialogProvider></QueryClientProvider>);
     await userEvent.click(screen.getByTitle('Details'));
   }
 

@@ -19,6 +19,7 @@ import { useStore } from '../store'
 import { tradingApi } from '../hooks/useApi'
 import type { Position } from '../store'
 import { useConfirm } from './ConfirmDialog'
+import { usePriceFormatter } from '../hooks/useInstrumentSpecs'
 import { orderKeyFor, settleOrderKey, submitOutcomeUnknown } from '../lib/orderIdempotency'
 import { closeConfirm, hedgeConfirm, isNettingRefusal, partialCloseConfirm } from '../lib/positionActions'
 
@@ -45,6 +46,9 @@ export function PositionCard({ position, compact = false }: Props) {
   // Set when the server refused a hedge because this account nets positions.
   const [hedgeUnavailable, setHedgeUnavailable] = useState<string | null>(null)
   const confirm = useConfirm()
+  // Prices at the instrument's precision (§D8): EUR/USD at 4 decimals, not 2.
+  const fmtPrice = usePriceFormatter()
+  const px = (v: number | null | undefined) => fmtPrice(position.symbol, v)
 
   const side = position.side ?? position.direction ?? 'long'
   const isLong = side === 'long'
@@ -162,8 +166,8 @@ export function PositionCard({ position, compact = false }: Props) {
           </span>
         </td>
         <td className="py-2.5 px-3 text-xs font-mono">{position.size}</td>
-        <td className="py-2.5 px-3 text-xs font-mono">{position.entry_price.toFixed(2)}</td>
-        <td className="py-2.5 px-3 text-xs font-mono">{position.current_price.toFixed(2)}</td>
+        <td className="py-2.5 px-3 text-xs font-mono">{px(position.entry_price)}</td>
+        <td className="py-2.5 px-3 text-xs font-mono">{px(position.current_price)}</td>
         <td className={`py-2.5 px-3 text-xs font-mono font-semibold text-right ${
           pnlPositive ? 'text-green-400' : 'text-red-400'
         }`}>
@@ -219,8 +223,8 @@ export function PositionCard({ position, compact = false }: Props) {
             <span className="text-xs text-slate-500">{position.size} lots</span>
           </div>
           <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
-            <span>Entry: <span className="font-mono text-ink">{position.entry_price.toFixed(2)}</span></span>
-            <span>Now: <span className="font-mono text-ink">{position.current_price.toFixed(2)}</span></span>
+            <span>Entry: <span className="font-mono text-ink">{px(position.entry_price)}</span></span>
+            <span>Now: <span className="font-mono text-ink">{px(position.current_price)}</span></span>
           </div>
         </div>
 
@@ -289,7 +293,7 @@ export function PositionCard({ position, compact = false }: Props) {
                 </div>
               ) : (
                 <div className="text-sm font-mono text-red-400">
-                  {position.stop_loss ? position.stop_loss.toFixed(2) : '—'}
+                  {position.stop_loss ? px(position.stop_loss) : '—'}
                 </div>
               )}
             </div>
@@ -324,7 +328,7 @@ export function PositionCard({ position, compact = false }: Props) {
                 </div>
               ) : (
                 <div className="text-sm font-mono text-green-400">
-                  {position.take_profit ? position.take_profit.toFixed(2) : '—'}
+                  {position.take_profit ? px(position.take_profit) : '—'}
                 </div>
               )}
             </div>
