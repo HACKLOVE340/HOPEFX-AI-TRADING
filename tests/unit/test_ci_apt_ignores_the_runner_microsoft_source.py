@@ -11,22 +11,16 @@ itself stays strict: a failing Ubuntu source still fails the step.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
 
-WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-DISABLE = "grep -qs packages.microsoft.com"
+from scripts.ci import workflow_apt_sources as apt
+from scripts.ci.workflow_apt_sources import DISABLE, WORKFLOWS
 
 
 def _apt_update_steps() -> list[tuple[str, str]]:
-    found: list[tuple[str, str]] = []
-    for path in sorted(WORKFLOWS.glob("*.yml")):
-        text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"sudo apt-get update[^\n]*", text):
-            found.append((path.name, text[max(0, match.start() - 400) : match.start()]))
-    return found
+    return apt.apt_update_steps()
 
 
 def test_there_are_apt_update_steps_to_check() -> None:
@@ -43,3 +37,16 @@ def test_the_update_itself_is_not_made_lenient() -> None:
         for line in path.read_text(encoding="utf-8").splitlines():
             if "sudo apt-get update" in line:
                 assert "|| true" not in line, f"{path.name}: a failing Ubuntu source must still fail the step"
+
+
+def test_the_check_passes_on_the_committed_workflows() -> None:
+    assert apt.problems() == []
+    assert apt.main([]) == 0
+
+
+def test_the_check_refuses_an_unguarded_or_lenient_update(tmp_path: Path) -> None:
+    (tmp_path / "bad.yml").write_text("steps:\n  - run: sudo apt-get update || true\n", encoding="utf-8")
+    found = apt.problems(tmp_path)
+    assert any("without disabling" in p for p in found), found
+    assert any("must still fail" in p for p in found), found
+    assert apt.main([str(tmp_path)]) == 1
