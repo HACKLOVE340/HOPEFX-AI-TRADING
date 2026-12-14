@@ -7721,4 +7721,3 @@ subject = "research_trend_vol_2026_12_12_results"
 owner = "hacklove340"
 state = "active"
 note = "Results of the ten pre-registered trend trials, run once on development data: no trial passes. Snapshot; summary.json is the source."
-
