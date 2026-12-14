@@ -72,7 +72,8 @@ class SizePlan:
     note: str
 
 
-#: XL (Qwen3-235B-A22B, ~470 GB of weights) has no plan: it cannot be trained on one 40 GB GPU.
+#: XL (Qwen3-235B-A22B, ~470 GB of weights) has no plan: it cannot be trained on one A100 (40 or 80 GB).
+#: 40 GB profile (A100 40 GB). Every number below is an ESTIMATE, not a measurement.
 SIZE_PLANS: dict[str, SizePlan] = {
     "S": SizePlan("S", "Qwen/Qwen3-4B", False, 32, 64, DENSE_TARGETS, 2048, 4, 4, 2e-4, 40_000_000,
                   16.0, 20.0, 4000.0, "bf16 LoRA; ~8 GB of weights"),
@@ -85,12 +86,34 @@ SIZE_PLANS: dict[str, SizePlan] = {
                       "4-bit QLoRA on attention only; mixture-of-experts layers train slowly under bitsandbytes"),
 }  # fmt: skip
 
+#: 80 GB profile (A100 80 GB): same models, ranks and learning rates; longer sequences, bigger
+#: micro-batches and larger token budgets. The effective batch (micro_batch x grad_accum) is kept at 16.
+#: L stays 4-bit: Qwen3-32B in bf16 is ~65 GB of weights alone and does not leave room to train on 80 GB.
+SIZE_PLANS_80GB: dict[str, SizePlan] = {
+    "S": SizePlan("S", "Qwen/Qwen3-4B", False, 32, 64, DENSE_TARGETS, 4096, 8, 2, 2e-4, 60_000_000,
+                  35.0, 70.0, 4500.0, "bf16 LoRA, 4096-token sequences (80 GB profile)"),
+    "M": SizePlan("M", "Qwen/Qwen3-8B", False, 32, 64, DENSE_TARGETS, 4096, 4, 4, 2e-4, 45_000_000,
+                  50.0, 70.0, 2500.0, "bf16 LoRA, 4096-token sequences (80 GB profile)"),
+    "L": SizePlan("L", "Qwen/Qwen3-32B", True, 16, 32, DENSE_TARGETS, 4096, 2, 8, 1e-4, 15_000_000,
+                  45.0, 70.0, 600.0, "4-bit NF4 QLoRA, 4096-token sequences (80 GB profile)"),
+    "L-MoE": SizePlan("L-MoE", "Qwen/Qwen3-30B-A3B", True, 16, 32, ATTENTION_TARGETS, 4096, 2, 8, 1e-4,
+                      15_000_000, 40.0, 70.0, 900.0,
+                      "4-bit QLoRA on attention only, 4096-token sequences (80 GB profile)"),
+}  # fmt: skip
 
-def plan_for(size: str) -> SizePlan:
+#: A GPU with at least this much total memory gets the 80 GB profile (an "80 GB" A100 reports ~79 GB).
+PROFILE_80GB_MIN_GB = 70.0
+
+
+def plan_for(size: str, gpu_total_gb: float | None = None) -> SizePlan:
+    """The plan for ``size``, chosen by the detected GPU memory (80 GB profile at >= 70 GB, else 40 GB)."""
     if size not in SIZE_PLANS:
         raise SizeDoesNotFit(
-            f"no plan for size {size!r}; choose one of {sorted(SIZE_PLANS)} (XL, 235B, cannot train on one A100 40 GB)"
+            f"no plan for size {size!r}; choose one of {sorted(SIZE_PLANS)} "
+            "(XL, 235B, cannot train on one A100, 40 or 80 GB)"
         )
+    if gpu_total_gb is not None and gpu_total_gb >= PROFILE_80GB_MIN_GB:
+        return SIZE_PLANS_80GB[size]
     return SIZE_PLANS[size]
 
 

@@ -138,4 +138,7 @@ Colab A100 40 GB (directive 110; `ml/model_manifest/owner_approvals.json`). The 
 flags stay `false`, because `scripts/build_model_manifest.py` regenerates them; the approval travels as the fetch
 script's `--approved-run owner-2026-12-14-colab-assistant-lora`, checked against the approval record by
 `ml/finetune/colab_qlora.py::check_approved`. XL stays unapproved. Entry point: `scripts/colab_finetune_assistant.py`
-(notebook sections 7-10). The adapter is not registered, promoted or routed to; no tier's routing changes.
+(notebook sections 7-10). Settings follow the detected GPU memory (`plan_for(size, gpu_gb)`): at 70 GB or more
+(Hop's runtime is an A100 80 GB) the 80 GB profile uses 4096-token sequences, bigger micro-batches and larger token
+budgets, estimated peaks S ~35, M ~50, L ~45, L-MoE ~40 GB; Qwen3-32B stays 4-bit. Below that the 40 GB profile
+applies. All figures are estimates. The adapter is not registered, promoted or routed to; no tier's routing changes.

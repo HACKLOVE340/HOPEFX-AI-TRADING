@@ -54,6 +54,7 @@ from ml.finetune.colab_qlora import (
     check_fits,
     check_licence_file,
     estimate_hours,
+    SIZE_PLANS_80GB,
     plan_for,
 )
 
@@ -138,20 +139,25 @@ def main(argv: list[str] | None = None) -> int:
     if out == REPO_ROOT or REPO_ROOT in out.parents:
         print("REFUSED: --out must be outside the repository", file=sys.stderr)
         return 2
+    gpu_gb, gpu_name = _gpu_total_gb()
     try:
-        plan = plan_for(args.size)
+        plan = plan_for(args.size, gpu_gb)
         approval = check_approved(plan.model_id)
     except (SizeDoesNotFit, ModelNotApproved) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
-    gpu_gb, gpu_name = _gpu_total_gb()
-    print(f"plan: {plan}")
     print(f"gpu: {gpu_name} {gpu_gb if gpu_gb is None else round(gpu_gb, 1)} GB")
+    print(f"plan: {plan}")
     if args.plan_only:
-        for toks in (5_000_000, 15_000_000, 30_000_000):
-            print(
-                f"estimate: {toks:,} training tokens -> {estimate_hours(plan, toks):.1f} h (budget cap {plan.max_train_tokens:,})"
-            )
+        # With no GPU visible, show both profiles so the choice can be seen before a runtime is attached.
+        shown = [plan] if gpu_gb is not None else [plan_for(args.size, None), plan_for(args.size, 80.0)]
+        for p in shown:
+            label = "80 GB profile" if p is SIZE_PLANS_80GB[p.size] else "40 GB profile"
+            for toks in (5_000_000, 15_000_000, 30_000_000):
+                print(
+                    f"estimate ({label}): {toks:,} training tokens -> {estimate_hours(p, toks):.1f} h "
+                    f"(budget cap {p.max_train_tokens:,}; est. peak {p.est_vram_gb:g} GB)"
+                )
         return 0
     try:
         check_fits(plan, gpu_gb)

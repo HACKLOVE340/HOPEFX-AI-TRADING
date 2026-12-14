@@ -45,6 +45,35 @@ def test_every_planned_size_fits_an_a100_40gb_and_is_approved(size):
     assert entry["approval_id"] == "owner-2026-12-14-colab-assistant-lora"
 
 
+@pytest.mark.parametrize("size", ["S", "M", "L", "L-MoE"])
+def test_an_a100_80gb_gets_the_80gb_profile_and_it_fits(size):
+    plan = cq.plan_for(size, 79.2)  # an A100 80 GB reports about 79.2 GiB
+    assert plan is cq.SIZE_PLANS_80GB[size]
+    assert plan.max_seq_len == 4096
+    cq.check_fits(plan, 79.2)
+    assert plan.est_vram_gb < plan.min_gpu_gb <= 79.2
+    small = cq.SIZE_PLANS[size]
+    # Same model, rank and learning rate; same effective batch; never a smaller token budget.
+    assert (plan.model_id, plan.lora_r, plan.learning_rate) == (small.model_id, small.lora_r, small.learning_rate)
+    assert plan.micro_batch * plan.grad_accum == small.micro_batch * small.grad_accum
+    assert plan.max_train_tokens >= small.max_train_tokens
+    assert cq.check_approved(plan.model_id)["approval_id"] == "owner-2026-12-14-colab-assistant-lora"
+
+
+@pytest.mark.parametrize("gb", [None, 39.4, 69.9])
+def test_a_40gb_or_unknown_gpu_gets_the_40gb_profile(gb):
+    assert cq.plan_for("S", gb) is cq.SIZE_PLANS["S"]
+
+
+def test_the_32b_model_stays_4bit_on_80gb():
+    assert cq.plan_for("L", 79.2).quant_4bit is True
+
+
+def test_xl_is_refused_even_on_80gb():
+    with pytest.raises(cq.SizeDoesNotFit, match="XL"):
+        cq.plan_for("XL", 79.2)
+
+
 def test_the_32b_model_is_refused_on_a_24gb_gpu_and_without_a_gpu():
     plan = cq.plan_for("L")
     with pytest.raises(cq.SizeDoesNotFit, match="at least 36"):
@@ -307,4 +336,6 @@ def test_the_cli_refuses_xl_and_an_output_inside_the_repo(tmp_path):
 
 def test_the_cli_plan_only_prints_estimates_without_a_gpu(tmp_path):
     r = _cli("--size", "L", "--out", str(tmp_path), "--model-root", str(tmp_path / "m"), "--plan-only")
-    assert r.returncode == 0 and "Qwen/Qwen3-32B" in r.stdout and "estimate:" in r.stdout
+    assert r.returncode == 0 and "Qwen/Qwen3-32B" in r.stdout
+    # No GPU here, so both profiles are shown.
+    assert "estimate (40 GB profile)" in r.stdout and "estimate (80 GB profile)" in r.stdout
