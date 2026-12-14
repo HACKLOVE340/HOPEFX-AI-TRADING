@@ -2178,4 +2178,3 @@ branch, off by default, not merged.
   and the day's loss is account-wide, both conservative. No admin page for limits yet; no weekly self-approval review.
 * Evidence: `tests/unit/test_engine_standing_limits.py` (45 passed, 1 skipped here without FastAPI; 15 of them failed
   against the call sites and queue before the change). No broker, venue or browser run; live trading stays off.
-
