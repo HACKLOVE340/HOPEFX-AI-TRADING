@@ -54,13 +54,14 @@ def test_an_enrolled_account_that_did_not_prove_its_factor_is_refused():
 
 
 def test_a_session_that_proved_its_factor_passes_this_check(_live_and_approval_ok):
-    trading._check_authority_ladder(_user(verified=True, required=True), ORDER)
+    assert trading._check_authority_ladder(_user(verified=True, required=True), ORDER) is None  # no refusal
     assert _live_and_approval_ok.call_count == 1  # the approval was taken from the store
 
 
 def test_an_unproved_session_does_not_spend_the_approval(_live_and_approval_ok):
-    with pytest.raises(HTTPException):
+    with pytest.raises(HTTPException) as refusal:
         trading._check_authority_ladder(_user(verified=False, required=True), ORDER)
+    assert refusal.value.status_code == 403
     assert _live_and_approval_ok.call_count == 0
 
 
