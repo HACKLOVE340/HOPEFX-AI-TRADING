@@ -42,9 +42,9 @@ if str(REPO_ROOT) not in sys.path:
 
 from ai.evals import model_eval as me
 
-# The active suite is the 2026-12-13 re-freeze (citation lines only; see that module).
-from ai.evals.model_eval_set_2026_12_13 import V1_FROZEN_SUITE_SHA256 as FROZEN_SUITE_SHA256
-from ai.evals.model_eval_set_2026_12_13 import build_v1_suite as build_suite
+# The active suite is the 2026-12-14 re-freeze (citation lines only; see that module).
+from ai.evals.model_eval_set_2026_12_14 import V1_FROZEN_SUITE_SHA256 as FROZEN_SUITE_SHA256
+from ai.evals.model_eval_set_2026_12_14 import build_v1_suite as build_suite
 from ai.gateway.tiers import TierRegistry
 
 DEFAULT_MANIFEST = REPO_ROOT / "ml" / "model_manifest" / "manifest.json"

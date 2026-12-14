@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ai.evals import model_eval_set as v1
 from ai.evals import model_eval_set_2026_12_08 as rf
-from ai.evals import model_eval_set_2026_12_13 as active
+from ai.evals import model_eval_set_2026_12_14 as active
 from ai.evals import model_eval_set_v2 as v2
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -75,7 +75,8 @@ def _superseded(it, lines: list[str]) -> bool:
 
 def test_every_moved_citation_now_points_at_its_anchor_and_the_old_line_did_not():
     # Superseded 2026-12-13: commit f5523a31b moved risk/manager.py again, so a 2026-12-08
-    # line may be stale, but only where model_eval_set_2026_12_13 carries the citation.
+    # line may be stale, but only where the newest re-freeze carries the citation (since
+    # 2026-12-14, after PR #444 moved it once more: model_eval_set_2026_12_14).
     lines = (ROOT / "risk/manager.py").read_text(encoding="utf-8").split("\n")
     for it in rf.build_v2_suite().items:
         if it.id in rf.CORRECTED_IDS:
@@ -87,9 +88,9 @@ def test_every_moved_citation_now_points_at_its_anchor_and_the_old_line_did_not(
 
 
 def test_every_citation_in_the_2026_12_08_v2_points_at_its_text_or_is_superseded():
-    # Was "...in the active v2...": since 2026-12-13 the active suite is
-    # model_eval_set_2026_12_13, checked with full strictness by
-    # tests/unit/test_eval_suite_refreeze_2026_12_13.py.
+    # Was "...in the active v2...": since 2026-12-14 the active suite is
+    # model_eval_set_2026_12_14, checked with full strictness by
+    # tests/unit/test_eval_suite_refreeze_2026_12_14.py.
     cache: dict[str, list[str]] = {}
     for it in rf.build_v2_suite().items:
         lines = cache.setdefault(it.source.path, (ROOT / it.source.path).read_text(encoding="utf-8").split("\n"))
