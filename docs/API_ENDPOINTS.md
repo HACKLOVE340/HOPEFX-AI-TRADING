@@ -1147,6 +1147,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/risk/stress-tests` | JWT |  |  |
 | `POST` | `/api/superadmin/risk/stress-tests/run` | JWT |  |  |
 | `GET` | `/api/superadmin/risk/var` | JWT |  |  |
+| `POST` | `/api/superadmin/risk/vol-target/trim/release` | JWT |  |  |
+| `GET` | `/api/superadmin/risk/vol-target/trim/suspended` | JWT |  |  |
 | `GET` | `/api/superadmin/scans/anomalies` | JWT | Defensive anomaly detection across ticks, orders and account activity. | SuperAdmin |
 | `GET` | `/api/superadmin/scans/approvals` | JWT |  | SuperAdmin |
 | `POST` | `/api/superadmin/scans/approvals` | JWT | Request a scan. This authorises nothing until a second superadmin approves. | SuperAdmin |

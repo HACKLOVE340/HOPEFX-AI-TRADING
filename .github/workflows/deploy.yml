@@ -45,6 +45,14 @@ permissions:
 jobs:
   verify-evidence:
     name: Verify commit-bound CI deployment evidence
+    # workflow_run fires when CI completes with ANY conclusion. A cancelled or
+    # failed CI run has no evidence to verify, so this job used to run and fail
+    # on every such run (Deploy runs 49170637538, 49185145521), a red that only
+    # repeated CI's result. Skip it then; the deploy job below still checks the
+    # conclusion itself, and a manual dispatch is unchanged.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

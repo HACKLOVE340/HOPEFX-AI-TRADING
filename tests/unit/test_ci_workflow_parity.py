@@ -7,9 +7,10 @@ tests/unit/test_ci_workflow_parity.py
 `ci.yml` and `tests.yml` run the same suite against the same coverage gate.
 They must run it in the same environment, or the gate means two things.
 
-They are not redundant — `tests.yml` also fires on pushes to `claude/**` and
-`copilot/**`, which `ci.yml` does not cover, so feature branches get coverage
-reporting from it. But it had no postgres service and set no `DATABASE_URL`,
+They are not redundant — `tests.yml` runs on pull requests to `develop` as
+well as `main`, which `ci.yml` does not cover. (Until 2026-12-13 it also fired
+on pushes to `claude/**` and `copilot/**`; those branches are now tested through
+their pull request, see test_ci_runs_once_per_change.py.) But it had no postgres service and set no `DATABASE_URL`,
 so every DB-backed branch was skipped or took its fallback path. The identical
 `.coveragerc` and identical `--cov-fail-under=70` then produced:
 

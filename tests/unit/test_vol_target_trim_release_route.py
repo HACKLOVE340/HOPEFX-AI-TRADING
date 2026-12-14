@@ -110,8 +110,13 @@ class TestMounted:
     def test_both_routes_are_mounted_behind_superadmin_2fa(self, method, path):
         from api.superadmin import router
         from api.superadmin._shared import require_superadmin_2fa
+        from core.router_registry import iter_api_routes
 
-        matches = [r for r in router.routes if getattr(r, "path", "").endswith(path) and method in r.methods]
+        # The installed FastAPI keeps each included router as a wrapper on
+        # ``router.routes``; iter_api_routes walks into them (CI found 0 routes
+        # by reading ``router.routes`` flat).
+        routes = list(iter_api_routes(router.routes))
+        matches = [r for r in routes if r.path.endswith(path) and method in r.methods]
         assert len(matches) == 1
         deps = [d.call for d in matches[0].dependant.dependencies]
         assert require_superadmin_2fa in deps
