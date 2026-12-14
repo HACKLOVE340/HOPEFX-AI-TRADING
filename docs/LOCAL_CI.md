@@ -59,6 +59,53 @@ mutants, or a fatal mutmut exit, is UNMEASURED. Add a module by adding a line to
 tracked files only, so a target whose tests need gitignored artifacts cannot be
 measured this way.
 
+## Clean-container pre-merge gate
+
+`scripts/ci/local_container_ci.sh` runs CI's test shards and gates in clean
+Docker containers, so a merge does not have to wait for the hosted queue. Run
+it before merging; CI stays the final check.
+
+```bash
+scripts/ci/local_container_ci.sh                       # HEAD, Python 3.12, 8 shards, 2 at a time
+scripts/ci/local_container_ci.sh --ref origin/main --parallel 4
+scripts/ci/local_container_ci.sh --python 3.11 --frontend
+scripts/ci/local_container_ci.sh --only gates          # gates only, a few minutes
+scripts/ci/local_container_ci.sh --shard 5             # one shard, to re-check a fix
+```
+
+Why a container and not your machine: a development machine already has Redis,
+Postgres, a venv and `node_modules`, so a local pass can hide the setup breakage
+CI then finds. Each run here:
+
+- clones the commit fresh (tracked files only, full history, an `origin/main`
+  ref), so nothing from your working tree reaches the tests;
+- builds a dependency image from `requirements-ci.lock.txt` with hashes, a
+  PostgreSQL 16 client and Node 20 (`scripts/ci/local_container_ci.Dockerfile`),
+  rebuilt only when the lockfile changes;
+- gives each shard its own `postgres:16` and `redis:7`, runs `alembic upgrade
+  head`, then the same sharded `pytest` command and environment as the CI test
+  job;
+- runs the coverage job (every shard must report, 70% overall, the per-package
+  floors);
+- runs the gates: pre-commit on the files the commit changes, Gate C, Gate D
+  quarantine, requirements traceability, the correction register, decision
+  reviews (`adr.py --check`), doc metrics, skill claims, invariant coverage, the
+  flake8-bugbear (the ruff ratchet runs inside pre-commit, with its pinned ruff);
+- with `--frontend`: `npm run typecheck`, the vitest suite, the build and the
+  frontend ratchets.
+
+It prints PASSED / FAILED / UNMEASURED per job and exits 0 (all passed),
+1 (something failed) or 2 (something could not run, nothing failed). A missing
+docker daemon is UNMEASURED, never a pass. Logs are under
+`.local_ci/container/<commit>-py<version>/logs/`.
+
+It does not run: the 3.11 and 3.12 matrices together (pass `--python` twice in
+two runs), the `tests.yml` Gates A to N jobs other than those listed, Gate M,
+mypy, CodeQL, Trivy, the e2e and Playwright jobs, the docker image build and
+stack smoke test, or the C++ shim. `tests/unit/test_local_container_ci_mirrors_ci.py`
+fails when the shard's pytest flags, its environment or the coverage floors in
+`ci.yml` change without this script.
+
 ## Rules
 
 * **PASSED** only when a job ran and exited 0 (pytest also needs junit results).

@@ -41,6 +41,15 @@ ahead variance forecasts. Required for multi-day VaR scaling.
 
 Use the PR template (`.github/PULL_REQUEST_TEMPLATE.md`). Fill in all sections.
 
+Before merging, run CI's test shards and gates in clean containers (needs
+Docker; details in [docs/LOCAL_CI.md](docs/LOCAL_CI.md#clean-container-pre-merge-gate)):
+
+```bash
+scripts/ci/local_container_ci.sh --parallel 4
+```
+
+A local pass predicts CI; CI stays the final check.
+
 Before opening a PR, run the full local check:
 
 ```bash
