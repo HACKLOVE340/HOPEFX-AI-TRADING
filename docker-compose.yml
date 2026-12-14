@@ -74,6 +74,12 @@ services:
       # The WGC macro feed caches under data/wgc_cache by default; on this read-only
       # root that mkdir raised EROFS and the data-layer orchestrator never started.
       WGC_CACHE_DIR: /app/state/wgc_cache
+      # Dukascopy and sibling macro feeds default under data/ on the read-only root;
+      # pointing them at /app/state keeps their caches writable and stops EROFS.
+      DUKASCOPY_CACHE_DIR: /app/state/dukascopy_cache
+      IMF_CACHE_DIR: /app/state/imf_cache
+      COT_CACHE_DIR: /app/state/cot_cache
+      YAHOO_MACRO_CACHE_DIR: /app/state/macro_cache
       API_PORT: "8000"
       # ── Constitutional invariant enforcement (docs/INVARIANT_ROLLOUT.md) ──
       # Default monitor = observe + log, never block. Flip to enforce only

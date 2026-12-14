@@ -54,6 +54,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import errno
 import io
 import logging
 import os
@@ -109,7 +110,7 @@ _COL_MAP = {
 
 # Local cache directory
 _CACHE_DIR = Path(os.getenv("COT_CACHE_DIR", "data/macro"))
-_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+_UNWRITABLE_ERRNOS = frozenset({errno.EROFS, errno.EACCES, errno.EPERM})
 
 _HTTP_TIMEOUT = aiohttp.ClientTimeout(total=float(os.getenv("CFTC_HTTP_TIMEOUT_S", "10.0")))
 
@@ -126,6 +127,17 @@ class CFTCCOTFeed:
     """
 
     def __init__(self) -> None:
+        try:
+            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if exc.errno not in _UNWRITABLE_ERRNOS:
+                raise
+            logger.warning(
+                "COT: cache directory %s is not writable (%s); the feed runs without its local cache. "
+                "Set COT_CACHE_DIR to a writable path to keep one.",
+                _CACHE_DIR,
+                exc.strerror or exc,
+            )
         self._session: aiohttp.ClientSession | None = None
         self._running = False
         self._last_fetch: datetime | None = None

@@ -24,6 +24,7 @@ Supported symbols: XAUUSD, EURUSD, GBPUSD, USDJPY, etc.
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import lzma
 import os
@@ -40,6 +41,10 @@ logger = logging.getLogger(__name__)
 
 _BASE_URL = "https://datafeed.dukascopy.com/datafeed"
 _CACHE_DIR = Path(os.getenv("DUKASCOPY_CACHE_DIR", "data/dukascopy_cache"))
+# A read-only root (the compose and k8s deployments) cannot hold the cache.
+# The disk cache is best-effort, so unwritable errnos cost the cache only;
+# any other mkdir error still raises.
+_UNWRITABLE_ERRNOS = frozenset({errno.EROFS, errno.EACCES, errno.EPERM})
 _HTTP_TIMEOUT = aiohttp.ClientTimeout(total=30.0, connect=10.0)
 _TICK_STRUCT = struct.Struct(">IIIff")  # big-endian: uint32, uint32, uint32, float32, float32
 _TICK_SIZE = _TICK_STRUCT.size  # 20 bytes
@@ -121,7 +126,19 @@ class DukascopyFetcher:
 
     def __init__(self) -> None:
         self._session: aiohttp.ClientSession | None = None
-        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        self._cache_writable: bool = True
+        try:
+            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if exc.errno not in _UNWRITABLE_ERRNOS:
+                raise
+            self._cache_writable = False
+            logger.warning(
+                "Dukascopy: cache directory %s is not writable (%s); the fetcher runs without its local cache. "
+                "Set DUKASCOPY_CACHE_DIR to a writable path to keep one.",
+                _CACHE_DIR,
+                exc.strerror or exc,
+            )
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -167,9 +184,21 @@ class DukascopyFetcher:
         return None
 
     def _save_cache(self, symbol: str, hour: datetime, data: bytes) -> None:
+        if not self._cache_writable:
+            return
         path = self._cache_path(symbol, hour)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        except OSError as exc:
+            if exc.errno not in _UNWRITABLE_ERRNOS:
+                raise
+            self._cache_writable = False
+            logger.warning(
+                "Dukascopy: cache directory %s is not writable (%s); disabling local cache writes.",
+                _CACHE_DIR,
+                exc.strerror or exc,
+            )
 
     # ── Download ──────────────────────────────────────────────────────────────
 
