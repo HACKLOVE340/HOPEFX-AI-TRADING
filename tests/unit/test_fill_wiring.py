@@ -54,9 +54,14 @@ class TestPositionManagerFillWiring:
 
         clock = _make_clock_mock()
         with patch("brokers.oanda_paper_clock.get_clock", return_value=clock):
-            await pm.close_position("XAUUSD", fill_price=2050.0)
+            result = await pm.close_position("XAUUSD", fill_price=2050.0)
 
         clock.record_fill.assert_called_once()
+        # The clock is told the close the manager actually booked: 50 on a
+        # 2000 notional is a 2.5% return.
+        assert result.realized_pnl == pytest.approx(50.0)
+        assert pm.get_position("XAUUSD") is None
+        assert clock.record_fill.call_args.kwargs == {"trade_return": pytest.approx(0.025), "symbol": "XAUUSD"}
 
     @pytest.mark.asyncio
     async def test_close_record_fill_symbol_arg(self):
@@ -170,10 +175,15 @@ class TestPositionManagerFillWiring:
 
         clock = _make_clock_mock()
         with patch("brokers.oanda_paper_clock.get_clock", return_value=clock):
-            for sym in symbols:
-                await pm.close_position(sym, fill_price=2010.0)
+            results = [await pm.close_position(sym, fill_price=2010.0) for sym in symbols]
 
         assert clock.record_fill.call_count == len(symbols)
+        # One record per close, in close order, each a 10-on-2000 return.
+        recorded = [c.kwargs for c in clock.record_fill.call_args_list]
+        assert [r["symbol"] for r in recorded] == symbols
+        assert [r["trade_return"] for r in recorded] == pytest.approx([0.005] * len(symbols))
+        assert [r.realized_pnl for r in results] == pytest.approx([10.0] * len(symbols))
+        assert all(pm.get_position(sym) is None for sym in symbols)
 
     @pytest.mark.asyncio
     async def test_close_result_unaffected_by_clock(self):
@@ -266,6 +276,9 @@ class TestExecutionEngineFillWiring:
             await engine._handle_fill_success(request, report)
 
         clock.record_fill.assert_called_once()
+        assert engine._total_fills == 1
+        # realised_pnl 0.0 on an opening fill is a measured zero return.
+        assert clock.record_fill.call_args.kwargs == {"trade_return": 0.0, "symbol": "XAUUSD"}
 
     @pytest.mark.asyncio
     async def test_handle_fill_success_record_fill_symbol(self):
@@ -356,6 +369,8 @@ class TestExecutionEngineFillWiring:
                 await engine._handle_fill_success(req, rep)
 
         assert clock.record_fill.call_count == 5
+        assert engine._total_fills == 5
+        assert [c.kwargs["symbol"] for c in clock.record_fill.call_args_list] == [f"SYM{i}" for i in range(5)]
 
     @pytest.mark.asyncio
     async def test_record_paper_clock_fill_zero_notional_safe(self):

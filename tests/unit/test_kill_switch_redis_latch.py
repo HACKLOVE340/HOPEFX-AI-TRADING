@@ -41,6 +41,16 @@ def _ks(tmp_path: Path, token: str = "tok", **kwargs):
     return ks
 
 
+def _ks_logs(caplog, level: str | None = None) -> list[str]:
+    """Messages `kill_switch` logged, optionally at one level."""
+    return [
+        r.getMessage() for r in caplog.records if r.name == "kill_switch" and (level is None or r.levelname == level)
+    ]
+
+
+_LATCH_TTL_S = 7 * 24 * 3600
+
+
 def _clean(ks) -> None:
     ks.reset_for_testing()
     for p in (ks._flag_file, ks._state_file):
@@ -93,37 +103,75 @@ class TestRedisLatchPaths:
         with patch.object(ks, "_get_latch_redis", return_value=mock_r):
             ks._write_redis_latch("test reason")
         assert mock_r.set.call_count == 2
+        # The exact keys `_check_redis_latch` reads back, both with the 7-day TTL.
+        written = [(c.args, c.kwargs) for c in mock_r.set.call_args_list]
+        assert written == [
+            (("hopefx:kill_switch:active", "true"), {"ex": _LATCH_TTL_S}),
+            (("hopefx:kill_switch:reason", "test reason"), {"ex": _LATCH_TTL_S}),
+        ]
+        assert ks.status()["latch_broadcast_ok"] is True
 
-    def test_write_redis_latch_no_redis_non_fatal(self, tmp_path):
+    def test_write_redis_latch_no_redis_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
-        with patch.object(ks, "_get_latch_redis", return_value=None):
-            ks._write_redis_latch("test reason")  # should not raise
+        with (
+            caplog.at_level(logging.CRITICAL, logger="kill_switch"),
+            patch.object(ks, "_get_latch_redis", return_value=None),
+        ):
+            assert ks._write_redis_latch("test reason") is None  # should not raise
+        # Not raising is not the same as succeeding: the split-brain is recorded
+        # in status() and announced at CRITICAL.
+        assert ks.status()["latch_broadcast_ok"] is False
+        critical = _ks_logs(caplog, "CRITICAL")
+        assert len(critical) == 1
+        assert critical[0].startswith("KILL SWITCH NOT BROADCAST — no Redis client available.")
 
-    def test_write_redis_latch_exception_non_fatal(self, tmp_path):
+    def test_write_redis_latch_exception_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         mock_r = MagicMock()
         mock_r.set.side_effect = RuntimeError("redis down")
-        with patch.object(ks, "_get_latch_redis", return_value=mock_r):
-            ks._write_redis_latch("test reason")  # should not raise
+        with (
+            caplog.at_level(logging.CRITICAL, logger="kill_switch"),
+            patch.object(ks, "_get_latch_redis", return_value=mock_r),
+        ):
+            assert ks._write_redis_latch("test reason") is None  # should not raise
+        assert ks.status()["latch_broadcast_ok"] is False
+        critical = _ks_logs(caplog, "CRITICAL")
+        assert len(critical) == 1
+        assert critical[0].startswith("KILL SWITCH NOT BROADCAST — writing the Redis latch failed (redis down).")
 
-    def test_clear_redis_latch_calls_delete(self, tmp_path):
+    def test_clear_redis_latch_calls_delete(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         mock_r = MagicMock()
-        with patch.object(ks, "_get_latch_redis", return_value=mock_r):
+        with (
+            caplog.at_level(logging.INFO, logger="kill_switch"),
+            patch.object(ks, "_get_latch_redis", return_value=mock_r),
+        ):
             ks._clear_redis_latch()
         mock_r.delete.assert_called_once()
+        # Both latch keys go, in one call, and the clear is logged.
+        assert mock_r.delete.call_args.args == ("hopefx:kill_switch:active", "hopefx:kill_switch:reason")
+        assert _ks_logs(caplog, "INFO") == ["Kill switch: Redis distributed latch cleared"]
 
-    def test_clear_redis_latch_no_redis_non_fatal(self, tmp_path):
+    def test_clear_redis_latch_no_redis_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
-        with patch.object(ks, "_get_latch_redis", return_value=None):
-            ks._clear_redis_latch()  # should not raise
+        with (
+            caplog.at_level(logging.DEBUG, logger="kill_switch"),
+            patch.object(ks, "_get_latch_redis", return_value=None),
+        ):
+            assert ks._clear_redis_latch() is None  # should not raise
+        # No client: nothing is claimed cleared and no failure is invented.
+        assert _ks_logs(caplog) == []
 
-    def test_clear_redis_latch_exception_non_fatal(self, tmp_path):
+    def test_clear_redis_latch_exception_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         mock_r = MagicMock()
         mock_r.delete.side_effect = RuntimeError("redis down")
-        with patch.object(ks, "_get_latch_redis", return_value=mock_r):
-            ks._clear_redis_latch()  # should not raise
+        with (
+            caplog.at_level(logging.DEBUG, logger="kill_switch"),
+            patch.object(ks, "_get_latch_redis", return_value=mock_r),
+        ):
+            assert ks._clear_redis_latch() is None  # should not raise
+        assert _ks_logs(caplog) == ["Kill switch: could not clear Redis latch (non-fatal): redis down"]
 
 
 # ---------------------------------------------------------------------------
@@ -320,51 +368,84 @@ class TestK8sConfigMapWatcher:
 
 
 class TestWriteK8sConfigmapSync:
-    def test_write_k8s_configmap_skips_outside_pod(self, tmp_path):
+    def test_write_k8s_configmap_skips_outside_pod(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         env = {k: v for k, v in os.environ.items() if k != "KUBERNETES_SERVICE_HOST"}
-        with patch.dict(os.environ, env, clear=True):
-            ks._write_k8s_configmap("test")  # should not raise
+        mock_k8s = MagicMock()
+        with (
+            caplog.at_level(logging.DEBUG, logger="kill_switch"),
+            patch.dict(os.environ, env, clear=True),
+            patch.dict(
+                __import__("sys").modules,
+                {"kubernetes": mock_k8s, "kubernetes.client": mock_k8s, "kubernetes.config": mock_k8s},
+            ),
+        ):
+            assert ks._write_k8s_configmap("test") is None  # should not raise
+        # Outside a pod no Kubernetes client is touched at all.
+        assert mock_k8s.mock_calls == []
+        assert _ks_logs(caplog) == []
 
-    def test_write_k8s_configmap_sync_path(self, tmp_path):
+    def test_write_k8s_configmap_sync_path(self, tmp_path, caplog, monkeypatch):
+        monkeypatch.delenv("K8S_KS_NAMESPACE", raising=False)
+        monkeypatch.delenv("K8S_KS_CONFIGMAP_NAME", raising=False)
         ks = _ks(tmp_path)
         mock_v1 = MagicMock()
         mock_k8s_sync = MagicMock()
         mock_k8s_sync.CoreV1Api.return_value = mock_v1
         mock_k8s_sync_config = MagicMock()
+        # `from kubernetes import client, config` reads the package's attributes
+        # first, so the package must carry these two doubles, or the import hands
+        # back auto-created MagicMocks and nothing below is the code under test.
+        mock_k8s_pkg = MagicMock(client=mock_k8s_sync, config=mock_k8s_sync_config)
 
         with (
             patch.dict(os.environ, {"KUBERNETES_SERVICE_HOST": "10.0.0.1"}),
             patch.dict(
                 __import__("sys").modules,
                 {
-                    "kubernetes": mock_k8s_sync,
+                    "kubernetes": mock_k8s_pkg,
                     "kubernetes.client": mock_k8s_sync,
                     "kubernetes.config": mock_k8s_sync_config,
                 },
             ),
             # Ensure no running loop so sync path is taken
             patch("asyncio.get_running_loop", side_effect=RuntimeError("no loop")),
+            caplog.at_level(logging.INFO, logger="kill_switch"),
         ):
             ks._write_k8s_configmap("sync test reason")
+        mock_k8s_sync_config.load_incluster_config.assert_called_once_with()
+        name, namespace, body = mock_v1.patch_namespaced_config_map.call_args.args
+        assert (name, namespace) == ("hopefx-kill-switch", "hopefx")
+        assert body["data"]["kill_switch_active"] == "true"
+        assert body["data"]["kill_switch_reason"] == "sync test reason"
+        assert datetime.fromisoformat(body["data"]["kill_switch_timestamp"]).tzinfo is not None
+        assert _ks_logs(caplog, "INFO") == [
+            "Kill switch: K8s ConfigMap 'hopefx/hopefx-kill-switch' patched (sync, reason=sync test reason)"
+        ]
 
-    def test_write_k8s_configmap_sync_exception_non_fatal(self, tmp_path):
+    def test_write_k8s_configmap_sync_exception_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         mock_k8s_sync_config = MagicMock()
         mock_k8s_sync_config.load_incluster_config.side_effect = Exception("no config")
+        mock_k8s_client = MagicMock()
+        # The package must expose the raising `config`; see test_write_k8s_configmap_sync_path.
+        mock_k8s_pkg = MagicMock(client=mock_k8s_client, config=mock_k8s_sync_config)
         with (
             patch.dict(os.environ, {"KUBERNETES_SERVICE_HOST": "10.0.0.1"}),
             patch.dict(
                 __import__("sys").modules,
                 {
-                    "kubernetes": MagicMock(),
-                    "kubernetes.client": MagicMock(),
+                    "kubernetes": mock_k8s_pkg,
+                    "kubernetes.client": mock_k8s_client,
                     "kubernetes.config": mock_k8s_sync_config,
                 },
             ),
             patch("asyncio.get_running_loop", side_effect=RuntimeError("no loop")),
+            caplog.at_level(logging.INFO, logger="kill_switch"),
         ):
-            ks._write_k8s_configmap("error path")  # should not raise
+            assert ks._write_k8s_configmap("error path") is None  # should not raise
+        assert _ks_logs(caplog, "ERROR") == ["Kill switch: K8s ConfigMap sync patch failed: no config"]
+        mock_k8s_client.CoreV1Api.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -413,6 +494,7 @@ class TestPollLoopOSError:
 class TestActivateInternalNotifications:
     def test_sentry_alert_called_on_activate(self, tmp_path):
         ks = _ks(tmp_path)
+        ks.reset_for_testing()
         mock_capture = MagicMock()
         with (
             patch("monitoring.sentry_config.capture_kill_switch_alert", mock_capture, create=True),
@@ -425,35 +507,53 @@ class TestActivateInternalNotifications:
             ),
         ):
             ks.activate("sentry test")
-        # Sentry may or may not be called depending on import path; no crash is the key assertion
+        # The activation stands, and Sentry is told why, as a system trigger.
+        assert ks.is_active() is True
+        assert ks.reason == "sentry test"
+        mock_capture.assert_called_once_with(reason="sentry test", triggered_by="system")
         _clean(ks)
 
-    def test_sentry_exception_non_fatal(self, tmp_path):
+    def test_sentry_exception_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
-        with patch.dict(
-            __import__("sys").modules,
-            {
-                "monitoring": MagicMock(),
-                "monitoring.sentry_config": MagicMock(
-                    capture_kill_switch_alert=MagicMock(side_effect=RuntimeError("sentry down"))
-                ),
-            },
+        ks.reset_for_testing()
+        with (
+            caplog.at_level(logging.DEBUG, logger="kill_switch"),
+            patch.dict(
+                __import__("sys").modules,
+                {
+                    "monitoring": MagicMock(),
+                    "monitoring.sentry_config": MagicMock(
+                        capture_kill_switch_alert=MagicMock(side_effect=RuntimeError("sentry down"))
+                    ),
+                },
+            ),
         ):
             ks.activate("sentry error test")  # should not raise
+        # A Sentry outage does not undo the halt, and it leaves a trace.
+        assert ks.is_active() is True
+        assert ks.reason == "sentry error test"
+        assert "Sentry kill-switch alert failed: sentry down" in _ks_logs(caplog, "DEBUG")
         _clean(ks)
 
-    def test_email_alert_exception_non_fatal(self, tmp_path):
+    def test_email_alert_exception_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
-        with patch.dict(
-            __import__("sys").modules,
-            {
-                "notifications": MagicMock(),
-                "notifications.email_triggers": MagicMock(
-                    send_risk_halt_email=MagicMock(side_effect=RuntimeError("smtp down"))
-                ),
-            },
+        ks.reset_for_testing()
+        with (
+            caplog.at_level(logging.DEBUG, logger="kill_switch"),
+            patch.dict(
+                __import__("sys").modules,
+                {
+                    "notifications": MagicMock(),
+                    "notifications.email_triggers": MagicMock(
+                        send_risk_halt_email=MagicMock(side_effect=RuntimeError("smtp down"))
+                    ),
+                },
+            ),
         ):
             ks.activate("email error test")  # should not raise
+        assert ks.is_active() is True
+        assert ks.reason == "email error test"
+        assert "Risk halt email skipped (non-critical): smtp down" in _ks_logs(caplog, "DEBUG")
         _clean(ks)
 
 
@@ -725,12 +825,24 @@ class TestGetLatchRedisFallbackException:
 
 
 class TestClearStateOSError:
-    def test_clear_state_oserror_non_fatal(self, tmp_path):
+    def test_clear_state_oserror_non_fatal(self, tmp_path, caplog):
         ks = _ks(tmp_path)
         ks.activate("test")
+        assert ks._flag_file.exists() and ks._state_file.exists()
+        caplog.clear()
         # Make unlink raise OSError
-        with patch.object(Path, "unlink", side_effect=OSError("permission denied")):
-            ks._clear_state()  # should not raise
+        with (
+            caplog.at_level(logging.WARNING, logger="kill_switch"),
+            patch.object(Path, "unlink", side_effect=OSError("permission denied")),
+        ):
+            assert ks._clear_state() is None  # should not raise
+        # Each file that could not be removed is still there and named in a warning.
+        assert ks._flag_file.exists() and ks._state_file.exists()
+        assert _ks_logs(caplog, "WARNING") == [
+            f"Could not remove kill switch file {ks._state_file}: permission denied",
+            f"Could not remove kill switch file {ks._flag_file}: permission denied",
+        ]
+        _clean(ks)
 
 
 # ---------------------------------------------------------------------------
@@ -842,8 +954,10 @@ class TestK8sWatcherEdgeCases:
 
 class TestWriteK8sConfigmapAsync:
     @pytest.mark.asyncio
-    async def test_write_k8s_configmap_async_patch_success(self, tmp_path):
+    async def test_write_k8s_configmap_async_patch_success(self, tmp_path, caplog, monkeypatch):
         """Cover the async _async_patch success path (lines 818→exit)."""
+        monkeypatch.delenv("K8S_KS_NAMESPACE", raising=False)
+        monkeypatch.delenv("K8S_KS_CONFIGMAP_NAME", raising=False)
         ks = _ks(tmp_path)
 
         mock_v1 = MagicMock()
@@ -862,13 +976,22 @@ class TestWriteK8sConfigmapAsync:
                     "kubernetes_asyncio.config": mock_k8s_mod.config,
                 },
             ),
+            caplog.at_level(logging.INFO, logger="kill_switch"),
         ):
             ks._write_k8s_configmap("async test")
             # Let the created task run
             await asyncio.sleep(0.05)
+        mock_k8s_mod.config.load_incluster_config.assert_awaited_once_with()
+        name, namespace, body = mock_v1.patch_namespaced_config_map.call_args.args
+        assert (name, namespace) == ("hopefx-kill-switch", "hopefx")
+        assert body["data"]["kill_switch_active"] == "true"
+        assert body["data"]["kill_switch_reason"] == "async test"
+        assert _ks_logs(caplog, "INFO") == [
+            "Kill switch: K8s ConfigMap 'hopefx/hopefx-kill-switch' patched (reason=async test)"
+        ]
 
     @pytest.mark.asyncio
-    async def test_write_k8s_configmap_async_patch_exception(self, tmp_path):
+    async def test_write_k8s_configmap_async_patch_exception(self, tmp_path, caplog):
         """Cover the async _async_patch exception path (lines 825→841)."""
         ks = _ks(tmp_path)
 
@@ -885,9 +1008,14 @@ class TestWriteK8sConfigmapAsync:
                     "kubernetes_asyncio.config": mock_k8s_mod.config,
                 },
             ),
+            caplog.at_level(logging.INFO, logger="kill_switch"),
         ):
             ks._write_k8s_configmap("async error test")
             await asyncio.sleep(0.05)  # let task run and hit exception
+        # The failed patch is reported at ERROR, naming who will miss the halt.
+        assert _ks_logs(caplog, "ERROR") == [
+            "Kill switch: K8s ConfigMap patch failed (k8s error) — pods without Redis will not see this activation"
+        ]
 
 
 # ---------------------------------------------------------------------------

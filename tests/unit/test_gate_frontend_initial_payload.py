@@ -162,7 +162,6 @@ def test_a_missing_build_is_unmeasured_not_zero(tmp_path):
     assert strict.returncode == 1, strict.stdout
 
 
-@pytest.mark.skipif(not MEASURE.is_file(), reason="measurement helper absent on this tree cut")
 def test_the_eager_rel_set_and_the_pattern_agree():
     """The helper's comment says the two lists are kept in step; this is that promise.
 
@@ -170,6 +169,9 @@ def test_the_eager_rel_set_and_the_pattern_agree():
     path: `index.html` may gain a preload kind, and the regex is where the count comes
     from, so the pair drifting apart would silently under-report the payload.
     """
+    # The helper is committed (scripts/frontend_initial_payload.py). This was a skipif on its
+    # absence, which hid a deleted helper as a skip; a missing file now fails here.
+    assert MEASURE.is_file(), f"{MEASURE} is missing"
     text = MEASURE.read_text(encoding="utf-8")
     rels = re.search(r"EAGER_RELS = \(([^)]*)\)", text)
     pattern = re.search(r"_LINK_HREF = re\.compile\(r\'([^\']+)\'", text)

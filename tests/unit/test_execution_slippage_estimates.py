@@ -447,9 +447,13 @@ class TestTCAMetrics:
         assert m.total_cost_bps >= 0
 
     def test_alpha_extraction_bps(self):
+        from decimal import Decimal
+
         m = self._metrics()
-        # Should not raise
-        _ = m.alpha_extraction_bps
+        # Placeholder until a signal prediction is wired in: exactly zero, as a
+        # Decimal, never an invented figure.
+        assert m.alpha_extraction_bps == Decimal(0)
+        assert isinstance(m.alpha_extraction_bps, Decimal)
 
     def test_to_dict(self):
         m = self._metrics()
@@ -499,12 +503,30 @@ class TestMarketContextProvider:
         from execution.tca import MarketContextProvider
 
         ctx = MarketContextProvider()
-        ctx.accumulate_tick("XAUUSD", volume=1000.0, ts=datetime.now(UTC))
+        ts = datetime.now(UTC)
+        ctx.accumulate_tick("XAUUSD", volume=1000.0, ts=ts)
         # Should not raise
+        assert ctx._tick_volumes["XAUUSD"] == [(ts, 1000.0)]
+
+        # 100 ticks of 10 lots spread over 99 minutes: the accumulator is the
+        # ADV source, scaled from that span to 24 hours.
+        from datetime import timedelta
+
+        acc = MarketContextProvider()
+        acc._get_redis_cache = lambda: None
+        for i in range(100):
+            acc.accumulate_tick("EURUSD", volume=10.0, ts=ts + timedelta(minutes=i))
+        adv, source = acc.get_adv("EURUSD")
+        assert source == "tick_accumulator"
+        assert adv == pytest.approx(1000.0 * 24.0 / (99 / 60), rel=1e-12)
 
 
 @pytest.mark.unit
 class TestTCAEngineLifecycle:
+    @pytest.fixture(autouse=True)
+    def _capture_logs(self, caplog):
+        self._caplog = caplog
+
     def _fill(self, price="2001", qty="1", commission="0.5"):
         from decimal import Decimal
         from core.types import Fill, Side
@@ -571,7 +593,13 @@ class TestTCAEngineLifecycle:
 
         tca = TCAEngine()
         # Should not raise — just logs a warning
-        await tca.record_fill("unknown_order", self._fill())
+        with self._caplog.at_level("WARNING", logger="execution.tca"):
+            await tca.record_fill("unknown_order", self._fill())
+        assert "TCA: Unknown order unknown_order" in self._caplog.text
+        # A fill for an order TCA never started is not tracked anywhere.
+        assert tca._active_orders == {}
+        assert tca._vwap_cache.get("XAUUSD") is None
+        assert tca._twap_cache.get("XAUUSD") is None
 
     def test_get_stats_empty(self):
         from execution.tca import TCAEngine
@@ -619,6 +647,13 @@ class TestTCAEngineLifecycle:
         )
         # Should not raise
         tca.update_market_data(tick)
+        ((_, vwap_mid, vwap_vol),) = tca._vwap_cache["XAUUSD"]
+        assert (vwap_mid, vwap_vol) == (Decimal("2000.0"), Decimal("100"))
+        ((_, twap_mid),) = tca._twap_cache["XAUUSD"]
+        assert twap_mid == Decimal("2000.0")
+        # The tick volume also feeds the ADV estimator.
+        ((_, accumulated),) = tca.market_context._tick_volumes["XAUUSD"]
+        assert accumulated == 100.0
 
     @pytest.mark.asyncio
     async def test_sell_order_isf_calculation(self):
@@ -665,8 +700,15 @@ class TestTCAEngineLifecycle:
             commission=Decimal("100"),
         )
         await tca.record_fill("o1", fill)
-        await tca.complete_order("o1")
-        # Just verify no exception was raised
+        metrics = await tca.complete_order("o1")
+        # Bought at 2500 against a 2000 arrival: 2500 bps of shortfall, so the
+        # high-cost callback fires once, with the metrics complete_order returned.
+        assert metrics.avg_fill_price == Decimal("2500")
+        assert metrics.implementation_shortfall_bps == Decimal("2500")
+        assert metrics.total_fees == Decimal("100")
+        assert metrics.total_cost_bps > Decimal(20)
+        assert cb.call_count == 1
+        assert cb.call_args.args[0] is metrics
 
 
 # ---------------------------------------------------------------------------
@@ -890,8 +932,50 @@ class TestPositionManagerBasic:
 # ---------------------------------------------------------------------------
 
 
+class _FakeAsyncRedis:
+    """Dict-backed async stand-in for the Redis calls the store makes; keeps state."""
+
+    def __init__(self):
+        self.kv = {}
+        self.ttl = {}
+        self.sets = {}
+
+    async def set(self, key, value, ex=None):
+        self.kv[key] = value
+        self.ttl[key] = ex
+        return True
+
+    async def get(self, key):
+        return self.kv.get(key)
+
+    async def delete(self, key):
+        return int(self.kv.pop(key, None) is not None)
+
+    async def sadd(self, key, member):
+        self.sets.setdefault(key, set()).add(member)
+        return 1
+
+    async def srem(self, key, member):
+        self.sets.get(key, set()).discard(member)
+        return 1
+
+    async def smembers(self, key):
+        return set(self.sets.get(key, set()))
+
+
 @pytest.mark.unit
 class TestAsyncRedisStateStoreFull:
+    @pytest.fixture(autouse=True)
+    def _capture_logs(self, caplog):
+        self._caplog = caplog
+
+    @staticmethod
+    def _live():
+        from execution.redis_state import AsyncRedisStateStore
+
+        fake = _FakeAsyncRedis()
+        return AsyncRedisStateStore(fake), fake
+
     def _mock_r(self):
         r = AsyncMock()
         r.set = AsyncMock(return_value=True)
@@ -911,6 +995,11 @@ class TestAsyncRedisStateStoreFull:
         await store.save_order({"order_id": "o1", "symbol": "XAUUSD"})
         r.set.assert_called_once()
         r.sadd.assert_called_once()
+        key, payload = r.set.await_args.args
+        assert key == "hopefx:orders:o1"
+        written = json.loads(payload)
+        assert (written["order_id"], written["symbol"]) == ("o1", "XAUUSD")
+        assert r.sadd.await_args.args == ("hopefx:orders:index", "o1")
 
     @pytest.mark.asyncio
     async def test_save_order_no_id_skipped(self):
@@ -920,6 +1009,10 @@ class TestAsyncRedisStateStoreFull:
         store = AsyncRedisStateStore(r)
         await store.save_order({"symbol": "XAUUSD"})
         r.set.assert_not_called()
+        live, fake = self._live()
+        await live.save_order({"symbol": "XAUUSD"})
+        assert fake.kv == {} and fake.sets == {}
+        assert await live.load_orders() == []
 
     @pytest.mark.asyncio
     async def test_save_order_connection_error(self):
@@ -928,7 +1021,12 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.set = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        await store.save_order({"order_id": "o1"})  # must not raise
+        with self._caplog.at_level("ERROR", logger="execution.redis_state"):
+            result = await store.save_order({"order_id": "o1"})  # must not raise
+        assert result is None
+        assert "AsyncRedisStateStore.save_order error: down" in self._caplog.text
+        # The failed SET stops the write before the order is indexed.
+        assert r.sadd.await_args is None
 
     @pytest.mark.asyncio
     async def test_remove_order_success(self):
@@ -939,6 +1037,8 @@ class TestAsyncRedisStateStoreFull:
         await store.remove_order("o1")
         r.delete.assert_called_once()
         r.srem.assert_called_once()
+        assert r.delete.await_args.args == ("hopefx:orders:o1",)
+        assert r.srem.await_args.args == ("hopefx:orders:index", "o1")
 
     @pytest.mark.asyncio
     async def test_remove_order_connection_error(self):
@@ -947,7 +1047,11 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.delete = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        await store.remove_order("o1")  # must not raise
+        with self._caplog.at_level("ERROR", logger="execution.redis_state"):
+            result = await store.remove_order("o1")  # must not raise
+        assert result is None
+        assert "AsyncRedisStateStore.remove_order error: down" in self._caplog.text
+        assert r.srem.await_args is None
 
     @pytest.mark.asyncio
     async def test_load_orders_empty(self):
@@ -989,6 +1093,11 @@ class TestAsyncRedisStateStoreFull:
         store = AsyncRedisStateStore(r)
         await store.save_position({"symbol": "XAUUSD", "side": "BUY"})
         r.set.assert_called_once()
+        live, fake = self._live()
+        await live.save_position({"symbol": "XAUUSD", "side": "BUY"})
+        (restored,) = await live.load_positions()
+        assert (restored["symbol"], restored["side"]) == ("XAUUSD", "BUY")
+        assert fake.ttl["hopefx:positions:XAUUSD"] == 7 * 24 * 3600
 
     @pytest.mark.asyncio
     async def test_save_position_no_symbol_skipped(self):
@@ -998,6 +1107,10 @@ class TestAsyncRedisStateStoreFull:
         store = AsyncRedisStateStore(r)
         await store.save_position({"side": "BUY"})
         r.set.assert_not_called()
+        live, fake = self._live()
+        assert await live.save_position({"side": "BUY"}) is None
+        assert fake.kv == {} and fake.sets == {}
+        assert await live.load_positions() == []
 
     @pytest.mark.asyncio
     async def test_save_position_connection_error(self):
@@ -1022,6 +1135,12 @@ class TestAsyncRedisStateStoreFull:
         await store.remove_position("XAUUSD")
         r.delete.assert_called_once()
         r.srem.assert_called_once()
+        live, fake = self._live()
+        await live.save_position({"symbol": "XAUUSD", "side": "BUY"})
+        await live.save_position({"symbol": "EURUSD", "side": "SELL"})
+        await live.remove_position("XAUUSD")
+        assert [p["symbol"] for p in await live.load_positions()] == ["EURUSD"]
+        assert "hopefx:positions:XAUUSD" not in fake.kv
 
     @pytest.mark.asyncio
     async def test_remove_position_connection_error(self):
@@ -1428,6 +1547,10 @@ class TestSmartRouterFull:
 
 @pytest.mark.unit
 class TestSLTPMonitorClosePaths:
+    @pytest.fixture(autouse=True)
+    def _capture_logs(self, caplog):
+        self._caplog = caplog
+
     def _make(self, broker_return=None, broker_error=None):
         from execution.sl_tp_monitor import SLTPMonitor
 
@@ -1470,8 +1593,12 @@ class TestSLTPMonitorClosePaths:
     async def test_close_position_zero_qty_skipped(self):
         mon, pm, broker = self._make()
         pos = self._pos(qty=0.0)
-        await mon._close_position(pos, "stop_loss", 1875.0)
+        with self._caplog.at_level("ERROR", logger="execution.sl_tp_monitor"):
+            await mon._close_position(pos, "stop_loss", 1875.0)
         broker.place_order.assert_not_called()
+        assert "position p1 has zero quantity — cannot close" in self._caplog.text
+        # Refused, and released: the position is not stuck in the closing set.
+        assert mon._closing == set()
 
     @pytest.mark.asyncio
     async def test_close_position_broker_error_retries(self):
@@ -1487,7 +1614,17 @@ class TestSLTPMonitorClosePaths:
         # Should not raise even after all retries fail
         with patch("execution.sl_tp_monitor._RETRY_DELAY_S", 0.0):
             with patch("execution.sl_tp_monitor._MAX_RETRIES", 2):
-                await mon._close_position(pos, "stop_loss", 1875.0)
+                with patch("execution.sl_tp_monitor._send_alert") as alert:
+                    with self._caplog.at_level("CRITICAL", logger="execution.sl_tp_monitor"):
+                        await mon._close_position(pos, "stop_loss", 1875.0)
+        assert broker.place_order.call_count == 2
+        # Every attempt failed: the position manager is not told the position
+        # closed, and the failure is escalated rather than swallowed.
+        assert pm.close_position.await_count == 0
+        expected = "SLTPMonitor FAILED to close position p1 (XAUUSD) after 2 retries — MANUAL INTERVENTION REQUIRED"
+        assert expected in self._caplog.text
+        assert alert.call_args.args == ("CLOSE FAILURE — MANUAL INTERVENTION REQUIRED", expected)
+        assert mon._closing == set()
 
     @pytest.mark.asyncio
     async def test_close_position_removes_from_closing_set(self):
@@ -1499,9 +1636,12 @@ class TestSLTPMonitorClosePaths:
     @pytest.mark.asyncio
     async def test_on_task_done_non_crash(self):
         mon, _, _ = self._make()
+        mon._running = True
         fut = asyncio.get_running_loop().create_future()
         fut.set_result(None)
-        mon._on_task_done(fut)  # should not raise
+        assert mon._on_task_done(fut) is None  # should not raise
+        # A loop that finished cleanly is not a crash: nothing is restarted.
+        assert mon._task is None
 
     def test_check_breach_zero_sl_ignored(self):
         from execution.sl_tp_monitor import SLTPMonitor

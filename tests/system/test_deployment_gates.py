@@ -91,10 +91,21 @@ class TestKillSwitchGate:
         import api.trading as trading_mod
         from kill_switch import KillSwitch
 
+        from fastapi import HTTPException
+
         ks = KillSwitch(flag_file=tmp_path / "ks.flag", deactivation_token="tok")
         trading_mod._set_kill_switch(ks)
         try:
-            trading_mod._check_kill_switch()  # must not raise
+            assert ks.is_active() is False
+            assert trading_mod._check_kill_switch() is None  # must not raise
+            # The pass above came from reading THIS switch: activating it turns
+            # the very same check into a 503, so the inactive case is not an
+            # unconditional pass.
+            ks.activate("contrast")
+            with pytest.raises(HTTPException) as exc_info:
+                trading_mod._check_kill_switch()
+            assert exc_info.value.status_code == 503
+            assert "contrast" in exc_info.value.detail
         finally:
             trading_mod._set_kill_switch(None)
 
@@ -152,14 +163,20 @@ class TestSharpeGate:
         monkeypatch.setenv("BROKER_TYPE", "live")
         monkeypatch.setenv("APP_ENV", "production")
 
-        meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650))
+        payload = _meta(gate_passed=True, n_trades=650)
+        meta_path = self._patch_meta(tmp_path, payload)
         with (
             patch.object(trading_mod, "_OOS_META_PATH", meta_path),
-            patch("ml.verify_model.verify", return_value=[]),
-            patch("ml.verify_model.live_cost_stress_failures", return_value=[]),
+            patch("ml.verify_model.verify", return_value=[]) as verify,
+            patch("ml.verify_model.live_cost_stress_failures", return_value=[]) as stress,
         ):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None  # must not raise
+        # It passed by reading the meta that clears the gate and by reaching the
+        # final model-evidence check, not by skipping the gates.
+        assert trading_mod._deployment_gate_cache["data"] == payload
+        verify.assert_called_once_with()
+        stress.assert_called_once()
 
     def test_green_summary_cannot_override_active_artifact_failure(self, tmp_path, monkeypatch):
         from fastapi import HTTPException
@@ -264,14 +281,18 @@ class TestCIModelGuard:
         monkeypatch.setenv("BROKER_TYPE", "live")
         monkeypatch.setenv("APP_ENV", "production")
 
-        meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650, ci_mode=False))
+        payload = _meta(gate_passed=True, n_trades=650, ci_mode=False)
+        meta_path = self._patch_meta(tmp_path, payload)
         with (
             patch.object(trading_mod, "_OOS_META_PATH", meta_path),
-            patch("ml.verify_model.verify", return_value=[]),
-            patch("ml.verify_model.live_cost_stress_failures", return_value=[]),
+            patch("ml.verify_model.verify", return_value=[]) as verify,
+            patch("ml.verify_model.live_cost_stress_failures", return_value=[]) as stress,
         ):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None  # must not raise
+        assert trading_mod._deployment_gate_cache["data"]["ci_mode"] is False
+        verify.assert_called_once_with()
+        stress.assert_called_once()
 
     def test_ci_mode_written_to_meta_when_ci_flag_set(self, monkeypatch):
         """train_advanced.py must write ci_mode=True when HOPEFX_CI=1."""
@@ -314,9 +335,16 @@ class TestGateBypass:
         monkeypatch.setenv("APP_ENV", "production")
 
         meta_path = self._patch_meta_blocked(tmp_path)
-        with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
+        with (
+            patch.object(trading_mod, "_OOS_META_PATH", meta_path),
+            patch("ml.verify_model.verify", return_value=[]) as verify,
+        ):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None  # must not raise
+        # The exemption is the paper broker returning before any gate runs:
+        # the blocking meta was never read and the model verifier never ran.
+        assert trading_mod._deployment_gate_cache == {}
+        verify.assert_not_called()
 
     def test_test_env_does_not_bypass_live_broker_sharpe_gate(self, tmp_path, monkeypatch):
         from fastapi import HTTPException
@@ -340,9 +368,16 @@ class TestGateBypass:
         monkeypatch.setenv("APP_ENV", "production")
 
         meta_path = self._patch_meta_blocked(tmp_path)
-        with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
+        with (
+            patch.object(trading_mod, "_OOS_META_PATH", meta_path),
+            patch("ml.verify_model.verify", return_value=[]) as verify,
+        ):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            assert trading_mod._check_live_deployment_gates() is None  # must not raise
+        # The exemption is the paper broker returning before any gate runs:
+        # the blocking meta was never read and the model verifier never ran.
+        assert trading_mod._deployment_gate_cache == {}
+        verify.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_paper_config_with_resolved_live_account_blocks_before_submission(self, monkeypatch):

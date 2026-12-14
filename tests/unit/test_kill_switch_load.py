@@ -316,7 +316,7 @@ class TestBrokerCancelAll:
         mock_cancel.assert_called_once_with("drawdown")
         assert ks.is_active()
 
-    def test_broker_cancel_all_resolves_through_app_state(self, tmp_path, monkeypatch):
+    def test_broker_cancel_all_resolves_through_app_state(self, tmp_path, monkeypatch, caplog):
         """The production resolution path — the one that actually works.
 
         Every other test in this class manufactures
@@ -341,11 +341,15 @@ class TestBrokerCancelAll:
         mock_broker.name = "AppStateBroker"
         monkeypatch.setattr(app_state, "broker", mock_broker, raising=False)
 
-        ks._broker_cancel_all("app-state-path")
+        with caplog.at_level("WARNING", logger="kill_switch"):
+            ks._broker_cancel_all("app-state-path")
 
         mock_broker.cancel_all_orders.assert_called_once()
+        # The broker's True is read as an explicit confirmation, and recorded.
+        assert ks.last_broker_cancel_outcome == "cancelled"
+        assert "KillSwitch._broker_cancel_all: cancel_all_orders CONFIRMED by AppStateBroker" in caplog.messages
 
-    def test_broker_cancel_all_no_engine_no_router(self, tmp_path, monkeypatch):
+    def test_broker_cancel_all_no_engine_no_router(self, tmp_path, monkeypatch, caplog):
         """When every resolution step fails, logs warning and returns."""
         from core.app_state import app_state
 
@@ -354,9 +358,15 @@ class TestBrokerCancelAll:
         monkeypatch.setattr(app_state, "broker", None, raising=False)
         with patch.dict("sys.modules", {"execution.engine": None, "execution.smart_router": None}):
             # Should not raise — every step fails, broker is None
-            ks._broker_cancel_all("test")
+            with caplog.at_level("WARNING", logger="kill_switch"):
+                ks._broker_cancel_all("test")
+        assert [r.getMessage() for r in caplog.records if r.name == "kill_switch"] == [
+            "KillSwitch._broker_cancel_all: no active broker found — skipping broker cancel"
+        ]
+        # No broker was reached, so no cancel outcome is claimed.
+        assert ks.last_broker_cancel_outcome is None
 
-    def test_broker_cancel_all_sync_broker(self, tmp_path):
+    def test_broker_cancel_all_sync_broker(self, tmp_path, caplog):
         """Sync broker's cancel_all_orders() is called directly."""
         ks = self._make_ks(tmp_path)
         mock_broker = MagicMock()
@@ -371,11 +381,14 @@ class TestBrokerCancelAll:
                 import execution.engine as eng
 
                 eng.get_active_broker = fake_get_active_broker
-                ks._broker_cancel_all("test-sync")
+                with caplog.at_level("WARNING", logger="kill_switch"):
+                    ks._broker_cancel_all("test-sync")
 
         mock_broker.cancel_all_orders.assert_called_once()
+        assert ks.last_broker_cancel_outcome == "cancelled"
+        assert "KillSwitch._broker_cancel_all: cancel_all_orders CONFIRMED by MockSyncBroker" in caplog.messages
 
-    def test_broker_cancel_all_async_broker_running_loop(self, tmp_path):
+    def test_broker_cancel_all_async_broker_running_loop(self, tmp_path, caplog):
         """Async broker's cancel_all_orders() is scheduled as a task when loop is running."""
         ks = self._make_ks(tmp_path)
 
@@ -391,11 +404,24 @@ class TestBrokerCancelAll:
 
             eng.get_active_broker = lambda: mock_broker
             ks._broker_cancel_all("test-async-loop")
+            # The cancel is retained as a task (not dropped), and it completes.
+            pending = list(ks._broker_cancel_tasks)
             # Give the scheduled task a chance to run
             await asyncio.sleep(0)
+            return pending, await asyncio.gather(*pending)
 
         with patch("execution.engine.get_active_broker", lambda: mock_broker, create=True):
-            asyncio.run(run())
+            with caplog.at_level("WARNING", logger="kill_switch"):
+                pending, results = asyncio.run(run())
+
+        assert len(pending) == 1
+        assert results == [True]
+        assert ks.last_broker_cancel_outcome == "cancelled"
+        # The synchronous caller is told the cancel was not confirmed at return.
+        assert (
+            "KillSwitch._broker_cancel_all: broker cancellation pending; use activate_async to await it"
+            in caplog.messages
+        )
 
     def test_broker_cancel_all_async_broker_no_loop(self, tmp_path):
         """Async broker's cancel_all_orders() is run via asyncio.run when no loop is running."""
@@ -440,7 +466,7 @@ class TestBrokerCancelAll:
                 ks._broker_cancel_all("test-no-method")
         assert "has no cancel_all_orders method" in caplog.text
 
-    def test_broker_cancel_all_via_router_fallback(self, tmp_path):
+    def test_broker_cancel_all_via_router_fallback(self, tmp_path, caplog):
         """Falls back to smart router's broker when engine has no active broker."""
         ks = self._make_ks(tmp_path)
         mock_broker = MagicMock()
@@ -458,13 +484,16 @@ class TestBrokerCancelAll:
         try:
             eng.get_active_broker = lambda: None
             sr.get_router = lambda: mock_router
-            ks._broker_cancel_all("test-router-fallback")
+            with caplog.at_level("WARNING", logger="kill_switch"):
+                ks._broker_cancel_all("test-router-fallback")
         finally:
             if orig_engine is not None:
                 eng.get_active_broker = orig_engine
             if orig_router is not None:
                 sr.get_router = orig_router
         mock_broker.cancel_all_orders.assert_called_once()
+        assert ks.last_broker_cancel_outcome == "cancelled"
+        assert "KillSwitch._broker_cancel_all: cancel_all_orders CONFIRMED by RouterBroker" in caplog.messages
 
 
 # ===========================================================================

@@ -123,7 +123,12 @@ CEILINGS = {
     # `tests/integration/test_p0_weak_routes_and_three_lies.py`, which this merge repaired instead
     # (a `== 504` assertion and the `(502, 504)` range it replaced had both survived the union; the
     # range was deleted, which is why the ceiling is still 49).
-    "VACUOUS": 830,  # 817 + 13
+    # 2026-12-13 (all five below): lowered to the measured count. VACUOUS 826 -> 583 is the auditor
+    # learning to see `<mock>.assert_*()` / `self.assertX()` calls and same-class `self._helper()`
+    # methods that assert (243 false positives; 76 of them had been listed as VACUOUS *and* MOCK-ONLY).
+    # The rest is test work: 264 findings in 34 risk, kill-switch, execution, broker, auth and route
+    # files strengthened, each shown to fail against a deliberate break, and 7 skipped tests run.
+    "VACUOUS": 474,
     # 2026-12-06, 191 -> 94: an instrument correction, not test work (owner decision "count scripts as
     # code, record waiver"). The auditor counted `scripts/foo.py` launched by path as repository code
     # but reported `from scripts import foo` as reaching none, and read root modules (`kill_switch.py`,
@@ -132,10 +137,10 @@ CEILINGS = {
     # 94. The branch measures 98 under the same rule; the 4 above the ceiling are pure repository-config
     # guards waived by the owner in `NO_PRODUCTION_WAIVERS` below, which subtracts from this kind only.
     "NO-PRODUCTION": 94,
-    "MOCK-ONLY": 293,  # 280 + 13
-    "TAUTOLOGY": 98,  # 97 + 1
-    "RANGE-OK-5XX": 49,  # 45 + 4, unchanged by the merge (the +1 was repaired)
-    "RANGE-OK-4XX": 110,  # 107 + 3
+    "MOCK-ONLY": 242,  # 295 -> 337 (assert_not_awaited now recognised) -> 242 after the repairs
+    "TAUTOLOGY": 92,
+    "RANGE-OK-5XX": 34,
+    "RANGE-OK-4XX": 77,
 }
 
 #: What moved each number, so a lowering is attributable and can be challenged:
@@ -263,6 +268,13 @@ def _stale_waivers(waivers: dict[str, dict[str, str]], repo: Path = REPO) -> lis
     return stale
 
 
+#: A full scan of ``tests/`` (about 2,300 files) takes ~26 s on a quiet 4-core host and passed
+#: 120 s once on a loaded hosted runner (3.12 shard 6, 2026-12-14), where pytest-timeout charges the
+#: module fixture's scan to the first test that uses it. The budget is for that whole-tree scan;
+#: no assertion changes.
+FULL_SCAN_TIMEOUT = 600
+
+
 @pytest.fixture(scope="module")
 def counts() -> dict[str, int]:
     findings = _apply_waivers(audit.scan(audit._test_paths(REPO / "tests")))
@@ -343,6 +355,7 @@ def test_every_exemption_control_holds_in_both_directions():
     assert wrong == [], f"an exemption forgives too much or too little: {wrong}"
 
 
+@pytest.mark.timeout(FULL_SCAN_TIMEOUT)
 def test_every_ceiling_is_held(counts: dict[str, int]):
     over = {k: (counts.get(k, 0), cap) for k, cap in CEILINGS.items() if counts.get(k, 0) > cap}
     assert not over, "weak-assertion ceilings exceeded: " + "; ".join(
@@ -600,6 +613,7 @@ def _owner_of(tree: ast.AST, line: int) -> bool:
     return False
 
 
+@pytest.mark.timeout(FULL_SCAN_TIMEOUT)
 def test_the_artifact_is_not_stale():
     """`docs/assurance/WEAK_TEST_REGISTER.md` cites this artifact; a stale one misleads loudly.
 
@@ -625,6 +639,7 @@ def test_the_artifact_is_not_stale():
     )
 
 
+@pytest.mark.timeout(FULL_SCAN_TIMEOUT)
 def test_the_auditor_runs_as_a_command():
     """The generator must work from the shell, not only in-process: that is how it gets refreshed."""
     proc = subprocess.run(

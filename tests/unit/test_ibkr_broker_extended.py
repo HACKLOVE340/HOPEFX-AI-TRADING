@@ -10,6 +10,7 @@ forbidden market-data methods, metrics, and aliases.
 from __future__ import annotations
 
 import asyncio
+import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -470,12 +471,20 @@ class TestPing:
 
 
 class TestCallbacks:
-    def test_on_order_status_logs_without_raising(self):
+    def test_on_order_status_logs_without_raising(self, caplog):
         broker = _make_broker()
         trade = _make_trade()
-        broker._on_order_status(trade)  # must not raise
+        trade.order.orderId = 4242
+        trade.orderStatus.status = "Submitted"
+        with caplog.at_level(logging.DEBUG, logger="brokers.ibkr"):
+            broker._on_order_status(trade)  # must not raise
+        records = [r for r in caplog.records if r.name == "brokers.ibkr"]
+        assert len(records) == 1
+        assert records[0].levelno == logging.DEBUG
+        assert "id=4242" in records[0].getMessage()
+        assert "status=Submitted" in records[0].getMessage()
 
-    def test_on_exec_details_calls_fill_callbacks(self):
+    def test_on_exec_details_calls_fill_callbacks(self, caplog):
         broker = _make_broker()
         cb = MagicMock()
         broker.register_fill_callback(cb)
@@ -485,29 +494,48 @@ class TestCallbacks:
         fill.execution.price = 1800.0
         fill.execution.shares = 1.0
 
-        broker._on_exec_details(trade, fill)
+        with caplog.at_level(logging.INFO, logger="brokers.ibkr"):
+            broker._on_exec_details(trade, fill)
         cb.assert_called_once_with(trade, fill)
+        assert broker._fill_callbacks == [cb]
+        assert "price=1800.0 qty=1.0" in caplog.text
 
-    def test_on_exec_details_suppresses_callback_exception(self):
+    def test_on_exec_details_suppresses_callback_exception(self, caplog):
         broker = _make_broker()
         bad_cb = MagicMock(side_effect=RuntimeError("cb error"))
+        good_cb = MagicMock()
         broker.register_fill_callback(bad_cb)
+        broker.register_fill_callback(good_cb)
 
         trade = _make_trade()
         fill = MagicMock()
         fill.execution.price = 1800.0
         fill.execution.shares = 1.0
 
-        broker._on_exec_details(trade, fill)  # must not raise
+        with caplog.at_level(logging.ERROR, logger="brokers.ibkr"):
+            broker._on_exec_details(trade, fill)  # must not raise
+        # A failing callback must not starve the ones registered after it,
+        # and the failure must be logged at ERROR rather than swallowed.
+        good_cb.assert_called_once_with(trade, fill)
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == 1
+        assert "fill callback error: cb error" in errors[0].getMessage()
 
-    def test_on_error_ignores_informational_codes(self):
+    def test_on_error_ignores_informational_codes(self, caplog):
         broker = _make_broker()
-        for code in (2104, 2106, 2158):
-            broker._on_error(0, code, "info", None)  # must not raise
+        with caplog.at_level(logging.DEBUG, logger="brokers.ibkr"):
+            for code in (2104, 2106, 2158):
+                broker._on_error(0, code, "info", None)  # must not raise
+        assert [r for r in caplog.records if r.name == "brokers.ibkr"] == []
 
-    def test_on_error_logs_real_errors(self):
+    def test_on_error_logs_real_errors(self, caplog):
         broker = _make_broker()
-        broker._on_error(1, 502, "Couldn't connect", None)  # must not raise
+        with caplog.at_level(logging.ERROR, logger="brokers.ibkr"):
+            broker._on_error(1, 502, "Couldn't connect", None)  # must not raise
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == 1
+        assert "code=502" in errors[0].getMessage()
+        assert "Couldn't connect" in errors[0].getMessage()
 
 
 # ── Forbidden market-data methods ────────────────────────────────────────────
@@ -609,8 +637,9 @@ class TestBuildHelpers:
         broker = _make_broker()
         mock_mo = MagicMock(return_value=MagicMock())
         with patch("brokers.ibkr._IB_AVAILABLE", True), patch.object(_ibkr, "MarketOrder", mock_mo):
-            broker._build_ib_order("BUY", 1.0, "MARKET", {})
+            result = broker._build_ib_order("BUY", 1.0, "MARKET", {})
         mock_mo.assert_called_once_with("BUY", 1.0)
+        assert result is mock_mo.return_value
 
     def test_build_ib_order_limit(self):
         import brokers.ibkr as _ibkr
@@ -618,8 +647,9 @@ class TestBuildHelpers:
         broker = _make_broker()
         mock_lo = MagicMock(return_value=MagicMock())
         with patch("brokers.ibkr._IB_AVAILABLE", True), patch.object(_ibkr, "LimitOrder", mock_lo):
-            broker._build_ib_order("BUY", 1.0, "LIMIT", {"mid_price": 1800.0})
+            result = broker._build_ib_order("BUY", 1.0, "LIMIT", {"mid_price": 1800.0})
         mock_lo.assert_called_once_with("BUY", 1.0, 1800.0)
+        assert result is mock_lo.return_value
 
     def test_build_ib_order_stop(self):
         import brokers.ibkr as _ibkr
@@ -627,8 +657,9 @@ class TestBuildHelpers:
         broker = _make_broker()
         mock_so = MagicMock(return_value=MagicMock())
         with patch("brokers.ibkr._IB_AVAILABLE", True), patch.object(_ibkr, "StopOrder", mock_so):
-            broker._build_ib_order("SELL", 1.0, "STOP", {"stop_price": 1790.0})
+            result = broker._build_ib_order("SELL", 1.0, "STOP", {"stop_price": 1790.0})
         mock_so.assert_called_once_with("SELL", 1.0, 1790.0)
+        assert result is mock_so.return_value
 
     def test_build_ib_order_stop_limit(self):
         import brokers.ibkr as _ibkr
@@ -636,8 +667,9 @@ class TestBuildHelpers:
         broker = _make_broker()
         mock_slo = MagicMock(return_value=MagicMock())
         with patch("brokers.ibkr._IB_AVAILABLE", True), patch.object(_ibkr, "StopLimitOrder", mock_slo):
-            broker._build_ib_order("BUY", 1.0, "STOP_LIMIT", {"mid_price": 1800.0, "stop_price": 1790.0})
+            result = broker._build_ib_order("BUY", 1.0, "STOP_LIMIT", {"mid_price": 1800.0, "stop_price": 1790.0})
         mock_slo.assert_called_once_with("BUY", 1.0, 1800.0, 1790.0)
+        assert result is mock_slo.return_value
 
     def test_build_ib_order_unknown_type_falls_back_to_market(self):
         import brokers.ibkr as _ibkr
@@ -645,8 +677,9 @@ class TestBuildHelpers:
         broker = _make_broker()
         mock_mo = MagicMock(return_value=MagicMock())
         with patch("brokers.ibkr._IB_AVAILABLE", True), patch.object(_ibkr, "MarketOrder", mock_mo):
-            broker._build_ib_order("BUY", 1.0, "UNKNOWN_TYPE", {})
-        mock_mo.assert_called_once()
+            result = broker._build_ib_order("BUY", 1.0, "UNKNOWN_TYPE", {})
+        mock_mo.assert_called_once_with("BUY", 1.0)
+        assert result is mock_mo.return_value
 
     def test_build_gold_contract_futures(self):
         import brokers.ibkr as _ibkr
@@ -654,8 +687,9 @@ class TestBuildHelpers:
         broker = _make_broker()
         mock_future = MagicMock(return_value=MagicMock())
         with patch("brokers.ibkr._IB_AVAILABLE", True), patch.object(_ibkr, "Future", mock_future):
-            broker._build_gold_contract("XAUUSD", use_futures=True)
+            result = broker._build_gold_contract("XAUUSD", use_futures=True)
         mock_future.assert_called_once_with(symbol="GC", exchange="NYMEX", currency="USD")
+        assert result is mock_future.return_value
 
     def test_build_gold_contract_spot(self):
         import brokers.ibkr as _ibkr
@@ -663,5 +697,8 @@ class TestBuildHelpers:
         broker = _make_broker()
         mock_commodity = MagicMock(return_value=MagicMock())
         with patch("brokers.ibkr._IB_AVAILABLE", True), patch.object(_ibkr, "Commodity", mock_commodity):
-            broker._build_gold_contract("XAUUSD", use_futures=False)
+            result = broker._build_gold_contract("xau_usd", use_futures=False)
+        # The symbol is normalised (separators stripped, upper-cased) before
+        # it reaches the contract constructor.
         mock_commodity.assert_called_once_with("XAUUSD", "SMART", "USD")
+        assert result is mock_commodity.return_value
