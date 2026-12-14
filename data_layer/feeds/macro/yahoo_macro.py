@@ -33,6 +33,7 @@ Refresh schedule: daily at 22:00 UTC (after US market close).
 from __future__ import annotations
 
 import asyncio
+import errno
 import importlib
 import logging
 import os
@@ -47,7 +48,7 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 
 _CACHE_DIR = Path(os.getenv("YAHOO_MACRO_CACHE_DIR", "data/macro"))
-_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+_UNWRITABLE_ERRNOS = frozenset({errno.EROFS, errno.EACCES, errno.EPERM})
 
 _HISTORY_YEARS = int(os.getenv("YAHOO_MACRO_HISTORY_YEARS", "10"))
 
@@ -83,6 +84,17 @@ class YahooMacroFeed:
     """
 
     def __init__(self) -> None:
+        try:
+            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if exc.errno not in _UNWRITABLE_ERRNOS:
+                raise
+            logger.warning(
+                "Yahoo: cache directory %s is not writable (%s); the feed runs without its local cache. "
+                "Set YAHOO_MACRO_CACHE_DIR to a writable path to keep one.",
+                _CACHE_DIR,
+                exc.strerror or exc,
+            )
         self._running = False
         self._last_fetch: datetime | None = None
         self._task: asyncio.Task[Any] | None = None

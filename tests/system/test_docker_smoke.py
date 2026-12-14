@@ -685,10 +685,24 @@ def test_app_wgc_cache_is_on_the_writable_state_volume() -> None:
     assert any(cache.startswith(m.rstrip("/") + "/") for m in mounts), (cache, mounts)
 
 
+def test_app_data_layer_caches_are_on_the_writable_state_volume() -> None:
+    """Dukascopy and the sibling macro feeds default under data/ on the read-only
+    root; stack smoke test run 49380370134 failed orchestrator and price_engine
+    with EROFS on data/dukascopy_cache."""
+    root = Path(__file__).resolve().parents[2]
+    app = yaml.safe_load((root / "docker-compose.yml").read_text())["services"]["app"]
+    assert app.get("read_only") is True
+    mounts = [v.split(":")[1] for v in app["volumes"] if isinstance(v, str) and ":" in v]
+    for var in ("DUKASCOPY_CACHE_DIR", "IMF_CACHE_DIR", "COT_CACHE_DIR", "YAHOO_MACRO_CACHE_DIR"):
+        cache = app["environment"].get(var)
+        assert cache, f"docker-compose.yml app service must set {var}"
+        assert any(str(cache).startswith(m.rstrip("/") + "/") for m in mounts), (var, cache, mounts)
+
+
 @pytest.mark.parametrize("manifest", ["deployments/k8s/deployment.yaml", "k8s/k8s-deployment.yaml"])
 def test_k8s_read_only_pods_keep_key_store_and_wgc_cache_on_the_state_volume(manifest: str) -> None:
-    """Both k8s pods run readOnlyRootFilesystem; the key store and the WGC cache
-    default to data/ in the image layer, where mkdir raises EROFS."""
+    """Both k8s pods run readOnlyRootFilesystem; the key store and data-layer
+    caches default to data/ in the image layer, where mkdir raises EROFS."""
     root = Path(__file__).resolve().parents[2]
     docs = [d for d in yaml.safe_load_all((root / manifest).read_text()) if d and d.get("kind") == "Deployment"]
     checked = 0
@@ -698,7 +712,14 @@ def test_k8s_read_only_pods_keep_key_store_and_wgc_cache_on_the_state_volume(man
                 continue
             env = {e["name"]: e.get("value") for e in container.get("env", [])}
             mounts = [m["mountPath"] for m in container.get("volumeMounts", [])]
-            for name in ("HOPEFX_KEY_STORE_PATH", "WGC_CACHE_DIR"):
+            for name in (
+                "HOPEFX_KEY_STORE_PATH",
+                "WGC_CACHE_DIR",
+                "DUKASCOPY_CACHE_DIR",
+                "IMF_CACHE_DIR",
+                "COT_CACHE_DIR",
+                "YAHOO_MACRO_CACHE_DIR",
+            ):
                 value = env.get(name)
                 assert value, (manifest, container["name"], name)
                 assert any(value.startswith(m.rstrip("/") + "/") for m in mounts), (manifest, name, value, mounts)
