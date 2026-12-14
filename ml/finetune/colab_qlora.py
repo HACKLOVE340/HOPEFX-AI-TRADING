@@ -306,7 +306,8 @@ def make_trainer(plan: SizePlan, model_dir: Path, eval_path: Path, *, eval_cap: 
             opt = bnb.optim.PagedAdamW8bit(params, lr=plan.learning_rate, weight_decay=0.0)
         else:
             opt = torch.optim.AdamW(params, lr=plan.learning_rate, weight_decay=0.0, fused=True)
-        steps = max(1, math.ceil(len(batches) / plan.grad_accum))
+        epochs = max(1, int(getattr(getattr(config, "lora", None), "epochs", 1) or 1))
+        steps = max(1, math.ceil(len(batches) / plan.grad_accum)) * epochs
         warm = max(1, steps // 30)
         sched = torch.optim.lr_scheduler.LambdaLR(
             opt,
@@ -315,7 +316,8 @@ def make_trainer(plan: SizePlan, model_dir: Path, eval_path: Path, *, eval_cap: 
         torch.cuda.reset_peak_memory_stats()
         model.train()
         t0, seen, step, last = time.time(), 0, 0, float("nan")
-        for i, b_rows in enumerate(batches):
+        schedule = [(e, i, b_rows) for e in range(epochs) for i, b_rows in enumerate(batches)]
+        for e, i, b_rows in schedule:
             b = collate(b_rows)
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 loss = model(**b).loss / plan.grad_accum
@@ -335,6 +337,15 @@ def make_trainer(plan: SizePlan, model_dir: Path, eval_path: Path, *, eval_cap: 
                     log.flush()
                 if step % 200 == 0:
                     model.save_pretrained(str(out / "adapter_checkpoint"))
+            if i + 1 == len(batches):
+                # End of an epoch: a named adapter checkpoint on Drive, kept (not overwritten), so a
+                # runtime that disconnects later still leaves every finished epoch behind.
+                epoch_dir = out / f"adapter_epoch{e + 1}"
+                model.save_pretrained(str(epoch_dir))
+                tok.save_pretrained(str(epoch_dir))
+                log.write(json.dumps({"event": "epoch_checkpoint", "epoch": e + 1, "of": epochs, "step": step,
+                                      "path": str(epoch_dir)}) + "\n")  # fmt: skip
+                log.flush()
         train_s = time.time() - t0
         adapter_loss = eval_loss()
         adapter_dir = out / "adapter"
@@ -350,6 +361,7 @@ def make_trainer(plan: SizePlan, model_dir: Path, eval_path: Path, *, eval_cap: 
             "train_examples": float(len(train)),
             "train_tokens": float(seen),
             "train_steps": float(step),
+            "epochs": float(epochs),
             "train_seconds": train_s,
             "tokens_per_second": seen / max(train_s, 1e-9),
             "final_train_loss": last,

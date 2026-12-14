@@ -133,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model-root", type=Path, required=True, help="where weights and datasets are fetched")
     ap.add_argument("--author", default="Hop (Colab)")
     ap.add_argument("--no-hf", action="store_true", help="train on repository data only")
+    ap.add_argument("--epochs", type=int, default=1, help="passes over the training data; each saves adapter_epochN")
     ap.add_argument("--plan-only", action="store_true", help="print the plan and estimates; download and train nothing")
     args = ap.parse_args(argv)
 
@@ -231,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         output_dir=str(run_dir),
         lora=LoraHyperparameters(
             r=plan.lora_r, alpha=plan.lora_alpha, dropout=0.05, target_modules=plan.target_modules,
-            learning_rate=plan.learning_rate, epochs=1, batch_size=plan.micro_batch, max_seq_len=plan.max_seq_len,
+            learning_rate=plan.learning_rate, epochs=max(1, args.epochs), batch_size=plan.micro_batch, max_seq_len=plan.max_seq_len,
         ),
     )  # fmt: skip
     store = ExperimentStore(run_dir / "ledger" / "runs.jsonl")

@@ -28,7 +28,10 @@ Every example passes the same filters, and every drop is counted by reason:
 * the sealed window: a trade record with any date on/after the frozen test start, and
   any other example that names a market instrument AND a price-like number AND a date
   on/after that start -> dropped (the start is read from ml/benchmark/data.py);
-* exact duplicates (normalised text) -> dropped.
+* exact duplicates (normalised text) -> dropped;
+* the fact evaluation (ml/finetune/assistant_eval_set.json): every example from a file the
+  evaluation cites, with an evaluation question, or stating an item's answer next to its key
+  -> dropped, so the evaluation stays held out (``--no-eval-exclusion`` turns this off).
 
 The held-out split is by SOURCE FILE for docs, routing and code (a file is wholly train or
 wholly eval, so an eval answer was never seen in training), by trade for trade records
@@ -468,9 +471,33 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower())
 
 
-def build(repo: Path, out: Path, *, hf_pinned: Path | None = None, hf_root: Path | None = None) -> dict[str, Any]:
+def _load_eval_module(repo: Path) -> Any:
+    """ml/finetune/assistant_eval.py loaded by path: stdlib only, without running ml/__init__.py."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "hopefx_assistant_eval", repo / "ml" / "finetune" / "assistant_eval.py"
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError("ml/finetune/assistant_eval.py not found; refusing to build without the eval exclusion")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def build(
+    repo: Path,
+    out: Path,
+    *,
+    hf_pinned: Path | None = None,
+    hf_root: Path | None = None,
+    exclude_eval: bool = True,
+) -> dict[str, Any]:
     cutoff = frozen_test_start(repo)
     drops: Counter[str] = Counter()
+    # The evaluation belongs to this checkout's code, whichever tree --repo points at.
+    ev = _load_eval_module(REPO_ROOT) if exclude_eval else None
+    eval_data = ev.load_eval_set(REPO_ROOT / "ml" / "finetune" / "assistant_eval_set.json") if ev else None
     sources: list[Iterable[Example]] = [
         routing_examples(repo), doc_examples(repo), code_examples(repo),
         trade_examples(repo, cutoff, drops), policy_examples(),
@@ -483,6 +510,8 @@ def build(repo: Path, out: Path, *, hf_pinned: Path | None = None, hf_root: Path
     for src in sources:
         for ex in src:
             reason = drop_reason(ex, cutoff)
+            if reason is None and ev is not None:
+                reason = ev.exclusion_reason(ex.source, ex.question, ex.answer, eval_data)
             if reason:
                 drops[reason] += 1
                 continue
@@ -522,6 +551,9 @@ def build(repo: Path, out: Path, *, hf_pinned: Path | None = None, hf_root: Path
         "token_estimate_method": "characters / 4; the fine-tune script counts real tokens with the model tokenizer",
         "eval_split": f"1 in {EVAL_BUCKETS} by source file (repository data) or by content hash (HF rows)",
         "hf_pinned": str(hf_pinned) if hf_pinned else None,
+        "eval_set_excluded": (
+            {"version": eval_data["version"], "sources": sorted(ev.eval_sources(eval_data))} if ev else None
+        ),
     }
     (out / "data_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
@@ -533,8 +565,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--hf-pinned", type=Path, default=None, help="pinned dataset list from pin_hf_sft_datasets.py")
     ap.add_argument("--hf-root", type=Path, default=None, help="download root used by fetch_model_manifest.py")
+    ap.add_argument("--no-eval-exclusion", action="store_true", help="keep examples the fact evaluation cites")
     args = ap.parse_args(argv)
-    m = build(args.repo.resolve(), args.out, hf_pinned=args.hf_pinned, hf_root=args.hf_root)
+    m = build(args.repo.resolve(), args.out, hf_pinned=args.hf_pinned, hf_root=args.hf_root,
+              exclude_eval=not args.no_eval_exclusion)  # fmt: skip
     print(json.dumps({k: m[k] for k in ("files", "dropped", "estimated_tokens")}, indent=2))
     return 0
 
