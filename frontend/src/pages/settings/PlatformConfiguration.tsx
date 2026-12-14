@@ -1610,7 +1610,7 @@ const AllocatorTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformCon
       <Num label="Risk Budget" desc="ALLOCATOR_RISK_BUDGET" value={cfg.allocator_risk_budget} step={0.001} min={0} onChange={(v) => set({ allocator_risk_budget: v })} />
       <Num label="Lookback Days" desc="ALLOCATOR_LOOKBACK_DAYS" value={cfg.allocator_lookback_days} min={30} onChange={(v) => set({ allocator_lookback_days: v })} />
       <Num label="Transaction Cost (bps)" desc="ALLOCATOR_TRANSACTION_COST_BPS" value={cfg.allocator_transaction_cost_bps} step={0.1} min={0} onChange={(v) => set({ allocator_transaction_cost_bps: v })} />
-      <Num label="Target Volatility" desc="ALLOCATOR_TARGET_VOLATILITY" value={cfg.allocator_target_volatility} step={0.01} min={0} onChange={(v) => set({ allocator_target_volatility: v })} />
+      <Num label="Target Volatility" desc="ALLOCATOR_TARGET_VOLATILITY — annualised portfolio vol target for paper orders, 0.005 to 0.10 (can only tighten)" value={cfg.allocator_target_volatility} step={0.005} min={0.005} max={0.10} onChange={(v) => set({ allocator_target_volatility: v })} />
       <Tog id="alloc_bl" label="Use Black-Litterman" desc="ALLOCATOR_USE_BLACK_LITTERMAN" checked={cfg.allocator_use_black_litterman} onChange={(v) => set({ allocator_use_black_litterman: v })} />
       <Tog id="alloc_hrp" label="Use HRP" desc="ALLOCATOR_USE_HRP — Hierarchical Risk Parity" checked={cfg.allocator_use_hrp} onChange={(v) => set({ allocator_use_hrp: v })} />
     </Card>
@@ -2219,7 +2219,7 @@ const PositionSizingTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<Platfo
       <Num label="Min Lots" desc="POSITION_SIZING_MIN_LOTS — minimum viable size" value={cfg.position_sizing_min_lots} step={0.001} min={0.001} onChange={(v) => set({ position_sizing_min_lots: v })} />
       <Num label="ATR Multiplier" desc="POSITION_SIZING_ATR_MULTIPLIER — stop distance in ATRs" value={cfg.position_sizing_atr_multiplier} step={0.1} min={0.1} onChange={(v) => set({ position_sizing_atr_multiplier: v })} />
       <Num label="ATR Period" desc="POSITION_SIZING_ATR_PERIOD" value={cfg.position_sizing_atr_period} min={5} max={100} onChange={(v) => set({ position_sizing_atr_period: v })} />
-      <Num label="Volatility Target" desc="POSITION_SIZING_VOLATILITY_TARGET — daily vol target" value={cfg.position_sizing_volatility_target} step={0.001} min={0.001} max={0.5} onChange={(v) => set({ position_sizing_volatility_target: v })} />
+      <Num label="Volatility Target" desc="POSITION_SIZING_VOLATILITY_TARGET — cap on one position's contribution to annualised portfolio vol, 0.0005 to 0.01 (can only tighten)" value={cfg.position_sizing_volatility_target} step={0.0005} min={0.0005} max={0.01} onChange={(v) => set({ position_sizing_volatility_target: v })} />
       <Num label="Max Correlated Exposure" desc="POSITION_SIZING_MAX_CORRELATED_EXPOSURE — total exposure to correlated assets" value={cfg.position_sizing_max_correlated_exposure} step={0.01} min={0} max={1} onChange={(v) => set({ position_sizing_max_correlated_exposure: v })} />
       <Tog id="ps_corr" label="Correlation Scaling" desc="POSITION_SIZING_USE_CORRELATION_SCALING — reduce size when correlated positions exist" checked={cfg.position_sizing_use_correlation_scaling} onChange={(v) => set({ position_sizing_use_correlation_scaling: v })} />
     </Card>

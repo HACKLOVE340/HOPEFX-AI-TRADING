@@ -64,6 +64,7 @@ Environment variables
 from __future__ import annotations
 
 import asyncio
+import errno
 import importlib
 import io
 import logging
@@ -83,6 +84,10 @@ logger = logging.getLogger(__name__)
 
 _CACHE_DIR = Path(os.getenv("WGC_CACHE_DIR", "data/wgc_cache"))
 _REFRESH_INTERVAL = int(os.getenv("WGC_REFRESH_INTERVAL", "86400"))
+# A read-only root (the compose and k8s deployments) cannot hold the cache.
+# The cache is the last-resort layer and its writes are best-effort, so these
+# cost the cache only; any other mkdir error still raises.
+_UNWRITABLE_ERRNOS = frozenset({errno.EROFS, errno.EACCES, errno.EPERM})
 
 # WGC public download URLs.
 # WGC serves these as direct CSV/Excel downloads from their data portal.
@@ -564,7 +569,17 @@ class WGCFeed:
     """
 
     def __init__(self) -> None:
-        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if exc.errno not in _UNWRITABLE_ERRNOS:
+                raise
+            logger.warning(
+                "WGC: cache directory %s is not writable (%s); the feed runs without its local cache. "
+                "Set WGC_CACHE_DIR to a writable path to keep one.",
+                _CACHE_DIR,
+                exc.strerror or exc,
+            )
         self._last_fetch: datetime | None = None
         self._cached_series: dict[str, pd.Series] = {}
         # Suppress repeated "offline" warnings — log once per provider lifetime

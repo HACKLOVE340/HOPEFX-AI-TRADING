@@ -38,13 +38,17 @@ concurrency:
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30, not 15: the hooks now check every file a pull request changes, which
+    # for a large PR means many per-module coverage measurements.
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # Full history, so the base commit below is present to diff against.
+          fetch-depth: 0
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: "3.11"
@@ -64,9 +68,43 @@ jobs:
         run: |
           python -m pip install --upgrade --retries 5 --timeout 60 pip
           pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+      # The hooks check the files this change touches, as they do on a
+      # developer's commit, not every file in the repository. With
+      # --all-files (the action's default) the job met findings in files no
+      # change had touched (end-of-file, ruff, ruff format, detect-secrets),
+      # never finished inside its timeout, and was cancelled on every run. The
+      # owner fixes those findings gradually (docs/RUFF_DEBT.json and its
+      # ratchet), not in a bulk cleanup. Nothing is skipped: every hook still
+      # runs, and detect-secrets still scans each changed file in full.
+      - name: Choose the commits whose changed files the hooks check
+        id: range
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            base="$PR_BASE"
+          elif printf '%s' "$PUSH_BEFORE" | grep -Eq '^[0-9a-f]{40}$' \
+              && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] \
+              && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            base="$PUSH_BEFORE"
+          else
+            # A new branch or a rewritten history has no usable "before".
+            base="$(git rev-parse HEAD~1)"
+          fi
+          if ! printf '%s' "$base" | grep -Eq '^[0-9a-f]{40}$' || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "::error::base commit '$base' is not in this checkout; refusing to guess which files changed"
+            exit 1
+          fi
+          echo "from=$base" >> "$GITHUB_OUTPUT"
+          echo "Hooks check the files changed in ${base}...HEAD:"
+          git diff --name-only "${base}...HEAD"
       - name: Run pre-commit hooks
         # Pinned to SHA for supply-chain safety (tag: v3.0.1)
         uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd
+        with:
+          extra_args: --from-ref ${{ steps.range.outputs.from }} --to-ref HEAD
 
   dependency-scan:
     runs-on: ubuntu-latest

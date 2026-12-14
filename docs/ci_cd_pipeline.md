@@ -76,11 +76,12 @@ Runs weekly (Sunday 02:00 UTC) and on manual dispatch.
 | Job | When | What |
 |-----|------|------|
 | `smoke-validate` | Every trigger | Runs `scripts/retrain_horizon5.py --smoke` — validates pipeline without downloading data (~5 min) |
-| `full-retrain` | Schedule or `mode=full` dispatch | Runs `scripts/retrain_model.py --advanced --years 50 --oos-years 8` — full 50-year walk-forward retrain (~2 hours) |
+| `full-retrain` | Schedule or `mode=full` dispatch | Downloads fresh daily history (`scripts/fetch_approved_market_exports.py --refresh`), trains one isolated six-year candidate per approved symbol (`scripts/retrain_model_bundle.py`, 2-year OOS), runs the candidate readiness gate and uploads a review-only bundle |
+| `notify-failure` | After any failure, or a full run that reaches its gates | `scripts/ci/retrain_issue.py` reports on one rolling issue per kind of outcome |
 
-On full retrain success, updated model artefacts (`registry.json`, `advanced_training_report.json`, `feature_stats.json`, `feature_importances.json`) are committed back to the branch automatically.
+Nothing is committed back and no registry state changes: candidates are review artifacts, and the promotion handoff always records `promotion_refused`.
 
-On failure, a GitHub Issue is created automatically with labels `ml`, `automated`, `retrain-failure`.
+Outcome reporting (since 2026-12-13): a run that **broke** before a candidate could be judged goes on the open `retrain-failure` issue (one per workflow; the quarterly one also carries `quarterly`). A run in which a **readiness gate refused** the candidate goes on the open `retrain-refused` issue: that is the gate working, not a fault. Later runs comment on the open issue instead of opening another. A full run that reaches its gates closes the `retrain-failure` issue; a full pass also closes the `retrain-refused` one. Before this, every failed run opened a new issue and nothing closed them.
 
 ---
 

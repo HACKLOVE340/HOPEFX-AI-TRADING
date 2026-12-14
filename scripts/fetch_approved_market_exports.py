@@ -31,6 +31,7 @@ DUKA_SYMBOLS = {
     "USDCHF": "usdchf",
 }
 COINBASE_SYMBOLS = {"BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD"}
+ALL_SYMBOLS = tuple(DUKA_SYMBOLS) + tuple(COINBASE_SYMBOLS)
 
 
 @dataclass(frozen=True)
@@ -251,14 +252,52 @@ def resample(df: pd.DataFrame, rule: str, symbol: str, source: str, source_symbo
     return agg[["timestamp_utc", "symbol", "source", "source_symbol", "open", "high", "low", "close", "volume"]]
 
 
-def main() -> int:
+def parse_symbols(raw: str) -> tuple[str, ...]:
+    """Return the requested approved symbols, refusing unknown or repeated ones."""
+    symbols = tuple(part.strip() for part in raw.split(",") if part.strip())
+    if not symbols:
+        raise ValueError("--symbols must name at least one symbol")
+    if len(set(symbols)) != len(symbols):
+        raise ValueError(f"--symbols repeats a symbol: {raw}")
+    unknown = [symbol for symbol in symbols if symbol not in ALL_SYMBOLS]
+    if unknown:
+        raise ValueError(f"--symbols names symbols with no approved source: {unknown}; approved: {list(ALL_SYMBOLS)}")
+    return symbols
+
+
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--end", default=latest_complete_day().isoformat())
     ap.add_argument("--start-daily", default="1974-01-01")
     ap.add_argument("--start-intraday", default="2015-01-01")
     ap.add_argument("--skip-download", action="store_true")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--symbols",
+        default=",".join(ALL_SYMBOLS),
+        help="Comma-separated canonical symbols to export (default: every approved symbol).",
+    )
+    ap.add_argument(
+        "--refresh",
+        action="store_true",
+        help=(
+            "Download every selected raw file again instead of reusing one already on disk. "
+            "Scheduled retrains need this: a reused raw file keeps its old last bar, and the "
+            "retrain's freshness gate then refuses the source."
+        ),
+    )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    if args.refresh and args.skip_download:
+        ap.error("--refresh and --skip-download contradict each other")
+    try:
+        selected = parse_symbols(args.symbols)
+    except ValueError as exc:
+        ap.error(str(exc))
     end = date.fromisoformat(args.end)
     out = args.out
     raw = out / "raw"
@@ -266,6 +305,8 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     specs: list[ExportSpec] = []
     for symbol, source_symbol in DUKA_SYMBOLS.items():
+        if symbol not in selected:
+            continue
         specs += [
             ExportSpec(
                 symbol,
@@ -289,6 +330,8 @@ def main() -> int:
             ),
         ]
     for symbol, product in COINBASE_SYMBOLS.items():
+        if symbol not in selected:
+            continue
         start = "2015-01-01" if symbol == "BTC/USD" else "2016-01-01"
         specs += [
             ExportSpec(
@@ -321,7 +364,14 @@ def main() -> int:
             "daily_model_history_start": args.start_daily,
             "intraday_history_start": args.start_intraday,
         },
-        "approved_sources": {"Dukascopy": sorted(DUKA_SYMBOLS), "Coinbase Exchange": sorted(COINBASE_SYMBOLS)},
+        "approved_sources": {
+            source: names
+            for source, names in (
+                ("Dukascopy", sorted(s for s in DUKA_SYMBOLS if s in selected)),
+                ("Coinbase Exchange", sorted(s for s in COINBASE_SYMBOLS if s in selected)),
+            )
+            if names
+        },
         "source_references": {
             "dukascopy": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
             "coinbase_candles": "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
@@ -331,6 +381,10 @@ def main() -> int:
     for spec in specs:
         print(f"[fetch] {spec.source} {spec.canonical_symbol} {spec.timeframe}", flush=True)
         raw_path = raw / f"{spec.canonical_symbol.replace('/', '')}_{spec.timeframe}_raw.csv"
+        if args.refresh:
+            # run_dukascopy() also reuses a file it finds, under its own name.
+            for stale in {raw_path, raw / f"{spec.canonical_symbol}_{spec.timeframe}_raw.csv"}:
+                stale.unlink(missing_ok=True)
         if not args.skip_download and not (raw_path.exists() and raw_path.stat().st_size > 0):
             if spec.source == "Dukascopy":
                 raw_path = run_dukascopy(spec, raw)
@@ -369,7 +423,7 @@ def main() -> int:
         print(f"[ok] {path} rows={len(df)} dropped_invalid_ohlc={invalid_count} valid={report['valid']}", flush=True)
         if not report["valid"]:
             raise RuntimeError(f"validation failed: {spec.canonical_symbol} {spec.timeframe}: {report}")
-    for symbol in list(DUKA_SYMBOLS) + list(COINBASE_SYMBOLS):
+    for symbol in selected:
         source = "Dukascopy" if symbol in DUKA_SYMBOLS else "Coinbase Exchange"
         source_symbol = DUKA_SYMBOLS.get(symbol, COINBASE_SYMBOLS.get(symbol, symbol))
         h1 = pd.read_csv(normalized / f"{symbol.replace('/', '')}_H1.csv.gz", parse_dates=["timestamp_utc"])

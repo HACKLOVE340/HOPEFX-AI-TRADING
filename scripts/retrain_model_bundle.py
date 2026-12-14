@@ -158,7 +158,7 @@ def _record_candidates(
             print(f"experiment-tracker recording skipped for {symbol}: {exc}", file=sys.stderr)
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--manifest",
@@ -171,7 +171,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-age-days", type=int, default=30)
     parser.add_argument("--minimum-history-years", type=int, default=6)
     parser.add_argument("--symbols", default=",".join(INITIAL_SYMBOLS))
-    parser.add_argument("--no-stacking", action="store_true")
+    stacking = parser.add_mutually_exclusive_group()
+    # Stacking is the default. ``--stacking`` states it explicitly, as both retrain
+    # workflows do; without this option argparse refused their command line and the
+    # scheduled full retrain could never reach training.
+    stacking.add_argument(
+        "--stacking", dest="no_stacking", action="store_false", help="train the stacking ensemble (default)"
+    )
+    stacking.add_argument("--no-stacking", dest="no_stacking", action="store_true", help="skip the stacking ensemble")
+    # Two actions share one dest; argparse would take the default from the first
+    # (store_false -> True) and silently turn stacking off. Fix it explicitly.
+    parser.set_defaults(no_stacking=False)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     symbols = tuple(symbol.strip() for symbol in args.symbols.split(",") if symbol.strip())
     if not symbols or len(set(symbols)) != len(symbols):
