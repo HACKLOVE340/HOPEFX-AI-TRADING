@@ -984,7 +984,7 @@ def check_orchestrator_health_keys() -> ValidationResult:
 
 
 def check_data_layer_features_injection() -> ValidationResult:
-    """add_data_layer_features() must inject >= 26 dl_* columns with no NaN/inf."""
+    """add_data_layer_features() must inject >= 26 dl_* columns, finite on the newest row."""
     try:
         import numpy as np
         import pandas as pd
@@ -1007,10 +1007,13 @@ def check_data_layer_features_injection() -> ValidationResult:
         dl_cols = [c for c in result.columns if c.startswith("dl_")]
         assert len(dl_cols) >= 26, f"Expected >= 26 dl_* columns, got {len(dl_cols)}"  # nosec B101
 
-        nan_count = result[dl_cols].isna().sum().sum()
-        assert nan_count == 0, f"{nan_count} NaN values in dl_* columns"  # nosec B101
+        # Only the newest row carries the live snapshot (2026-12-12): older rows
+        # are NaN by design, so the check reads the row the model scores.
+        newest = result[dl_cols].iloc[[-1]]
+        nan_count = newest.isna().sum().sum()
+        assert nan_count == 0, f"{nan_count} NaN values in the newest row's dl_* columns"  # nosec B101
 
-        inf_count = result[dl_cols].isin([float("inf"), float("-inf")]).sum().sum()
+        inf_count = newest.isin([float("inf"), float("-inf")]).sum().sum()
         assert inf_count == 0, f"{inf_count} inf values in dl_* columns"  # nosec B101
 
         assert "dl_tick_count" in dl_cols, "dl_tick_count missing"  # nosec B101

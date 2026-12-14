@@ -52,7 +52,13 @@ def test_macro_alignment_normalizes_range_index_and_adds_gold_silver_features() 
     assert str(result.index.tz) == "UTC"
     assert "macro_gold_silver_ratio_ret" in result
     assert "macro_gold_silver_ratio_z20" in result
-    assert np.isfinite(result["macro_gold_silver_ratio_ret"]).all()
+    # A value reaches a bar only once it was public (ml/macro_alignment.py), and a
+    # bar with no public value yet stays NaN rather than a fabricated 0.0. The
+    # first return needs two public prints, so it appears on the last bar; the
+    # ratio is constant here (100), so that return is exactly zero.
+    ret = result["macro_gold_silver_ratio_ret"]
+    assert ret.iloc[:-1].isna().all()
+    assert ret.iloc[-1] == 0.0
 
 
 def test_macro_alignment_accepts_datetime_column_instead_of_range_index() -> None:

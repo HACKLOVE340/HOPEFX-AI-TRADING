@@ -378,7 +378,8 @@ class TestMacroStore:
 
         ms = MacroStore()
         ms.update("dxy", "2026-01-01", 103.0)
-        idx = pd.date_range("2026-01-01 00:00", periods=24, freq="h", tz="UTC")
+        # Public from 2026-01-09 (weekly H.10 release delay; ml.macro_alignment).
+        idx = pd.date_range("2026-01-09 00:00", periods=24, freq="h", tz="UTC")
         ohlcv = pd.DataFrame({"close": 2000.0}, index=idx)
         result = ms.align_to_hourly(ohlcv)
         assert "dxy" in result.columns

@@ -452,7 +452,8 @@ class TestAdvancedPredictorPredict:
 
 
 class TestAlignFeatures:
-    def test_fills_missing_columns_with_zero(self, tmp_path):
+    def test_a_missing_column_with_no_training_mean_stays_nan(self, tmp_path):
+        # Until 2026-12-13 it became 0.0 and was scored; predict() now refuses NaN.
         from ml.advanced_predictor import AdvancedPredictor
 
         p = AdvancedPredictor(model_path=tmp_path / "m.pkl")
@@ -460,7 +461,16 @@ class TestAlignFeatures:
         X = pd.DataFrame({"a": [1.0], "b": [2.0]})  # missing "c"
         result = p._align_features(X)
         assert "c" in result.columns
-        assert result["c"].iloc[0] == 0.0
+        assert np.isnan(result["c"].iloc[0])
+
+    def test_a_missing_column_with_a_training_mean_takes_the_mean(self, tmp_path):
+        from ml.advanced_predictor import AdvancedPredictor
+
+        p = AdvancedPredictor(model_path=tmp_path / "m.pkl")
+        p._feature_names = ["a", "c"]
+        p._feature_means = {"c": 3.5}
+        result = p._align_features(pd.DataFrame({"a": [1.0]}))
+        assert result["c"].iloc[0] == pytest.approx(3.5)
 
     def test_drops_extra_columns(self, tmp_path):
         from ml.advanced_predictor import AdvancedPredictor

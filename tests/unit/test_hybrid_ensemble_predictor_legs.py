@@ -193,9 +193,10 @@ def test_xgb_leg_takes_the_only_column_of_a_single_class_output(pred) -> None:
     assert _bare()._xgb_predict(np.array([1.0, 2.0, 3.0])) == pytest.approx(0.4)
 
 
-def test_xgb_leg_replaces_non_finite_inputs_before_scoring(pred) -> None:
-    _bare()._xgb_predict([np.inf, np.nan, 1.0])
-    assert pred._model.seen.iloc[0].tolist() == [0.0, 0.0, 1.0]
+def test_xgb_leg_refuses_non_finite_inputs_instead_of_scoring_zeros(pred) -> None:
+    # Until 2026-12-13 inf and NaN became 0.0 and the row was scored.
+    assert _bare()._xgb_predict([np.inf, np.nan, 1.0]) is None
+    assert getattr(pred._model, "seen", None) is None
 
 
 def test_xgb_leg_refuses_a_stale_model(pred) -> None:

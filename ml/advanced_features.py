@@ -34,6 +34,8 @@ import logging
 import numpy as np
 import pandas as pd
 
+from ml.macro_alignment import AS_OF_MARKER, FEATURE_PUBLICATION, align_as_of, is_as_of
+
 logger = logging.getLogger(__name__)
 
 
@@ -327,6 +329,32 @@ def add_trend_features(df: pd.DataFrame, smoke: bool = False) -> pd.DataFrame:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _point_in_time_macro(macro_df: pd.DataFrame, bar_index: pd.Index) -> pd.DataFrame:
+    """Macro values as they were public at each bar (``ml.macro_alignment``).
+
+    Replaces ``macro.reindex(bars, method="ffill").fillna(0.0)``, which used a
+    close on its own date (an hourly bar at 01:00 read that day's 21:00 close)
+    and turned bars before a series' first print into 0.0 readings. Bars with
+    no public value are NaN.
+    """
+    macro = macro_df.copy()
+    if is_as_of(macro_df):
+        macro.attrs[AS_OF_MARKER] = True
+    return align_as_of(macro, bar_index, FEATURE_PUBLICATION)
+
+
+def _flag(cond: pd.Series, *inputs: pd.Series) -> pd.Series:
+    """A 0/1 flag that is NaN wherever an input it was computed from is NaN."""
+    out = cond.astype(float)
+    for x in inputs:
+        out = out.where(x.notna())
+    return out
+
+
+def _present(macro: pd.DataFrame, col: str) -> bool:
+    return col in macro.columns and bool(macro[col].abs().sum() > 0)
+
+
 def add_intermarket_features(
     df: pd.DataFrame,
     macro_df: pd.DataFrame | None = None,
@@ -351,62 +379,36 @@ def add_intermarket_features(
             d[col] = 0.0
         return d
 
-    macro = macro_df.copy()
-    # Normalise both indices to tz-naive UTC so reindex never hits a
-    # "Cannot compare dtypes datetime64[ns] and datetime64[ns, UTC]" error.
-    if macro.index.tz is not None:  # type: ignore[attr-defined]
-        macro.index = macro.index.tz_convert("UTC").tz_localize(None)  # type: ignore[attr-defined]
-    macro.index = pd.to_datetime(macro.index)
-    # Normalising to midnight creates duplicate dates when macro_df has
-    # sub-daily frequency.  Only normalise if the index is already daily
-    # (all times are midnight) to avoid the duplicate-label reindex error.
-    if len(macro.index) > 0 and (macro.index.time == macro.index[0].time()).all():
-        macro.index = macro.index.normalize()
-    # Drop any remaining duplicates before reindexing
-    if macro.index.duplicated().any():
-        macro = macro[~macro.index.duplicated(keep="last")]
-
-    # Strip tz from d.index for the reindex, then restore both afterwards
-    # so that arithmetic between d-derived series and macro-derived series
-    # never hits "Cannot join tz-naive with tz-aware DatetimeIndex".
-    d_tz = d.index.tz  # type: ignore[attr-defined]
-    if d_tz is not None:
-        d.index = d.index.tz_localize(None)  # type: ignore[attr-defined]
-    macro = macro.reindex(d.index, method="ffill").fillna(0.0)
-    if d_tz is not None:
-        d.index = d.index.tz_localize(d_tz)  # type: ignore[attr-defined]
-        macro.index = macro.index.tz_localize(d_tz)  # type: ignore[attr-defined]
+    macro = _point_in_time_macro(macro_df, d.index)
 
     gold_ret = d["close"].pct_change(fill_method=None).fillna(0.0)
 
     # Gold-DXY divergence: both rising = exceptional demand (bullish)
-    if "dxy" in macro.columns:
-        dxy_ret = macro["dxy"].pct_change(fill_method=None).fillna(0.0)
+    if _present(macro, "dxy"):
+        dxy_ret = macro["dxy"].pct_change(fill_method=None)
         d["im_gold_dxy_div"] = (gold_ret * dxy_ret).rolling(5).mean()
-        d["im_gold_strong_demand"] = ((gold_ret > 0) & (dxy_ret > 0)).astype(float)
+        d["im_gold_strong_demand"] = _flag((gold_ret > 0) & (dxy_ret > 0), dxy_ret)
     else:
         d["im_gold_dxy_div"] = d["im_gold_strong_demand"] = 0.0
 
     # Gold-SPX divergence: gold up + SPX down = risk-off (bullish for gold)
-    if "spx" in macro.columns:
-        spx_ret = macro["spx"].pct_change(fill_method=None).fillna(0.0)
-        d["im_gold_spx_div"] = (gold_ret * (-spx_ret)).rolling(5).mean()
+    if _present(macro, "spx"):
+        spx_ret = macro["spx"].pct_change(fill_method=None)
+        d["im_gold_spx_div"] = (gold_ret * (-spx_ret)).rolling(5).mean()  # healer: ignore — NaN by design
     else:
         d["im_gold_spx_div"] = 0.0
 
     # Gold-oil divergence: gold up + oil down = deflation fear (mixed signal)
-    if "oil" in macro.columns:
-        oil_ret = macro["oil"].pct_change(fill_method=None).fillna(0.0)
-        d["im_gold_oil_div"] = (gold_ret * oil_ret).rolling(5).mean()
+    if _present(macro, "oil"):
+        oil_ret = macro["oil"].pct_change(fill_method=None)
+        d["im_gold_oil_div"] = (gold_ret * oil_ret).rolling(5).mean()  # healer: ignore — NaN by design
     else:
         d["im_gold_oil_div"] = 0.0
 
     # Forced liquidation: gold down + VIX up (risk-off but gold sold for margin)
-    if "vix" in macro.columns:
-        vix_ret = macro["vix"].pct_change(fill_method=None).fillna(0.0)
-        d["im_forced_liquidation"] = ((gold_ret < -0.005) & (vix_ret > 0.05)).astype(
-            float,
-        )
+    if _present(macro, "vix"):
+        vix_ret = macro["vix"].pct_change(fill_method=None)
+        d["im_forced_liquidation"] = _flag((gold_ret < -0.005) & (vix_ret > 0.05), vix_ret)
     else:
         d["im_forced_liquidation"] = 0.0
 
@@ -477,65 +479,42 @@ def add_cot_proxy_features(
 
     # ── Cross-asset proxies (require macro_df) ────────────────────────────────
     if macro_df is not None and not macro_df.empty:
-        macro = macro_df.copy()
-        # Normalise both indices to tz-naive UTC (same fix as add_intermarket_features)
-        if macro.index.tz is not None:  # type: ignore[attr-defined]
-            macro.index = macro.index.tz_convert("UTC").tz_localize(None)  # type: ignore[attr-defined]
-        macro.index = pd.to_datetime(macro.index)
-        # Only normalise to midnight when the index is already daily-frequency
-        # (all times identical) — normalising sub-daily data creates duplicates.
-        if len(macro.index) > 0 and (macro.index.time == macro.index[0].time()).all():
-            macro.index = macro.index.normalize()
-        if macro.index.duplicated().any():
-            macro = macro[~macro.index.duplicated(keep="last")]
-
-        # Strip tz from d.index for the reindex, then restore both so that
-        # arithmetic between d-derived and macro-derived series stays tz-consistent.
-        d_tz = d.index.tz  # type: ignore[attr-defined]
-        if d_tz is not None:
-            d.index = d.index.tz_localize(None)  # type: ignore[attr-defined]
-        macro = macro.reindex(d.index, method="ffill").fillna(0.0)
-        if d_tz is not None:
-            d.index = d.index.tz_localize(d_tz)  # type: ignore[attr-defined]
-            macro.index = macro.index.tz_localize(d_tz)  # type: ignore[attr-defined]
+        macro = _point_in_time_macro(macro_df, d.index)
 
         gold_ret = d["close"].pct_change(fill_method=None).fillna(0.0)
 
         # GLD vs futures divergence (institutional demand proxy)
         # When GLD ETF (spot demand) outperforms futures, it signals
         # physical/institutional buying rather than speculative positioning.
-        if "gold_etf" in macro.columns and macro["gold_etf"].abs().sum() > 0:
-            gld_ret = macro["gold_etf"].pct_change(fill_method=None).fillna(0.0)
-            d["cot_large_spec_proxy"] = (gold_ret - gld_ret).rolling(5).mean().fillna(0.0)
+        if _present(macro, "gold_etf"):
+            gld_ret = macro["gold_etf"].pct_change(fill_method=None)
+            d["cot_large_spec_proxy"] = (gold_ret - gld_ret).rolling(5).mean()  # healer: ignore — NaN by design
         else:
             d["cot_large_spec_proxy"] = 0.0
 
         # Central bank buying proxy: gold up + DXY up + yields up
         # This is the signature of demand that defies macro headwinds —
         # the dominant driver of the 2022-2026 bull market.
-        has_dxy = "dxy" in macro.columns and macro["dxy"].abs().sum() > 0
-        has_yield = "yield_10y" in macro.columns and macro["yield_10y"].abs().sum() > 0
-        if has_dxy and has_yield:
-            dxy_ret = macro["dxy"].pct_change(fill_method=None).fillna(0.0)
-            yield_chg = macro["yield_10y"].diff().fillna(0.0)
+        if _present(macro, "dxy") and _present(macro, "yield_10y"):
+            dxy_ret = macro["dxy"].pct_change(fill_method=None)
+            yield_chg = macro["yield_10y"].diff()
             # All three rising simultaneously = central bank / geopolitical demand
-            d["cot_cb_buying_proxy"] = ((gold_ret > 0.002) & (dxy_ret > 0) & (yield_chg > 0)).astype(float)
+            d["cot_cb_buying_proxy"] = _flag((gold_ret > 0.002) & (dxy_ret > 0) & (yield_chg > 0), dxy_ret, yield_chg)
             # Rolling 20-bar frequency of this pattern (persistence measure)
-            d["cot_cb_buying_freq20"] = d["cot_cb_buying_proxy"].rolling(20).mean().fillna(0.0)
+            d["cot_cb_buying_freq20"] = d["cot_cb_buying_proxy"].rolling(20).mean()  # healer: ignore — NaN by design
         else:
             d["cot_cb_buying_proxy"] = 0.0
             d["cot_cb_buying_freq20"] = 0.0
 
         # Geopolitical premium: VIX spike + gold outperforming SPX
-        has_vix = "vix" in macro.columns and macro["vix"].abs().sum() > 0
-        has_spx = "spx" in macro.columns and macro["spx"].abs().sum() > 0
-        if has_vix and has_spx:
-            vix_spike = (macro["vix"] > 25).astype(float)
-            spx_ret = macro["spx"].pct_change(fill_method=None).fillna(0.0)
+        if _present(macro, "vix") and _present(macro, "spx"):
+            vix = macro["vix"]
+            vix_spike = _flag(vix > 25, vix)
+            spx_ret = macro["spx"].pct_change(fill_method=None)
             gold_vs_spx = gold_ret - spx_ret
-            d["cot_geopolitical"] = (vix_spike * (gold_vs_spx > 0).astype(float)).fillna(0.0)
+            d["cot_geopolitical"] = vix_spike * _flag(gold_vs_spx > 0, gold_vs_spx)
             # 20-bar rolling geopolitical premium score
-            d["cot_geo_score20"] = d["cot_geopolitical"].rolling(20).mean().fillna(0.0)
+            d["cot_geo_score20"] = d["cot_geopolitical"].rolling(20).mean()  # healer: ignore — NaN by design
         else:
             d["cot_geopolitical"] = 0.0
             d["cot_geo_score20"] = 0.0

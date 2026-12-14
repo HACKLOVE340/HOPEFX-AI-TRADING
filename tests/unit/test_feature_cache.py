@@ -125,13 +125,17 @@ class TestInMemoryCache:
         cache = _make_cache()
         assert cache.backend == "memory"
 
-    def test_nan_and_inf_are_serialised_as_zero(self):
+    def test_nan_and_inf_are_serialised_as_nan(self):
+        """Rewritten 2026-12-12: this pinned 0.0, which let a cache hit score a
+        fabricated zero that the first (uncached) call had refused."""
         cache = _make_cache()
         df = pd.DataFrame({"a": [np.inf], "b": [-np.inf], "c": [np.nan], "d": [1.5]})
         cache.set("XAUUSD", "nan-ts", df)
         result = cache.get("XAUUSD", "nan-ts")
         assert result is not None
-        assert result.iloc[0]["a"] == pytest.approx(0.0)
+        assert np.isnan(result.iloc[0]["a"])
+        assert np.isnan(result.iloc[0]["b"])
+        assert np.isnan(result.iloc[0]["c"])
         assert result.iloc[0]["d"] == pytest.approx(1.5)
 
 

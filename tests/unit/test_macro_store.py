@@ -126,18 +126,28 @@ class TestLoadCsv:
 
 class TestAlignToHourly:
     def test_forward_fill_propagates_daily_to_hourly(self):
-        store = _make_store()
-        # Monday value should fill all Monday+Tuesday hourly bars
-        store.update("dxy", "2026-01-05", 102.34)  # Monday
-        store.update("dxy", "2026-01-06", 103.00)  # Tuesday
+        """Each value fills the hourly bars from the moment it was public.
 
-        ohlcv = _make_ohlcv("2026-01-05 00:00", periods=48)  # Mon + Tue
+        Store ``dxy`` may be FRED DTWEXBGS (weekly H.10), so a value dated D is
+        public from D+8 days (ml.macro_alignment.STORE_PUBLICATION). This test
+        asserted Monday's value on Monday's own bars until 2026-12-12 — the
+        same-day leak.
+        """
+        store = _make_store()
+        store.update("dxy", "2026-01-05", 102.34)  # Monday -> public 2026-01-13
+        store.update("dxy", "2026-01-06", 103.00)  # Tuesday -> public 2026-01-14
+
+        ohlcv = _make_ohlcv("2026-01-05 00:00", periods=24 * 10)
         result = store.align_to_hourly(ohlcv)
 
         assert "dxy" in result.columns
-        # All Monday bars should have Monday's value
-        monday_bars = result[result.index.date == pd.Timestamp("2026-01-05").date()]
-        assert np.allclose(monday_bars["dxy"].values, 102.34)
+        by_day = {
+            d: result[result.index.date == pd.Timestamp(d).date()]["dxy"]
+            for d in ("2026-01-05", "2026-01-13", "2026-01-14")
+        }
+        assert by_day["2026-01-05"].isna().all(), "Monday's value was used on Monday"
+        assert np.allclose(by_day["2026-01-13"].values, 102.34)
+        assert np.allclose(by_day["2026-01-14"].values, 103.00)
 
     def test_missing_series_is_nan_not_zero(self):
         """A series that is not loaded is unknown, and 0.0 is not unknown.
@@ -185,17 +195,23 @@ class TestAlignToHourly:
         result = store.align_to_hourly(ohlcv)
         assert len(result) == len(ohlcv)
 
-    def test_leading_bars_before_first_observation_filled_with_zero(self):
+    def test_leading_bars_before_first_observation_are_missing_not_zero(self):
+        """Bars before the first public value are NaN.
+
+        They were 0.0 until 2026-12-12: a dollar index of zero is a reading,
+        not an absence, and the bar where the zeros stop is a date a model can
+        learn. NaN reaches InferenceEngine._features_are_unusable (abstain) and
+        build_advanced_features' dropna (row not trained on).
+        """
         store = _make_store()
-        # Data starts Jan 6, but OHLCV starts Jan 5
         store.update("dxy", "2026-01-06", 102.34)
 
         ohlcv = _make_ohlcv("2026-01-05 00:00", periods=48)
         result = store.align_to_hourly(ohlcv)
 
-        # Jan 5 bars have no prior observation → filled with 0
         jan5_bars = result[result.index.date == pd.Timestamp("2026-01-05").date()]
-        assert (jan5_bars["dxy"] == 0.0).all()
+        assert jan5_bars["dxy"].isna().all()
+        assert not (result["dxy"] == 0.0).any()
 
 
 # ── snapshot() ───────────────────────────────────────────────────────────────

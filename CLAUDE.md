@@ -2105,3 +2105,118 @@ when it carries an `is_synthetic` that is not a real boolean (fail closed), or w
 * Evidence: `tests/unit/test_rows_are_tagged_real_or_synthetic.py` (13; 7 failed on the old writers, the other 6
   test the new rule itself). Not covered: `data_layer/cache/redis_store.py`, the replay engine and the
   standalone `local_price_feed.py` were not changed; other bar CSV exporters were not audited.
+
+
+## Macro data reaches a bar only once it was public — 2026-12-12
+
+Every macro join was `reindex(bars, method="ffill").fillna(0.0)` on the observation date (MASTER_OUTSTANDING §A31
+item 23). That used a daily close on bars stamped before it printed (an hourly bar at 01:00 read that day's close),
+used January CPI (FRED dates it 2024-01-01) from 1 January instead of its mid-February release, used a quarterly
+WGC figure from the first day of its quarter, and turned bars before a series' first print into 0.0 readings.
+
+* **One join.** `ml/macro_alignment.py::align_as_of` is now used by `ml/macro_features.py`,
+  `ml/advanced_features.py::add_intermarket_features` and `add_cot_proxy_features`, `MacroStore.align_to_hourly`
+  and `examples/generate_proof_artifacts.py`. Each series has a `Publication` rule: Yahoo daily closes from 00:00
+  UTC the next day; FRED daily (H.15, VIXCLS) from the start of the second business day; DTWEXBGS 8 days; CPI one
+  month and 20 days after its stamp; PCE and M2 two months; FEDFUNDS one month and 3 days; COT 4 days; WGC quarterly
+  3 months and 45 days; WGC monthly one month and 15 days. A store name filled from two sources takes the slower
+  source's rule (store `dxy` waits 8 days even when it came from the Yahoo CSV). A series with no rule is NaN (fail
+  closed). US holidays and unusually late releases are not modelled. The bar timestamp is taken as the decision
+  time, which is conservative for bars stamped at their open.
+* **Missing stays missing.** Bars with no public value, and features derived from them (returns, z-scores, flags,
+  composite scores), are NaN. A series absent altogether still gives a constant 0.0 column so the schema is fixed;
+  a constant carries no information. `build_advanced_features` and `FeatureEngineer.create_features` already drop
+  rows with a missing feature, so macro training sets now start where macro history starts instead of training on
+  zeros. Inference already abstains on any NaN feature. The store's staleness cap is now measured from the moment
+  the newest value became public.
+* **Already-aligned frames are not delayed twice:** `align_as_of` marks its output (`attrs[AS_OF_MARKER]`).
+* Evidence: `tests/unit/test_macro_features_are_point_in_time.py`, 14 tests; 13 failed on the pre-fix tree (the
+  14th, no double delay, is a control). Seven tests that pinned the old same-day fill or 0.0 pre-history were
+  rewritten to the new contract, each saying why (`test_macro_store.py`, `test_stale_macro_does_not_reach_the_model.py`,
+  `test_ml_macro_features.py`, `tests/e2e/test_e2e_wiring.py`, `tests/system/test_smoke_critical.py`). Five
+  intended NaN rolling means in `ml/advanced_features.py` carry `# healer: ignore — NaN by design` for the analyzer.
+* **Not done:** no model was retrained, re-scored or promoted; no committed artifact uses macro features
+  (`macro_features: false` in the registry), but any future macro model must be trained after this change. The
+  2026-12-06 research studies built their own lagged macro inputs and were not re-run. Still zero-filled elsewhere:
+  ~~`ml/live_inference.py` about line 197 imputes a feature row with 0.0; the `dl_macro_*` columns in
+  `ml/features_extended.py` broadcast the current snapshot to every row~~ (fixed the same day, next
+  section); `data_layer/feeds/macro/cftc_cot.py`
+  injects neutral 0.0 COT series when CFTC is unreachable; the derived zero-fills in
+  `examples/generate_proof_artifacts.py` remain (its join is fixed). The ML test files that need scikit-learn,
+  scipy, joblib or aiohttp could not run here (not installed); 51 such failures are identical before and after.
+
+
+## Vol-targeted trend study: no development evidence — 2026-12-12
+
+`scripts/research/trend_vol_2026_12_12/` (owner asked "set up the study"). `PREREG.md` was committed
+(`67bef06a`) before any code: 10 fixed-rule trials, 12-month trend (30-day on H4) sized to 10% volatility,
+with and without skipping the top fifth of volatility, on XAUUSD D1, BTC/ETH D1 and H4 from the committed
+series, tested against a vol-targeted long baseline after the measured 4.106 bp per side, Holm across the 10,
+DSR on the Gate M ledger (N now 78). One run, development data before 2024-07-10, the sealed window unread.
+**No trial passes.** Gold trend lost money (Sharpe -0.19 vs 0.76 for holding at the same risk; 3.1 scored
+years); the volatility filter never helped; the one lead is 30-day trend on 4-hour crypto bars (Sharpe 1.39
+BTC, 1.28 ETH vs 1.14 and 0.71; raw p 0.33 and 0.16; DSR 0.76 and 0.64), which needs its own
+pre-registration and, for a sealed test, Gate C. Nothing registered, promoted or wired.
+`pytest --noconftest tests/unit/test_trend_vol_study_rules.py`.
+
+
+## Data-layer features fill one row, and nothing live is zero-filled — 2026-12-12
+
+`ml/features_extended.py::add_data_layer_features` copied one orchestrator snapshot onto every row, so
+old bars carried today's spread, VIX and news (MASTER_OUTSTANDING A13). It now fills only the row the
+snapshot describes: the newest row live, or the last row at or before `as_of` (`_snapshot_row`). Every
+other row is NaN, and with `as_of` the live-only groups (microstructure, tick quality, FRED macro,
+`_LIVE_ONLY_DL_COLUMNS`) are NaN on every row, because the orchestrator cannot read them as of a past
+moment. A non-finite reading stays NaN instead of 0.0. `ml/live_inference.py`: the feature cache stored
+NaN and inf as 0.0, so the first call refused an unmeasured feature and every cache hit scored a zero;
+it now stores NaN, and the MTF append (`_mtf_for_rows`) no longer zero-fills. Live effect: a NaN reading
+now makes the scorer refuse instead of score 0. Training already opted out of these groups (A13).
+Evidence: `tests/unit/test_live_features_are_not_zero_filled_or_broadcast.py` (5 of 5 failed on the
+pre-fix tree); six tests that pinned the broadcast and the 0.0 scrub were rewritten
+(`test_ml_features_extended_data_layer.py`, `test_feature_cache.py`), each saying why. Over the 43 test
+files that touch these modules the failure set is identical before and after (121, all missing
+scikit-learn/aiohttp/joblib here). The two items left open here were closed the next day (next section).
+
+
+## Unmeasured inputs are refused or left missing, not zero-filled — 2026-12-13
+
+Owner asked "fix those three" (the items left open by the section above).
+
+* **Predictor.** `ml/advanced_predictor.py::predict` filled NaN with 0.0 on the scored row, the variance
+  window and the MTF columns, then scored. It now refuses with `abstain_reason` `unmeasured_features:<n>`
+  when any feature on the scored row is NaN or infinite (`_unmeasured_columns`). `_align_features` gives a
+  missing column the scaler's training mean when one was recorded, and NaN (refused) otherwise; it was 0.0.
+  The online adapter (`update`) no longer learns from such a row, and the hybrid ensemble's XGB leg returns
+  `None` for one. The variance check skips missing cells on older rows.
+* **Inference engine.** `ml/inference_engine.py::_build_features` zero-filled its MTF columns. Its `X` is a
+  validation frame only (the predictor rebuilds its own features), so optional columns (`dl_*`, MTF) that
+  nothing measured for the newest bar are now dropped from it; Gate 1 still refuses a NaN in any column built
+  from the bars.
+* **Placeholders.** `ml/features_extended.py::add_data_layer_features` gave every absent key a placeholder
+  (spread 0.0, buy pressure 0.5, 48 h to the next event, tick confidence 1.0, VIX 0.0). An absent key, a value
+  derived from one (yield curve, pressure divergence, tick count), the bullish share of zero articles, and
+  order-book depth when `OrderBookFeed` has no snapshot are now NaN. The microstructure engine marks its
+  fewer-than-10-ticks placeholder state with a new key `micro_measured` = 0.0 (1.0 otherwise); the builder
+  then leaves the micro group NaN. Other readers of the engine keep the neutral values they always had.
+  `data_layer/orchestrator.py::get_ml_features` leaves out `tick_confidence`, `tick_spread_pct` and
+  `bid_ask_spread` when there is no tick (they were 0.0).
+* **COT.** `data_layer/feeds/macro/cftc_cot.py` injected five years of zero positioning, dated up to today,
+  when CFTC and the local cache were both unavailable. It now injects nothing (`_neutral_series` removed).
+  A report field that is absent gives no series, a week with a missing count or zero open interest is left
+  out, and the year frames are no longer `ffill().fillna(0.0)`ed together.
+
+Live effect: an unmeasured feature the model uses now makes `AdvancedPredictor` abstain instead of scoring 0.
+Any model that asks for `ret_1` is refused by `AdvancedPredictor`, which does not build it (only
+`ml/live_inference.py` does). No model was retrained or promoted.
+
+Evidence: `tests/unit/test_unmeasured_inputs_are_refused_not_zeroed.py` (16 tests; 14 failed on the pre-fix
+tree, 2 are controls). Five tests that pinned the old behaviour were rewritten, each saying why
+(`test_fixes.py`, `test_hybrid_ensemble_predictor_legs.py`, `test_ml_advanced_predictor.py`,
+`test_ml_features_extended_data_layer.py`, `test_prediction_components_use_right_inputs.py`). Over the 118 test
+files that touch these modules the failure set is the same before and after (532 entries, all from scikit-learn,
+aiohttp, fastapi and joblib missing here), except the renamed COT test, which fails here for the same missing
+aiohttp. **Not done:** the macro calendar still reports 48 h when it has no event (it cannot tell an empty
+calendar from a quiet one); the sentiment engine's no-article state, `OrderBookFeed.get_ml_features` and
+`MicrostructureEngine._zero_features` still return neutral values to their other readers (risk, API);
+`_align_features` still imputes a training mean for a missing column; the `cot_oi_momentum_*` proxies in
+`ml/advanced_features.py` still `fillna(0.0)`.
