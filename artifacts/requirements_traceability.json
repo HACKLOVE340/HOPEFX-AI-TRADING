@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "43c87181",
+  "head": "5b7a414b",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -23064,7 +23064,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 3069,
+      "assertions_in_citing_files": 3057,
       "cited_via": "path",
       "key": "route:POST /test",
       "kind": "route",
@@ -23073,7 +23073,7 @@
       "real_boundary": true,
       "source": "api/notifications.py:338",
       "status": "COVERED",
-      "test_count": 568,
+      "test_count": 567,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -24013,7 +24013,7 @@
       "real_boundary": false,
       "source": "api/support.py:325",
       "status": "COVERED",
-      "test_count": 210,
+      "test_count": 209,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/integration/test_api_routing.py",
