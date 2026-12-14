@@ -309,6 +309,8 @@ const AuditLog: React.FC = () => {
           loading={loading}
           pageSize={PAGE_SIZE}
           emptyMessage="No events match your filters"
+          exportFilename="audit-log-page"
+          columnChooser
         />
       )}
 

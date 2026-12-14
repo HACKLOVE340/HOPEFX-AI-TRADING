@@ -212,8 +212,11 @@ this one group and nowhere else. Plan-locked rows stay visible and route to
   per-column filter, a column chooser (choice kept per user, section S), CSV
   export of the rows on screen, a totals row for money columns, and either
   pagination at 50 rows or virtualisation above 500. A row opens the detail
-  drawer, never a modal. [SPECIFIED: chooser, totals and drawer are missing from
-  DataTable.]
+  drawer, never a modal. [IMPLEMENTED 2026-12-14, opt-in: `Column.total` draws a
+  totals row over every row, `exportFilename` adds a CSV export, `columnChooser`
+  adds a column chooser (not yet remembered per user);
+  `src/test/datatable_totals_export_and_columns.test.tsx`. Adopted on `/audit`
+  and `/sub-accounts`. SPECIFIED: the row drawer.]
 - **D2. Drawer, modal or inline.** A drawer shows a record and keeps the
   blotter visible. A modal is only for a decision that blocks: a confirmation,
   or an unrecoverable choice. Inline expansion is for at most three extra

@@ -19,7 +19,8 @@ standard), **disconnected** (built, not reachable or not wired to its route),
 | 2 | Environment banner (§C): live mode labelled loudly, from `GET /api/health/live` | missing | done | same |
 | 3 | Order ticket sends `Idempotency-Key`, reused while an outcome is unknown (§A31 item 7, frontend half) | missing: no frontend order path sent the header | done for the order form, the chart bot and voice trading | `src/test/order_ticket_sends_one_idempotency_key.test.tsx` |
 | 4 | `/wallet` names the balance's source, shows a disagreeing ledger beside it, and shows an unmeasured balance as "Unavailable" (Appendix B; BALANCE-SOURCE-SPLIT) | partial: `balance ?? 0` drew a failed lookup as $0.00 and always said "broker" | done | `src/test/wallet_balance_names_its_source.test.tsx` |
-| 5 | CORS allows `Idempotency-Key` so a cross-origin frontend can send it | missing | done | — (one header in `core/middleware.py`) |
+| 5 | `DataTable` totals row, CSV export and column chooser (§D1), opt-in; used on `/audit` and `/sub-accounts` | missing | done (row drawer still open) | `src/test/datatable_totals_export_and_columns.test.tsx` |
+| 6 | CORS allows `Idempotency-Key` so a cross-origin frontend can send it | missing | done | — (one header in `core/middleware.py`) |
 
 ## Still open
 
@@ -30,7 +31,7 @@ standard), **disconnected** (built, not reachable or not wired to its route),
 | Global account and instrument context (§C) | missing | |
 | Page header refresh, export and last-updated (§C) | partial | title and job sentence exist |
 | Per-page error boundary; reset without a full reload (§S1 L4) | missing | one app-wide boundary in `App.tsx` reloads the window |
-| `DataTable` column chooser, totals row, row drawer (§D1) | missing | sort and filter exist |
+| `DataTable` row drawer; remembering the column choice per user (§D1) | missing | totals, export and chooser are built |
 | No self-triggered reload on an idle Tier 1 page (§H) | missing check | Playwright run owed |
 
 ### Money and risk (batches 1 to 4)
