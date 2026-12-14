@@ -114,8 +114,9 @@ def load(series: Series) -> tuple[pd.Series, dict]:
 def build(series: Series, close: pd.Series) -> pd.DataFrame:
     ret = close.pct_change()
     days = series.bars_per_day
-    var = (ret**2).ewm(com=60 * days, min_periods=60 * days).mean()  # healer: ignore -- warm-up NaN until min_periods, by design
-    sigma = np.sqrt(var * series.bars_per_year)  # healer: ignore -- warm-up NaN until min_periods, by design
+    # NaN until min_periods is filled is the intended warm-up (code analyzer: healer: ignore).
+    var = (ret**2).ewm(com=60 * days, min_periods=60 * days).mean()  # healer: ignore
+    sigma = np.sqrt(var * series.bars_per_year)  # healer: ignore
     signal = np.sign(close / close.shift(series.lookback) - 1.0)
     size = np.minimum(TARGET_VOL / sigma, MAX_LEVERAGE)
     window = 3 * series.bars_per_year
@@ -143,7 +144,7 @@ def bar_pnl(frame: pd.DataFrame, col: str, cost: float) -> pd.Series:
 
 
 def daily(pnl: pd.Series) -> pd.Series:
-    return pnl.groupby(pnl.index.floor("D")).sum()  # healer: ignore -- pandas sum skips NaN
+    return pnl.groupby(pnl.index.floor("D")).sum()  # healer: ignore
 
 
 def sharpe(x: np.ndarray, per_year: int) -> float:
@@ -255,7 +256,9 @@ def run() -> None:
                     else float("nan"),
                     "hit_rate": float(np.mean(np.array(tr) > 0)) if tr else float("nan"),
                     "expectancy_stress": float(np.mean(tr_stress)) if tr_stress else None,
-                    "turnover_per_year": float((frame[trial].diff().abs().sum()) / (len(frame) / s.bars_per_year)),  # healer: ignore -- pandas sum skips NaN
+                    "turnover_per_year": float(
+                        (frame[trial].diff().abs().sum()) / (len(frame) / s.bars_per_year)
+                    ),  # healer: ignore
                     "time_in_market": float((frame[trial] != 0).mean()),
                     "p_vs_B2": block_bootstrap_p(x, base["B2"], s.days_per_year, rng),
                     "_daily_sharpe": float(m.mean / m.std),
