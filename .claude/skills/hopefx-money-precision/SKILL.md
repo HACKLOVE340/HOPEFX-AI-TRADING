@@ -23,7 +23,7 @@ a decision, and it belongs at a named, tested edge — not inline in an f-string
 | Live position state | **`float`** | `execution/position_tracker.py` (35 importers) |
 | ~~`portfolio/pms.py`~~ | `Decimal` but **UNREACHABLE** | no caller anywhere — see below |
 | Sizing / routing | `Decimal` | `risk/position_sizing.py`, `brokers/smart_router.py` |
-| Risk engine | **`float`** | `risk/manager.py` |
+| Risk engine | **`float`** | `risk/manager.py` (except `_apply_portfolio_vol_target`, which converts to `Decimal` for `risk/vol_target.py`, ADR 0072) |
 | Invariant predicates | **`float`** | `invariants/constitution.py` |
 | FIX order wire | **`float`** | `execution/fix_adapter.py` (`FIXOrder.quantity`, `.price`) |
 | Most broker adapters | **`float`** | `brokers/` |

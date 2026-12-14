@@ -236,7 +236,36 @@ def check_money_precision(c: Checks) -> None:
     )
 
     risk_manager = c.source("risk/manager.py")
-    c.check(skill, "risk/manager.py is still float-based", bool(risk_manager) and "Decimal(" not in risk_manager)
+    c.check(
+        skill,
+        "risk/manager.py is still float-based outside the portfolio vol-target cap",
+        bool(risk_manager) and risk_manager_is_float_based(risk_manager),
+        "the skill's precision table says the risk engine is float; update it if that changed",
+    )
+
+
+#: The one method in risk/manager.py that works in Decimal: the ADR 0072 portfolio vol-target cap,
+#: which hands its quantity to risk/vol_target.py (Decimal) and back. The skill table says so.
+_RISK_MANAGER_DECIMAL_BOUNDARY = "_apply_portfolio_vol_target"
+
+
+def risk_manager_is_float_based(source: str) -> bool:
+    """True when ``Decimal(`` appears in risk/manager.py only inside the vol-target boundary method.
+
+    Unparseable source is not float-based: the claim cannot be checked, so it is not confirmed.
+    """
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    lines = source.splitlines()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == _RISK_MANAGER_DECIMAL_BOUNDARY:
+            for i in range(node.lineno - 1, node.end_lineno or node.lineno):
+                lines[i] = ""
+    return "Decimal(" not in "\n".join(lines)
 
 
 # ── hopefx-fix-bridge ────────────────────────────────────────────────────────

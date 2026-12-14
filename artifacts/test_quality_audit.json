@@ -1,5 +1,5 @@
 {
- "audited_files": 2281,
+ "audited_files": 2282,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -11752,5 +11752,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38380
+ "test_functions": 38384
 }
