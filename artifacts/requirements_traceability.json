@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "43c87181",
+  "head": "7e75791a",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8416,7 +8416,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49271,
+      "assertions_in_citing_files": 49282,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8425,7 +8425,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1966,
+      "test_count": 1967,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -11826,7 +11826,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1699,
+      "assertions_in_citing_files": 1702,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -11835,7 +11835,7 @@
       "real_boundary": true,
       "source": "api/advanced_orders.py:338",
       "status": "COVERED",
-      "test_count": 68,
+      "test_count": 69,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -12343,7 +12343,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 864,
+      "assertions_in_citing_files": 867,
       "cited_via": "path",
       "key": "route:GET /live",
       "kind": "route",
@@ -14164,7 +14164,7 @@
       "real_boundary": true,
       "source": "api/health.py:960",
       "status": "COVERED",
-      "test_count": 39,
+      "test_count": 40,
       "test_files": [
         "tests/unit/test_ai_core_defensive_intelligence.py",
         "tests/unit/test_ai_core_governed_action_paths.py",
@@ -16999,9 +16999,10 @@
       "real_boundary": false,
       "source": "api/macro.py:376",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 5,
       "test_files": [
         "tests/system/test_docker_smoke.py",
+        "tests/unit/test_data_caches_on_read_only_root.py",
         "tests/unit/test_internal_telemetry_requires_auth.py",
         "tests/unit/test_wgc_feed_on_read_only_root.py",
         "tests/unit/test_wgc_macro_feed.py"
@@ -17830,7 +17831,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49271,
+      "assertions_in_citing_files": 49282,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17839,7 +17840,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1967,
+      "test_count": 1968,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -19144,7 +19145,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 669,
+      "assertions_in_citing_files": 672,
       "cited_via": "path",
       "key": "route:POST /deploy",
       "kind": "route",
