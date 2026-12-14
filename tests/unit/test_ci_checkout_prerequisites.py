@@ -16,7 +16,7 @@ pytestmark = pytest.mark.unit
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 
 
-@pytest.mark.parametrize("workflow", ["ci.yml", "tests.yml"])
+@pytest.mark.parametrize("workflow", ["ci.yml"])  # tests.yml no longer runs the suite (2026-12-14)
 def test_full_suite_has_commit_history_and_ripgrep(workflow: str) -> None:
     source = (WORKFLOWS / workflow).read_text(encoding="utf-8")
     # The checkout and package installation precede the full-suite invocation.

@@ -4,8 +4,13 @@
 """
 tests/unit/test_ci_workflow_parity.py
 =====================================
-`ci.yml` and `tests.yml` run the same suite against the same coverage gate.
-They must run it in the same environment, or the gate means two things.
+Since 2026-12-14 the full suite runs once, in `ci.yml` (`tests.yml` keeps
+only its gate jobs). The history below is why the remaining checks exist: they
+pin that the one copy runs in the environment its gate assumes.
+
+Before that, `ci.yml` and `tests.yml` both ran the suite against the same
+coverage gate, and had to run it in the same environment, or the gate meant two
+things.
 
 They are not redundant — `tests.yml` runs on pull requests to `develop` as
 well as `main`, which `ci.yml` does not cover. (Until 2026-12-13 it also fired
@@ -70,56 +75,69 @@ def _gate_threshold(filename: str) -> str:
     raise AssertionError(f"{filename}: no whole-suite coverage floor found")
 
 
-def test_both_workflows_provide_the_same_service_containers():
-    """A missing database is why the two disagreed by two percentage points."""
-    ci = _test_job("ci.yml")
-    tests = _test_job("tests.yml")
-
-    assert sorted(ci["services"]) == sorted(tests["services"]), (
-        f"service sets differ: ci.yml={sorted(ci['services'])} tests.yml={sorted(tests['services'])}"
-    )
-
-
-def test_both_workflows_run_the_suite_against_the_same_database():
-    ci_env = _coverage_step(_test_job("ci.yml"))["env"]
-    tests_env = _coverage_step(_test_job("tests.yml"))["env"]
-
-    assert "DATABASE_URL" in tests_env, "tests.yml runs the suite with no database configured"
-    assert ci_env["DATABASE_URL"] == tests_env["DATABASE_URL"], (
-        "the two workflows point at different databases, so their coverage cannot be compared"
-    )
+def _workflows_running_the_full_suite() -> list[str]:
+    """Every workflow with a job that runs the coverage-measured `pytest tests/` suite."""
+    found = []
+    for path in sorted(_WORKFLOWS.glob("*.yml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for job in (doc.get("jobs") or {}).values():
+            if any(
+                "pytest tests/" in str(step.get("run", "")) and "--cov" in str(step.get("run", ""))
+                for step in (job or {}).get("steps") or []
+            ):
+                found.append(path.name)
+                break
+    return found
 
 
-def test_both_workflows_gate_at_the_same_threshold():
-    """If the thresholds ever diverge, the parity above stops mattering."""
-    ci_gate = _gate_threshold("ci.yml")
-    tests_gate = _gate_threshold("tests.yml")
+def test_the_full_suite_runs_in_exactly_one_workflow():
+    """Since 2026-12-14 the suite runs once, in ci.yml.
 
-    assert ci_gate == tests_gate == "70", f"ci.yml gates at {ci_gate}%, tests.yml at {tests_gate}%"
-
-
-def test_both_workflows_use_the_same_coverage_config():
-    """Different configs would measure different file sets under one threshold."""
-    ci_run = _coverage_step(_test_job("ci.yml"))["run"]
-    tests_run = _coverage_step(_test_job("tests.yml"))["run"]
-
-    assert "--cov-config=.coveragerc" in ci_run
-    assert "--cov-config=.coveragerc" in tests_run
+    ci.yml and tests.yml both ran the full 16-shard suite on the same pull
+    requests and main pushes, with the same command and gate, so every change
+    queued the shards twice behind a queue of about six concurrent jobs. The
+    parity tests that used to stand here existed to keep the two copies
+    measuring the same thing; with one copy there is nothing to keep in step,
+    and a second copy coming back is what this test refuses.
+    """
+    assert _workflows_running_the_full_suite() == ["ci.yml"]
+    jobs = yaml.safe_load((_WORKFLOWS / "tests.yml").read_text(encoding="utf-8"))["jobs"]
+    assert not {"test", "coverage", "coverage-gate"} & set(jobs), sorted(jobs)
 
 
-def test_both_workflows_select_the_same_tests():
+def test_the_suite_runs_with_its_services():
+    """A missing database once moved coverage by two points (71.53% vs 69.60%)."""
+    assert {"postgres", "redis"} <= set(_test_job("ci.yml")["services"])
+
+
+def test_the_suite_runs_against_a_database():
+    env = _coverage_step(_test_job("ci.yml"))["env"]
+    assert "DATABASE_URL" in env, "ci.yml runs the suite with no database configured"
+    assert env.get("HOPEFX_REQUIRE_POSTGRES") == "1", "a missing database must fail, not skip"
+
+
+def test_the_suite_gates_at_seventy_percent():
+    assert _gate_threshold("ci.yml") == "70"
+
+
+def test_the_suite_uses_the_coverage_config():
+    assert "--cov-config=.coveragerc" in _coverage_step(_test_job("ci.yml"))["run"]
+
+
+def test_the_suite_selects_the_fast_tests():
     """A different marker expression changes what is measured."""
-    ci_run = _coverage_step(_test_job("ci.yml"))["run"]
-    tests_run = _coverage_step(_test_job("tests.yml"))["run"]
+    assert "not slow and not e2e" in _coverage_step(_test_job("ci.yml"))["run"]
 
-    marker = "not slow and not e2e"
-    assert marker in ci_run
-    assert marker in tests_run
+
+def test_core_keeps_its_eighty_percent_floor():
+    """The one floor only tests.yml enforced moved to ci.yml with the suite."""
+    text = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert 'coverage report --rcfile=.coveragerc --include="core/*" --fail-under=80' in text
 
 
 def test_the_postgres_service_is_reachable_at_the_url_the_env_points_to():
     """Wiring check: a service on a different port would fail at connect time."""
-    job = _test_job("tests.yml")
+    job = _test_job("ci.yml")
     env = _coverage_step(job)["env"]
 
     assert "5432:5432" in job["services"]["postgres"]["ports"]
@@ -224,10 +242,10 @@ def _workflows_running_the_suite_against_postgres() -> list[str]:
 
 def test_the_suite_workflows_with_postgres_are_found():
     # Guards the guard: an empty list would make the parametrised checks below vacuous.
-    assert {"ci.yml", "tests.yml"} <= set(_workflows_running_the_suite_against_postgres())
+    assert "ci.yml" in _workflows_running_the_suite_against_postgres()
 
 
-@pytest.mark.parametrize("filename", ["ci.yml", "tests.yml"])
+@pytest.mark.parametrize("filename", ["ci.yml"])
 def test_postgres_client_comes_from_the_service_image_before_pytest(filename):
     doc = yaml.safe_load((_WORKFLOWS / filename).read_text(encoding="utf-8"))
     job = doc["jobs"]["test"]
