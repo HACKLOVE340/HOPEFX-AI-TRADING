@@ -109,4 +109,3 @@ intended production code path is not evidence".
 
 Anything not in this table and not in `MISSING_TEST_REGISTER.md` is either covered or not
 visible to an AST. The auditor looks for shapes, not for intent.
-

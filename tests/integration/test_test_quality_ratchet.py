@@ -268,6 +268,13 @@ def _stale_waivers(waivers: dict[str, dict[str, str]], repo: Path = REPO) -> lis
     return stale
 
 
+#: A full scan of ``tests/`` (about 2,300 files) takes ~26 s on a quiet 4-core host and passed
+#: 120 s once on a loaded hosted runner (3.12 shard 6, 2026-12-14), where pytest-timeout charges the
+#: module fixture's scan to the first test that uses it. The budget is for that whole-tree scan;
+#: no assertion changes.
+FULL_SCAN_TIMEOUT = 600
+
+
 @pytest.fixture(scope="module")
 def counts() -> dict[str, int]:
     findings = _apply_waivers(audit.scan(audit._test_paths(REPO / "tests")))
@@ -348,6 +355,7 @@ def test_every_exemption_control_holds_in_both_directions():
     assert wrong == [], f"an exemption forgives too much or too little: {wrong}"
 
 
+@pytest.mark.timeout(FULL_SCAN_TIMEOUT)
 def test_every_ceiling_is_held(counts: dict[str, int]):
     over = {k: (counts.get(k, 0), cap) for k, cap in CEILINGS.items() if counts.get(k, 0) > cap}
     assert not over, "weak-assertion ceilings exceeded: " + "; ".join(
@@ -605,6 +613,7 @@ def _owner_of(tree: ast.AST, line: int) -> bool:
     return False
 
 
+@pytest.mark.timeout(FULL_SCAN_TIMEOUT)
 def test_the_artifact_is_not_stale():
     """`docs/assurance/WEAK_TEST_REGISTER.md` cites this artifact; a stale one misleads loudly.
 
@@ -630,6 +639,7 @@ def test_the_artifact_is_not_stale():
     )
 
 
+@pytest.mark.timeout(FULL_SCAN_TIMEOUT)
 def test_the_auditor_runs_as_a_command():
     """The generator must work from the shell, not only in-process: that is how it gets refreshed."""
     proc = subprocess.run(

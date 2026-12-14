@@ -92,4 +92,3 @@ ABSENT → COVERED that way in one sitting, in
   `test_ml_advanced_feature_engineer.py` (30 failed, `.rolling` called on an ndarray). None of
   them touches the modules this programme repaired, and none was silenced: a register that only
   lists the green parts is a brochure.
-

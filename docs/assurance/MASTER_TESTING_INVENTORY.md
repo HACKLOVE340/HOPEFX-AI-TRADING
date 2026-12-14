@@ -541,4 +541,3 @@ and soak, disaster recovery, browser acceptance, SLOs, mutation and coverage gat
 | Ledger restart durability testing | PARTIAL | `tests/unit/test_affiliate_ledger_survives_a_restart.py,tests/unit/test_wallet_restored_after_restart.py` |  |
 | Full signal-to-ledger-to-dashboard testing | NOT RUN | — | the pipeline test in tests/e2e is assertion-light; see WEAK_TEST_REGISTER |
 | Safe no-trade and abstention testing | PARTIAL | `tests/unit` |  |
-

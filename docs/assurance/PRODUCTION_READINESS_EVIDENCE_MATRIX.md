@@ -74,4 +74,3 @@ stub cannot be mistaken for a dependency.
 
 - weak-test inventory at generation time: 1000 findings over 2280 modules
 - route-truthfulness findings still open: 0
-

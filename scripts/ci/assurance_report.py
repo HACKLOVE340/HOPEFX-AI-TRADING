@@ -1294,7 +1294,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.write:
         DOCS.mkdir(parents=True, exist_ok=True)
         for name, text in docs.items():
-            (DOCS / name).write_text(text)
+            # Exactly one trailing newline: the end-of-file-fixer hook rewrites anything else,
+            # so a regenerated register would otherwise fail pre-commit on every change.
+            (DOCS / name).write_text(text.rstrip("\n") + "\n")
             print(f"wrote docs/assurance/{name} ({len(text.splitlines())} lines)")
     return 0
 

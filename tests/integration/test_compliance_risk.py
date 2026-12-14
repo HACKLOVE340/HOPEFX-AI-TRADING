@@ -199,9 +199,7 @@ class TestRoleEnforcement:
         # Every route here takes `Depends(require_role("admin"))`; FastAPI solves
         # dependencies before it validates the body, so the empty POST body can
         # never turn the refusal into a 422 -- the answer is exactly 403.
-        assert resp.status_code == 403, (
-            f"{method} {path} with user token returned {resp.status_code}, expected 403"
-        )
+        assert resp.status_code == 403, f"{method} {path} with user token returned {resp.status_code}, expected 403"
         assert resp.json()["detail"] == "Role 'admin' required, caller has 'user'", resp.text[:200]
 
     @pytest.mark.parametrize("method,path", ADMIN_ONLY_ROUTES)
@@ -211,9 +209,7 @@ class TestRoleEnforcement:
             resp = getattr(client, method.lower())(path, headers=_trader_headers())
         else:
             resp = getattr(client, method.lower())(path, headers=_trader_headers(), json={})
-        assert resp.status_code == 403, (
-            f"{method} {path} with trader token returned {resp.status_code}, expected 403"
-        )
+        assert resp.status_code == 403, f"{method} {path} with trader token returned {resp.status_code}, expected 403"
         assert resp.json()["detail"] == "Role 'admin' required, caller has 'trader'", resp.text[:200]
 
 
