@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "78061e76",
+  "head": "4f4feebe",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6266,7 +6266,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1010,
+      "assertions_in_citing_files": 1012,
       "cited_via": "path",
       "key": "route:DELETE /positions",
       "kind": "route",
@@ -6695,7 +6695,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1010,
+      "assertions_in_citing_files": 1012,
       "cited_via": "path",
       "key": "route:GET /positions",
       "kind": "route",
@@ -6856,7 +6856,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 868,
+      "assertions_in_citing_files": 870,
       "cited_via": "path",
       "key": "route:GET /trading/positions",
       "kind": "route",
@@ -8415,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49234,
+      "assertions_in_citing_files": 49256,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8424,7 +8424,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1964,
+      "test_count": 1965,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -8493,7 +8493,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1269,
+      "assertions_in_citing_files": 1271,
       "cited_via": "path",
       "key": "route:GET /account",
       "kind": "route",
@@ -8583,7 +8583,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 481,
+      "assertions_in_citing_files": 483,
       "cited_via": "path",
       "key": "route:GET /active",
       "kind": "route",
@@ -8860,7 +8860,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 622,
+      "assertions_in_citing_files": 624,
       "cited_via": "path",
       "key": "route:GET /alerts",
       "kind": "route",
@@ -10420,7 +10420,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 231,
+      "assertions_in_citing_files": 233,
       "cited_via": "path",
       "key": "route:GET /components",
       "kind": "route",
@@ -11825,7 +11825,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1697,
+      "assertions_in_citing_files": 1699,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -12342,7 +12342,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 862,
+      "assertions_in_citing_files": 864,
       "cited_via": "path",
       "key": "route:GET /live",
       "kind": "route",
@@ -13497,14 +13497,14 @@
       "real_boundary": true,
       "source": "api/presence_world_page.py:171",
       "status": "COVERED",
-      "test_count": 31,
+      "test_count": 32,
       "test_files": [
+        "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_account_deletion_witness_holds_without_the_spa_shell.py",
         "tests/integration/test_money_and_access_boundaries.py",
         "tests/unit/test_admin_ui_field_contracts.py",
         "tests/unit/test_ai_operations_surface_api.py",
-        "tests/unit/test_audit_trail_returns_its_fields.py",
-        "tests/unit/test_codeql_path_and_regex_hardening.py"
+        "tests/unit/test_audit_trail_returns_its_fields.py"
       ]
     },
     {
@@ -13857,7 +13857,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 425,
+      "assertions_in_citing_files": 427,
       "cited_via": "path",
       "key": "route:GET /pricing",
       "kind": "route",
@@ -14661,7 +14661,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1569,
+      "assertions_in_citing_files": 1571,
       "cited_via": "path",
       "key": "route:GET /risk",
       "kind": "route",
@@ -15421,7 +15421,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1213,
+      "assertions_in_citing_files": 1215,
       "cited_via": "path",
       "key": "route:GET /signal",
       "kind": "route",
@@ -15469,7 +15469,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 942,
+      "assertions_in_citing_files": 944,
       "cited_via": "path",
       "key": "route:GET /signals",
       "kind": "route",
@@ -15579,7 +15579,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 816,
+      "assertions_in_citing_files": 818,
       "cited_via": "path",
       "key": "route:GET /stats",
       "kind": "route",
@@ -15599,7 +15599,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2189,
+      "assertions_in_citing_files": 2191,
       "cited_via": "path",
       "key": "route:GET /status",
       "kind": "route",
@@ -17164,7 +17164,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 426,
+      "assertions_in_citing_files": 428,
       "cited_via": "path",
       "key": "route:GET /ws/live/stats",
       "kind": "route",
@@ -17829,7 +17829,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49234,
+      "assertions_in_citing_files": 49256,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17838,7 +17838,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1965,
+      "test_count": 1966,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -18085,7 +18085,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 622,
+      "assertions_in_citing_files": 624,
       "cited_via": "path",
       "key": "route:POST /alerts",
       "kind": "route",
@@ -22523,7 +22523,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 408,
+      "assertions_in_citing_files": 410,
       "cited_via": "path",
       "key": "route:POST /stream",
       "kind": "route",
@@ -24089,7 +24089,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 739,
+      "test_count": 740,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
@@ -24277,7 +24277,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 493,
+      "assertions_in_citing_files": 495,
       "cited_via": "path",
       "key": "route:WEBSOCKET /ws/live",
       "kind": "route",
@@ -24314,7 +24314,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 116,
+      "assertions_in_citing_files": 118,
       "cited_via": "path",
       "key": "route:WEBSOCKET /ws/nuclear",
       "kind": "route",
