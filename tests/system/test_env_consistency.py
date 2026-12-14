@@ -251,6 +251,11 @@ CI_SECRET_EXEMPTIONS: frozenset[str] = frozenset(
         # superadmin. Deliberately not in `.env.example`: on a real deployment it would give the
         # superadmin a second-factor secret that only the script ever saw.
         "RUNTIME_CHECK_ENROL_SUPERADMIN_TOTP",
+        # Step-local inputs of ci.yml's pre-commit "range" step (the event name and the
+        # base/before commits it chooses between); GitHub fills them, no operator sets them.
+        "EVENT",
+        "PR_BASE",
+        "PUSH_BEFORE",
         "PLAYWRIGHT_BASE_URL",  # base URL for Playwright e2e tests in CI
         "COVERAGE_TOTAL",  # coverage threshold checked by tests.yml
         "EXEMPTIONS",  # pip-audit CVE exemption list in ci.yml

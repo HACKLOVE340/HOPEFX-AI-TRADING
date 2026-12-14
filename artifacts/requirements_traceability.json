@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "9e6b711d",
+  "head": "946c1080",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8415,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49224,
+      "assertions_in_citing_files": 49225,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -11413,14 +11413,14 @@
       "real_boundary": true,
       "source": "api/news_feed.py:116",
       "status": "COVERED",
-      "test_count": 16,
+      "test_count": 15,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
-        "tests/system/test_docker_smoke.py",
         "tests/unit/test_api_endpoint_doc_is_generated.py",
         "tests/unit/test_chat_stream_endpoint.py",
         "tests/unit/test_coverage_gate_can_measure.py",
-        "tests/unit/test_coverage_gate_ratchet.py"
+        "tests/unit/test_coverage_gate_ratchet.py",
+        "tests/unit/test_coverage_target_root_module.py"
       ]
     },
     {
@@ -11452,14 +11452,14 @@
       "real_boundary": true,
       "source": "api/data_layer.py:402",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 9,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
-        "tests/system/test_docker_smoke.py",
         "tests/unit/test_coverage_gate_can_measure.py",
         "tests/unit/test_coverage_gate_ratchet.py",
         "tests/unit/test_coverage_target_root_module.py",
-        "tests/unit/test_feed_outage_queue.py"
+        "tests/unit/test_feed_outage_queue.py",
+        "tests/unit/test_gate_g_import_discipline_injections.py"
       ]
     },
     {
@@ -11825,7 +11825,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1697,
+      "assertions_in_citing_files": 1692,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -12342,7 +12342,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 862,
+      "assertions_in_citing_files": 857,
       "cited_via": "path",
       "key": "route:GET /live",
       "kind": "route",
@@ -12495,14 +12495,14 @@
       "real_boundary": true,
       "source": "api/data_layer.py:261",
       "status": "COVERED",
-      "test_count": 27,
+      "test_count": 26,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/integration/test_compliance_risk.py",
-        "tests/system/test_docker_smoke.py",
         "tests/system/test_production_readiness.py",
         "tests/unit/test_api_endpoint_doc_is_generated.py",
-        "tests/unit/test_connector_hub.py"
+        "tests/unit/test_connector_hub.py",
+        "tests/unit/test_contract_docs_match_the_packages.py"
       ]
     },
     {
@@ -16998,11 +16998,9 @@
       "real_boundary": false,
       "source": "api/macro.py:376",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 2,
       "test_files": [
-        "tests/system/test_docker_smoke.py",
         "tests/unit/test_internal_telemetry_requires_auth.py",
-        "tests/unit/test_wgc_feed_on_read_only_root.py",
         "tests/unit/test_wgc_macro_feed.py"
       ]
     },
@@ -17829,7 +17827,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49224,
+      "assertions_in_citing_files": 49225,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -19143,7 +19141,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 669,
+      "assertions_in_citing_files": 627,
       "cited_via": "path",
       "key": "route:POST /deploy",
       "kind": "route",
@@ -19152,14 +19150,14 @@
       "real_boundary": true,
       "source": "api/nocode.py:161",
       "status": "COVERED",
-      "test_count": 18,
+      "test_count": 17,
       "test_files": [
-        "tests/system/test_docker_smoke.py",
         "tests/unit/test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py",
         "tests/unit/test_api_exception_leak_fixes.py",
         "tests/unit/test_auth_gates.py",
         "tests/unit/test_custom_indicators_api.py",
-        "tests/unit/test_deployment_alternates_fit.py"
+        "tests/unit/test_deployment_alternates_fit.py",
+        "tests/unit/test_deployment_identity.py"
       ]
     },
     {
@@ -24089,7 +24087,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 738,
+      "test_count": 739,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
