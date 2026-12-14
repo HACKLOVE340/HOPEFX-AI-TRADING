@@ -1147,6 +1147,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/risk/stress-tests` | JWT |  |  |
 | `POST` | `/api/superadmin/risk/stress-tests/run` | JWT |  |  |
 | `GET` | `/api/superadmin/risk/var` | JWT |  |  |
+| `POST` | `/api/superadmin/risk/vol-target/trim/release` | JWT |  |  |
+| `GET` | `/api/superadmin/risk/vol-target/trim/suspended` | JWT |  |  |
 | `GET` | `/api/superadmin/scans/anomalies` | JWT | Defensive anomaly detection across ticks, orders and account activity. | SuperAdmin |
 | `GET` | `/api/superadmin/scans/approvals` | JWT |  | SuperAdmin |
 | `POST` | `/api/superadmin/scans/approvals` | JWT | Request a scan. This authorises nothing until a second superadmin approves. | SuperAdmin |
@@ -1213,12 +1215,22 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/system/services` | JWT |  |  |
 | `GET` | `/api/superadmin/trading/accounts` | JWT | Every account with an open book (operator view) |  |
 | `GET` | `/api/superadmin/trading/accounts/{account_user_id}` | JWT | One named account's positions and balance (operator view) |  |
+| `GET` | `/api/superadmin/trading/engine-limits` | JWT | Standing limits for live orders, newest first |  |
+| `POST` | `/api/superadmin/trading/engine-limits` | JWT | Propose standing limits for one strategy |  |
+| `POST` | `/api/superadmin/trading/engine-limits/{proposal_id}/approve` | JWT | Approve standing limits (fresh TOTP) |  |
+| `POST` | `/api/superadmin/trading/engine-limits/{proposal_id}/reject` | JWT | Reject proposed standing limits |  |
+| `POST` | `/api/superadmin/trading/engine-limits/{proposal_id}/revoke` | JWT | End standing limits now |  |
+| `POST` | `/api/superadmin/trading/engine-limits/{proposal_id}/withdraw` | JWT | Withdraw your own proposed limits |  |
 | `GET` | `/api/superadmin/trading/engine/fills` | JWT | Persisted shared engine fills (operator view) |  |
 | `GET` | `/api/superadmin/trading/interventions` | JWT | Operator interventions, oldest decision first |  |
 | `POST` | `/api/superadmin/trading/interventions` | JWT | Request one operator intervention |  |
 | `GET` | `/api/superadmin/trading/interventions/{intervention_id}` | JWT | One intervention's full history |  |
 | `POST` | `/api/superadmin/trading/interventions/{intervention_id}/approve` | JWT | Authorize that exact request (second operator) |  |
 | `POST` | `/api/superadmin/trading/interventions/{intervention_id}/execute` | JWT | Execute with the approved reference |  |
+| `GET` | `/api/superadmin/trading/live-order-approvals` | JWT | Live-order approval requests, newest first |  |
+| `GET` | `/api/superadmin/trading/live-order-approvals/{request_id}` | JWT | One live-order approval request and its history |  |
+| `POST` | `/api/superadmin/trading/live-order-approvals/{request_id}/approve` | JWT | Approve one exact live order (second person, fresh TOTP) |  |
+| `POST` | `/api/superadmin/trading/live-order-approvals/{request_id}/reject` | JWT | Reject one live-order request |  |
 | `GET` | `/api/superadmin/trading/positions` | JWT | Every open position across all accounts (operator view) |  |
 | `GET` | `/api/superadmin/trading/unknown-fills` | JWT | Unknown-price positions and the symbols they block. A failed read is an error, not an empty list. |  |
 | `POST` | `/api/superadmin/trading/unknown-fills/reconcile` | JWT | Attach the broker-confirmed price to an unknown-price fill, audited, at most once. |  |
@@ -1297,6 +1309,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/equity-curve` | JWT | Equity curve data points | Trading |
 | `GET` | `/api/trading/history` | JWT | Trade history (alias for /trades) | Trading |
 | `GET` | `/api/trading/levels` | JWT | Support and resistance levels for a symbol | Trading |
+| `POST` | `/api/trading/live-approvals` | JWT | Ask a second person to approve one exact live order | Trading |
+| `GET` | `/api/trading/live-approvals/mine` | JWT | My live-order approval requests | Trading |
+| `POST` | `/api/trading/live-approvals/{request_id}/cancel` | JWT | Withdraw my live-order approval request | Trading |
 | `GET` | `/api/trading/microstructure` | JWT | Market microstructure snapshot | Trading |
 | `GET` | `/api/trading/ohlcv/{symbol:path}` | JWT | Get OHLCV candlestick data for a symbol | Trading |
 | `GET` | `/api/trading/orders` | JWT | List open and recent orders | Trading |
