@@ -6,6 +6,13 @@
 #   scripts/ci/local_container_ci.sh --python 3.11 --frontend
 #   scripts/ci/local_container_ci.sh --only gates    # gates job only (fast)
 #   scripts/ci/local_container_ci.sh --shard 5       # one shard only
+#   scripts/ci/local_container_ci.sh --host-network  # no bridge networks (see below)
+#
+# --host-network: some sandboxed Docker hosts (no iptables `raw` table, so
+# Docker runs with iptables off) start containers but cannot route between
+# them on a user bridge network; the shards then time out reaching Postgres.
+# With this flag every container uses the host network instead and shard N's
+# Postgres and Redis listen on 127.0.0.1 ports 15432+N and 16379+N.
 #
 # Why containers: a developer machine already has Redis, Postgres, a venv and
 # node_modules, so a local pass can hide exactly the setup breakage CI then
@@ -32,8 +39,9 @@ ONLY="all"          # all | shards | gates | frontend
 ONE_SHARD=""
 FRONTEND=0
 KEEP=0
+HOST_NET=0
 
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) REF="$2"; shift 2 ;;
@@ -43,6 +51,7 @@ while [ $# -gt 0 ]; do
     --shard) ONE_SHARD="$2"; ONLY="shards"; shift 2 ;;
     --frontend) FRONTEND=1; shift ;;
     --keep) KEEP=1; shift ;;
+    --host-network) HOST_NET=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -109,23 +118,31 @@ record() { RESULT["$1"]="$2"; printf '   %-22s %s\n' "$1" "$2"; }
 
 run_shard() {  # $1 = shard index
   local i="$1" net="$RUN_ID-s$1" pg="$RUN_ID-pg$1" rd="$RUN_ID-rd$1" log="$OUT/logs/shard-$1.log"
-  docker network create --label "hopefx-local-ci=$RUN_ID" "$net" >/dev/null
-  docker run -d --label "hopefx-local-ci=$RUN_ID" --network "$net" --name "$pg" \
-    -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hopefx postgres:16 >/dev/null  # pragma: allowlist secret
-  docker run -d --label "hopefx-local-ci=$RUN_ID" --network "$net" --name "$rd" redis:7 >/dev/null
+  local pghost pgport=5432 rdhost rdport=6379 netarg pgargs=() rdargs=()
+  if [ "$HOST_NET" = 1 ]; then
+    netarg="host"; pghost=127.0.0.1; rdhost=127.0.0.1
+    pgport=$((15432 + i)); rdport=$((16379 + i))
+    pgargs=(-c "port=$pgport" -c listen_addresses=127.0.0.1); rdargs=(redis-server --port "$rdport" --bind 127.0.0.1)
+  else
+    netarg="$net"; pghost="$pg"; rdhost="$rd"
+    docker network create --label "hopefx-local-ci=$RUN_ID" "$net" >/dev/null
+  fi
+  docker run -d --label "hopefx-local-ci=$RUN_ID" --network "$netarg" --name "$pg" \
+    -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hopefx postgres:16 "${pgargs[@]}" >/dev/null  # pragma: allowlist secret
+  docker run -d --label "hopefx-local-ci=$RUN_ID" --network "$netarg" --name "$rd" redis:7 "${rdargs[@]}" >/dev/null
   local ok=0
   for _ in $(seq 1 60); do
-    docker exec "$pg" pg_isready -U postgres -d hopefx >/dev/null 2>&1 \
-      && docker exec "$rd" redis-cli ping >/dev/null 2>&1 && { ok=1; break; }
+    docker exec "$pg" pg_isready -h 127.0.0.1 -p "$pgport" -U postgres -d hopefx >/dev/null 2>&1 \
+      && docker exec "$rd" redis-cli -p "$rdport" ping >/dev/null 2>&1 && { ok=1; break; }
     sleep 2
   done
   if [ "$ok" != 1 ]; then echo "services did not become ready" > "$log"; echo UNMEASURED > "$OUT/logs/shard-$i.status"; return; fi
-  local db="postgres:postgres@$pg:5432/hopefx"  # pragma: allowlist secret
-  docker run --rm --label "hopefx-local-ci=$RUN_ID" --network "$net" -v "$SRC:/src:ro" \
+  local db="postgres:postgres@$pghost:$pgport/hopefx"  # pragma: allowlist secret
+  docker run --rm --label "hopefx-local-ci=$RUN_ID" --network "$netarg" -v "$SRC:/src:ro" \
     -v "$OUT/coverage-data:/coverage-out" "${ci_env[@]}" \
-    -e PGHOST="$pg" -e PGPASSWORD=postgres \
+    -e PGHOST="$pghost" -e PGPORT="$pgport" -e PGPASSWORD=postgres \
     -e "DATABASE_URL=postgresql+asyncpg://$db" -e "DB_URL=postgresql+asyncpg://$db" \
-    -e "REDIS_URL=redis://$rd:6379/0" -e "HOPEFX_TEST_REDIS_URL=redis://$rd:6379/9" \
+    -e "REDIS_URL=redis://$rdhost:$rdport/0" -e "HOPEFX_TEST_REDIS_URL=redis://$rdhost:$rdport/9" \
     -e "TEST_POSTGRES_URL=postgresql://$db" -e "SHARD=$i" -e "SHARDS=$SHARDS" \
     -e "COVERAGE_FILE=/work/coverage-data/.coverage.shard-$i" \
     "$TAG" bash -c '
@@ -144,7 +161,8 @@ run_shard() {  # $1 = shard index
       exit $code' > "$log" 2>&1
   local code=$?
   if [ $code = 0 ]; then echo PASSED; elif [ $code = 10 ]; then echo "FAILED (alembic)"; else echo FAILED; fi > "$OUT/logs/shard-$i.status"
-  docker rm -f "$pg" "$rd" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1
+  docker rm -f "$pg" "$rd" >/dev/null 2>&1
+  [ "$HOST_NET" = 1 ] || docker network rm "$net" >/dev/null 2>&1
 }
 
 if [ "$ONLY" = all ] || [ "$ONLY" = shards ]; then
@@ -221,10 +239,11 @@ fi
 echo
 echo "== summary for $SHORT (Python $PY)"
 failed=0; unmeasured=0
-for k in $(printf '%s\n' "${!RESULT[@]}" | sort); do
+while IFS= read -r k; do  # keys contain spaces ("test shard 0"): one key per line
+  [ -n "$k" ] || continue
   v="${RESULT[$k]}"; printf '   %-22s %s\n' "$k" "$v"
   case "$v" in FAILED*) failed=1 ;; UNMEASURED*) unmeasured=1 ;; esac
-done
+done < <(printf '%s\n' "${!RESULT[@]}" | sort)
 echo "   logs: ${OUT#$REPO/}/logs/"
 [ "$failed" = 1 ] && exit 1
 [ "$unmeasured" = 1 ] && exit 2

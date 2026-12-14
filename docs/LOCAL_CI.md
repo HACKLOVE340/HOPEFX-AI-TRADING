@@ -99,6 +99,14 @@ It prints PASSED / FAILED / UNMEASURED per job and exits 0 (all passed),
 docker daemon is UNMEASURED, never a pass. Logs are under
 `.local_ci/container/<commit>-py<version>/logs/`.
 
+If every shard fails at `alembic upgrade head` with a Postgres connection
+timeout, the Docker host cannot route between containers on a user bridge
+network. This happens on sandboxed hosts whose kernel has no iptables `raw`
+table, where Docker has to run with iptables off. Re-run with
+`--host-network`: every container then uses the host network, and shard N's
+Postgres and Redis listen on 127.0.0.1 ports 15432+N and 16379+N, so those
+ports must be free.
+
 It does not run: the 3.11 and 3.12 matrices together (pass `--python` twice in
 two runs), the `tests.yml` Gates A to N jobs other than those listed, Gate M,
 mypy, CodeQL, Trivy, the e2e and Playwright jobs, the docker image build and
