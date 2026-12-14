@@ -213,7 +213,7 @@ jobs:
           -q
 
     - name: Publish test results
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v4.4.3
       if: always()
       with:
         name: test-results-${{ matrix.python-version }}-shard-${{ matrix.shard }}
@@ -224,7 +224,7 @@ jobs:
     # skips hidden files unless told otherwise — without include-hidden-files the
     # shard would upload only its manifest and the combine would see no data.
     - name: Upload this shard's coverage data
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v4.4.3
       if: always()
       with:
         name: coverage-data-${{ matrix.python-version }}-${{ matrix.shard }}
@@ -329,7 +329,7 @@ jobs:
         files: coverage.xml
 
     - name: Upload coverage artifact
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v4.4.3
       if: always()
       with:
         name: coverage-${{ matrix.python-version }}

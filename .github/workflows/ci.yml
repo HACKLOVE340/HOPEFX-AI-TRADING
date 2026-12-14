@@ -151,7 +151,7 @@ jobs:
             pip-audit-report.json --kind pypi --audit-exit-code "$audit_exit"
       - name: Upload pip-audit report
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v4.4.3
         with:
           name: pip-audit-report
           path: pip-audit-report.json
@@ -769,7 +769,7 @@ jobs:
       # skips hidden files unless told otherwise.
       - name: Upload this shard's coverage data
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v4.4.3
         with:
           name: coverage-data-${{ matrix.python-version }}-${{ matrix.shard }}
           path: coverage-data/
@@ -1151,7 +1151,7 @@ jobs:
           VITE_API_URL: http://localhost:8000/api
 
       - name: Upload Playwright report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v4.4.3
         if: always()
         with:
           name: playwright-report
@@ -1245,7 +1245,7 @@ jobs:
             --print-digest
 
       - name: Upload deployment evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v4.4.3
         with:
           name: deployment-evidence-${{ github.sha }}
           path: |
