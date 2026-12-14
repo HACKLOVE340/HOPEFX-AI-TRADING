@@ -248,9 +248,7 @@ def check_money_precision(c: Checks) -> None:
     c.check(
         skill,
         "risk/manager.py is float except the vol-target Decimal edge",
-        bool(risk_manager)
-        and "Decimal(repr(float(quantity)))" in inside
-        and "Decimal(" not in outside,
+        bool(risk_manager) and "Decimal(repr(float(quantity)))" in inside and "Decimal(" not in outside,
         "a Decimal constructed anywhere else in the risk engine is an unmapped boundary",
     )
 
