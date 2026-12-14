@@ -26,8 +26,10 @@ const pending = new Map<string, string>();
 function newKey(): string {
   const c = (globalThis as { crypto?: Crypto }).crypto;
   if (c && typeof c.randomUUID === 'function') return `ticket-${c.randomUUID()}`;
-  // Fallback for very old browsers: still unique per ticket, never reused.
-  return `ticket-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  // Fallback where randomUUID is missing (insecure origin): 128 random bits.
+  const bytes = new Uint8Array(16);
+  c!.getRandomValues(bytes);
+  return `ticket-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** The key for this ticket: the pending one if its outcome is unknown, else a new one. */

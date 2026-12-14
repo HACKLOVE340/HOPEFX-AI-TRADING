@@ -78,18 +78,18 @@ describe('OrderEntryForm sends the key', () => {
 
     await submitAndConfirm();
     await waitFor(() => expect(placeOrder).toHaveBeenCalledTimes(1));
-    const firstKey = placeOrder.mock.calls[0][1];
+    const firstKey = placeOrder.mock.calls[0]![1];
     expect(typeof firstKey).toBe('string');
     expect(firstKey).toMatch(/^ticket-/);
 
     // Same ticket again after the timeout: same key, so the server can refuse the duplicate.
     await submitAndConfirm();
     await waitFor(() => expect(placeOrder).toHaveBeenCalledTimes(2));
-    expect(placeOrder.mock.calls[1][1]).toBe(firstKey);
+    expect(placeOrder.mock.calls[1]![1]).toBe(firstKey);
 
     // That one was answered (filled), so the next order is a new order with a new key.
     await submitAndConfirm();
     await waitFor(() => expect(placeOrder).toHaveBeenCalledTimes(3));
-    expect(placeOrder.mock.calls[2][1]).not.toBe(firstKey);
+    expect(placeOrder.mock.calls[2]![1]).not.toBe(firstKey);
   });
 });
