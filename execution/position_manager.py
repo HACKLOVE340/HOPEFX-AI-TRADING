@@ -101,8 +101,8 @@ def _fsync_directory(directory: str) -> None:
         return
     try:
         os.fsync(fd)
-    except OSError:  # pragma: no cover
-        pass
+    except OSError as exc:  # pragma: no cover - some filesystems refuse a directory fsync
+        logger.warning("fsync of %s failed (%s); the last rename may not survive a power loss", directory, exc)
     finally:
         os.close(fd)
 
