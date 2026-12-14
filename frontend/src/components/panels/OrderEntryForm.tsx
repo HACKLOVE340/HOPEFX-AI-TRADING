@@ -13,6 +13,7 @@
 import { useTradingMode } from '../../hooks/useTradingMode';
 import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
 import { usePersistedDraft } from '../../lib/continuity';
+import { orderKeyFor, settleOrderKey, submitOutcomeUnknown } from '../../lib/orderIdempotency';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectIsBlackout, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
@@ -447,12 +448,18 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
 
     // Sent: from here on this ticket is an order whose outcome may be unknown,
     // never a draft to offer again.
-    sentRef.current = JSON.stringify({ symbol: internalSymbol, side, orderType, qty, limitPx, sl, tp });
+    const ticket = JSON.stringify({ symbol: internalSymbol, side, orderType, qty, limitPx, sl, tp });
+    sentRef.current = ticket;
+    // One Idempotency-Key per ticket: a retry of a ticket whose outcome is
+    // unknown sends the same key, so the server refuses it instead of placing
+    // a second order (lib/orderIdempotency.ts).
+    const idempotencyKey = orderKeyFor(ticket);
     clearDraft();
     setShowRestored(false);
     setSubmitting(true);
     try {
-      const res = await tradingApi.placeOrder(payload);
+      const res = await tradingApi.placeOrder(payload, idempotencyKey);
+      settleOrderKey(ticket, false);
 
       const outcome = describeOrderAcknowledgement(res.data, payload);
       setResult({ ok: outcome.severity === 'success', msg: outcome.message });
@@ -467,6 +474,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
       qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
       onOrderPlaced?.();
     } catch (e: unknown) {
+      settleOrderKey(ticket, submitOutcomeUnknown(e));
       const httpStatus = (e as { response?: { status?: number } })?.response?.status;
       let detail: string;
       if (httpStatus === 503) {

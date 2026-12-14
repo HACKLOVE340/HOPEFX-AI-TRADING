@@ -7,6 +7,7 @@
  */
 
 import { api } from '../../../hooks/useApi';
+import { orderKeyFor, settleOrderKey, submitOutcomeUnknown } from '../../../lib/orderIdempotency';
 import { describeOrderAcknowledgement } from '../../../lib/utils';
 import type {
   OHLCVBar,
@@ -404,9 +405,20 @@ function buildDefaultAnalysis(context: ChartClickContext): AIAnalysis {
 
 export async function placeOrder(order: TradeOrder): Promise<TradeResult> {
   const { size, signal_id: _signalId, ...fields } = order;
-  const res = await api.post<{ order_id: string; fill_time?: string }>('/trading/orders', {
-    ...fields, quantity: size,
-  });
+  const body = { ...fields, quantity: size };
+  // Same ticket, same Idempotency-Key until its outcome is known (lib/orderIdempotency.ts).
+  const ticket = JSON.stringify(body);
+  const idempotencyKey = orderKeyFor(ticket);
+  let res: { data: { order_id: string; fill_time?: string } };
+  try {
+    res = await api.post<{ order_id: string; fill_time?: string }>('/trading/orders', body, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+    settleOrderKey(ticket, false);
+  } catch (e) {
+    settleOrderKey(ticket, submitOutcomeUnknown(e));
+    throw e;
+  }
   const outcome = describeOrderAcknowledgement(res.data, {
     symbol: order.symbol, side: order.side, quantity: size,
   });

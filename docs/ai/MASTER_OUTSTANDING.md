@@ -3293,6 +3293,9 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
 7. **`Idempotency-Key` REQUIRED on every order route, paper and live**, with the frontend sending it in the SAME change
    (otherwise every order from the UI fails). This is stricter than the recommended option and settles
    the "not covered" note in CLAUDE.md "An ambiguous broker outcome keeps the Idempotency-Key reserved" (directive 78).
+   **Frontend half done 2026-12-14 (`claude/project-thread-pawqrh`):** the order form, the chart bot and voice trading
+   send one `Idempotency-Key` per ticket and reuse it while the outcome is unknown (`frontend/src/lib/orderIdempotency.ts`,
+   `frontend/src/test/order_ticket_sends_one_idempotency_key.test.tsx`). The server does not REQUIRE the header yet.
 8. **Ledger as balance authority** after reconciliation (§A20 step order); then switch the `/billing/balance` display and
    enable `WITHDRAWAL_DEBITS_LEDGER`. Withdrawals stay off the ledger until then (directive 80; `BALANCE-SOURCE-SPLIT`).
 9. **Proved 2FA on all user-initiated LIVE order paths** (engine, SmartRouter, mobile, copy-trading, hedge); paper

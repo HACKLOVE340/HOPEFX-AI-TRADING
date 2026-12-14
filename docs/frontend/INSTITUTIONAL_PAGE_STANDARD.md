@@ -198,8 +198,8 @@ this one group and nowhere else. Plan-locked rows stay visible and route to
 
 | Element | Specification | State |
 |---|---|---|
-| Status strip | A persistent strip under the top bar showing the paper or live mode, the engine state, the kill switch, the market-data feed age, the model age and the connection. Each item names its source route (`/health`, `/api/kill-switch/status`, `/api/ml/health`, the `/ws/live` socket state). An item that cannot be measured shows "Unavailable" with the reason. It is never green by default. | [SPECIFIED] batch 0 |
-| Environment banner | Paper is labelled quietly and live is labelled loudly. The mode comes from the server, never from a build flag. | [SPECIFIED] batch 0 |
+| Status strip | A persistent strip under the top bar showing the paper or live mode, the engine state, the kill switch, the market-data feed age, the model age and the connection. Each item names its source route (`/health`, `/api/kill-switch/status`, `/api/ml/health`, the `/ws/live` socket state). An item that cannot be measured shows "Unavailable" with the reason. It is never green by default. | [ENFORCED] `components/system/StatusStrip.tsx`, mounted from the desktop `TopBar`; `src/test/status_strip_reads_real_routes.test.tsx` (2026-12-14). The mobile header does not show it yet |
+| Environment banner | Paper is labelled quietly and live is labelled loudly. The mode comes from the server, never from a build flag. | [ENFORCED] `LiveBanner` in `StatusStrip.tsx`, same test (2026-12-14) |
 | Global context | The account and instrument are held in the store. A page reads them but always has its own selector with a sensible default (P3). | [SPECIFIED] batch 0 |
 | Command palette | Searches pages and actions from `NAV_ITEMS`. | [IMPLEMENTED] `components/CommandPalette.tsx` |
 | Notifications entry | In the top bar, reading `/api/notifications` and `/ws/notifications`. | [IMPLEMENTED] |

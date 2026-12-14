@@ -518,7 +518,9 @@ export const tradingApi = {
   // OHLCV may fetch from yfinance — allow up to 30s before giving up
   ohlcv:          (symbol: string, timeframe = '1h', limit = 200) =>
     api.get(`/trading/ohlcv/${encodeURIComponent(symbol)}`, { params: { timeframe, limit }, timeout: 30_000 }),
-  placeOrder:     (order: object) => api.post('/trading/orders', order),
+  /** `idempotencyKey`: one per ticket, reused on a retry whose outcome is unknown (lib/orderIdempotency.ts). */
+  placeOrder:     (order: object, idempotencyKey?: string) =>
+    api.post('/trading/orders', order, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
   closePosition:  (id: string)    => api.delete(`/trading/positions/${id}`),
   partialClosePosition: (id: string, quantity: number) =>
     api.post(`/trading/positions/${id}/partial-close`, { quantity }),

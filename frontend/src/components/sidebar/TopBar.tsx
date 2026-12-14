@@ -21,6 +21,7 @@ import { openCommandPalette } from '../CommandPalette';
 import { authApi, notificationsApi } from '../../hooks/useApi';
 import { useStore, selectIsAuth, selectUser, selectPlan } from '../../store';
 import { APP_Z_INDEX } from '../../lib/layers';
+import { StatusStrip } from '../system/StatusStrip';
 
 const TopBar: React.FC = () => {
   const navigate = useNavigate();
@@ -77,6 +78,7 @@ const TopBar: React.FC = () => {
     : 'Notifications';
 
   return (
+    <>
     <div
       className="top-bar"
       style={{
@@ -173,6 +175,11 @@ const TopBar: React.FC = () => {
         )}
       </div>
     </div>
+    {/* Global status strip (INSTITUTIONAL_PAGE_STANDARD §C, batch 0):
+        mode, engine, kill switch, feed age, model age, connection, each
+        from its own route or "Unavailable" with the reason. */}
+    <StatusStrip />
+    </>
   );
 };
 
