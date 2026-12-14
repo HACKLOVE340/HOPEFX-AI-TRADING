@@ -477,7 +477,7 @@ def _without_synthetic_bars(df: pd.DataFrame, source: Any) -> pd.DataFrame:
     kept, counts = drop_synthetic_bars(df)
     if counts:
         logger.info(
-            "Training data: dropped %d synthetic bar(s) from %s (%s); pass exclude_synthetic=False to keep them",
+            "Training data: dropped %d synthetic bar(s) from %s (%s); pass exclude_synthetic=False to keep them",  # healer: ignore
             sum(counts.values()),
             source,
             ", ".join(f"{k}={v}" for k, v in sorted(counts.items())),

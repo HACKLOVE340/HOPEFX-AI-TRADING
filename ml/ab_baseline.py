@@ -398,7 +398,7 @@ def _load_csv(path: str, *, include_synthetic: bool | None = None) -> pd.DataFra
         df, counts = drop_synthetic_bars(df)
         if counts:
             logger.info(
-                "A/B data: dropped %d synthetic bar(s) from %s (%s); AB_INCLUDE_SYNTHETIC=1 keeps them",
+                "A/B data: dropped %d synthetic bar(s) from %s (%s); AB_INCLUDE_SYNTHETIC=1 keeps them",  # healer: ignore
                 sum(counts.values()),
                 path,
                 ", ".join(f"{k}={v}" for k, v in sorted(counts.items())),
