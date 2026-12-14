@@ -167,6 +167,24 @@ and `scripts/run_tier_baseline.py` now use it. The 2026-12-08 tests still check 
 module against the tree, accepting a stale line only where the 2026-12-13 module moves
 that same citation to a line that holds its anchor. The Qwen3-4B score is not re-run.
 
+## Re-freeze (2026-12-14): citation line numbers only, a third time
+
+The 2026-12-13 re-freeze (`e807dc12`) and PR #444 (commit `48509fe1`, the portfolio
+volatility target, ADR 0072) merged into main in parallel, and #444 moved code in
+`risk/manager.py`, so all 18 of the 2026-12-13 module's moved lines were stale
+(`ar07` 835 -> 845, `h2tu10` 2230 -> 2309) and the citation tests failed again. Nothing
+was edited: `model_eval_set.py`, `model_eval_set_v2.py`, `model_eval_set_2026_12_08.py`
+and `model_eval_set_2026_12_13.py` all still verify. `ai/evals/model_eval_set_2026_12_14.py`
+is a new overlay on the **original** frozen files — `1-2026-12-14` (`2fc6e784…`) and
+`2-2026-12-14` (`9ad78ba7…`) — with the same 18 corrected ids and only `source.line`
+moved (479->498, 749->845, 2051->2309, 2412->2670, 2826->3084; each anchor unique at its
+new line). `tests/unit/test_eval_suite_refreeze_2026_12_14.py` pins that it differs from
+the originals and from the 2026-12-13 versions only in line numbers; the citation tests
+and `scripts/run_tier_baseline.py` now use it. The 2026-12-08 and 2026-12-13 tests still
+check their modules against the tree, accepting a stale line only where the 2026-12-14
+module moves that same citation to a line that holds its anchor. The Qwen3-4B score is
+not re-run.
+
 ## No-model baseline: the keyless assistant's BM25 retrieval (2026-12-04)
 
 `ai/evals/retrieval_baseline.py`. `bm25_answerer` is

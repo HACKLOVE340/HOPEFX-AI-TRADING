@@ -4,10 +4,14 @@ on:
   push:
     tags:
       - 'v*'
-    # Also run on main pushes so the 'submit-pypi' required status check
-    # is satisfied.  The actual publish step is gated by the tag ref and
-    # vars.PUBLISH_TO_PYPI, so it never runs on plain branch pushes.
-    branches: [main]
+    # No `branches: [main]` trigger (removed 2026-12-14). It existed so a
+    # 'submit-pypi' required status check was satisfied on main pushes, but
+    # branch protection is disabled, so nothing requires that check, and the
+    # run could never pass: verify-release-source requires a COMPLETED,
+    # successful CI run for the pushed SHA, and CI starts at the same push and
+    # takes far longer. Every push to main recorded a red Release run (runs
+    # 49170471914, 49170537726, 49170632499). A release from main is a manual
+    # dispatch once CI has passed; a tag push is unchanged.
   workflow_dispatch:
 
 jobs:

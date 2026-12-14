@@ -235,37 +235,22 @@ def check_money_precision(c: Checks) -> None:
         "a widened tolerance is a silent risk change",
     )
 
+    # The risk engine is float. Since #444 it has one Decimal edge: the portfolio
+    # vol-target cap converts the sized quantity with Decimal(repr(float(q))) and
+    # takes the (never larger) allowed quantity back with float(). Any Decimal
+    # construction outside that one method is a new boundary the skill must map.
     risk_manager = c.source("risk/manager.py")
+    edge = "def _apply_portfolio_vol_target("
+    start = risk_manager.find(edge)
+    end = risk_manager.find("\n    def ", start + 1) if start >= 0 else -1
+    inside = risk_manager[start:end] if start >= 0 and end > start else ""
+    outside = risk_manager.replace(inside, "") if inside else risk_manager
     c.check(
         skill,
-        "risk/manager.py is still float-based outside the portfolio vol-target cap",
-        bool(risk_manager) and risk_manager_is_float_based(risk_manager),
-        "the skill's precision table says the risk engine is float; update it if that changed",
+        "risk/manager.py is float except the vol-target Decimal edge",
+        bool(risk_manager) and "Decimal(repr(float(quantity)))" in inside and "Decimal(" not in outside,
+        "a Decimal constructed anywhere else in the risk engine is an unmapped boundary",
     )
-
-
-#: The one method in risk/manager.py that works in Decimal: the ADR 0072 portfolio vol-target cap,
-#: which hands its quantity to risk/vol_target.py (Decimal) and back. The skill table says so.
-_RISK_MANAGER_DECIMAL_BOUNDARY = "_apply_portfolio_vol_target"
-
-
-def risk_manager_is_float_based(source: str) -> bool:
-    """True when ``Decimal(`` appears in risk/manager.py only inside the vol-target boundary method.
-
-    Unparseable source is not float-based: the claim cannot be checked, so it is not confirmed.
-    """
-    import ast
-
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return False
-    lines = source.splitlines()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == _RISK_MANAGER_DECIMAL_BOUNDARY:
-            for i in range(node.lineno - 1, node.end_lineno or node.lineno):
-                lines[i] = ""
-    return "Decimal(" not in "\n".join(lines)
 
 
 # ── hopefx-fix-bridge ────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@ name: Docker Compose Smoke Test
 #   - Redis connectivity issues (TLS default misconfiguration)
 #   - Health endpoint regressions (/api/health/live)
 #
-# This job runs on every push to main/develop and on every PR targeting main.
+# This job runs on every push to main/develop and on every PR targeting main or develop.
 # It is intentionally separate from the unit/integration test job so a Docker
 # build failure does not block coverage reporting.
 
@@ -36,9 +36,11 @@ on:
       - "docs/**"
       - "*.md"
 
+# Per ref, not per commit: a per-commit group supersedes nothing, so every push
+# queued another full stack build behind the stale one. Main keeps every run.
 concurrency:
-  group: docker-smoke-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: docker-smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   smoke:

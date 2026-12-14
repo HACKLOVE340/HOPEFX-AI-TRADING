@@ -2,7 +2,8 @@ name: Docker Compose Smoke Test
 
 on:
   push:
-    branches: [ main, develop, claude/**, copilot/** ]
+    # `claude/**` and `copilot/**` removed 2026-12-13: tested through their PR.
+    branches: [ main, develop ]
     paths:
       - "docker-compose.yml"
       - "Dockerfile"
@@ -16,9 +17,13 @@ on:
       - "monitoring/**"
       - ".env.example"
 
+# Its own group name: it used docker-smoke.yml's, and groups are repository-wide,
+# so this workflow's cancel-in-progress cancelled the stack smoke test on the same
+# commit. Per ref, not per commit, so a newer push supersedes a stale run; main
+# keeps every run.
 concurrency:
-  group: docker-smoke-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  group: compose-smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   smoke-test:
