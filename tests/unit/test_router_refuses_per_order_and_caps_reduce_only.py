@@ -30,6 +30,10 @@ def _paper_router(monkeypatch, gate=None):
     from brokers.paper_trading import PaperTradingBroker
     from execution.order_gate import AlwaysAllowGate
 
+    # With Redis reachable the paper broker reloads its account from Redis on
+    # every operation, wiping the positions written directly below. A closed
+    # port makes it keep in-memory state, whether or not Redis is running.
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
     monkeypatch.setattr(fr, "_PAPER_MODE", True)
     monkeypatch.setattr(fr.FIXRouter, "_init_paper_broker", lambda self: None)
     fills: list[dict] = []
