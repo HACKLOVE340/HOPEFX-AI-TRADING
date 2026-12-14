@@ -20,7 +20,7 @@ All workflow files are in `.github/workflows/`.
 | `codacy.yml` | Push/PR | Codacy static analysis |
 | `docs.yml` | Push to `main` | MkDocs build and deploy to GitHub Pages |
 | `update_docs.yml` | Merge to `main` | Auto-update docs |
-| `tests.yml` | Push/PR | Extended test suite (slow tests, integration) |
+| `tests.yml` | Push/PR | Structural gates A to N; the test suite runs once, in `ci.yml` (2026-12-14) |
 | `fortify.yml` | Push/PR | Fortify security scan |
 | `summary.yml` | Push/PR | CI summary report |
 

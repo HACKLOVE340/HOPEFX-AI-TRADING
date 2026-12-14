@@ -13245,10 +13245,10 @@
    },
    "file": "tests/unit/test_ci_workflow_parity.py",
    "kind": "NO-PRODUCTION",
-   "line": 28,
+   "line": 33,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "11 test(s)"
+   "test": "13 test(s)"
   },
   {
    "extra": {
@@ -13331,7 +13331,7 @@
    "line": 24,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "6 test(s)"
+   "test": "4 test(s)"
   },
   {
    "extra": {

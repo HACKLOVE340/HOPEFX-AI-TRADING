@@ -932,6 +932,11 @@ jobs:
       - name: Coverage gate - news/ (70% required)
         run: coverage report --rcfile=.coveragerc --include="news/*" --fail-under=70
 
+      # Moved from tests.yml (2026-12-14) when the duplicate suite there was
+      # removed; it was the one floor only tests.yml enforced.
+      - name: Coverage gate - core/ (80% required)
+        run: coverage report --rcfile=.coveragerc --include="core/*" --fail-under=80
+
       - name: Security scan (bandit)
         run: |
           bandit -r api/ auth/ brokers/ config/ core/ execution/ ml/ risk/ strategies/ \
