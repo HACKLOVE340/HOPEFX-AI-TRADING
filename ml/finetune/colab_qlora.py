@@ -320,7 +320,7 @@ def make_trainer(plan: SizePlan, model_dir: Path, eval_path: Path, *, eval_cap: 
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 loss = model(**b).loss / plan.grad_accum
             loss.backward()
-            seen += int(b["attention_mask"].sum())
+            seen += int(b["attention_mask"].count_nonzero())  # 0/1 mask: count of real tokens
             if (i + 1) % plan.grad_accum == 0 or i + 1 == len(batches):
                 torch.nn.utils.clip_grad_norm_(params, 1.0)
                 opt.step()

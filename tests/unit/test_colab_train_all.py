@@ -177,7 +177,12 @@ def test_loopback_still_works_inside_a_job() -> None:
 def test_the_job_environment_drops_secrets_and_forces_paper() -> None:
     env = ct.job_env(
         ROOT,
-        {"PATH": "/bin", "OANDA_API_KEY": "secret", "DATABASE_URL": "postgres://x", "LIVE_TRADING_ENABLED": "true"},
+        {
+            "PATH": "/bin",
+            "OANDA_API_KEY": "secret",  # pragma: allowlist secret
+            "DATABASE_URL": "postgres://x",
+            "LIVE_TRADING_ENABLED": "true",
+        },
     )
     assert "OANDA_API_KEY" not in env and "DATABASE_URL" not in env
     assert env["LIVE_TRADING_ENABLED"] == "false" and env["TRADING_MODE"] == "paper"

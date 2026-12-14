@@ -42,3 +42,15 @@ def test_the_notebook_uploads_no_data_and_holds_no_secret() -> None:
     source = _source()
     assert "files.upload" not in source and "userdata.get" not in source
     assert not re.search(r"(api[_-]?key|token|password)\s*=", source, re.IGNORECASE)
+
+
+def test_the_notebooks_default_size_fits_the_l4_colab_falls_back_to() -> None:
+    # Colab often gives an L4 (about 22 GB usable) instead of an A100, so the
+    # size the notebook ships with must be one the planner accepts there.
+    from ml.finetune.colab_qlora import SIZE_PLANS_24GB, check_fits, plan_for
+
+    m = re.search(r'FINETUNE_SIZE = "([A-Z-]+)"', _source())
+    assert m, "the notebook must set FINETUNE_SIZE"
+    plan = plan_for(m.group(1), 22.0)
+    assert plan is SIZE_PLANS_24GB[m.group(1)]
+    check_fits(plan, 22.0)
