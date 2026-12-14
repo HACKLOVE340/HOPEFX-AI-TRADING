@@ -65,17 +65,22 @@ def test_macro_store_align_to_hourly():
     store.update("dxy", "2026-01-02", 102.5)
     store.update("dxy", "2026-01-03", 103.0)
 
-    # Build a 48-bar hourly index spanning both days
-    idx = pd.date_range("2026-01-02 00:00", periods=48, freq="h", tz="UTC")
+    # DXY (FRED H.10) dated D is public from D+8 days (ml.macro_alignment.FRED_WEEKLY_H10):
+    # the 2026-01-02 close is used from 2026-01-10 00:00 UTC, the 2026-01-03 close from the
+    # 11th. Before this branch the test expected the value on the bars of its own date.
+    idx = pd.date_range("2026-01-09 00:00", periods=72, freq="h", tz="UTC")
     ohlcv = pd.DataFrame({"close": 1.0}, index=idx)
 
     aligned = store.align_to_hourly(ohlcv)
     assert "dxy" in aligned.columns
-    assert aligned.shape[0] == 48
-    # First 24 bars should be 102.5 (Jan 2 value forward-filled)
-    assert aligned["dxy"].iloc[0] == pytest.approx(102.5)
-    # After Jan 3 00:00 UTC the value should be 103.0
-    assert aligned["dxy"].iloc[24] == pytest.approx(103.0)
+    assert aligned.shape[0] == 72
+    # Not yet public: no value, never a look-ahead one.
+    assert aligned["dxy"].iloc[:24].isna().all()
+    # Public from Jan 10 00:00 and forward-filled for that day.
+    assert aligned["dxy"].iloc[24] == pytest.approx(102.5)
+    assert aligned["dxy"].iloc[47] == pytest.approx(102.5)
+    # The newer value takes over once it is public.
+    assert aligned["dxy"].iloc[48] == pytest.approx(103.0)
 
 
 def test_macro_store_missing_series_is_nan():
