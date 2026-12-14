@@ -193,6 +193,18 @@ class PaperQuoteRefused(Exception):
         self.reason = reason
 
 
+def _is_designed_paper_refusal(exc: BaseException) -> bool:
+    """True for the paper broker's per-order refusals that prove nothing filled.
+
+    Imported lazily: ``brokers.paper_trading`` imports this module.
+    """
+    try:
+        from brokers.paper_trading import ConversionRateUnavailable, MarginUnmeasured
+    except ImportError:
+        return False
+    return isinstance(exc, (MarginUnmeasured, ConversionRateUnavailable))
+
+
 class MissingOrderGateError(RuntimeError):
     """A FIXRouter was constructed with no pre-trade gate.
 
@@ -266,6 +278,9 @@ class FIXRouter:
         self._fill_count: int = 0
         self._reject_count: int = 0
         self._paper_refused_count: int = 0
+        #: Per-order refusals by the paper broker itself (never latching).
+        self._margin_unmeasured_refused_count: int = 0
+        self._conversion_rate_refused_count: int = 0
         self._fix_outcome_unknown_count: int = 0
         self._unknown_fix_order_ids: set[str] = set()
 
@@ -513,6 +528,37 @@ class FIXRouter:
                 type(exc).__name__,
             )
 
+    async def _refuse_paper_by_broker(self, symbol: str, direction: str, refusal: str) -> None:
+        """Refuse one paper order the broker refused by design — counted, never latched."""
+        if refusal == "MarginUnmeasured":
+            self._margin_unmeasured_refused_count += 1
+        else:
+            self._conversion_rate_refused_count += 1
+        logger.warning(
+            "FIXRouter: paper order refused by the broker — order=%d symbol=%s direction=%s refusal=%s; "
+            "nothing filled, router stays up",
+            self._order_count,
+            symbol,
+            direction,
+            refusal,
+        )
+        try:
+            await bus.publish_breach(
+                {
+                    "reason": "paper_order_refused_by_broker",
+                    "order_seq": self._order_count,
+                    "symbol": symbol,
+                    "direction": direction,
+                    "error_type": refusal,
+                    "error": f"Paper order refused by the broker ({refusal}); nothing filled",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                }
+            )
+        except Exception as exc:
+            logger.error(
+                "FIXRouter: broker-refusal alert was not delivered (refusal=%s): %s", refusal, type(exc).__name__
+            )
+
     async def _refuse_paper_quote(self, symbol: str, direction: str, reason: str) -> None:
         """Refuse one paper order for quote-evidence failure — without halting.
 
@@ -699,6 +745,14 @@ class FIXRouter:
                 await self._refuse_paper_quote(symbol, direction, exc.reason)
                 return
             except Exception as exc:
+                if _is_designed_paper_refusal(exc):
+                    # The broker's designed refusal of THIS order (it adds risk
+                    # while margin is unmeasured, or a cross has no live USD
+                    # rate). Nothing was filled and the venue is fine: latching
+                    # the halt here dropped the next order, typically the close
+                    # that reduces the risk.
+                    await self._refuse_paper_by_broker(symbol, direction, type(exc).__name__)
+                    return
                 await self._refuse_paper_order(symbol, direction, type(exc).__name__)
                 return
             await self._on_fill(fill)
@@ -1162,6 +1216,8 @@ class FIXRouter:
             "paper_mode": _PAPER_MODE,
             "paper_broker_ready": self._paper_broker is not None,
             "paper_refused_count": self._paper_refused_count,
+            "margin_unmeasured_refused_count": self._margin_unmeasured_refused_count,
+            "conversion_rate_refused_count": self._conversion_rate_refused_count,
             "fix_outcome_unknown_count": self._fix_outcome_unknown_count,
             "unknown_fix_order_ids": sorted(self._unknown_fix_order_ids),
         }

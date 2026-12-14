@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import math
+from decimal import Decimal
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
@@ -189,12 +190,11 @@ class RiskManagerGate:
         except Exception as exc:
             logger.warning("Risk gate: venue position for %s unreadable (%s); assessing", key, exc)
             return None
-        if venue is None:
+        # Only a real number is a position: True, "1" or b"1" would otherwise
+        # pass float() and be read as one unit held.
+        if isinstance(venue, bool) or not isinstance(venue, (int, float, Decimal)):
             return None
-        try:
-            venue = float(venue)
-        except (TypeError, ValueError):
-            return None
+        venue = float(venue)
         if not math.isfinite(venue) or not math.isclose(venue, held, rel_tol=1e-9, abs_tol=1e-9):
             logger.warning(
                 "Risk gate: book for %s says %s but the venue holds %s; assessing, not reduce-only", key, held, venue
@@ -215,7 +215,12 @@ class RiskManagerGate:
             return None
         if not math.isfinite(requested_qty) or requested_qty <= 0:
             return None
-        return min(requested_qty, abs(held))
+        # The venue and the book agree only within a relative tolerance; at a
+        # large size that gap is real units. Never unwind more than either holds.
+        quantity = min(requested_qty, abs(held), abs(venue))
+        # A "reduce" of nothing (a dust book against a flat venue) proves
+        # nothing about the order: assess it.
+        return quantity if quantity > 0 else None
 
     async def check(self, order_request: dict[str, Any]) -> GateDecision:
         symbol = order_request.get("symbol")

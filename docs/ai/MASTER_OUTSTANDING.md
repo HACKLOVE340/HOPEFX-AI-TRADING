@@ -3603,11 +3603,31 @@ check is weakened by any item, and nothing here enables live trading.
    * **FIX/OANDA router reduces are always assessed.** The router binds a venue position reader only for its paper
      broker, so on FIX/OANDA every reduce goes through `assess()` (fail-closed; at default config refused by
      `data_quality:unmeasured`).
-   * **The unresolved-position marker file is per pod.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
+   * **The unresolved-position marker file is per host path.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
      a `position_unresolved.json` file under `data/`; the API service in both compose files and both k8s manifests now sets
      `/app/state/position_unresolved.json` (beside the operative-action journal). On k8s `/app/state` is `emptyDir`:
      it survives a container restart, not a pod replacement, so a fresh pod restoring without a broker can still
-     reload a stale Redis record (a PVC is the owner's call, as for the journal).
+     reload a stale Redis record (a PVC is the owner's call, as for the journal). Every API worker process on the pod
+     shares the file; since 2026-12-08 writes merge per symbol under an inter-process lock (it was last-writer-wins).
+7. **Recorded, not changed — re-review of #439 at 03e0729e1 (2026-12-08, branch `claude/arena-followups-2`).**
+   Fixes for that re-review are in `docs/audit/ARENA_RECOVERY_2026-12-07.md`. Open:
+   * **The unresolved-position gate is process-wide, not per user.** `PositionManager` keys positions and the
+     unresolved marker by symbol only; it has no user or account key. Consequence: one account's failed state write
+     for XAUUSD makes `POST /api/trading/orders` answer 409 `position_state_unresolved` to every user's XAUUSD BUY, and
+     a SELL up to the tracked quantity is admitted as a "reduce" for any user, including one who holds nothing (that
+     user's order then goes to their own account and opens a short there, through the ordinary risk checks). Fixing it
+     needs an account key in `PositionManager`; not cheap, so recorded.
+   * **The paper broker keys positions by the raw symbol string.** A close sent as `XAU/USD` against a held `XAUUSD`
+     is refused as no position; today every caller canonicalises first (REST validation, the router's
+     `canonical_symbol`).
+   * **`place_market_order` maps an unreadable side to SELL.** Predates #439; the router no longer reaches it with an
+     unreadable side.
+   * **The marker directory is not checked at startup.** If `HOPEFX_POSITION_UNRESOLVED_PATH`'s directory is not
+     writable, the first failure only logs CRITICAL when it happens. Proposal: probe it at startup, log CRITICAL and
+     keep refusing new risk until it is writable.
+   * **When Redis and the marker both fail for the same change, a restart without a broker cannot know it.** Nothing
+     durable recorded the change; only the broker reconcile at restart can. `core/startup_factories.py` passes the
+     broker when one is initialised.
 
 ## §B — Work, ranked
 
