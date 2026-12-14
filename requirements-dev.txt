@@ -48,7 +48,7 @@ ipywidgets>=8.1.9,<9.0.0
 # Profiling
 py-spy>=0.4.0,<0.5.0
 memray>=1.15.0,<2.0.0; sys_platform != "win32"
-scalene>=1.5.0,<2.0.0
+scalene>=2.4.0,<3.0.0
 zipp>=3.19.1 # not directly required, pinned by Snyk to avoid a vulnerability
 
 # ── Dev SMTP server ───────────────────────────────────────────────────────────
