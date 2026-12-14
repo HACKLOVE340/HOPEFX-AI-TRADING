@@ -2078,3 +2078,30 @@ refused `vol_target:no_bar_provider` until `core/vol_target_engine_feed.py` wire
 (28), injection rows `vol_target_portfolio_cap_reduce_only` and `vol_target_trimmer_reduce_only_fail_closed` in
 `docs/GATE_EVIDENCE.toml`. Not run here: `test_vol_target_api_paths.py`, `test_vol_target_trim_release_route.py`, the runner and `wire()` (need fastapi); T6 is `tests/unit/test_vol_target_engine_feed_and_tracing.py`. Not built:
 HAR shadow (D6), phase-2 `PreTradeGate` check, T8. No paper or broker run.
+
+
+## Rows are tagged real or synthetic; training and Gate M drop the synthetic ones by default — 2026-12-13
+
+The old 0.5734 accuracy was partly leakage from bars no market printed (flat gap fills). Until now no row
+carried its own tag. `utils/bar_provenance.py` is the one rule (re-exported as `core.bar_provenance` for `ml`, which may not import `utils`): a row is synthetic when its writer says so,
+when it carries an `is_synthetic` that is not a real boolean (fail closed), or when it is a flat bar
+(open == high == low == close). False means "not known to be synthetic"; a CSV cannot prove more.
+
+* **Writers.** `data_feed/redis_tick_writer.py::build_tick_payload` / `RedisTickWriter.write` stamp the five
+  provenance fields `data_layer.types.provenance_from_record` reads back; no boolean flag is stored synthetic /
+  `provenance_unknown`. `data_feed/multi_source_feed` (yfinance, Alpha Vantage, Twelve Data) says
+  `is_synthetic=False`. `cache/market_data_cache.py::cache_tick` / `cache_ticks` tag every cached tick (`TickData`
+  gained optional provenance fields). `data_layer/aggregator/ohlcv_builder.py` marks its own gap-fill bars
+  `is_synthetic=True`, and `data_layer/tick_bars.py` serves `is_synthetic` per bar (any synthetic or unproven
+  tick in the bar, a gap fill, or an unreadable span), also on `OHLCVBar` in `/api/trading/ohlcv`.
+* **Readers.** `ml.cached_series.load_cached_daily` now drops synthetic bars by default (`exclude_flat=True`
+  was opt-in); `ml.train_advanced.fetch_gold_ohlcv` drops them after the plausibility gate
+  (`exclude_synthetic=False` keeps them); `ml/ab_baseline.py::_load_csv` (Gate M) drops them unless
+  `AB_INCLUDE_SYNTHETIC=1`. `scripts/measure_symbol_data.py` and `scripts/predict_offline.py` pass
+  `exclude_flat=False` on purpose (raw measurement, offline prediction).
+* **Effect.** XAUUSD frozen file: 813 of 6,571 bars dropped by default, 63 of them in the 2020+ clean window.
+  Gate M's next run scores on fewer bars, so its numbers will move; it was not re-run here (no sklearn/xgboost).
+  `scripts/measure_component_skill.py --check` still passes; the gold ledger was not re-measured.
+* Evidence: `tests/unit/test_rows_are_tagged_real_or_synthetic.py` (13; 7 failed on the old writers, the other 6
+  test the new rule itself). Not covered: `data_layer/cache/redis_store.py`, the replay engine and the
+  standalone `local_price_feed.py` were not changed; other bar CSV exporters were not audited.

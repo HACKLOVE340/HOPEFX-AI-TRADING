@@ -54,8 +54,10 @@ so.
 
 from __future__ import annotations
 
+import bisect
 import logging
 import os
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -83,6 +85,9 @@ INTRADAY_TIMEFRAMES: frozenset[str] = frozenset({"1m", "3m", "5m", "15m", "30m"}
 #: a day of minute data for a handful of symbols is bounded and cheap in memory.
 MAX_BARS_RETAINED = int(os.getenv("HOPEFX_TICK_BARS_RETAINED", "1440"))
 
+#: How many synthetic-tick times are kept per symbol to tag the bars they fed.
+MAX_SYNTHETIC_TICKS_RETAINED = 200_000
+
 _SYMBOL_ALIASES = {
     "XAUUSD": "XAUUSD",
     "XAU/USD": "XAUUSD",
@@ -105,7 +110,34 @@ def canonical_tick_symbol(symbol: str) -> str:
     return upper.replace("/", "").replace("_", "")
 
 
-def _bar_to_dict(bar: Any) -> dict[str, Any]:
+def _tick_is_proven_real(tick: Any) -> bool:
+    """Only a tick whose own ``is_synthetic`` is exactly ``False`` is a real print.
+
+    A synthetic tick, or one that carries no boolean flag, is not (fail closed:
+    ``core.bar_provenance``).
+    """
+    return getattr(tick, "is_synthetic", None) is False
+
+
+def _bar_span(bar: Any) -> tuple[float | None, float | None]:
+    """(open, close) of a bar in epoch seconds, from whichever names it carries."""
+    out: list[float | None] = []
+    for names in (("bar_open_ts", "open_time", "start_time"), ("bar_close_ts", "close_time", "end_time")):
+        value: Any = None
+        for name in names:
+            value = getattr(bar, name, None)
+            if value is not None:
+                break
+        if isinstance(value, datetime):
+            out.append(value.timestamp())
+        elif isinstance(value, int | float) and not isinstance(value, bool):
+            out.append(float(value))
+        else:
+            out.append(None)
+    return out[0], out[1]
+
+
+def _bar_to_dict(bar: Any, *, is_synthetic: bool = True) -> dict[str, Any]:
     """The chart's bar shape, from a `BarState`.
 
     `timestamp` is the bar's CLOSE time (the instant it became final), in epoch
@@ -134,6 +166,9 @@ def _bar_to_dict(bar: Any) -> dict[str, Any]:
         "low": float(getattr(bar, "low", 0.0) or 0.0),
         "close": float(getattr(bar, "close", 0.0) or 0.0),
         "volume": float(getattr(bar, "volume", 0.0) or 0.0),
+        # True when any tick in the bar was synthetic or unproven (fail closed);
+        # a caller that cannot say defaults to synthetic.
+        "is_synthetic": bool(is_synthetic),
     }
 
 
@@ -152,6 +187,11 @@ class TickBarCollector:
         self._last_tick_at: datetime | None = None
         self._ticks_seen = 0
         self._tick_errors = 0
+        # Per symbol, the sorted times of ticks that were not proven real. A bar
+        # that contains one is tagged synthetic when it is read.
+        self._synthetic_tick_times: dict[str, list[float]] = {}
+        self._synthetic_ticks_seen = 0
+        self._latest_tick_epoch: dict[str, float] = {}
 
     # -- wiring ---------------------------------------------------------
 
@@ -236,6 +276,13 @@ class TickBarCollector:
             volume = getattr(tick, "volume", 0.0) or 0.0
             await self.builder().on_tick(symbol, float(price), float(volume), timestamp=epoch)
             self._ticks_seen += 1
+            stamp_epoch = epoch if epoch is not None else time.time()
+            # An out-of-order tick is folded into the bar that is open now, so its
+            # mark goes at the newest time seen, inside that bar, not at its own.
+            latest = max(stamp_epoch, self._latest_tick_epoch.get(symbol, stamp_epoch))
+            self._latest_tick_epoch[symbol] = latest
+            if not _tick_is_proven_real(tick):
+                self._note_synthetic_tick(symbol, latest)
             now = datetime.now(UTC)
             if self._first_tick_at is None:
                 self._first_tick_at = now
@@ -243,6 +290,31 @@ class TickBarCollector:
         except Exception as exc:
             self._tick_errors += 1
             logger.debug("tick bars: a tick could not be aggregated: %s", exc)
+
+    def _note_synthetic_tick(self, symbol: str, epoch: float) -> None:
+        times = self._synthetic_tick_times.setdefault(symbol, [])
+        bisect.insort(times, epoch)
+        if len(times) > MAX_SYNTHETIC_TICKS_RETAINED:
+            del times[: len(times) - MAX_SYNTHETIC_TICKS_RETAINED]
+        self._synthetic_ticks_seen += 1
+
+    def _bar_is_synthetic(self, symbol: str, bar: Any) -> bool:
+        """Whether a synthetic or unproven tick fell inside ``bar``.
+
+        A bar whose span cannot be read is synthetic: its contents cannot be
+        checked, so it is not presented as a real print.
+        """
+        # A gap-fill bar the builder manufactured, or any bar no tick reached, is a fill.
+        if getattr(bar, "is_synthetic", False) is True or getattr(bar, "tick_count", 1) == 0:
+            return True
+        start, end = _bar_span(bar)
+        if start is None or end is None:
+            return True
+        times = self._synthetic_tick_times.get(symbol)
+        if not times:
+            return False
+        i = bisect.bisect_left(times, start)
+        return i < len(times) and times[i] < end  # bar_close_ts is exclusive
 
     # -- reads ----------------------------------------------------------
 
@@ -257,7 +329,8 @@ class TickBarCollector:
         except Exception as exc:
             logger.warning("tick bars: reading closed bars failed: %s", exc)
             return []
-        return [_bar_to_dict(bar) for bar in closed]
+        key = canonical_tick_symbol(symbol)
+        return [_bar_to_dict(bar, is_synthetic=self._bar_is_synthetic(key, bar)) for bar in closed]
 
     def has_bars(self, symbol: str, timeframe: str) -> bool:
         return bool(self.bars(symbol, timeframe, 1))
@@ -280,6 +353,7 @@ class TickBarCollector:
         return {
             "attached": self._subscribed,
             "ticks_seen": self._ticks_seen,
+            "synthetic_ticks_seen": self._synthetic_ticks_seen,
             "tick_errors": self._tick_errors,
             "first_tick_at": self._first_tick_at.isoformat() if self._first_tick_at else None,
             "last_tick_at": self._last_tick_at.isoformat() if self._last_tick_at else None,
@@ -302,6 +376,9 @@ class TickBarCollector:
         self._last_tick_at = None
         self._ticks_seen = 0
         self._tick_errors = 0
+        self._synthetic_tick_times = {}
+        self._synthetic_ticks_seen = 0
+        self._latest_tick_epoch = {}
 
 
 _collector: TickBarCollector | None = None

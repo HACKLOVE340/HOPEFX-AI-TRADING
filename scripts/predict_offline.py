@@ -54,7 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     # impossible bars, all before 2020; --full-history opts into them.
     since = None if args.full_history else CLEAN_SINCE.get(args.symbol.upper().replace("_", ""))
     try:
-        series = load_cached_daily(args.symbol, filename=args.file, since=since)
+        # Offline prediction reads the bars as recorded; it is not training or a gate.
+        series = load_cached_daily(args.symbol, filename=args.file, since=since, exclude_flat=False)
     except FileNotFoundError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
