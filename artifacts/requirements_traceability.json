@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "39d388ed",
+  "head": "a42a13ad",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8416,7 +8416,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49331,
+      "assertions_in_citing_files": 49336,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -17830,7 +17830,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49331,
+      "assertions_in_citing_files": 49336,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -24090,7 +24090,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 743,
+      "test_count": 742,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
