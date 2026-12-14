@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# One run at a time: each regenerates the same file from main.
+concurrency:
+  group: update-docs-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   update-cover:
     name: Regenerate assets/cover.png
@@ -54,5 +59,16 @@ jobs:
             echo "cover.png unchanged - nothing to commit."
           else
             git commit -m "chore: regenerate assets/cover.png [skip ci]"
-            git push
+            # Two merges close together each start this job; the later push was
+            # rejected as non-fast-forward (runs 49170472023, 49170537854).
+            # Rebase onto the new main and retry. Only cover.png is committed
+            # here, so a conflict means another run already regenerated it.
+            for attempt in 1 2 3 4; do
+              git push && exit 0
+              echo "push rejected (attempt $attempt); rebasing onto origin/main"
+              sleep $((attempt * 5))
+              git pull --rebase origin main || { git rebase --abort; echo "cover.png changed upstream; nothing to push"; exit 0; }
+            done
+            echo "::error::could not push the regenerated cover after 4 attempts"
+            exit 1
           fi
