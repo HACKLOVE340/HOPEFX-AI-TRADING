@@ -141,4 +141,5 @@ script's `--approved-run owner-2026-12-14-colab-assistant-lora`, checked against
 (notebook sections 7-10). Settings follow the detected GPU memory (`plan_for(size, gpu_gb)`): at 70 GB or more
 (Hop's runtime is an A100 80 GB) the 80 GB profile uses 4096-token sequences, bigger micro-batches and larger token
 budgets, estimated peaks S ~35, M ~50, L ~45, L-MoE ~40 GB; Qwen3-32B stays 4-bit. Below that the 40 GB profile
-applies. All figures are estimates. The adapter is not registered, promoted or routed to; no tier's routing changes.
+applies, and below 30 GB (an L4, which Colab gives when no A100 is free) only S runs, as 4-bit QLoRA with
+1024-token sequences (estimated peak ~10 GB); M, L and L-MoE are refused there. All figures are estimates. The adapter is not registered, promoted or routed to; no tier's routing changes.

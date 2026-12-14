@@ -65,6 +65,39 @@ def test_a_40gb_or_unknown_gpu_gets_the_40gb_profile(gb):
     assert cq.plan_for("S", gb) is cq.SIZE_PLANS["S"]
 
 
+def test_an_l4_gets_the_24gb_profile_for_s_and_it_fits():
+    plan = cq.plan_for("S", 22.0)  # an L4 reports about 22 GiB
+    assert plan is cq.SIZE_PLANS_24GB["S"]
+    assert plan.quant_4bit and plan.max_seq_len == 1024 and plan.micro_batch == 1
+    assert plan.micro_batch * plan.grad_accum == 16
+    cq.check_fits(plan, 22.0)
+    assert plan.est_vram_gb < plan.min_gpu_gb <= 22.0
+    assert cq.check_approved(plan.model_id)["approval_id"] == "owner-2026-12-14-colab-assistant-lora"
+
+
+@pytest.mark.parametrize("size", ["M", "L", "L-MoE"])
+def test_bigger_sizes_are_refused_on_an_l4_with_a_pointer_to_s(size):
+    plan = cq.plan_for(size, 22.0)
+    with pytest.raises(cq.SizeDoesNotFit, match="only size S fits"):
+        cq.check_fits(plan, 22.0)
+
+
+def test_an_a100_40gb_still_gets_the_40gb_s_plan():
+    assert cq.plan_for("S", 39.4) is cq.SIZE_PLANS["S"]
+
+
+def test_the_notebook_says_jobs_need_no_gpu_and_s_runs_on_an_l4():
+    nb = json.loads((REPO / "notebooks" / "colab_train_all.ipynb").read_text(encoding="utf-8"))
+    top = "".join(nb["cells"][0]["source"])
+    assert "need no GPU" in top and "L4" in top and "size S works on an L4" in top
+    # The job cells must not need a GPU: nothing before the fine-tune section imports torch or checks CUDA.
+    fine_tune_start = next(i for i, c in enumerate(nb["cells"]) if "RUN_FINETUNE" in "".join(c["source"]))
+    for cell in nb["cells"][:fine_tune_start]:
+        src = "".join(cell["source"])
+        if cell["cell_type"] == "code":
+            assert "torch" not in src and "cuda" not in src.lower() and "A100" not in src
+
+
 def test_the_32b_model_stays_4bit_on_80gb():
     assert cq.plan_for("L", 79.2).quant_4bit is True
 
@@ -339,3 +372,5 @@ def test_the_cli_plan_only_prints_estimates_without_a_gpu(tmp_path):
     assert r.returncode == 0 and "Qwen/Qwen3-32B" in r.stdout
     # No GPU here, so both profiles are shown.
     assert "estimate (40 GB profile)" in r.stdout and "estimate (80 GB profile)" in r.stdout
+    r = _cli("--size", "S", "--out", str(tmp_path), "--model-root", str(tmp_path / "m"), "--plan-only")
+    assert r.returncode == 0 and "estimate (24 GB profile)" in r.stdout

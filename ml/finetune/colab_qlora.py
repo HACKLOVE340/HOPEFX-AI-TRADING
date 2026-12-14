@@ -101,12 +101,27 @@ SIZE_PLANS_80GB: dict[str, SizePlan] = {
                       "4-bit QLoRA on attention only, 4096-token sequences (80 GB profile)"),
 }  # fmt: skip
 
+#: 24 GB profile (an L4, which Colab often gives when no A100 is free). Only S has a plan: Qwen3-4B as
+#: 4-bit QLoRA, 1024-token sequences, micro-batch 1 with 16 accumulation steps (effective batch 16, as in
+#: the other profiles), gradient checkpointing, bf16 compute (the L4 supports bf16). M, L and L-MoE get
+#: their 40 GB plans on a GPU this small, and check_fits refuses them. All numbers are ESTIMATES.
+SIZE_PLANS_24GB: dict[str, SizePlan] = {
+    "S": SizePlan("S", "Qwen/Qwen3-4B", True, 32, 64, DENSE_TARGETS, 1024, 1, 16, 2e-4, 10_000_000,
+                  10.0, 20.0, 900.0, "4-bit NF4 QLoRA, 1024-token sequences (24 GB profile, e.g. L4)"),
+}  # fmt: skip
+
 #: A GPU with at least this much total memory gets the 80 GB profile (an "80 GB" A100 reports ~79 GB).
 PROFILE_80GB_MIN_GB = 70.0
+#: Below this total GPU memory the 24 GB profile applies (an L4 reports ~22 GB, an A100 40 GB ~39.4 GB).
+PROFILE_24GB_MAX_GB = 30.0
 
 
 def plan_for(size: str, gpu_total_gb: float | None = None) -> SizePlan:
-    """The plan for ``size``, chosen by the detected GPU memory (80 GB profile at >= 70 GB, else 40 GB)."""
+    """The plan for ``size``, chosen by the detected GPU memory.
+
+    80 GB profile at >= 70 GB; the 24 GB profile below 30 GB for the sizes it has (S only);
+    otherwise the 40 GB profile (which check_fits then refuses if the GPU is too small).
+    """
     if size not in SIZE_PLANS:
         raise SizeDoesNotFit(
             f"no plan for size {size!r}; choose one of {sorted(SIZE_PLANS)} "
@@ -114,6 +129,8 @@ def plan_for(size: str, gpu_total_gb: float | None = None) -> SizePlan:
         )
     if gpu_total_gb is not None and gpu_total_gb >= PROFILE_80GB_MIN_GB:
         return SIZE_PLANS_80GB[size]
+    if gpu_total_gb is not None and gpu_total_gb < PROFILE_24GB_MAX_GB and size in SIZE_PLANS_24GB:
+        return SIZE_PLANS_24GB[size]
     return SIZE_PLANS[size]
 
 
@@ -121,9 +138,14 @@ def check_fits(plan: SizePlan, gpu_total_gb: float | None) -> None:
     if gpu_total_gb is None:
         raise SizeDoesNotFit("no CUDA GPU is visible; choose a GPU runtime (A100) in Colab")
     if gpu_total_gb < plan.min_gpu_gb:
+        hint = (
+            "; on a GPU of this size (such as an L4) only size S fits"
+            if gpu_total_gb < PROFILE_24GB_MAX_GB and gpu_total_gb >= SIZE_PLANS_24GB["S"].min_gpu_gb
+            else ""
+        )
         raise SizeDoesNotFit(
             f"size {plan.size} ({plan.model_id}) needs a GPU with at least {plan.min_gpu_gb:g} GB "
-            f"(estimated peak {plan.est_vram_gb:g} GB); this GPU has {gpu_total_gb:.1f} GB"
+            f"(estimated peak {plan.est_vram_gb:g} GB); this GPU has {gpu_total_gb:.1f} GB{hint}"
         )
 
 

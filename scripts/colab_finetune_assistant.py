@@ -54,6 +54,7 @@ from ml.finetune.colab_qlora import (
     check_fits,
     check_licence_file,
     estimate_hours,
+    SIZE_PLANS_24GB,
     SIZE_PLANS_80GB,
     plan_for,
 )
@@ -150,9 +151,19 @@ def main(argv: list[str] | None = None) -> int:
     print(f"plan: {plan}")
     if args.plan_only:
         # With no GPU visible, show both profiles so the choice can be seen before a runtime is attached.
-        shown = [plan] if gpu_gb is not None else [plan_for(args.size, None), plan_for(args.size, 80.0)]
+        if gpu_gb is not None:
+            shown = [plan]
+        else:
+            shown = [plan_for(args.size, None), plan_for(args.size, 80.0)]
+            if args.size in SIZE_PLANS_24GB:
+                shown.insert(0, SIZE_PLANS_24GB[args.size])
         for p in shown:
-            label = "80 GB profile" if p is SIZE_PLANS_80GB[p.size] else "40 GB profile"
+            if p is SIZE_PLANS_80GB.get(p.size):
+                label = "80 GB profile"
+            elif p is SIZE_PLANS_24GB.get(p.size):
+                label = "24 GB profile"
+            else:
+                label = "40 GB profile"
             for toks in (5_000_000, 15_000_000, 30_000_000):
                 print(
                     f"estimate ({label}): {toks:,} training tokens -> {estimate_hours(p, toks):.1f} h "
