@@ -75,7 +75,10 @@ jobs:
 
       - name: Start the API
         run: |
-          python run.py --mode api > api.log 2>&1 &
+          # --broker paper: run.py's --broker defaults to oanda and overrides
+          # BROKER_TYPE, so without it startup validation refused the run for a
+          # missing OANDA_API_KEY and every nightly load test failed here.
+          python run.py --mode api --broker paper > api.log 2>&1 &
           echo "API_PID=$!" >> "$GITHUB_ENV"
           for i in $(seq 1 60); do
             if curl -sf http://localhost:8000/health > /dev/null; then
