@@ -31,6 +31,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts.ci import gate_sweep
+
 pytestmark = pytest.mark.unit
 
 _WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
@@ -108,3 +110,20 @@ def test_concurrency_groups_are_unique_across_workflows():
             clashes.append(f"{seen[group]} and {path.name}: {group!r}")
         seen[group] = path.name
     assert not clashes, clashes
+
+
+def test_dropping_session_branch_pushes_loses_no_gate():
+    """Every gate script tests.yml runs is one the gate sweep discovers, and tests.yml still runs on pull requests.
+
+    Removing the ``claude/**`` push trigger must not orphan a gate: each one still runs through the pull
+    request, and each name it calls is a real ``scripts/ci/gate_*.py`` that ``gate_sweep`` enumerates.
+    """
+    import re
+
+    text = (_WORKFLOWS / "tests.yml").read_text(encoding="utf-8")
+    called = set(re.findall(r"scripts/ci/(gate_[a-z0-9_]+\.py)", text))
+    discovered = {p.name for p in gate_sweep.CI_DIR.glob("gate_*.py")} - {"gate_sweep.py"}
+    assert called, "tests.yml calls no gate script; the regex no longer reads it"
+    assert called <= discovered, f"tests.yml calls gate scripts that do not exist: {sorted(called - discovered)}"
+    pr = _triggers(_doc("tests.yml")).get("pull_request") or {}
+    assert "main" in (pr.get("branches") or []), "tests.yml no longer runs on pull requests to main"
