@@ -5,7 +5,11 @@ on:
     # `arena/**` and `agent/**` added 2026-11-14 (owner decision), for the same
     # reason as ci.yml: an agent branch that triggers no workflow produces no CI
     # record at all.
-    branches: [ main, develop, copilot/**, claude/**, "arena/**", "agent/**" ]
+    # `claude/**` and `copilot/**` removed 2026-12-13: those branches are tested
+    # through their pull request. A push and a PR have different refs, so the
+    # concurrency group below never merged them and the 16-shard suite ran twice
+    # for every push to an open PR (tests/unit/test_ci_runs_once_per_change.py).
+    branches: [ main, develop, "arena/**", "agent/**" ]
     paths-ignore:
       - "frontend/**"
       - "dashboard/**"
