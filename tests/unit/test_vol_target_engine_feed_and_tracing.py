@@ -33,6 +33,9 @@ import pytest
 
 from risk import vol_target as vt
 
+# Builds PaperTradingBrokers and writes broker.positions directly: in-memory only.
+pytestmark = pytest.mark.usefixtures("paper_broker_in_memory")
+
 DAY = 86400.0
 
 
