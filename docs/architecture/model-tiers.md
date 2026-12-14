@@ -130,3 +130,12 @@ is the steps and what they need, measured with the dry run:
      needs a suite option added to it first, which has not been done.
   4. Record nothing in the tier registry until the result is read against the
      BM25 baseline above and the v2 power table in `model-eval.md`.
+
+## Assistant fine-tune approved and prepared, not run (2026-12-14)
+
+The owner approved downloading and LoRA-training S (Qwen3-4B), M (Qwen3-8B) and L (Qwen3-32B, Qwen3-30B-A3B) on a
+Colab A100 40 GB (directive 110; `ml/model_manifest/owner_approvals.json`). The manifest's own `download_approved`
+flags stay `false`, because `scripts/build_model_manifest.py` regenerates them; the approval travels as the fetch
+script's `--approved-run owner-2026-12-14-colab-assistant-lora`, checked against the approval record by
+`ml/finetune/colab_qlora.py::check_approved`. XL stays unapproved. Entry point: `scripts/colab_finetune_assistant.py`
+(notebook sections 7-10). The adapter is not registered, promoted or routed to; no tier's routing changes.

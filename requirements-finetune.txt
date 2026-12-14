@@ -1,0 +1,8 @@
+# Assistant LoRA / QLoRA fine-tune on a Colab A100 (scripts/colab_finetune_assistant.py).
+# Optional: not in requirements.txt, the lock or the Dockerfile. torch comes from requirements.lock.
+# Lower bounds only (Qwen3 support needs transformers >= 4.51); the run records the versions it used.
+transformers>=4.51.0
+peft>=0.15.0
+accelerate>=1.6.0
+bitsandbytes>=0.45.0
+pyarrow>=17.0.0

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "purpose": "Hugging Face instruction data for the HOPEFX assistant LoRA (owner approval owner-2026-12-14-colab-assistant-lora). Candidates only: nothing here is pinned, downloaded or trusted until scripts/pin_hf_sft_datasets.py reads each dataset's card on the Colab runtime and refuses any that fails the rules.",
+  "training_licence_allowlist": ["apache-2.0", "mit", "cc-by-4.0", "cc0-1.0"],
+  "rules": [
+    "card licence must be exactly one value in training_licence_allowlist (share-alike and non-commercial licences are refused: a fine-tuned adapter inherits its data's terms, directive 63.3)",
+    "the card licence must equal expected_licence; a different value is refused, not accepted",
+    "gated, private, or excluded ids (CANDOR, Dukascopy, trading or user data) are refused by the same rules as scripts/build_model_manifest.py",
+    "only files matching include are fetched, each verified against its pinned hash",
+    "rows pass the same secret, personal-data and sealed-window filters as repository data",
+    "no open-ended web scrape is a candidate",
+    "evaluation sets in ml/model_manifest/manifest.json (MMLU-Pro, GSM8K, TruthfulQA, ...) are never candidates, so no benchmark is trained on"
+  ],
+  "candidates": [
+    {"id": "sujet-ai/Sujet-Finance-Instruct-177k", "area": "finance", "expected_licence": "apache-2.0", "include": ["*.parquet", "*.jsonl", "*.json"], "max_examples": 15000},
+    {"id": "virattt/financial-qa-10K", "area": "finance", "expected_licence": "apache-2.0", "include": ["*.parquet", "*.csv", "*.jsonl"], "max_examples": 7000},
+    {"id": "nvidia/OpenCodeInstruct", "area": "coding", "expected_licence": "cc-by-4.0", "include": ["data/train-0000*.parquet"], "max_examples": 12000},
+    {"id": "ise-uiuc/Magicoder-OSS-Instruct-75K", "area": "coding", "expected_licence": "mit", "include": ["*.json", "*.jsonl", "*.parquet"], "max_examples": 8000},
+    {"id": "gretelai/synthetic_text_to_sql", "area": "coding", "expected_licence": "apache-2.0", "include": ["*.parquet", "*.json"], "max_examples": 5000},
+    {"id": "nvidia/OpenMathInstruct-2", "area": "reasoning", "expected_licence": "cc-by-4.0", "include": ["data/train_1M-0000*.parquet"], "max_examples": 8000}
+  ],
+  "left_out": [
+    {"id": "databricks/databricks-dolly-15k", "reason": "CC-BY-SA-3.0: share-alike would bind the adapter"},
+    {"id": "tatsu-lab/alpaca", "reason": "CC-BY-NC-4.0: non-commercial (directive 63.3: never)"},
+    {"id": "PatronusAI/financebench", "reason": "non-commercial licence"},
+    {"id": "takala/financial_phrasebank", "reason": "CC-BY-NC-SA-3.0: non-commercial"},
+    {"id": "allenai/tulu-3-sft-mixture", "reason": "ODC-BY with per-source terms; not in the allowlist"},
+    {"id": "teknium/OpenHermes-2.5", "reason": "licence unclear"},
+    {"id": "HuggingFaceFW/fineweb", "reason": "open-ended web scrape (out of scope by owner instruction)"}
+  ],
+  "candidate_status": "UNVERIFIED from this repository's session: huggingface.co was not reachable when this list was written (2026-12-14), so each id, schema and licence above is checked on the Colab runtime before use"
+}
