@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "4d548970",
+  "head": "8d8be0f8",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8415,7 +8415,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49813,
+      "assertions_in_citing_files": 49817,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8424,7 +8424,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1962,
+      "test_count": 1963,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -17827,7 +17827,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 49813,
+      "assertions_in_citing_files": 49817,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17836,7 +17836,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1963,
+      "test_count": 1964,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -23469,7 +23469,7 @@
       "real_boundary": true,
       "source": "api/two_factor.py:278",
       "status": "COVERED",
-      "test_count": 22,
+      "test_count": 23,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_auth_flow.py",
@@ -24011,7 +24011,7 @@
       "real_boundary": false,
       "source": "api/support.py:325",
       "status": "COVERED",
-      "test_count": 210,
+      "test_count": 211,
       "test_files": [
         "tests/integration/test_api.py",
         "tests/integration/test_api_routing.py",
@@ -24088,7 +24088,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 738,
+      "test_count": 739,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
