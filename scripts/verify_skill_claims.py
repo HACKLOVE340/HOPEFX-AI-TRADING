@@ -235,8 +235,24 @@ def check_money_precision(c: Checks) -> None:
         "a widened tolerance is a silent risk change",
     )
 
+    # The risk engine is float. Since #444 it has one Decimal edge: the portfolio
+    # vol-target cap converts the sized quantity with Decimal(repr(float(q))) and
+    # takes the (never larger) allowed quantity back with float(). Any Decimal
+    # construction outside that one method is a new boundary the skill must map.
     risk_manager = c.source("risk/manager.py")
-    c.check(skill, "risk/manager.py is still float-based", bool(risk_manager) and "Decimal(" not in risk_manager)
+    edge = "def _apply_portfolio_vol_target("
+    start = risk_manager.find(edge)
+    end = risk_manager.find("\n    def ", start + 1) if start >= 0 else -1
+    inside = risk_manager[start:end] if start >= 0 and end > start else ""
+    outside = risk_manager.replace(inside, "") if inside else risk_manager
+    c.check(
+        skill,
+        "risk/manager.py is float except the vol-target Decimal edge",
+        bool(risk_manager)
+        and "Decimal(repr(float(quantity)))" in inside
+        and "Decimal(" not in outside,
+        "a Decimal constructed anywhere else in the risk engine is an unmapped boundary",
+    )
 
 
 # ── hopefx-fix-bridge ────────────────────────────────────────────────────────
