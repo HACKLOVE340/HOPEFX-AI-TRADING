@@ -34,6 +34,7 @@ import json
 import logging
 import math
 import os
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -222,6 +223,34 @@ def _unseen_image_note(count: int) -> str:
     )
 
 
+def _emit_chat_span(
+    *,
+    mode: str,
+    provider: str | None,
+    model: str | None,
+    tool_count: int,
+    memory_items_included: int,
+    inference_mode: str,
+    started_perf: float,
+    success: bool,
+) -> None:
+    try:
+        from ai.gateway.genai_semconv import emit_chat_turn_span
+
+        emit_chat_turn_span(
+            mode=mode,
+            provider=provider,
+            model=model,
+            tool_count=tool_count,
+            memory_items_included=memory_items_included,
+            inference_mode=inference_mode,
+            duration_ms=max(0.0, (time.perf_counter() - started_perf) * 1000.0),
+            success=success,
+        )
+    except Exception:
+        logger.debug("Chat turn OTel span emission skipped", exc_info=True)
+
+
 async def converse(
     agent: Any,
     message: str,
@@ -243,6 +272,7 @@ async def converse(
     """
     from ai.assistant.routing import VISION_HELP, vision_leg
 
+    started_perf = time.perf_counter()
     notice: str | None = None
     images_seen: bool | None = None
     tools: list[dict[str, Any]] = []
@@ -304,16 +334,38 @@ async def converse(
     else:
         text = await agent.chat(send_message, extra_context=extra_context)
 
+    used_inference_mode = inf_cfg.mode if inference_meta is not None else "off"
     failure = getattr(agent, "last_error", None)
     if failure:
         # The agent turns a gateway failure into a sentence rather than an
         # exception. That sentence is honest but bare; the offline path adds the
         # platform's own reference and the fix.
-        return offline_reply(message, detail=str(failure), images_seen=False if images else None)
+        reply = offline_reply(message, detail=str(failure), images_seen=False if images else None)
+        _emit_chat_span(
+            mode=reply.mode,
+            provider=reply.provider,
+            model=reply.model,
+            tool_count=len(tools),
+            memory_items_included=memory_items_included,
+            inference_mode=used_inference_mode,
+            started_perf=started_perf,
+            success=False,
+        )
+        return reply
     response = getattr(agent, "last_response", None)
     if response is None:
         # Something answered that does not report its author (a test double,
         # an older agent). Say so rather than inventing a provider.
+        _emit_chat_span(
+            mode="model",
+            provider=None,
+            model=None,
+            tool_count=len(tools),
+            memory_items_included=memory_items_included,
+            inference_mode=used_inference_mode,
+            started_perf=started_perf,
+            success=True,
+        )
         return AssistantReply(
             text=text,
             mode="model",
@@ -332,6 +384,16 @@ async def converse(
             f"Answered by the fallback model ({response.provider}/{response.model}) because "
             f"{downgraded} was unavailable ({getattr(response, 'downgrade_reason', '') or 'unavailable'})."
         )
+    _emit_chat_span(
+        mode="model",
+        provider=response.provider,
+        model=response.model,
+        tool_count=len(tools),
+        memory_items_included=memory_items_included,
+        inference_mode=used_inference_mode,
+        started_perf=started_perf,
+        success=True,
+    )
     return AssistantReply(
         text=text,
         mode="model",
@@ -359,6 +421,7 @@ async def converse_stream(
     """Stream one turn while preserving routing, tools, history and attribution."""
     from ai.assistant.routing import VISION_HELP, vision_leg
 
+    started_perf = time.perf_counter()
     notice: str | None = None
     images_seen: bool | None = None
     tools: list[dict[str, Any]] = []
@@ -371,11 +434,13 @@ async def converse_stream(
 
         extra_context = (extra_context + "\n\n" if extra_context else "") + as_context(handoff)
 
+    memory_items_included = 0
     if caller is not None:
         from ai.assistant import user_memory
 
         if user_memory.memory_context_enabled():
-            mem_block, _mem_stats = user_memory.assemble_user_memory_block(getattr(caller, "subject", None), message)
+            mem_block, mem_stats = user_memory.assemble_user_memory_block(getattr(caller, "subject", None), message)
+            memory_items_included = mem_stats["included"]
             if mem_block:
                 extra_context = (extra_context + "\n\n" if extra_context else "") + mem_block
 
@@ -415,6 +480,16 @@ async def converse_stream(
     failure = getattr(agent, "last_error", None)
     if failure:
         if text.strip():
+            _emit_chat_span(
+                mode="partial",
+                provider=None,
+                model=None,
+                tool_count=len(tools),
+                memory_items_included=memory_items_included,
+                inference_mode="off",
+                started_perf=started_perf,
+                success=False,
+            )
             return AssistantReply(
                 text=text,
                 mode="partial",
@@ -424,10 +499,31 @@ async def converse_stream(
                 tools=tuple(tools),
                 handoff=handoff,
             )
-        return offline_reply(message, detail=str(failure), images_seen=False if images else None)
+        reply = offline_reply(message, detail=str(failure), images_seen=False if images else None)
+        _emit_chat_span(
+            mode=reply.mode,
+            provider=reply.provider,
+            model=reply.model,
+            tool_count=len(tools),
+            memory_items_included=memory_items_included,
+            inference_mode="off",
+            started_perf=started_perf,
+            success=False,
+        )
+        return reply
 
     response = getattr(agent, "last_response", None)
     if response is None:
+        _emit_chat_span(
+            mode="model",
+            provider=None,
+            model=None,
+            tool_count=len(tools),
+            memory_items_included=memory_items_included,
+            inference_mode="off",
+            started_perf=started_perf,
+            success=True,
+        )
         return AssistantReply(
             text=text,
             mode="model",
@@ -444,6 +540,16 @@ async def converse_stream(
             f"Answered by the fallback model ({response.provider}/{response.model}) because "
             f"{downgraded} was unavailable ({getattr(response, 'downgrade_reason', '') or 'unavailable'})."
         )
+    _emit_chat_span(
+        mode="model",
+        provider=response.provider,
+        model=response.model,
+        tool_count=len(tools),
+        memory_items_included=memory_items_included,
+        inference_mode="off",
+        started_perf=started_perf,
+        success=True,
+    )
     return AssistantReply(
         text=text,
         mode="model",

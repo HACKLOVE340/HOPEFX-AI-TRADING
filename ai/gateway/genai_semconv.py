@@ -187,12 +187,51 @@ def emit_tool_execution_span(*, tool: str, success: bool, duration_ms: float) ->
         return None
 
 
+def emit_chat_turn_span(
+    *,
+    mode: str,
+    provider: str | None,
+    model: str | None,
+    tool_count: int,
+    memory_items_included: int,
+    inference_mode: str,
+    duration_ms: float,
+    success: bool,
+) -> dict[str, Any] | None:
+    """Emit one best-effort span for an ``ai.assistant.service`` turn without content."""
+    try:
+        tracer = _tracer()
+        if tracer is None:
+            return None
+        end = time.time_ns()
+        start = end - int(max(float(duration_ms), 0.0) * 1_000_000)
+        provider_key = str(provider) if provider else "_OTHER"
+        attrs: dict[str, Any] = {
+            "gen_ai.operation.name": "chat_turn",
+            "gen_ai.provider.name": PROVIDER_NAMES.get(provider_key, provider_key),
+            "hopefx.chat.mode": str(mode),
+            "hopefx.chat.tool_count": max(0, int(tool_count)),
+            "hopefx.chat.memory_items": max(0, int(memory_items_included)),
+            "hopefx.chat.inference_mode": str(inference_mode or "off"),
+            "hopefx.chat.success": bool(success),
+        }
+        if model:
+            attrs["gen_ai.response.model"] = str(model)
+        span = tracer.start_span(f"chat_turn {mode}", kind=CLIENT_KIND, start_time=start, attributes=attrs)
+        span.end(end_time=end)
+        return attrs
+    except Exception:
+        logger.debug("ai.assistant: GenAI chat_turn span emission failed", exc_info=True)
+        return None
+
+
 __all__ = [
     "CLIENT_KIND",
     "PROVIDER_NAMES",
     "attributes_for_call",
     "emit_agent_invocation_span",
     "emit_call_span",
+    "emit_chat_turn_span",
     "emit_tool_execution_span",
     "set_tracer_for_testing",
 ]
