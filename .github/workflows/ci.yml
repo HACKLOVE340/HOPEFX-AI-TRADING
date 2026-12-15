@@ -520,6 +520,9 @@ jobs:
 
       - name: Install ripgrep for source-scanning tests
         run: |
+          # The runner's packages.microsoft.com source answered 403 on 2026-12-13 and failed
+          # apt-get update; nothing here comes from it (test_ci_apt_ignores_the_runner_microsoft_source.py).
+          for f in /etc/apt/sources.list.d/*; do if grep -qs packages.microsoft.com "$f"; then sudo mv "$f" "$f.disabled"; fi; done
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ripgrep
           rg --version
@@ -977,6 +980,9 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          # The runner's packages.microsoft.com source answered 403 on 2026-12-13 and failed
+          # apt-get update; nothing here comes from it (test_ci_apt_ignores_the_runner_microsoft_source.py).
+          for f in /etc/apt/sources.list.d/*; do if grep -qs packages.microsoft.com "$f"; then sudo mv "$f" "$f.disabled"; fi; done
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build pkg-config \

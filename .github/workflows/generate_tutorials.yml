@@ -58,6 +58,9 @@ jobs:
       # Pillow + a local TTS via pip. Avatar/premium voices are opt-in via secrets.
       - name: Install render tools
         run: |
+          # The runner's packages.microsoft.com source answered 403 on 2026-12-13 and failed
+          # apt-get update; nothing here comes from it (test_ci_apt_ignores_the_runner_microsoft_source.py).
+          for f in /etc/apt/sources.list.d/*; do if grep -qs packages.microsoft.com "$f"; then sudo mv "$f" "$f.disabled"; fi; done
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install Pillow pyttsx3 || true
 
