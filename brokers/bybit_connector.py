@@ -193,6 +193,10 @@ class ByBitConnector(BrokerConnector):
         bybit_sym = self._to_bybit(symbol)
         return self._ccxt.get_current_price(bybit_sym)  # type: ignore[attr-defined]
 
+    def get_ticker(self, symbol: str) -> dict[str, Any]:
+        """Return the ccxt ticker (bid, ask, time) for *symbol*. Read-only."""
+        return self._ccxt.get_ticker(self._to_bybit(symbol))  # type: ignore[attr-defined]
+
     # ── Orders ────────────────────────────────────────────────────────────────
 
     def place_order(  # type: ignore[override]
