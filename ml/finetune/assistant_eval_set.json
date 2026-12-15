@@ -1266,7 +1266,7 @@
    "key": "cancel_order_for_user",
    "source": {
     "path": "api/trading.py",
-    "line": 5223,
+    "line": 5408,
     "text": "async def cancel_order_for_user(order_id: str, user_sub: str) -> dict[str, Any]:"
    }
   },

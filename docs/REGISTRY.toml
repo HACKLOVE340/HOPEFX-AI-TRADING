@@ -7779,3 +7779,19 @@ tier = "T2"
 subject = "0080"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "scripts/research/edge_plan_2026_12_14_vol_sizing/PREREG.md"
+tier = "T3"
+subject = "research_edge_plan_2026_12_14_vol_sizing_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for edge plan idea 1 (volatility-managed sizing, 2026-12-14). Frozen; committed before running the trial."
+
+[[document]]
+path = "scripts/research/edge_plan_2026_12_14_vol_sizing/RESULTS.md"
+tier = "T3"
+subject = "research_edge_plan_2026_12_14_vol_sizing_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of edge plan idea 1 (volatility-managed sizing): FAIL (missed 3 of 6 pre-set bars; stopped after one run). Snapshot; results.json is the source."
