@@ -914,6 +914,18 @@ class HopeFXEngine:
                     logger.error("Trade logger unavailable — dropping nuclear execution (fail-safe)")
                     return
 
+                from core.live_order_gate import engine_order_refusal
+
+                _limit_refusal = await engine_order_refusal(
+                    source="root_engine",
+                    brokers=getattr(execution_engine, "broker", None) or getattr(self, "_broker", None),
+                    symbol=symbol,
+                    side=side,
+                    quantity=sized.lots,
+                    risk_manager=getattr(self, "_risk_manager", None),
+                )
+                if _limit_refusal is not None:
+                    return
                 report = await execution_engine.execute(req)
                 if _confirmed_execution_fill(report):
                     order_id = report.order_id
@@ -1810,6 +1822,18 @@ class HopeFXEngine:
                         "source": "hopefx_engine",
                     },
                 )
+                from core.live_order_gate import engine_order_refusal
+
+                _limit_refusal = await engine_order_refusal(
+                    source="root_engine",
+                    brokers=getattr(execution_engine, "broker", None) or getattr(self, "_broker", None),
+                    symbol=symbol,
+                    side=side,
+                    quantity=quantity,
+                    risk_manager=getattr(self, "_risk_manager", None),
+                )
+                if _limit_refusal is not None:
+                    return
                 report = await execution_engine.execute(req)
 
                 if report.status.name not in ("FILLED", "PARTIAL"):
