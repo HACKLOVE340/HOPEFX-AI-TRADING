@@ -814,4 +814,108 @@ def build(outcome: dict[str, Any], *, index: int = 0, read_at: str | None = None
         return None
 
 
-__all__ = ["CHART_TIMEFRAMES", "TOOLS", "build", "tool_name", "unavailable"]
+def build_council_card(
+    synthesis: dict[str, Any],
+    *,
+    title: str = "Council synthesis",
+    read_at: str | None = None,
+    index: int = 0,
+) -> dict[str, Any]:
+    """Build a validated ``STATUS_PANEL`` descriptor from a council synthesis dict."""
+    ts = read_at or _now()
+    readings = list(synthesis.get("readings") or [])
+    disagreements = list(synthesis.get("disagreements") or [])
+    overall = "degraded" if disagreements else ("operational" if readings else "unknown")
+    headline = str(synthesis.get("summary") or f"{len(readings)} readings, {len(disagreements)} disagreements")[:200]
+    components = [
+        {
+            "name": str(r.get("department") or r.get("action") or f"reading-{i}"),
+            "state": "degraded" if str(r.get("stance", "")).lower() in {"concern", "block", "warn"} else "operational",
+            "detail": str(r.get("summary") or r.get("stance") or "")[:200],
+        }
+        for i, r in enumerate(readings[:60])
+        if isinstance(r, dict)
+    ]
+    metrics = [
+        Metric(key="readings", label="Readings", value=len(readings), format="integer"),
+        Metric(key="disagreements", label="Disagreements", value=len(disagreements), format="integer"),
+    ]
+    messages = [str(d)[:200] for d in disagreements[:20]]
+    descriptor = UIDescriptor(
+        id=_id("council_synthesis", index, ts),
+        component=ComponentId.STATUS_PANEL,
+        title=title[:120],
+        provenance=Provenance(tool="council_synthesis", read_at=ts, endpoint="/api/ai-core/presence/orchestrate"),
+        props={
+            "overall": overall,
+            "headline": headline,
+            "components": components,
+            "metrics": [m.model_dump(mode="json") for m in metrics],
+            "messages": messages,
+        },
+        actions=[
+            Action(id=ActionId.PIN_TO_WORKSPACE, label="Pin"),
+            Action(id=ActionId.COPY_VALUES, label="Copy values"),
+        ],
+    )
+    return descriptor.model_dump(mode="json")
+
+
+def build_agent_roster_card(
+    agents: list[dict[str, Any]],
+    *,
+    title: str = "Governed agent roster",
+    read_at: str | None = None,
+    index: int = 0,
+) -> dict[str, Any]:
+    """Build a validated ``DATA_TABLE`` descriptor from a list of governed agent dicts."""
+    ts = read_at or _now()
+    columns = [
+        {"key": "agent_id", "label": "Agent", "format": "text"},
+        {"key": "department", "label": "Department", "format": "text"},
+        {"key": "role", "label": "Role", "format": "text"},
+        {"key": "status", "label": "Status", "format": "text"},
+        {"key": "tool_count", "label": "Tools", "format": "integer"},
+    ]
+    rows: list[dict[str, Any]] = []
+    for a in agents[:500]:
+        if not isinstance(a, dict):
+            continue
+        rows.append(
+            {
+                "agent_id": str(a.get("agent_id", "")),
+                "department": str(a.get("department") or "—"),
+                "role": str(a.get("role") or "—"),
+                "status": str(a.get("status") or "unknown"),
+                "tool_count": int(a.get("tool_count") or len(a.get("allowed_tools") or ())),
+            }
+        )
+    descriptor = UIDescriptor(
+        id=_id("agent_roster", index, ts),
+        component=ComponentId.DATA_TABLE,
+        title=title[:120],
+        provenance=Provenance(tool="agent_roster", read_at=ts, endpoint="/api/ai-core/agents"),
+        props={
+            "columns": columns,
+            "rows": rows,
+            "filterable": True,
+            "total": len(rows),
+            "empty_text": "No governed agents registered.",
+        },
+        actions=[
+            Action(id=ActionId.PIN_TO_WORKSPACE, label="Pin"),
+            Action(id=ActionId.COPY_VALUES, label="Copy values"),
+        ],
+    )
+    return descriptor.model_dump(mode="json")
+
+
+__all__ = [
+    "CHART_TIMEFRAMES",
+    "TOOLS",
+    "build",
+    "build_agent_roster_card",
+    "build_council_card",
+    "tool_name",
+    "unavailable",
+]

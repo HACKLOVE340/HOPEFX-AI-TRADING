@@ -28,6 +28,12 @@ const LABELS: Record<string, string> = {
   'assistant.market_chart': 'Chart',
   'assistant.risk_status': 'Risk snapshot',
   'assistant.account_balance': 'Account balance',
+  'assistant.platform_status': 'Platform status',
+  'assistant.recent_incidents': 'Recent incidents',
+  'assistant.internal_research': 'Research',
+  'assistant.model_health': 'Prediction model',
+  'assistant.trade_history': 'Recent trades',
+  'assistant.equity_curve': 'Equity curve',
 };
 
 const num = (v: unknown, digits = 2): string =>
@@ -139,6 +145,54 @@ function Body({ outcome }: { outcome: ChatToolOutcome }) {
         // from existing only in the API response.
         ['Needs reconciliation', r.needs_reconciliation === true ? 'yes — shown from the legacy source' : 'no'],
       ]} />
+    );
+  }
+  if (outcome.tool === 'assistant.platform_status') {
+    const r = (data.result ?? data) as Record<string, unknown>;
+    return (
+      <Rows rows={[
+        ['Status', String(r.overall ?? r.status ?? 'unknown')],
+        ['Healthy', r.healthy === true ? 'yes' : r.healthy === false ? 'no' : '—'],
+      ]} />
+    );
+  }
+  if (outcome.tool === 'assistant.recent_incidents') {
+    const r = (data.result ?? data) as Record<string, unknown>;
+    const items = Array.isArray(r.incidents) ? r.incidents : Array.isArray(r.items) ? r.items : [];
+    return <Rows rows={[['Incidents', num(items.length, 0)]]} />;
+  }
+  if (outcome.tool === 'assistant.internal_research') {
+    const r = (data.result ?? data) as Record<string, unknown>;
+    return (
+      <Rows rows={[
+        ['Topic', String(r.topic ?? r.title ?? '—')],
+        ['Sources', num(Array.isArray(r.sources) ? r.sources.length : r.source_count, 0)],
+      ]} />
+    );
+  }
+  if (outcome.tool === 'assistant.model_health') {
+    const r = (data.result ?? data) as Record<string, unknown>;
+    return (
+      <Rows rows={[
+        ['Status', String(r.status ?? r.overall ?? 'unknown')],
+        ['Fallback rate', typeof r.fallback_rate === 'number' ? `${num(r.fallback_rate * 100)}%` : '—'],
+      ]} />
+    );
+  }
+  if (outcome.tool === 'assistant.trade_history') {
+    const r = (data.result ?? data) as Record<string, unknown>;
+    const trades = Array.isArray(r.trades) ? r.trades : Array.isArray(r.items) ? r.items : [];
+    return <Rows rows={[['Trades', num(trades.length, 0)]]} />;
+  }
+  if (outcome.tool === 'assistant.equity_curve') {
+    const r = (data.result ?? data) as Record<string, unknown>;
+    const pts = Array.isArray(r.points) ? (r.points as { equity?: number; v?: number }[]) : [];
+    const vals = pts.map(p => Number(p.equity ?? p.v)).filter(Number.isFinite);
+    return (
+      <>
+        <Sparkline closes={vals} label={`Equity curve over ${vals.length} points`} />
+        <Rows rows={[['Points', num(vals.length, 0)], ['Latest', vals.length ? num(vals[vals.length - 1]) : '—']]} />
+      </>
     );
   }
   return null;

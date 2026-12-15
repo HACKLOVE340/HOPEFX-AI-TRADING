@@ -1300,8 +1300,9 @@ def _fallback_status() -> dict:
 
 
 def _ai_enhancements_status(reranker_status: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Non-sensitive status snapshot of inference, memory, safety classifier, and reranker."""
+    """Non-sensitive status snapshot of inference, memory, safety classifier, reranker, and GraphRAG."""
     from ai.assistant import enhanced_inference, rerank, user_memory
+    from ai.graph import corpus_graph
     from ai.guardrails import safety_model
 
     return {
@@ -1309,6 +1310,7 @@ def _ai_enhancements_status(reranker_status: dict[str, Any] | None = None) -> di
         "memory_context": user_memory.status_dict(),
         "safety_model": safety_model.status(),
         "reranker": reranker_status if reranker_status is not None else rerank.status(),
+        "graphrag": corpus_graph.status(),
     }
 
 
@@ -1381,6 +1383,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         "memory_context": enhancements["memory_context"],
         "safety_model": enhancements["safety_model"],
         "reranker": enhancements["reranker"],
+        "graphrag": enhancements["graphrag"],
         # The chat profile this caller gets, decided from the token's role
         # (ai/assistant/conversations.py::profile_for_role), never by the client.
         "profile": _profile_of(user),

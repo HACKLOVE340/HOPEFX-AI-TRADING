@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "a16d53e75",
+  "head": "2f9ad0d2d",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8492,7 +8492,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50606,
+      "assertions_in_citing_files": 50818,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8501,7 +8501,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 1996,
+      "test_count": 2002,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -8816,17 +8816,18 @@
       ]
     },
     {
-      "assertions_in_citing_files": 164,
+      "assertions_in_citing_files": 203,
       "cited_via": "path",
       "key": "route:GET /agents",
       "kind": "route",
       "name": "GET /agents",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ai_core.py:1450",
+      "source": "api/ai_core.py:1469",
       "status": "COVERED",
-      "test_count": 3,
+      "test_count": 4,
       "test_files": [
+        "tests/unit/test_agent_roster_25.py",
         "tests/unit/test_ai_os_api.py",
         "tests/unit/test_no_order_route_skips_the_gate.py",
         "tests/unit/test_nucleus_routes_and_approval_store.py"
@@ -9601,7 +9602,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 1024,
+      "test_count": 1031,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -10390,13 +10391,14 @@
       "real_boundary": true,
       "source": "api/community_chat.py:899",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/unit/test_chat_does_not_wait_on_the_local_probe.py",
         "tests/unit/test_chat_is_fast_on_a_slow_local_model.py",
         "tests/unit/test_chat_status_lists_every_model.py",
         "tests/unit/test_community_foundation.py",
-        "tests/unit/test_every_ai_surface_routes_through_the_chain.py"
+        "tests/unit/test_every_ai_surface_routes_through_the_chain.py",
+        "tests/unit/test_phase3_observability_and_guardrails.py"
       ]
     },
     {
@@ -10815,7 +10817,7 @@
       "name": "GET /defensive-intelligence",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ai_core.py:1239",
+      "source": "api/ai_core.py:1258",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -11836,7 +11838,7 @@
       "name": "GET /governed-tasks",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ai_core.py:1409",
+      "source": "api/ai_core.py:1428",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -11852,7 +11854,7 @@
       "name": "GET /governed-tasks/{task_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ai_core.py:1436",
+      "source": "api/ai_core.py:1455",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -13406,7 +13408,7 @@
       "name": "GET /notices",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/chat.py:1382",
+      "source": "api/chat.py:1403",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -13893,7 +13895,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 253,
+      "assertions_in_citing_files": 298,
       "cited_via": "path",
       "key": "route:GET /presence",
       "kind": "route",
@@ -13902,7 +13904,7 @@
       "real_boundary": true,
       "source": "api/ai_core.py:908",
       "status": "COVERED",
-      "test_count": 12,
+      "test_count": 13,
       "test_files": [
         "tests/unit/test_ai_core_governed_actions.py",
         "tests/unit/test_ai_core_surface.py",
@@ -14730,7 +14732,7 @@
       "name": "GET /review-status",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ai_core.py:1054",
+      "source": "api/ai_core.py:1073",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -15690,7 +15692,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2237,
+      "assertions_in_citing_files": 2296,
       "cited_via": "path",
       "key": "route:GET /status",
       "kind": "route",
@@ -15699,7 +15701,7 @@
       "real_boundary": true,
       "source": "api/admin.py:294",
       "status": "COVERED",
-      "test_count": 63,
+      "test_count": 64,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -16400,7 +16402,7 @@
       "name": "GET /telemetry",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ai_core.py:1016",
+      "source": "api/ai_core.py:1035",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -17936,7 +17938,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50606,
+      "assertions_in_citing_files": 50818,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17945,7 +17947,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1997,
+      "test_count": 2003,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -19001,7 +19003,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1314,
+      "assertions_in_citing_files": 1373,
       "cited_via": "path",
       "key": "route:POST /chat",
       "kind": "route",
@@ -19010,7 +19012,7 @@
       "real_boundary": true,
       "source": "api/brain.py:731",
       "status": "COVERED",
-      "test_count": 106,
+      "test_count": 109,
       "test_files": [
         "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py",
         "tests/system/test_connect_to_life.py",
@@ -20538,10 +20540,11 @@
       "real_boundary": true,
       "source": "api/safe_agent_platform.py:1058",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_ai_control_plane_authorization.py",
-        "tests/unit/test_ai_operations_surface_api.py"
+        "tests/unit/test_ai_operations_surface_api.py",
+        "tests/unit/test_phase4_presence_orchestrator_and_a2a.py"
       ]
     },
     {
@@ -20678,7 +20681,7 @@
       "name": "POST /notices/seen",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/chat.py:1395",
+      "source": "api/chat.py:1416",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -21138,6 +21141,21 @@
         "tests/system/test_production_wiring.py",
         "tests/system/test_proof_artifacts.py",
         "tests/unit/test_a0_feature_set_compat.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 45,
+      "cited_via": "path",
+      "key": "route:POST /presence/orchestrate",
+      "kind": "route",
+      "name": "POST /presence/orchestrate",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/ai_core_actions.py:435",
+      "status": "COVERED",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_phase4_presence_orchestrator_and_a2a.py"
       ]
     },
     {
@@ -24263,7 +24281,7 @@
       "real_boundary": false,
       "source": "api/support.py:335",
       "status": "COVERED",
-      "test_count": 56,
+      "test_count": 57,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_sub_account_transfer_durability.py",
@@ -24283,7 +24301,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 758,
+      "test_count": 759,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
@@ -24588,7 +24606,7 @@
       },
       "route": {
         "ABSENT": 264,
-        "COVERED": 658,
+        "COVERED": 659,
         "WEAK": 213
       }
     },
@@ -25021,6 +25039,6 @@
     ],
     "p0_absent": [],
     "p0_weak": [],
-    "requirements": 1545
+    "requirements": 1546
   }
 }
