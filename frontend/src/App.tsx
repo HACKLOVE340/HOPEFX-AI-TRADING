@@ -32,6 +32,8 @@ import TrialBanner from './components/TrialBanner';
 import MobileDrawer from './components/sidebar/MobileDrawer';
 import Sidebar from './components/sidebar/Sidebar';
 import TopBar from './components/sidebar/TopBar';
+import { PageErrorBoundary } from './components/system/PageErrorBoundary';
+import { StatusStrip } from './components/system/StatusStrip';
 import AISupportWidget, { OPEN_ASSISTANT_EVENT, assistantPathFor } from './components/ai/AISupportWidget';
 import { PresenceAnywhereMount } from './hub/PresenceAnywhereMount';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -406,9 +408,9 @@ const NoLiveFeedBanner: React.FC = () => {
 // 72 edits: density and palette are scoped token overrides declared once in
 // index.css, and this is the single place that chooses between them.
 const wrap = (el: React.ReactNode) => (
-  <ErrorBoundary>
+  <PageErrorBoundary>
     <PageSurface>{el}</PageSurface>
-  </ErrorBoundary>
+  </PageErrorBoundary>
 );
 
 /**
@@ -478,30 +480,33 @@ interface MobileTopBarProps {
   onMenuOpen: () => void;
 }
 const MobileTopBar: React.FC<MobileTopBarProps> = ({ onMenuOpen }) => (
-  <div className="mobile-topbar">
-    <button
-      onClick={onMenuOpen}
-      aria-label="Open navigation menu"
-      style={{
-        background: 'transparent', border: 'none', color: 'var(--text-dim)',
-        cursor: 'pointer', padding: '8px', borderRadius: 6,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        minWidth: 44, minHeight: 44,
-      }}
-    >
-      {/* Hamburger icon */}
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <rect x="2" y="4"  width="16" height="2" rx="1" fill="currentColor" />
-        <rect x="2" y="9"  width="16" height="2" rx="1" fill="currentColor" />
-        <rect x="2" y="14" width="16" height="2" rx="1" fill="currentColor" />
-      </svg>
-    </button>
-    <span style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 }}>
-      HOPE<span style={{ color: 'var(--link)' }}>FX</span>
-    </span>
-    {/* Right side spacer to keep title centred */}
-    <div style={{ width: 44 }} />
-  </div>
+  <>
+    <div className="mobile-topbar">
+      <button
+        onClick={onMenuOpen}
+        aria-label="Open navigation menu"
+        style={{
+          background: 'transparent', border: 'none', color: 'var(--text-dim)',
+          cursor: 'pointer', padding: '8px', borderRadius: 6,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          minWidth: 44, minHeight: 44,
+        }}
+      >
+        {/* Hamburger icon */}
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="2" y="4"  width="16" height="2" rx="1" fill="currentColor" />
+          <rect x="2" y="9"  width="16" height="2" rx="1" fill="currentColor" />
+          <rect x="2" y="14" width="16" height="2" rx="1" fill="currentColor" />
+        </svg>
+      </button>
+      <span style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 }}>
+        HOPE<span style={{ color: 'var(--link)' }}>FX</span>
+      </span>
+      {/* Right side spacer to keep title centred */}
+      <div style={{ width: 44 }} />
+    </div>
+    <StatusStrip />
+  </>
 );
 
 // ── App shell ─────────────────────────────────────────────────────────────────
