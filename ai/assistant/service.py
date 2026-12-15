@@ -72,6 +72,9 @@ class AssistantReply:
     #: fenced text, refusals are named. None unless CHAT_ORCHESTRATOR_ENABLED
     #: is on and the route declared steps for this turn.
     handoff: dict[str, Any] | None = None
+    #: Metadata from optional inference amplification (`ai/assistant/enhanced_inference.py`),
+    #: populated when CHAT_INFERENCE_MODE != 'off'. None by default.
+    inference_meta: dict[str, Any] | None = None
 
 
 def chat_timeout_s() -> float:
@@ -261,6 +264,11 @@ async def converse(
             images_seen = False
             notice = f"Your image was not read. {VISION_HELP}"
 
+    from ai.assistant import enhanced_inference
+
+    inf_cfg = enhanced_inference.inference_config()
+    inference_meta: dict[str, Any] | None = None
+
     if _wants_tools(message, images, caller, agent):
         from ai.assistant.agentic import converse_with_tools
 
@@ -274,6 +282,15 @@ async def converse(
         )
     elif send_images:
         text = await agent.chat(send_message, images=send_images, extra_context=extra_context)
+    elif inf_cfg.mode != "off":
+        inf_result = await enhanced_inference.run_enhanced_chat(
+            agent,
+            send_message,
+            extra_context=extra_context,
+            config=inf_cfg,
+        )
+        text = inf_result.text
+        inference_meta = inf_result.as_dict()
     else:
         text = await agent.chat(send_message, extra_context=extra_context)
 
@@ -288,7 +305,13 @@ async def converse(
         # Something answered that does not report its author (a test double,
         # an older agent). Say so rather than inventing a provider.
         return AssistantReply(
-            text=text, mode="model", images_seen=images_seen, notice=notice, tools=tuple(tools), handoff=handoff
+            text=text,
+            mode="model",
+            images_seen=images_seen,
+            notice=notice,
+            tools=tuple(tools),
+            handoff=handoff,
+            inference_meta=inference_meta,
         )
 
     downgraded = getattr(response, "downgraded_from", None)
@@ -307,6 +330,7 @@ async def converse(
         images_seen=images_seen,
         tools=tuple(tools),
         handoff=handoff,
+        inference_meta=inference_meta,
     )
 
 
