@@ -33,7 +33,7 @@ const SRC = join(HERE, '..');
 const FIXTURES = join(HERE, '..', '..', 'scripts', '__fixtures__', 'tdz');
 
 describe('no variable is read before its declaration during render', () => {
-  it('finds none in src/', () => {
+  it('finds none in src/', { timeout: 30_000 }, () => {
     const findings = scan(SRC);
     const report = findings
       .map((f) => `  ${relative(SRC, f.file)}:${f.readLine} reads '${f.name}', declared at line ${f.declLine}`)

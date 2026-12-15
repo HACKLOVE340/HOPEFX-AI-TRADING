@@ -6,7 +6,7 @@
  * Pagination controls stack on mobile.
  */
 
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useId } from 'react';
 import { ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Spinner } from './Spinner';
 
@@ -102,6 +102,7 @@ export function DataTable<T>({
   exportFilename,
   columnChooser = false,
 }: DataTableProps<T>): React.ReactElement {
+  const tableId = useId();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const columns = useMemo(() => allColumns.filter((c) => !hidden.has(c.key)), [allColumns, hidden]);
   const [sortCol, setSortCol] = useState<string | null>(null);
@@ -190,6 +191,7 @@ export function DataTable<T>({
                 {allColumns.map((c) => (
                   <label key={c.key} className="inline-flex items-center gap-2 text-[var(--text)]">
                     <input
+                      aria-labelledby={`${tableId}-column-${c.key}`}
                       type="checkbox"
                       checked={!hidden.has(c.key)}
                       // Never hide the last visible column: an empty table reads as no data.
@@ -200,7 +202,7 @@ export function DataTable<T>({
                         return n;
                       })}
                     />
-                    {c.header}
+                    <span id={`${tableId}-column-${c.key}`}>{c.header}</span>
                   </label>
                 ))}
               </div>
