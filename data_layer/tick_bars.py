@@ -295,7 +295,14 @@ class TickBarCollector:
         times = self._synthetic_tick_times.setdefault(symbol, [])
         bisect.insort(times, epoch)
         if len(times) > MAX_SYNTHETIC_TICKS_RETAINED:
-            del times[: len(times) - MAX_SYNTHETIC_TICKS_RETAINED]
+            excess = len(times) - MAX_SYNTHETIC_TICKS_RETAINED
+            dropped = times[:excess]
+            del times[:excess]
+            if not hasattr(self, "_synthetic_overflow_minutes"):
+                self._synthetic_overflow_minutes: dict[str, set[int]] = {}
+            buckets = self._synthetic_overflow_minutes.setdefault(symbol, set())
+            for ts in dropped:
+                buckets.add(int(ts // 60))
         self._synthetic_ticks_seen += 1
 
     def _bar_is_synthetic(self, symbol: str, bar: Any) -> bool:
@@ -311,10 +318,18 @@ class TickBarCollector:
         if start is None or end is None:
             return True
         times = self._synthetic_tick_times.get(symbol)
-        if not times:
-            return False
-        i = bisect.bisect_left(times, start)
-        return i < len(times) and times[i] < end  # bar_close_ts is exclusive
+        if times:
+            i = bisect.bisect_left(times, start)
+            if i < len(times) and times[i] < end:  # bar_close_ts is exclusive
+                return True
+        overflow = getattr(self, "_synthetic_overflow_minutes", {}).get(symbol)
+        if overflow:
+            first_min = int(start // 60)
+            last_min = int(max(start, end - 1e-6) // 60)
+            for minute in range(first_min, last_min + 1):
+                if minute in overflow:
+                    return True
+        return False
 
     # -- reads ----------------------------------------------------------
 

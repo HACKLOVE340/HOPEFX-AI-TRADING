@@ -317,7 +317,7 @@ def _add_macro_features_utc(
         return out
 
     def _has(col: str) -> bool:
-        return col in macro.columns and macro[col].abs().sum() > 0
+        return col in macro.columns and (bool(macro[col].isna().all()) or bool(macro[col].abs().sum() > 0))
 
     # ── DXY (stationary: returns + z-scores) ─────────────────────────────────
     if _has("dxy"):
