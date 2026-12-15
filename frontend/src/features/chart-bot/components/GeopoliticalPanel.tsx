@@ -180,6 +180,25 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
 
   if (!assessment) return null;
 
+  const score = assessment.global_risk_score;
+  const dataUnavailable =
+    (assessment as { data_available?: boolean }).data_available === false ||
+    typeof score !== 'number' ||
+    !Number.isFinite(score);
+
+  if (dataUnavailable) {
+    return (
+      <div style={s.panel} className={className}>
+        <div style={s.header}>
+          <span style={s.title}>GEOPOLITICAL RISK</span>
+        </div>
+        <div style={s.error} role="status">
+          Geopolitical data unavailable — live feed has not reported a measured risk score.
+        </div>
+      </div>
+    );
+  }
+
   const topEvents = (assessment.key_events ?? []).slice(0, 5);
 
   return (
@@ -193,7 +212,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
       </div>
 
       {/* Risk gauge */}
-      <RiskGauge score={assessment.global_risk_score} />
+      <RiskGauge score={score} />
 
       {/* Gold outlook + signal */}
       <div style={s.outlookRow}>
