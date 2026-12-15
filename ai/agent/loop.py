@@ -128,6 +128,8 @@ class LoopRun:
     #: The approved AgentSpec this run was governed by, when one was named.
     #: Recorded so the evidence can identify the authority, not infer it.
     agent_spec: Any = None
+    #: The verified credential identifier when credential verification ran.
+    credential_id: str | None = None
 
     def record(self, phase: str, detail: str) -> None:
         self.steps.append(Step(phase=phase, detail=detail))
@@ -184,6 +186,8 @@ def run_loop(
     budget: LoopBudget | None = None,
     agent_id: str | None = None,
     registry: Any = None,
+    credential: str | None = None,
+    credential_authority: Any = None,
 ) -> LoopRun:
     """Run one bounded Think → Execute → Monitor → Improve cycle.
 
@@ -199,6 +203,11 @@ def run_loop(
     * the spec bounds the run: ``timeout_seconds`` caps ``max_seconds`` and
       ``max_budget`` (floored) caps ``max_tool_calls``; the stricter of spec and
       caller wins.
+
+    With ``credential_authority`` (or ``credential``), a valid HMAC agent
+    credential presented by ``agent_id`` is also verified before planning and
+    re-verified before each tool invocation (halting with
+    ``agent_credential_invalid`` on revocation, expiry, or mismatch).
 
     Without ``agent_id`` nothing here runs and the loop behaves as before.
     """
@@ -230,6 +239,33 @@ def run_loop(
         # Kept so the evidence journal can name the authority that ran, rather
         # than deriving it back out of a trace string.
         run.agent_spec = spec
+
+    use_credentials = credential_authority is not None or credential is not None
+    if use_credentials:
+        from ai.agent.credentials import CredentialError
+
+        if (
+            agent_id is None
+            or credential_authority is None
+            or not isinstance(credential, str)
+            or not credential.strip()
+        ):
+            run.record("govern", "refused: agent_id, credential_authority, and credential are required")
+            run.stopped_reason = "agent_credential_invalid"
+            _remember(run)
+            return run
+        try:
+            verified = credential_authority.verify(credential, presenter=agent_id)
+        except CredentialError as exc:
+            run.record(
+                "govern",
+                f"refused: credential invalid for {agent_id!r} ({getattr(exc, 'reason', type(exc).__name__)})",
+            )
+            run.stopped_reason = "agent_credential_invalid"
+            _remember(run)
+            return run
+        run.credential_id = verified.credential_id
+
     context = LoopContext(
         department=department,
         goal=goal,
@@ -295,6 +331,19 @@ def run_loop(
             except AgentRegistryError as exc:
                 run.record("govern", f"refused: {exc}")
                 run.stopped_reason = "agent_tool_not_permitted"
+                break
+
+        if use_credentials:
+            from ai.agent.credentials import CredentialError
+
+            try:
+                credential_authority.verify(credential, presenter=agent_id, tool=plan.action)
+            except CredentialError as exc:
+                run.record(
+                    "govern",
+                    f"refused: credential invalid before {plan.action} ({getattr(exc, 'reason', type(exc).__name__)})",
+                )
+                run.stopped_reason = "agent_credential_invalid"
                 break
 
         if run.tool_calls >= budget.max_tool_calls:

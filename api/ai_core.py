@@ -945,6 +945,18 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
         agent_value = {"actions_declared": None, "actions_implemented": None}
         agent_reasons = ["department_directory_unavailable"]
 
+    try:
+        from ai.agent.presence_brain import PresenceOrchestrator
+
+        orchestrator_value = PresenceOrchestrator().snapshot()
+        orch_state = str(orchestrator_value.get("status") or "unregistered")
+        orchestrator_status = "healthy" if orch_state == "approved" else "degraded"
+        orchestrator_reasons = [] if orch_state == "approved" else [f"presence_orchestrator_{orch_state}"]
+    except Exception:
+        orchestrator_status = "unavailable"
+        orchestrator_value = {"presence_agent_id": "hopefx.presence.orchestrator", "status": "unavailable"}
+        orchestrator_reasons = ["presence_orchestrator_unavailable"]
+
     return {
         "version": 1,
         "generated_at": observed_at,
@@ -1008,6 +1020,13 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
             value={"capabilities": _capability_rows(user.role), "server_authoritative": True},
             source="/api/ai-core/capabilities",
             observed_at=observed_at,
+        ),
+        "orchestrator": _presence_block(
+            status=orchestrator_status,
+            value=orchestrator_value,
+            source="/api/ai-core/agents",
+            observed_at=observed_at,
+            reason_codes=orchestrator_reasons,
         ),
     }
 
