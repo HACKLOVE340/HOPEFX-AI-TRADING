@@ -1,14 +1,24 @@
-# ADR 0081 — Owner Decisions D1–D7 (Recommended Defaults)
+# 0081. Owner decisions D1–D7 (recommended defaults)
 
-- **Date:** 2026-12-15
-- **Status:** Accepted (Owner-approved recommended defaults from `master_todo_plan.md` Part 2)
+- Status: accepted
+- Date: 2026-12-15
+- Decided by: the platform owner, recorded as owner-approved recommended defaults from `master_todo_plan.md` Part 2.
 
-## Unchanged Safety Floor
-Live-trading gate remains off until release gates pass; kill switch, risk limits,
+## Context
+
+`master_todo_plan.md` Part 2 listed seven open owner decisions (D1–D7) with a recommended default for each. This record keeps the defaults that were approved. That plan file is not in the repository. It was first written without the sections `scripts/adr.py` requires; on 2026-12-15 it was put into this shape with its wording unchanged.
+
+Unchanged safety floor: Live-trading gate remains off until release gates pass; kill switch, risk limits,
 staleness/drift checks, Gate M statistical edge bar, and the `2024-07-10` sealed
 test split are **not** weakened. No agent may place, modify, or cancel live orders.
 
-## Decisions
+## Options considered
+
+- **Accept the recommended defaults for D1–D7** (chosen).
+- **Leave each decision open.** The work that depends on them stays blocked.
+
+## Decision
+
 - **D1 (Pinned Owner Account):** `security/owner_account.py` remains fail-closed
   until the deployment sets `/etc/hopefx/owner_account` to the owner's superadmin
   login; fresh TOTP is required for governed self-approval (non-financial only).
@@ -31,3 +41,12 @@ test split are **not** weakened. No agent may place, modify, or cancel live orde
 - **D7 (3D Presence World Asset):** Only licence-verified CC0 VRM assets may be
   used for the superadmin AI Core Presence World, driven strictly by real measured
   telemetry.
+
+## Consequences
+
+None of D1–D7 enables live trading or lets an agent act on orders, risk or the kill switch. Each one that needs a deployment setting (D1's owner file, D6's approver) stays off until that setting exists.
+
+## Evidence
+
+- security/owner_account.py
+- scripts/eval_adapter_head_to_head.py

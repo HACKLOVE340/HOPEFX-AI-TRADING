@@ -258,12 +258,22 @@ class TestEventBusLocalFallback:
         await bus.close()
 
     @pytest.mark.asyncio
-    async def test_event_bus_publish_does_not_raise_without_redis(self):
+    async def test_event_bus_publish_does_not_raise_without_redis(self, monkeypatch):
         """EventBus.publish() must not raise when Redis is unavailable."""
+        import core.event_bus as event_bus_module
         from core.event_bus import EventBus
+
+        # CI runs a Redis service, so connect() would reach it and publish()
+        # would route there instead of the local bus. Make the connection fail,
+        # so this measures the no-Redis contract the test is named for.
+        def _no_redis():
+            raise ConnectionError("redis unavailable (test)")
+
+        monkeypatch.setattr(event_bus_module, "_make_redis", _no_redis)
 
         bus = EventBus()
         await bus.connect()
+        assert bus._degraded is True
 
         # publish() re-attempts Redis while degraded; where CI provides a Redis
         # that attempt succeeds and routes the message to Redis, not the local
