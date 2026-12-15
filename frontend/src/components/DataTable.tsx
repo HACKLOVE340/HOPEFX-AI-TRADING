@@ -81,11 +81,29 @@ interface DataTableProps<T> {
   style?: React.CSSProperties;
   /** Show an "Export CSV" button; the file gets this name (§D1). */
   exportFilename?: string;
-  /** Let the reader hide and show columns (§D1). Not remembered across visits yet. */
+  /** Let the reader hide and show columns (§D1). */
   columnChooser?: boolean;
+  /** Optional storage key to remember column visibility choices per user (§D1). */
+  storageKey?: string;
+  /** Open a detail drawer when a row is clicked (§D1). */
+  rowDrawer?: boolean;
+  /** Custom renderer for the row detail drawer; defaults to a key/value summary of visible columns. */
+  renderRowDetail?: (row: T) => React.ReactNode;
 }
 
 type SortDir = 'asc' | 'desc';
+
+function readHiddenColumns(storageKey?: string): ReadonlySet<string> {
+  if (!storageKey) return new Set();
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(`hopefx:dt:cols:${storageKey}`) : null;
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x): x is string => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
 
 export function DataTable<T>({
   caption,
@@ -101,15 +119,43 @@ export function DataTable<T>({
   style,
   exportFilename,
   columnChooser = false,
+  storageKey,
+  rowDrawer = false,
+  renderRowDetail,
 }: DataTableProps<T>): React.ReactElement {
   const tableId = useId();
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [hidden, setHiddenState] = useState<ReadonlySet<string>>(() => readHiddenColumns(storageKey));
+  const setHidden = useCallback(
+    (updater: ReadonlySet<string> | ((prev: ReadonlySet<string>) => ReadonlySet<string>)) => {
+      setHiddenState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (storageKey) {
+          try {
+            window.localStorage.setItem(`hopefx:dt:cols:${storageKey}`, JSON.stringify(Array.from(next)));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return next;
+      });
+    },
+    [storageKey],
+  );
   const columns = useMemo(() => allColumns.filter((c) => !hidden.has(c.key)), [allColumns, hidden]);
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [page, setPage]       = useState(0);
+  const [selectedRow, setSelectedRow] = useState<T | null>(null);
 
-  const activateRow = useCallback((row: T) => { onRowClick?.(row); }, [onRowClick]);
+  const activateRow = useCallback(
+    (row: T) => {
+      if (rowDrawer || renderRowDetail) {
+        setSelectedRow(row);
+      }
+      onRowClick?.(row);
+    },
+    [onRowClick, rowDrawer, renderRowDetail],
+  );
 
   const handleSort = (col: Column<T>) => {
     if (!col.sortable && !col.sortKey && !col.sortValue) return;
@@ -303,10 +349,10 @@ export function DataTable<T>({
               pageData.map((row) => (
                 <tr
                   key={rowKey(row)}
-                  {...(onRowClick
+                  {...((onRowClick || rowDrawer || renderRowDetail)
                     ? {
                         // A click handler alone makes the drill-down mouse-only.
-                        role: 'link',
+                        role: onRowClick ? 'link' : 'button',
                         tabIndex: 0,
                         onClick: () => activateRow(row),
                         onKeyDown: (e: React.KeyboardEvent) => {
@@ -315,7 +361,7 @@ export function DataTable<T>({
                       }
                     : {})}
                   className={`border-b border-terminal-border/60 transition-colors duration-150 ${
-                    onRowClick
+                    (onRowClick || rowDrawer || renderRowDetail)
                       ? 'cursor-pointer hover:bg-terminal-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500'
                       : ''
                   }`}
@@ -400,6 +446,57 @@ export function DataTable<T>({
       {loading && (
         <div className="flex justify-center py-2">
           <Spinner size="sm" />
+        </div>
+      )}
+
+      {selectedRow !== null && (rowDrawer || renderRowDetail) && (
+        <div
+          role="dialog"
+          aria-label="Row details"
+          style={{
+            marginTop: 'var(--space-12)',
+            padding: 'var(--space-16)',
+            borderRadius: 'var(--r-md, 8px)',
+            border: '1px solid var(--border)',
+            background: 'var(--surface)',
+            color: 'var(--text)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-10)' }}>
+            <strong style={{ color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}>Row details</strong>
+            <button
+              type="button"
+              aria-label="Close details"
+              onClick={() => setSelectedRow(null)}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 6,
+                border: '1px solid var(--border)',
+                background: 'var(--raised)',
+                color: 'var(--text)',
+                cursor: 'pointer',
+              }}
+            >
+              Close
+            </button>
+          </div>
+          {renderRowDetail ? (
+            renderRowDetail(selectedRow)
+          ) : (
+            <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: 'var(--space-6) var(--space-12)', margin: 0 }}>
+              {allColumns.map((col) => {
+                const rawVal = (selectedRow as Record<string, unknown>)[col.key];
+                return (
+                  <React.Fragment key={col.key}>
+                    <dt style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-label)' }}>{col.header}</dt>
+                    <dd style={{ margin: 0, color: 'var(--text)', fontSize: 'var(--fs-label)' }}>
+                      {col.render ? col.render(selectedRow) : rawVal === null || rawVal === undefined ? '—' : String(rawVal)}
+                    </dd>
+                  </React.Fragment>
+                );
+              })}
+            </dl>
+          )}
         </div>
       )}
     </div>
