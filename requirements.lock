@@ -7,17 +7,11 @@
 #   pip install -r requirements.lock   # exact reproducible install (Python 3.12 ONLY)
 #   pip install -r requirements.txt    # flexible install (development)
 #
-# Python version: this file is generated on 3.12 (.github/workflows/lockfile.yml)
-# and SEVEN of its 300 pins declare Requires-Python >=3.12 — contourpy 1.4.0,
-# deprecated 3.0.1, networkx 3.7, numpy 2.5.4, scipy 1.18.1, shap 0.54.1,
-# xgboost 3.4.1. On 3.11 `pip install -r requirements.lock` fails outright:
-#   ERROR: Could not find a version that satisfies the requirement contourpy==1.4.0
-# pyproject.toml declares requires-python ">=3.11,<3.13", so 3.11 is a
-# supported interpreter that this file cannot install on. The Docker image is
-# python:3.12-slim, which is why deployments work; CI at 3.11 installs
-# requirements-ci.lock.txt instead, whose pins do resolve. Until either the
-# floor or the pins change, treat "exact reproducible install" as a 3.12
-# statement. tests/unit/test_the_lock_is_installable_where_it_claims.py pins it.
+# This file is generated on Python 3.12 (setup-python below) and some of
+# its pins declare Requires-Python >=3.12, which pyproject.toml's
+# requires-python floor does not exclude. Do not restore the unqualified
+# usage line: tests/unit/test_the_lock_is_installable_where_it_claims.py
+# fails on it, and the interpreter-specific pin set is recomputed there.
 #
 # Do NOT edit manually. Regenerate when upgrading dependencies.
 absl-py==2.5.1
@@ -47,7 +41,7 @@ alembic==1.20.1
     #   optuna
 amqp==5.4.2
     # via kombu
-annotated-doc==0.0.5
+annotated-doc==0.0.7
     # via
     #   fastapi
     #   typer
@@ -56,6 +50,7 @@ annotated-types==0.8.0
 anyio==4.16.0
     # via
     #   -r requirements.txt
+    #   fastapi
     #   httpx
     #   httpx2
     #   openai
@@ -63,12 +58,10 @@ anyio==4.16.0
     #   watchfiles
 argon2-cffi==23.1.0
     # via -r requirements.txt
-argon2-cffi-bindings==26.1.0
+argon2-cffi-bindings==26.2.0
     # via argon2-cffi
-asgiref==3.13.0
+asgiref==3.14.0
     # via opentelemetry-instrumentation-asgi
-asn1crypto==1.5.1
-    # via coincurve
 asttokens==3.0.2
     # via stack-data
 asyncpg==0.32.0
@@ -78,9 +71,9 @@ attrs==26.1.0
     #   aiohttp
     #   jsonschema
     #   referencing
-base58==2.1.1 ; sys_platform != "win32"
+base58==2.2.0 ; sys_platform != "win32"
     # via hdwallet
-bcrypt==5.0.0
+bcrypt==5.1.0
     # via
     #   -r requirements.txt
     #   chromadb
@@ -98,13 +91,13 @@ brotli==1.2.1
     #   geventhttpclient
 build==1.6.1
     # via chromadb
-cbor2==5.9.0 ; sys_platform != "win32"
+cbor2==6.3.0 ; sys_platform != "win32"
     # via hdwallet
-ccxt==4.5.18
+ccxt==4.5.64
     # via -r requirements.txt
 celery==5.7.0
     # via -r requirements.txt
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   -r requirements.txt
     #   ccxt
@@ -114,23 +107,23 @@ certifi==2026.10.23
     #   httpx
     #   kubernetes
     #   kubernetes-asyncio
+    #   locust
     #   requests
     #   sentry-sdk
 cffi==2.1.1
     # via
     #   argon2-cffi-bindings
-    #   coincurve
     #   cryptography
     #   curl-cffi
     #   pycares
     #   pynacl
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via
     #   reportlab
     #   requests
 chromadb==1.5.9
     # via -r requirements.txt
-circuitbreaker==2.1.3
+circuitbreaker==2.3.0
     # via -r requirements.txt
 clamd==1.0.2
     # via -r requirements.txt
@@ -150,39 +143,37 @@ click-plugins==1.1.1.2
     # via celery
 click-repl==0.4.1
     # via celery
-cloudpickle==3.1.2
+cloudpickle==3.1.3
     # via
     #   gymnasium
     #   joblib
     #   shap
     #   stable-baselines3
-coincurve==20.0.0
-    # via
-    #   ccxt
-    #   hdwallet
+coincurve==21.0.0
+    # via ccxt
 colorlog==6.12.0
     # via optuna
-configargparse==1.9.0
+configargparse==1.10.2
     # via locust
 contourpy==1.4.0
     # via matplotlib
 crcmod==1.7 ; sys_platform != "win32"
     # via hdwallet
-cross-web==0.7.1
+cross-web==0.9.0
     # via strawberry-graphql
-cryptography==50.0.2
+cryptography==51.0.1
     # via
     #   -r requirements.txt
     #   ccxt
     #   secretstorage
     #   sendgrid
-cuda-bindings==13.5.0
+cuda-bindings==13.5.1
     # via torch
-cuda-pathfinder==1.8.6
+cuda-pathfinder==1.10.0
     # via cuda-bindings
 cuda-toolkit==13.2.2
     # via torch
-curl-cffi==0.17.0
+curl-cffi==0.17.1
     # via
     #   -r requirements.txt
     #   yfinance
@@ -196,13 +187,13 @@ dnspython==2.9.2
     # via
     #   -r requirements.txt
     #   email-validator
-durationpy==0.11
+durationpy==0.12
     # via kubernetes
 ecdsa==0.19.2 ; sys_platform != "win32"
     # via hdwallet
 ed25519-blake2b==1.4.1 ; sys_platform != "win32"
     # via hdwallet
-email-validator==2.3.0
+email-validator==2.4.0
     # via
     #   -r requirements.txt
     #   pydantic
@@ -212,10 +203,9 @@ executing==2.3.0
     # via stack-data
 farama-notifications==0.0.6
     # via gymnasium
-fastapi==0.162.0
+fastapi==0.168.1
     # via
     #   -r requirements.txt
-    #   sentry-sdk
     #   strawberry-graphql
 fastjsonschema==2.22.3
     # via nbformat
@@ -223,7 +213,7 @@ feedparser==6.0.14
     # via -r requirements.txt
 feedparser-sgmllib==2.1.0
     # via feedparser
-filelock==4.3.0
+filelock==4.6.1
     # via
     #   -r requirements.txt
     #   huggingface-hub
@@ -237,9 +227,9 @@ flask-cors==6.0.5
     # via locust
 flask-login==0.6.3
     # via locust
-flatbuffers==25.12.19
+flatbuffers==26.12.11
     # via onnxruntime
-fonttools==4.68.0
+fonttools==4.69.1
     # via matplotlib
 formulaic==1.2.2
     # via statsmodels
@@ -255,19 +245,19 @@ gevent==26.9.0
     # via
     #   geventhttpclient
     #   locust
-geventhttpclient==2.6.1
+geventhttpclient==2.6.2
     # via locust
 googleapis-common-protos==1.76.0
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-exporter-otlp-proto-http
-graphql-core==3.3.1
+graphql-core==3.3.2
     # via strawberry-graphql
 greenlet==3.5.6
     # via
     #   gevent
     #   sqlalchemy
-grpcio==1.85.1
+grpcio==1.86.1
     # via
     #   chromadb
     #   opentelemetry-exporter-otlp-proto-grpc
@@ -283,15 +273,15 @@ h11==0.16.0
     #   httpcore2
     #   uvicorn
     #   wsproto
-hdwallet==3.6.1 ; sys_platform != "win32"
+hdwallet==3.7.1 ; sys_platform != "win32"
     # via -r requirements.txt
-hf-xet==1.8.0
+hf-xet==1.8.2
     # via huggingface-hub
 hmmlearn==0.3.3
     # via -r requirements.txt
 httpcore==1.0.9
     # via httpx
-httpcore2==2.16.0
+httpcore2==2.18.1
     # via httpx2
 httptools==0.9.0
     # via uvicorn
@@ -300,18 +290,19 @@ httpx==0.28.1
     #   -r requirements.txt
     #   chromadb
     #   python-telegram-bot
-httpx2==2.16.0
+httpx2==2.18.1
     # via
     #   huggingface-hub
     #   openai
-huggingface-hub==2.4.0
+huggingface-hub==2.7.0
     # via
+    #   kernels
     #   sentence-transformers
     #   tokenizers
     #   transformers
 ib-insync==0.9.86
     # via -r requirements.txt
-idna==3.20
+idna==3.22
     # via
     #   -r requirements.txt
     #   anyio
@@ -326,9 +317,9 @@ iniconfig==2.3.1
     # via pytest
 interface-meta==2.0.1
     # via formulaic
-ipython==9.18.1
+ipython==9.19.1
     # via -r requirements.txt
-ipython-pygments-lexers==1.1.1
+ipython-pygments-lexers==1.2.0
     # via ipython
 itsdangerous==2.2.0
     # via
@@ -340,7 +331,7 @@ jaraco-context==6.1.2
     # via keyring
 jaraco-functools==4.6.0
     # via keyring
-jedi==0.20.1
+jedi==0.20.2
     # via ipython
 jeepney==0.9.0
     # via
@@ -366,17 +357,19 @@ jsonschema-specifications==2025.9.1
     # via jsonschema
 jupyter-core==5.9.1
     # via nbformat
+kernels==0.19.1
+    # via transformers
 keyring==25.7.0
     # via -r requirements.txt
 kiwisolver==1.5.1
     # via matplotlib
 kombu==5.7.0
     # via celery
-kubernetes==37.0.1
+kubernetes==37.0.3
     # via
     #   -r requirements.txt
     #   chromadb
-kubernetes-asyncio==36.1.0
+kubernetes-asyncio==37.3.0
     # via -r requirements.txt
 lightgbm==4.7.0
     # via -r requirements.txt
@@ -384,9 +377,9 @@ limits==5.8.0
     # via slowapi
 llvmlite==0.50.0
     # via numba
-locust==2.47.0
+locust==2.48.0
     # via -r requirements.txt
-lxml==6.1.3
+lxml==6.2.1
     # via yfinance
 lz4==4.4.5
     # via -r requirements.txt
@@ -394,9 +387,9 @@ mako==1.4.3
     # via
     #   -r requirements.txt
     #   alembic
-markdown==3.11.3
+markdown==3.11.4
     # via tensorboard
-markdown-it-py==4.2.0
+markdown-it-py==4.3.0
     # via rich
 markupsafe==3.0.4
     # via
@@ -412,7 +405,7 @@ matplotlib-inline==0.2.2
     # via ipython
 mdurl==0.1.2
     # via markdown-it-py
-mmh3==5.3.1
+mmh3==5.3.2
     # via chromadb
 more-itertools==11.2.1
     # via
@@ -429,7 +422,7 @@ multidict==6.9.1
     #   -r requirements.txt
     #   aiohttp
     #   yarl
-narwhals==2.28.0
+narwhals==2.31.0
     # via
     #   formulaic
     #   lightgbm
@@ -440,14 +433,16 @@ nbformat==5.11.1
 nest-asyncio==1.6.0
     # via ib-insync
 networkx==3.7
-    # via torch
+    # via
+    #   -r requirements.txt
+    #   torch
 nltk==3.10.4
     # via
     #   -r requirements.txt
     #   textblob
 numba==0.68.1
     # via -r requirements.txt
-numpy==2.5.4
+numpy==2.5.5
     # via
     #   -r requirements.txt
     #   chromadb
@@ -504,13 +499,13 @@ nvidia-cusparse==12.7.10.12
     #   nvidia-cusolver
 nvidia-cusparselt-cu13==0.8.1
     # via torch
-nvidia-ml-py==13.615.71
+nvidia-ml-py==13.620.70
     # via -r requirements.txt
 nvidia-nccl-cu13==2.30.7
     # via
     #   torch
     #   xgboost
-nvidia-nvjitlink==13.5.37
+nvidia-nvjitlink==13.5.79
     # via
     #   cuda-toolkit
     #   nvidia-cufft
@@ -523,14 +518,15 @@ nvidia-nvtx==13.2.86
 oauthlib==4.0.1
     # via
     #   -r requirements.txt
+    #   kubernetes
     #   requests-oauthlib
-onnxruntime==1.31.1
+onnxruntime==1.32.0
     # via
     #   -r requirements.txt
     #   chromadb
-openai==3.46.0
+openai==3.69.1
     # via -r requirements.txt
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.1
     # via
     #   -r requirements.txt
     #   chromadb
@@ -547,52 +543,52 @@ opentelemetry-api==1.45.2
     #   opentelemetry-propagator-b3
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-http-transport==0.66b2
+opentelemetry-exporter-http-transport==0.67b1
     # via opentelemetry-exporter-otlp-proto-http
-opentelemetry-exporter-otlp-common==0.66b2
+opentelemetry-exporter-otlp-common==0.67b1
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-exporter-otlp-proto-http
-opentelemetry-exporter-otlp-proto-common==1.45.2
+opentelemetry-exporter-otlp-proto-common==1.46.1
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-exporter-otlp-proto-http
-opentelemetry-exporter-otlp-proto-grpc==1.45.2
+opentelemetry-exporter-otlp-proto-grpc==1.46.1
     # via chromadb
-opentelemetry-exporter-otlp-proto-http==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.46.1
     # via -r requirements.txt
-opentelemetry-instrumentation==0.66b2
+opentelemetry-instrumentation==0.67b1
     # via
     #   opentelemetry-instrumentation-aiohttp-client
     #   opentelemetry-instrumentation-asgi
     #   opentelemetry-instrumentation-fastapi
     #   opentelemetry-instrumentation-redis
     #   opentelemetry-instrumentation-sqlalchemy
-opentelemetry-instrumentation-aiohttp-client==0.66b2
+opentelemetry-instrumentation-aiohttp-client==0.67b1
     # via -r requirements.txt
-opentelemetry-instrumentation-asgi==0.66b2
+opentelemetry-instrumentation-asgi==0.67b1
     # via opentelemetry-instrumentation-fastapi
-opentelemetry-instrumentation-fastapi==0.66b2
+opentelemetry-instrumentation-fastapi==0.67b1
     # via -r requirements.txt
-opentelemetry-instrumentation-redis==0.66b2
+opentelemetry-instrumentation-redis==0.67b1
     # via -r requirements.txt
-opentelemetry-instrumentation-sqlalchemy==0.66b2
+opentelemetry-instrumentation-sqlalchemy==0.67b1
     # via -r requirements.txt
-opentelemetry-propagator-b3==1.45.2
+opentelemetry-propagator-b3==1.46.1
     # via -r requirements.txt
-opentelemetry-proto==1.45.2
+opentelemetry-proto==1.46.1
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-exporter-otlp-proto-http
-opentelemetry-sdk==1.45.2
+opentelemetry-sdk==1.46.1
     # via
     #   -r requirements.txt
     #   chromadb
     #   opentelemetry-exporter-otlp-common
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-exporter-otlp-proto-http
-opentelemetry-semantic-conventions==0.66b2
+opentelemetry-semantic-conventions==0.67b1
     # via
     #   opentelemetry-instrumentation
     #   opentelemetry-instrumentation-aiohttp-client
@@ -601,12 +597,12 @@ opentelemetry-semantic-conventions==0.66b2
     #   opentelemetry-instrumentation-redis
     #   opentelemetry-instrumentation-sqlalchemy
     #   opentelemetry-sdk
-opentelemetry-util-http==0.66b2
+opentelemetry-util-http==0.67b1
     # via
     #   opentelemetry-instrumentation-aiohttp-client
     #   opentelemetry-instrumentation-asgi
     #   opentelemetry-instrumentation-fastapi
-optuna==5.0.0
+optuna==5.1.0
     # via -r requirements.txt
 orjson==3.13.0
     # via chromadb
@@ -616,6 +612,7 @@ packaging==26.3
     # via
     #   build
     #   huggingface-hub
+    #   kernels
     #   kombu
     #   limits
     #   matplotlib
@@ -632,7 +629,7 @@ packaging==26.3
     #   tensorboard
     #   transformers
     #   wheel
-pandas==3.1.1
+pandas==3.1.2
     # via
     #   -r requirements.txt
     #   formulaic
@@ -641,9 +638,9 @@ pandas==3.1.1
     #   statsmodels
     #   ta
     #   yfinance
-parso==0.8.7
+parso==0.8.8
     # via jedi
-passlib==1.7.4
+passlib==1.9.6
     # via -r requirements.txt
 patsy==1.0.3
     # via statsmodels
@@ -657,11 +654,11 @@ pillow==13.0.0
     #   matplotlib
     #   reportlab
     #   tensorboard
-platformdirs==4.14.5
+platformdirs==4.15.1
     # via
     #   jupyter-core
     #   yfinance
-plotly==7.1.0
+plotly==7.2.0
     # via -r requirements.txt
 pluggy==1.7.0
     # via pytest
@@ -675,7 +672,7 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-protobuf==7.36.2
+protobuf==7.37.0
     # via
     #   -r requirements.txt
     #   googleapis-common-protos
@@ -694,15 +691,15 @@ ptyprocess==0.7.0
     # via pexpect
 pure-eval==0.2.4
     # via stack-data
-pybase64==1.5.1
+pybase64==1.5.3
     # via chromadb
 pycares==5.2.1
     # via aiodns
 pycparser==3.12
     # via cffi
-pycryptodome==3.24.1 ; sys_platform != "win32"
+pycryptodome==4.8.0 ; sys_platform != "win32"
     # via hdwallet
-pydantic==2.14.3
+pydantic==2.14.4
     # via
     #   -r requirements.txt
     #   chromadb
@@ -710,9 +707,10 @@ pydantic==2.14.3
     #   kubernetes
     #   openai
     #   pydantic-settings
-pydantic-core==2.50.4
+    #   typer
+pydantic-core==2.50.5
     # via pydantic
-pydantic-settings==2.16.2
+pydantic-settings==2.16.4
     # via
     #   -r requirements.txt
     #   chromadb
@@ -727,7 +725,7 @@ pyjwt==2.15.1
     # via -r requirements.txt
 pynacl==1.6.2 ; sys_platform != "win32"
     # via hdwallet
-pyotp==2.10.0
+pyotp==2.12.5
     # via -r requirements.txt
 pyparsing==3.3.3
     # via matplotlib
@@ -750,17 +748,17 @@ python-dotenv==1.2.4
     #   -r requirements.txt
     #   pydantic-settings
     #   uvicorn
-python-engineio==4.15.1
+python-engineio==4.15.3
     # via
     #   locust
     #   python-socketio
 python-http-client==3.3.7
     # via sendgrid
-python-multipart==0.0.33
+python-multipart==0.0.34
     # via
     #   -r requirements.txt
     #   strawberry-graphql
-python-socketio==5.18.1
+python-socketio==5.20.0
     # via locust
 python-telegram-bot==22.8
     # via -r requirements.txt
@@ -768,11 +766,12 @@ pytimeparse==1.1.10
     # via twelvedata
 pytz==2026.6
     # via yfinance
-pyyaml==6.0.3
+pyyaml==6.0.5
     # via
     #   -r requirements.txt
     #   chromadb
     #   huggingface-hub
+    #   kernels
     #   kubernetes
     #   kubernetes-asyncio
     #   optuna
@@ -782,7 +781,7 @@ pyzmq==27.3.0
     # via locust
 quickfix==1.15.1 ; sys_platform != "win32" and platform_machine not in "arm64 aarch64"
     # via -r requirements.txt
-redis==8.1.0
+redis==8.2.1
     # via
     #   -r requirements.txt
     #   kombu
@@ -790,11 +789,11 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.9.29
+regex==2026.12.10
     # via
     #   nltk
     #   transformers
-reportlab==5.1.0
+reportlab==5.1.3
     # via -r requirements.txt
 requests==2.34.2
     # via
@@ -823,7 +822,7 @@ rpds-py==2026.9.1
     #   referencing
 safetensors==0.8.0
     # via transformers
-scikit-learn==1.9.1
+scikit-learn==1.10.0
     # via
     #   -r requirements.txt
     #   hmmlearn
@@ -848,7 +847,7 @@ sendgrid==6.12.5
     # via -r requirements.txt
 sentence-transformers==5.7.0
     # via -r requirements.txt
-sentry-sdk==2.74.0
+sentry-sdk==3.1.0
     # via -r requirements.txt
 shap==0.54.1
     # via -r requirements.txt
@@ -869,11 +868,11 @@ slowapi==0.1.10
     # via -r requirements.txt
 sniffio==1.3.1
     # via openai
-soupsieve==4.0.1
+soupsieve==4.1.5 ; python_full_version >= "3.11.5"
     # via
     #   -r requirements.txt
     #   beautifulsoup4
-sqlalchemy==2.1.8
+sqlalchemy==2.1.10
     # via
     #   -r requirements.txt
     #   alembic
@@ -888,9 +887,9 @@ starlette==1.10.0
     #   fastapi
 statsmodels==0.15.0
     # via -r requirements.txt
-strawberry-graphql==0.340.0
+strawberry-graphql==0.345.4
     # via -r requirements.txt
-stripe==16.1.0
+stripe==17.1.0
     # via -r requirements.txt
 structlog==26.1.0
     # via -r requirements.txt
@@ -904,7 +903,7 @@ tenacity==9.2.1
     # via
     #   -r requirements.txt
     #   chromadb
-tensorboard==2.21.0
+tensorboard==2.22.0
     # via -r requirements.txt
 tensorboard-data-server==0.7.2
     # via tensorboard
@@ -917,6 +916,8 @@ tokenizers==0.23.3
     #   chromadb
     #   sentence-transformers
     #   transformers
+tomlkit==0.15.3
+    # via kernels
 torch==2.15.0
     # via
     #   sentence-transformers
@@ -937,7 +938,7 @@ traitlets==5.16.1
     #   jupyter-core
     #   matplotlib-inline
     #   nbformat
-transformers==5.22.2
+transformers==5.27.1
     # via sentence-transformers
 triton==3.9.0
     # via torch
@@ -947,7 +948,7 @@ truststore==0.10.5
     #   httpx2
 twelvedata==1.4.0
     # via -r requirements.txt
-typer==0.28.0
+typer==0.29.3
     # via
     #   chromadb
     #   transformers
@@ -995,18 +996,19 @@ typing-inspection==0.4.5
     #   pydantic-settings
 tzlocal==5.4.5
     # via celery
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   -r requirements.txt
     #   kubernetes
     #   kubernetes-asyncio
+    #   locust
     #   requests
     #   sentry-sdk
-uvicorn==0.54.0
+uvicorn==0.57.0
     # via
     #   -r requirements.txt
     #   chromadb
-uvloop==0.23.0
+uvloop==0.24.0
     # via uvicorn
 vadersentiment==3.3.2
     # via -r requirements.txt
@@ -1017,7 +1019,7 @@ vine==5.1.0
     #   kombu
 watchfiles==1.3.0
     # via uvicorn
-wcwidth==0.9.4
+wcwidth==0.9.6
     # via prompt-toolkit
 websocket-client==1.9.2
     # via
