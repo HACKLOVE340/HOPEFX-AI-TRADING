@@ -607,8 +607,10 @@ class TestRunLoop:
         with patch.object(cb, "_evaluate_all", side_effect=cancel_on_eval), patch.object(scb, "EVAL_INTERVAL_S", 0.001):
             await cb.run()
 
-        # run() returns cleanly after CancelledError
-        assert cb._running is True  # run() doesn't set _running=False on cancel
+        # run() returns cleanly after CancelledError and clears the flag, so a
+        # later run() on the singleton starts a new loop instead of returning at
+        # once (test_sharpe_circuit_breaker_restarts_after_cancel.py).
+        assert cb._running is False
 
     @pytest.mark.asyncio
     async def test_run_handles_evaluation_exception(self):

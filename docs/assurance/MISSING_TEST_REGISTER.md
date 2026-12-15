@@ -3,26 +3,26 @@
 What the branch does not test, measured rather than remembered. Derived from
 `artifacts/requirements_traceability.json` (`scripts/requirements_traceability.py --generate`).
 
-- requirements indexed: **1482**
+- requirements indexed: **1530**
 
 ## By kind and status
 
 | kind | status | count |
 |---|---|---|
-| constraint | COVERED | 40 |
+| constraint | COVERED | 41 |
 | gate | COVERED | 24 |
 | invariant | COVERED | 345 |
-| route | ABSENT | 272 |
-| route | COVERED | 598 |
-| route | WEAK | 203 |
+| route | ABSENT | 261 |
+| route | COVERED | 646 |
+| route | WEAK | 213 |
 
 ## P0 routes
 
-- **P0 WEAK: 0** · **P0 ABSENT: 0** · route COVERED: 598
+- **P0 WEAK: 0** · **P0 ABSENT: 0** · route COVERED: 646
 
-Every P0 route is cited at its declared path by a test that runs it. That is the recent work: 203 P1 routes are still WEAK and 272 ABSENT, and the gap between those words is the gap between "a test names the handler" and "a test calls the endpoint".
+Every P0 route is cited at its declared path by a test that runs it. That is the recent work: 213 P1 routes are still WEAK and 261 ABSENT, and the gap between those words is the gap between "a test names the handler" and "a test calls the endpoint".
 
-WEAK, all levels: **203** · ABSENT: **272** · indexed items: **1482**.
+WEAK, all levels: **213** · ABSENT: **261** · indexed items: **1530**.
 
 `ABSENT` is dominated by static pages, admin conveniences and read-only feeds, and it is kept
 listed rather than re-classified as unimportant: "absent" is the number the release decision
@@ -35,11 +35,10 @@ turns on. The full table is `docs/TESTING_TRACEABILITY.md`.
 | `DELETE /alerting/fired/{event_id}/acknowledge` | `test_an_acknowledgement_is_recorded_or_refused.py` |
 | `DELETE /api/settings/api-keys/{key_id}` | `test_a_superadmin_control_without_a_store_does_not_claim_success.py`, `test_whitelabel_api_auth.py` |
 | `DELETE /register-push` | `test_device_tokens_survive_a_restart.py` |
-| `DELETE /reporting/reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_redis_cache_manager.py` |
-| `DELETE /reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_redis_cache_manager.py` |
-| `DELETE /rooms/{room_id}/messages/{msg_id}` | `test_user_resources_are_owner_scoped.py` |
+| `DELETE /reporting/reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_db_store_delete_keys_and_failures.py` |
+| `DELETE /reports/{report_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_db_store_delete_keys_and_failures.py` |
 | `DELETE /security/blocked-ips/{ip}` | `test_a_superadmin_control_without_a_store_does_not_claim_success.py` |
-| `DELETE /teams/{team_id}/members/{member_id}` | `test_phases_17_26_extended.py`, `test_teams_router.py` |
+| `DELETE /teams/{team_id}/members/{member_id}` | `test_community_store_rules.py`, `test_phases_17_26_extended.py` |
 | `DELETE /tenants/{tenant_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_phase_20_26.py` |
 | `DELETE /tenants/{tenant_id}/features/{feature}` | `test_phase_20_26.py` |
 | `DELETE /whitelabel/tenants/{tenant_id}` | `test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`, `test_phase_20_26.py` |
@@ -52,6 +51,7 @@ turns on. The full table is `docs/TESTING_TRACEABILITY.md`.
 | `GET /alerting/rules` | `test_the_startup_gate_serves_both_forms_of_a_namespace.py` |
 | `GET /alerting/rules/{rule_id}/incidents` | `test_an_incident_is_not_an_empty_store.py` |
 | `GET /api/admin/settings/performance` | `test_all_strategies_extended.py`, `test_enhanced_backtest_engine.py` |
+| `GET /api/advanced/ab-tests/{test_id}` | `test_ml_ab_testing.py` |
 
 Closing one is not a new test suite: it is a declaration in the file that already tests the
 handler, asserting `(method, prefix + declared) in _routes_for(router)`. Five routes moved
@@ -92,4 +92,3 @@ ABSENT → COVERED that way in one sitting, in
   `test_ml_advanced_feature_engineer.py` (30 failed, `.rolling` called on an ndarray). None of
   them touches the modules this programme repaired, and none was silenced: a register that only
   lists the green parts is a brochure.
-

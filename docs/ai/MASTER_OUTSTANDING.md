@@ -2507,8 +2507,21 @@ back here if the behaviour changes.
 **Not done, and why:**
 
 * **Retrain.** It needs the fresh XAUUSD data from A0, which has no provider yet.
-* **The replay engine** (`data_layer/replay/engine.py`) still injects the constant
-  groups into backtests. Its causal claim is not yet withdrawn. A backtest is not a
+* **Update 2026-12-12 (owner: "fix the data leaks"):** the broadcast is gone.
+  `add_data_layer_features` fills only the row its snapshot describes (the newest row
+  live, or the last row at or before `as_of`); every other row is NaN, and with `as_of`
+  the live-only groups (micro, tick, FRED) are NaN on every row. A non-finite reading
+  stays NaN instead of 0.0, so the scorer refuses it; `ml/live_inference.py`'s feature
+  cache and MTF append no longer zero-fill either (a cache hit used to score a 0 that
+  the first call refused). `tests/unit/test_live_features_are_not_zero_filled_or_broadcast.py`.
+* **Update 2026-12-13 (owner: "fix those three"):** keys the orchestrator does not return,
+  values derived from them and the microstructure engine's placeholder state are NaN, not
+  neutral defaults; `AdvancedPredictor` refuses an unmeasured feature (`unmeasured_features:<n>`)
+  instead of scoring 0.0; a CFTC outage injects no COT series. Details and what is still open:
+  CLAUDE.md, "Unmeasured inputs are refused or left missing, not zero-filled".
+  `tests/unit/test_unmeasured_inputs_are_refused_not_zeroed.py`.
+* **The replay engine** (`data_layer/replay/engine.py`) still injects the
+  groups into backtests (now on the newest row only). Its causal claim is not yet withdrawn. A backtest is not a
   training path, so this needs its own owner call.
 * **Live inference still injects the groups** into the current deployed model. That
   is what the owner asked for ("must not change live inference"). The model switches
@@ -3355,10 +3368,18 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     pre-registered (factor parity 2.8e-14 on T10's bars with `prev_close` supplied); still open there: no
     production daily-bar provider is wired.
 22. **Open work:** the OANDA v20 feed client (waits on OANDA's written permission; the owner sends the request);
-    the pre-registered multi-market trend-following study; the data platform wiring and the page design work
+    ~~the pre-registered multi-market trend-following study~~ **run 2026-12-12 on the committed series**
+    (`scripts/research/trend_vol_2026_12_12/`, 10 trials, ledger N 68 to 78): no trial passes; the only lead
+    is 30-day trend on 4-hour crypto bars (Sharpe 1.3-1.4 vs 0.7-1.1 for the vol-targeted long baseline, raw
+    p 0.16-0.33, DSR 0.64-0.76), which needs its own pre-registration; the 21-asset panel version still
+    waits on the panel data; the data platform wiring and the page design work
     (directive 92).
-23. **Defects found by the feature audit, not fixed:** macro features are joined same-day and zero-filled
-    (`ml/advanced_features.py` about line 375, `ml/macro_features.py` about line 291);
+23. **Defects found by the feature audit:** ~~macro features are joined same-day and zero-filled
+    (`ml/advanced_features.py` about line 375, `ml/macro_features.py` about line 291)~~ **fixed 2026-12-12**:
+    every macro join (both builders, `MacroStore.align_to_hourly`, `examples/generate_proof_artifacts.py`) goes
+    through `ml/macro_alignment.py::align_as_of`, which uses each value only from its publication time and leaves
+    bars with no public value NaN; `tests/unit/test_macro_features_are_point_in_time.py` (13 of 14 failed on the
+    pre-fix tree; details in CLAUDE.md, "Macro data reaches a bar only once it was public"). Still open:
     `scripts/measure_component_skill.py` about line 246 passes string timestamps; the code analyzer does not catch a
     full-sample `rank(pct=True)`; no CI test truncates the series for every feature builder. The
     `ml/mtf_features.py` look-ahead IS fixed (directive 93).
@@ -3370,9 +3391,24 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     only by `/authority/execute`, so every non-paper order is refused. Wiring it is live-milestone work (owner decision
     2026-12-06). `tests/unit/test_live_orders_need_a_proved_second_factor.py` patches `AuthorityGate.check` and so did
     not see it. Item 9 (proved 2FA on every user-initiated live order path) is related and equally open.
+    **2026-12-13, in a draft PR, not merged:** the gate now spends a token from the shared
+    store and requires the exact order (symbol, side, quantity), the placer, a different approver, `restricted` and an
+    unexpired time (`ai/authority/order_approval.py`). Still open, owner decision: a two-person issuance route; until
+    it exists no token can pass, so live orders stay refused.
+    **2026-12-13, owner chose the queue:** `ai/authority/live_order_queue.py` lets a trader ask for one exact order and a
+    different superadmin approve it with a fresh TOTP code; the order spends it once. Off unless
+    `HOPEFX_LIVE_ORDER_APPROVALS=on`, and live orders still meet the release gates first. Open: engine orders skip the check.
+    **2026-12-13, owner: "Close the gap", standing limits, solo owner:** with the switch on, every engine live order
+    (8 paths) and every manual live order must fit standing limits per strategy (`ai/authority/engine_limits.py`,
+    `core/live_order_gate.py`); none in force refuses. The pinned owner may approve their own order or limits with a
+    fresh TOTP under ADR 0079 (solo owner, accepted 2026-12-13) when `HOPEFX_SOLO_OWNER_APPROVALS=on` (off). Still open:
+    name the owner account; set limits; no admin page for limits yet; the FIX router, OMS
+    and `BrokerManager` cannot measure an input, so their live orders stay refused even with limits.
 25. **Two tick writers do not stamp provenance**, so live non-gold orders are refused (the guard fails closed on a tick
     that does not prove it is real): `data_feed/redis_tick_writer.py` and `cache/market_data_cache.py`. Evidence:
     `tests/unit/test_synthetic_provenance_survives_the_tick_cache.py`, gate row `synthetic_provenance_survives_tick_cache`.
+    **2026-12-13, in a draft PR, not merged:** both writers now stamp provenance, failing closed
+    (`utils/bar_provenance.py`; `tests/unit/test_rows_are_tagged_real_or_synthetic.py`).
     Also open there: a hedging venue's genuine opposite open is recorded as unresolved, no exposure latch is set for an
     unresolved fill, and the trace reaches the JSONL file only (gate row `unproven_opposite_fill_not_booked_as_open`).
 26. **The app and celery image has no `pg_dump`**, so the daily `celery_app.database_backup` task cannot run in the
@@ -3603,11 +3639,31 @@ check is weakened by any item, and nothing here enables live trading.
    * **FIX/OANDA router reduces are always assessed.** The router binds a venue position reader only for its paper
      broker, so on FIX/OANDA every reduce goes through `assess()` (fail-closed; at default config refused by
      `data_quality:unmeasured`).
-   * **The unresolved-position marker file is per pod.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
+   * **The unresolved-position marker file is per host path.** `HOPEFX_POSITION_UNRESOLVED_PATH` defaults to
      a `position_unresolved.json` file under `data/`; the API service in both compose files and both k8s manifests now sets
      `/app/state/position_unresolved.json` (beside the operative-action journal). On k8s `/app/state` is `emptyDir`:
      it survives a container restart, not a pod replacement, so a fresh pod restoring without a broker can still
-     reload a stale Redis record (a PVC is the owner's call, as for the journal).
+     reload a stale Redis record (a PVC is the owner's call, as for the journal). Every API worker process on the pod
+     shares the file; since 2026-12-08 writes merge per symbol under an inter-process lock (it was last-writer-wins).
+7. **Recorded, not changed — re-review of #439 at 03e0729e1 (2026-12-08, branch `claude/arena-followups-2`).**
+   Fixes for that re-review are in `docs/audit/ARENA_RECOVERY_2026-12-07.md`. Open:
+   * **The unresolved-position gate is process-wide, not per user.** `PositionManager` keys positions and the
+     unresolved marker by symbol only; it has no user or account key. Consequence: one account's failed state write
+     for XAUUSD makes `POST /api/trading/orders` answer 409 `position_state_unresolved` to every user's XAUUSD BUY, and
+     a SELL up to the tracked quantity is admitted as a "reduce" for any user, including one who holds nothing (that
+     user's order then goes to their own account and opens a short there, through the ordinary risk checks). Fixing it
+     needs an account key in `PositionManager`; not cheap, so recorded.
+   * **The paper broker keys positions by the raw symbol string.** A close sent as `XAU/USD` against a held `XAUUSD`
+     is refused as no position; today every caller canonicalises first (REST validation, the router's
+     `canonical_symbol`).
+   * **`place_market_order` maps an unreadable side to SELL.** Predates #439; the router no longer reaches it with an
+     unreadable side.
+   * **The marker directory is not checked at startup.** If `HOPEFX_POSITION_UNRESOLVED_PATH`'s directory is not
+     writable, the first failure only logs CRITICAL when it happens. Proposal: probe it at startup, log CRITICAL and
+     keep refusing new risk until it is writable.
+   * **When Redis and the marker both fail for the same change, a restart without a broker cannot know it.** Nothing
+     durable recorded the change; only the broker reconcile at restart can. `core/startup_factories.py` passes the
+     broker when one is initialised.
 
 ## §B — Work, ranked
 

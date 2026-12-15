@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "approval_id": "owner-2026-12-14-colab-assistant-lora",
+  "approver": "Hop (owner)",
+  "approved_at": "2026-12-14T06:28:23Z",
+  "owner_messages": [
+    {
+      "id": "cmsg_01Y8dtf51S1DqLVzqTDgHUKK6whWvZbw2N7gJCMoGs5W7g",
+      "at": "2026-12-14T06:28:23Z",
+      "text": "approve everything we need to run it approve everything",
+      "channel": "voice call, transcribed"
+    },
+    {
+      "id": "cmsg_01Y8dtf51S1DqLVzqTDgHUKK4oMCimYNJnXWHTorqSbpzB",
+      "at": "2026-12-14T06:28:36Z",
+      "text": "both",
+      "meaning": "train on HOPEFX docs and code AND on trading records"
+    },
+    {
+      "id": "cmsg_01Y8dtf51S1DqLVzqTDgHUKK9pMELTP7T9jUqGbuXH6rif",
+      "at": "2026-12-14T06:28:57Z",
+      "text": "we have 40 gig gpu space on collab"
+    },
+    {
+      "id": "cmsg_01Y8dtf51S1DqLVzqTDgHUKKWPL73K8EjUHNpz4T1tfuK9",
+      "at": "2026-12-14T06:29:18Z",
+      "text": "a100"
+    },
+    {
+      "id": "cmsg_01Y8dtf51S1DqLVzqTDgHUKK5uNVYio3V5f7hJagzu4Vu7",
+      "at": "2026-12-14T06:30:30Z",
+      "text": "okay just make sure we make use of everything we have including we should make sure of the using hugging face references everything inside the app inside the platform and and everything it can get on its own"
+    }
+  ],
+  "scope": {
+    "download": "the pinned revision of each model below, fetched by scripts/fetch_model_manifest.py with every file hash verified",
+    "use": "LoRA / QLoRA fine-tuning of the HOPEFX assistant (explains the platform and past trades) on the owner's Google Colab A100 40 GB runtime",
+    "data": "HOPEFX docs, ADRs, agent skills, research write-ups and code committed in this repository; committed trade records dated before the frozen test split (2024-07-10); and the Hugging Face instruction datasets in ml/finetune/hf_sft_datasets.json that pass scripts/pin_hf_sft_datasets.py on the run (licence in apache-2.0, mit, cc-by-4.0, cc0-1.0; not gated; not excluded)",
+    "outputs_stay": "adapter weights are written to the owner's Google Drive only; nothing is uploaded to Hugging Face or any other service",
+    "not_approved": [
+      "Qwen/Qwen3-235B-A22B (XL): does not fit an A100 40 GB; stays unapproved",
+      "wiring the fine-tuned model into signals, orders, risk or any trading decision",
+      "registering or promoting the fine-tuned model",
+      "any change to the frozen test split, directive 65, directive 90, Gate M or promotion rules",
+      "open-ended web scraping, unlicensed or unclear-licence data, share-alike or non-commercial data"
+    ]
+  },
+  "licence_check": {
+    "rule": "OWNER_DIRECTIVES.md directive 63.3: Apache, MIT, BSD, CC-BY allowed; read the LICENSE file, not the Hub tag",
+    "result": "ALLOWED: every model below carries the same LICENSE file (sha256 832dd9e0..., 11,343 bytes), the Apache License 2.0 text read in docs/ai/research/MODEL_LICENCE_REVIEW_2026-12-03.md for Qwen3-8B. Apache-2.0 permits use, modification (fine-tuning) and distribution of derivatives, with notice preservation if distributed.",
+    "checked_at": "2026-12-14",
+    "limit": "the LICENSE bytes could not be re-downloaded from this session (huggingface.co is not reachable here); the fetch on Colab verifies the LICENSE file against its pinned git blob id, and the fine-tune script refuses to train if its sha256 differs from licence_file_sha256 below"
+  },
+  "models": [
+    {
+      "id": "Qwen/Qwen3-4B",
+      "tier": "S",
+      "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "licence": "apache-2.0",
+      "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "licence_file_bytes": 11343
+    },
+    {
+      "id": "Qwen/Qwen3-8B",
+      "tier": "M",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "licence": "apache-2.0",
+      "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "licence_file_bytes": 11343
+    },
+    {
+      "id": "Qwen/Qwen3-32B",
+      "tier": "L",
+      "revision": "9216db5781bf21249d130ec9da846c4624c16137",
+      "licence": "apache-2.0",
+      "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "licence_file_bytes": 11343
+    },
+    {
+      "id": "Qwen/Qwen3-30B-A3B",
+      "tier": "L",
+      "revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+      "licence": "apache-2.0",
+      "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "licence_file_bytes": 11343
+    }
+  ]
+}

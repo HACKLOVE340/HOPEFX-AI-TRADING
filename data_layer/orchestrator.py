@@ -1159,16 +1159,16 @@ class MarketDataOrchestrator:
 
         # 5. Tick quality features (3)
         try:
+            # No tick means no tick-quality reading: the keys are left out
+            # (as MacroStoreBridge leaves out a missing series) instead of
+            # reported as a 0.0 spread and confidence (2026-12-13).
             tick = self.get_latest_tick()
             if tick:
                 features["tick_confidence"] = tick.confidence
-                features["tick_spread_pct"] = tick.spread / tick.mid * 100.0 if tick.mid > 0 else 0.0
+                if tick.mid > 0:
+                    features["tick_spread_pct"] = tick.spread / tick.mid * 100.0
                 # bid_ask_spread in absolute USD terms (not percentage)
                 features["bid_ask_spread"] = tick.spread
-            else:
-                features["tick_confidence"] = 0.0
-                features["tick_spread_pct"] = 0.0
-                features["bid_ask_spread"] = 0.0
 
             if self._gold_feed:
                 features["tick_source_count"] = float(len(self._gold_feed.active_sources()))

@@ -91,6 +91,10 @@ spec:
             # without this the journal never installs and device actions are refused.
             - name: HOPEFX_OPERATIVE_ACTION_JOURNAL
               value: /app/state/operative_actions.sqlite3
+            - name: HOPEFX_LIVE_ORDER_APPROVAL_STORE
+              value: /app/state/live_order_approvals.sqlite3
+            - name: HOPEFX_ENGINE_LIMIT_STORE
+              value: /app/state/engine_limits.sqlite3
             - name: HOPEFX_POSITION_UNRESOLVED_PATH
               value: /app/state/position_unresolved.json
             - name: HOPEFX_CONSENT_STORE
@@ -106,6 +110,15 @@ spec:
             # EROFS and the data-layer orchestrator never started.
             - name: WGC_CACHE_DIR
               value: /app/state/wgc_cache
+            # Dukascopy and sibling macro feeds default under data/ in the read-only image layer.
+            - name: DUKASCOPY_CACHE_DIR
+              value: /app/state/dukascopy_cache
+            - name: IMF_CACHE_DIR
+              value: /app/state/imf_cache
+            - name: COT_CACHE_DIR
+              value: /app/state/cot_cache
+            - name: YAHOO_MACRO_CACHE_DIR
+              value: /app/state/macro_cache
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

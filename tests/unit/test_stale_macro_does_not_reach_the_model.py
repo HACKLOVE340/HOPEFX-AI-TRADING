@@ -78,11 +78,19 @@ def _daily(dates: list[str], values: list[float]) -> pd.Series:
 # ── The forward-fill must not manufacture current data ───────────────────────
 
 
+def _public(day: str) -> pd.Timestamp:
+    """When the store's ``vix`` observation dated *day* became public."""
+    from ml.macro_alignment import STORE_PUBLICATION
+
+    return STORE_PUBLICATION["vix"].available_at(pd.DatetimeIndex([day], tz="UTC"))[0]
+
+
 def test_a_recent_observation_is_still_carried_forward():
     """Control. Daily macro on hourly bars requires forward-fill; that is
-    correct and must keep working."""
+    correct and must keep working — from the moment the value was public
+    (Monday 2026-08-10's VIXCLS is public from Wednesday 2026-08-12)."""
     store = _store({"vix": _daily(["2026-08-10"], [17.5])})
-    aligned = store.align_to_hourly(_ohlcv(_hours("2026-08-11", 24)))
+    aligned = store.align_to_hourly(_ohlcv(_hours("2026-08-12", 24)))
     assert (aligned["vix"] == 17.5).all()
 
 
@@ -100,8 +108,10 @@ def test_an_observation_older_than_the_limit_is_not_carried_forward():
 def test_the_cutoff_is_the_configured_age(monkeypatch):
     import ml.macro_store as ms
 
-    store = _store({"vix": _daily(["2026-08-01"], [17.5])})
-    idx = _hours("2026-08-06", 24)  # 5 days after the observation
+    # The age is measured from the moment the value became public, not from
+    # its observation date (which, for a slow series, precedes any use of it).
+    store = _store({"vix": _daily(["2026-08-03"], [17.5])})
+    idx = pd.date_range(_public("2026-08-03") + pd.Timedelta(days=5), periods=24, freq="h")
 
     monkeypatch.setattr(ms, "MACRO_MAX_AGE_DAYS", 7)
     assert (store.align_to_hourly(_ohlcv(idx))["vix"] == 17.5).all()
@@ -114,31 +124,37 @@ def test_the_boundary_is_inclusive_not_off_by_one(monkeypatch):
     import ml.macro_store as ms
 
     monkeypatch.setattr(ms, "MACRO_MAX_AGE_DAYS", 7)
-    store = _store({"vix": _daily(["2026-08-01"], [17.5])})
+    store = _store({"vix": _daily(["2026-08-03"], [17.5])})
+    edge = _public("2026-08-03") + pd.Timedelta(days=7)
 
-    # Exactly 7 days later: still within the window.
-    within = store.align_to_hourly(_ohlcv(pd.DatetimeIndex(["2026-08-08T00:00:00Z"])))
+    # Exactly 7 days after it became public: still within the window.
+    within = store.align_to_hourly(_ohlcv(pd.DatetimeIndex([edge])))
     assert within["vix"].iloc[0] == 17.5
 
     # A hair past it: gone.
-    past = store.align_to_hourly(_ohlcv(pd.DatetimeIndex(["2026-08-08T01:00:00Z"])))
+    past = store.align_to_hourly(_ohlcv(pd.DatetimeIndex([edge + pd.Timedelta(hours=1)])))
     assert np.isnan(past["vix"].iloc[0])
 
 
-def test_bars_before_the_first_observation_are_unchanged():
-    """Leading fill stays 0.0. It is a different case — pre-history in a 58-year
-    training set, not a staleness claim — and changing it would make historical
-    backtests abstain."""
+def test_bars_before_the_first_observation_are_missing_not_zero():
+    """Leading bars are NaN (they were 0.0 until 2026-12-12).
+
+    The old reason for 0.0 was that NaN "would make historical backtests
+    abstain". That is the intended outcome: a bar with no macro value is not a
+    bar the model knew the macro for, and 0.0 is the calmest VIX possible. In
+    training, build_advanced_features drops such rows instead of learning from
+    fabricated readings."""
     store = _store({"vix": _daily(["2026-08-10"], [17.5])})
     aligned = store.align_to_hourly(_ohlcv(_hours("2026-08-08", 24)))
-    assert (aligned["vix"] == 0.0).all()
+    assert aligned["vix"].isna().all()
+    assert not (aligned["vix"] == 0.0).any()
 
 
 def test_a_series_that_is_not_loaded_is_unknown_not_zero():
     """A VIX of 0.0 is not "no data" — it is the calmest reading possible, and
     _classify_macro reads it as LOW_VOL."""
     store = _store({"vix": _daily(["2026-08-10"], [17.5])})
-    aligned = store.align_to_hourly(_ohlcv(_hours("2026-08-11", 8)), series=["vix", "absent_series"])
+    aligned = store.align_to_hourly(_ohlcv(_hours("2026-08-12", 8)), series=["vix", "absent_series"])
 
     assert (aligned["vix"] == 17.5).all()
     assert aligned["absent_series"].isna().all(), "an unloaded series was fabricated as 0.0"

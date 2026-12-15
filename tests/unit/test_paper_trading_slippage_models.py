@@ -871,6 +871,10 @@ class TestSetPriceFeed:
 
 @pytest.mark.unit
 class TestPersistTrade:
+    @pytest.fixture(autouse=True)
+    def _capture_logs(self, caplog):
+        self._caplog = caplog
+
     def test_no_session_factory_is_noop(self):
         from brokers.base import Position
 
@@ -885,6 +889,20 @@ class TestPersistTrade:
         )
         # Should not raise
         broker._persist_trade(pos, 1.0850, 30.0)
+        # With no database the close is still staged in the broker's own history,
+        # with the side normalised and the prices it was given.
+        (record,) = broker._closed_trades
+        assert (record.symbol, record.side, record.status, record.execution_mode) == (
+            "EURUSD",
+            "BUY",
+            "closed",
+            "paper",
+        )
+        assert (record.entry_price, record.exit_price, record.entry_quantity) == (1.0820, 1.0850, 1.0)
+        assert record.realized_pnl == pytest.approx(30.0)
+        assert record.is_open is False
+        # No session factory: nothing reaches SQL, reported as not projected.
+        assert broker._persist_trade_to_db(record) is False
 
     def test_session_factory_exception_logged(self):
         from brokers.base import Position
@@ -904,7 +922,13 @@ class TestPersistTrade:
             unrealized_pnl=30.0,
         )
         # Should not raise — exception is caught and logged
-        broker._persist_trade(pos, 1.0850, 30.0)
+        with self._caplog.at_level("ERROR", logger="brokers.paper_trading"):
+            broker._persist_trade(pos, 1.0850, 30.0)
+        # The failed write is reported at ERROR with the trade it lost, and the
+        # close is still held in memory for a later replay.
+        assert "TRADE NOT PERSISTED: EURUSD BUY pnl=30.0" in self._caplog.text
+        (record,) = broker._closed_trades
+        assert (record.symbol, record.exit_price) == ("EURUSD", 1.0850)
 
 
 # ---------------------------------------------------------------------------
@@ -914,6 +938,10 @@ class TestPersistTrade:
 
 @pytest.mark.unit
 class TestRedisState:
+    @pytest.fixture(autouse=True)
+    def _capture_logs(self, caplog):
+        self._caplog = caplog
+
     def test_restore_state_skips_invalid_positions(self):
         from brokers.paper_trading import PaperTradingBroker
 
@@ -939,10 +967,19 @@ class TestRedisState:
         broker.connected = True
 
         mock_redis = MagicMock()
+        mock_redis.load_balance.return_value = None
         mock_redis.load_state_on_boot.side_effect = RuntimeError("redis error")
         broker._redis_state = mock_redis
+        starting_balance = broker.balance
         # Should not raise
-        broker._restore_state_from_redis()
+        with self._caplog.at_level("WARNING", logger="brokers.paper_trading"):
+            broker._restore_state_from_redis()
+        # The failure is recorded as an incomplete restore (which connect()
+        # refuses on), the book is left empty, and the balance is untouched.
+        assert broker._account_restore_failed is True
+        assert "PaperTradingBroker: state restore from Redis failed: redis error" in self._caplog.text
+        assert broker.positions == {} and broker.orders == {}
+        assert broker.balance == starting_balance
 
     @pytest.mark.asyncio
     async def test_connect_restores_redis_state(self):
@@ -950,10 +987,20 @@ class TestRedisState:
 
         broker = PaperTradingBroker(slippage_model="zero", seed=0)
         mock_redis = MagicMock()
-        mock_redis.load_state_on_boot.return_value = {"positions": []}
+        mock_redis.load_balance.return_value = 9500.0
+        mock_redis.load_paper_trades.return_value = []
+        mock_redis.load_equity_history.return_value = []
+        mock_redis.load_state_on_boot.return_value = {
+            "positions": [{"symbol": "EURUSD", "entry_price": 1.08, "quantity": 2.0, "side": "SELL"}]
+        }
         broker._redis_state = mock_redis
-        await broker.connect()
+        connected = await broker.connect()
         mock_redis.load_state_on_boot.assert_called_once()
+        # The restored account is the persisted one, not a fresh one.
+        assert connected is True and broker.connected is True
+        assert broker.balance == 9500.0
+        restored = broker.positions["EURUSD"]
+        assert (restored.side.value, restored.quantity, restored.entry_price) == ("SELL", 2.0, 1.08)
 
     def test_close_position_removes_from_redis(self):
         """The closed position must be absent from what is persisted.

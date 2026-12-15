@@ -84,7 +84,9 @@ Neither the durable runner nor `ai/skills_learning/` has a production caller;
 |------|---------|
 | `app.py` | FastAPI application factory, startup/shutdown lifecycle |
 | `hopefx_engine.py` | Standalone trading engine entry point (NuclearStreamer → Brain → Risk → Broker) |
+| `data_layer/feeds/brokers/` | Broker feed pipeline for the data plant: read-only adapters per broker, one quote schema, quality checks, per-feed candles, cross-checks, SQLite store and replay. Off unless `BROKER_FEED_ENABLED=true`; see `docs/ai/data-plant/BROKER_FEED.md` |
 | `data_layer/orchestrator.py` | `MarketDataOrchestrator` — all price data, microstructure, and ML features flow through here |
+| `data_layer/history/` | Broker price history in our own append-only SQLite store: per-broker bars M1..MN1 with source tag, resumable backfill to each broker's first bar, gap repair, cross-broker consolidation. Off by default (`BAR_BACKFILL_ENABLED`); `docs/ai/data-plant/BROKER_HISTORY.md` |
 | `strategies/strategy_brain.py` | 5-phase signal pipeline: MTF fusion → ML → regime → routing → confidence |
 | `core/decision/HOPEFXDecisionEngine.py` | Central 5-phase decision pipeline: Signal → ML Enrichment → Risk Gate → Execution → Post-Trade |
 | `core/startup_factories.py` | Component factory functions wired into FastAPI startup sequence |
@@ -177,6 +179,8 @@ Neither the durable runner nor `ai/skills_learning/` has a production caller;
 | `ai/bus/agent_bus.py` | Typed operator-scoped agent messaging with direct in-process delivery plus Redis cross-worker publish **and demand-driven receive**; one reader per operator with local subscribers, self-echo suppressed in degraded local fallback |
 | `ai/assistant/` | What every AI page shares on top of the gateway: `routing.py` (who would answer, and why not — from the gateway's own chain), `knowledge.py` (the platform reference sent with every chat turn: `platform_facts.md`, `platform_pages.json` derived by `scripts/ai_platform_catalogue.py`, live routing), `service.py` (the one chat path: routed, grounded, images, attribution) |
 | `ml/validation/` | Selection-bias statistics (PSR, DSR, effective sample size, CSCV PBO), purged k-fold with embargo, Holm step-down (`multiple_testing.py`), the date-block bootstrap (`block_bootstrap.py`), and a DSR whose trial count comes from `ml/experiment_tracker.py`. Research/promotion evidence only; no live caller |
+| `scripts/colab_train_all.py` + `notebooks/colab_train_all.ipynb` | Runs every training job the owner's rules allow (benchmark default/prior, component skill) in a scratch clone on Colab: inputs cut before the sealed date, committed data only, network refused per job (`scripts/colab_sitecustomize/`), protected model paths fingerprinted, outputs to Drive. Registers and promotes nothing |
+| `scripts/build_assistant_eval_set.py` + `ml/finetune/assistant_eval.py` + `scripts/eval_assistant_adapter.py` | The assistant fact evaluation: 146 cited, line-checked items; base vs adapter scored correct/abstained/hallucinated; its sources are excluded from the fine-tune data; `scripts/check_assistant_heldout_overlap.py` checks a run's held-out split. Registers and promotes nothing |
 | `ml/benchmark/` | The out-of-sample benchmark every model must pass before it counts (owner decision 2026-11-24): `data.py` is the only read boundary and drops every bar on/after the frozen test start 2024-07-10 (Gate C not approved); `models.py` the only fitter (HAR, ridge, logistic, HGB); `harness.py` symbols x horizons x targets vs baselines, purged walk-forward, date-block CIs, Holm, one experiment-ledger run per run. `python scripts/ml_benchmark.py`; see `docs/ai/ML_BENCHMARK.md` |
 | `ml/mtf_features.py` | Multi-timeframe layer. Daily -> W/M/Q (`_resample_ohlcv` + `_align_to_daily`, one-period shift, conservative lag) and H1 -> 4h/1D/1W/1M (`resample_closed_bars` + `align_closed_bars`: bars from bar-open H1 stamps, attached only once their wall-clock close is at or before the decision). Nothing below H1 is derived (needs a licensed minute/tick source, owner decision). Not a model input to the benchmark family. Contract and audit: `docs/ai/MULTI_TIMEFRAME_DATA_CONTRACT.md`; `tests/unit/test_mtf_closed_bar_alignment.py`. |
 | `ml/loop/regression_promotion.py` | Regression promotion gate (HAR volatility): purged OOS evidence, baseline CI, Holm over a required family, margin over the incumbent, non-proposer human approval; `promote()` only logs eligibility and activates nothing |
@@ -398,6 +402,10 @@ weekly counts, equity curves and exports derive from the same account as Positio
 and Recent Trades. Closed trades alone count as performance trades. The startup
 signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
 `SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
+
+The labelled moving-average-cross TEST SIGNAL (`core/paper_test_signal.py`, 2026-12-13) drives this
+same paper broker through `RiskManager` and `PreTradeGate` while no model can serve paper trading. It is a plumbing check with no
+measured edge, paper only, off unless `PAPER_TEST_SIGNAL_ENABLED=true`; see CLAUDE.md for its limits.
 
 Verification and remaining limits are recorded in
 `docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify

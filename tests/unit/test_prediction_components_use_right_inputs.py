@@ -112,6 +112,17 @@ def _model_names(ohlcv: pd.DataFrame) -> list[str]:
     return ["ret_1", "rvol_20", *names]
 
 
+def _advanced_predictor_names(ohlcv: pd.DataFrame) -> list[str]:
+    """The model names without ``ret_1``, which AdvancedPredictor does not build.
+
+    Only the live scorer (ml/live_inference.py) builds ``ret_1``. AdvancedPredictor
+    used to score a model that asks for it with 0.0 in its place; since
+    2026-12-13 it refuses (tests/unit/test_unmeasured_inputs_are_refused_not_zeroed.py),
+    so these tests use the features it does build.
+    """
+    return [n for n in _model_names(ohlcv) if n != "ret_1"]
+
+
 class _Model:
     """A fitted-pipeline stand-in stamped with the CURRENT feature set."""
 
@@ -188,7 +199,7 @@ def test_advanced_predictor_builds_extended_features_instead_of_zero_filling_the
     import ml.advanced_predictor as ap
 
     ohlcv = _ohlcv()
-    names = _model_names(ohlcv)
+    names = _advanced_predictor_names(ohlcv)
     model = _Model(names)
     pred = ap.AdvancedPredictor(model_path=ACTIVE_ARTIFACT, min_bars=50)
     pred._model = model
@@ -202,7 +213,7 @@ def test_advanced_predictor_builds_extended_features_instead_of_zero_filling_the
     assert model.seen, f"the model was never scored: {out}"
     scored = model.seen[-1].iloc[-1]
     want = _extended_last_row(ohlcv)
-    for name in names[2:]:
+    for name in names[1:]:
         assert scored[name] == pytest.approx(float(want[name])), f"{name} was zero-filled"
 
 
@@ -214,7 +225,7 @@ def test_advanced_predictor_does_not_abstain_on_every_call_as_flat(monkeypatch):
     import ml.advanced_predictor as ap
 
     ohlcv = _ohlcv()
-    model = _Model(_model_names(ohlcv), prob=0.8)
+    model = _Model(_advanced_predictor_names(ohlcv), prob=0.8)
     pred = ap.AdvancedPredictor(model_path=ACTIVE_ARTIFACT, min_bars=50)
     pred._model = model
     pred._feature_names = list(model.feature_names_in_)

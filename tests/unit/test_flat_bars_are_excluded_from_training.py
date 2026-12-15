@@ -18,19 +18,23 @@ from ml.benchmark.data import FROZEN_TEST_START
 def test_the_loader_can_exclude_flat_bars_and_counts_them():
     from ml.cached_series import clean_since, load_cached_daily
 
-    kept = load_cached_daily("XAUUSD", since=clean_since("XAUUSD"))
-    clean = load_cached_daily("XAUUSD", since=clean_since("XAUUSD"), exclude_flat=True)
+    kept = load_cached_daily("XAUUSD", since=clean_since("XAUUSD"), exclude_flat=False)
+    clean = load_cached_daily("XAUUSD", since=clean_since("XAUUSD"))
     f = clean.frame
     assert ((f.open == f.high) & (f.high == f.low) & (f.low == f.close)).sum() == 0
     assert clean.flat_dropped > 0
     assert len(kept.frame) - len(f) == clean.flat_dropped
 
 
-def test_exclusion_is_off_unless_asked():
+def test_exclusion_is_on_unless_asked_off():
+    """Default flipped 2026-12-13: a reader that forgets the flag no longer trains on fills."""
     from ml.cached_series import load_cached_daily
 
-    s = load_cached_daily("XAUUSD")
-    assert s.flat_dropped == 0
+    default = load_cached_daily("XAUUSD")
+    raw = load_cached_daily("XAUUSD", exclude_flat=False)
+    assert default.flat_dropped > 0
+    assert raw.flat_dropped == 0
+    assert len(raw.frame) - len(default.frame) == default.flat_dropped
 
 
 def test_the_direction_trainer_sees_no_flat_bars():

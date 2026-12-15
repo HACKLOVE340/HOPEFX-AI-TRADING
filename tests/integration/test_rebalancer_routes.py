@@ -118,14 +118,21 @@ def rebalancer(monkeypatch):
 
 class TestTheWeightsRoute:
     def test_anonymous_is_refused(self, client):
-        assert client.get(WEIGHTS_URL).status_code in (401, 403)
+        # The route depends on get_current_user, which answers a request that
+        # carries no token with exactly 401 "Not authenticated".
+        r = client.get(WEIGHTS_URL)
+        assert r.status_code == 401, (r.status_code, r.text[:200])
+        assert r.json()["detail"] == "Not authenticated", r.text[:200]
 
     def test_the_path_is_the_api_and_not_the_spa_fallback(self, client):
         r = client.get(WEIGHTS_URL)
         assert "text/html" not in r.headers.get("content-type", ""), (
             "the SPA catch-all answered a GET to the weights route; the path is not mounted as asserted"
         )
-        assert r.status_code in (401, 403, 200, 503), r.status_code
+        # Only the route's own auth dependency can answer 401 here: the catch-all
+        # answers 404 for an unclaimed /api path, never 401.
+        assert r.status_code == 401, (r.status_code, r.text[:200])
+        assert r.headers.get("content-type", "").startswith("application/json"), r.headers
 
     def test_an_unavailable_rebalancer_refuses_rather_than_reporting_empty_weights(self, client, rebalancer):
         """The dangerous shape, pinned in both directions.
@@ -172,8 +179,16 @@ class TestTheWeightsRoute:
 
 
 class TestTheRebalanceRoute:
-    def test_anonymous_is_refused(self, client):
-        assert client.post(REBALANCE_URL, json={"force": True}).status_code in (401, 403)
+    def test_anonymous_is_refused(self, client, rebalancer, monkeypatch):
+        # The CSRF middleware (when it was installed) refuses a tokenless POST
+        # with 403 before routing; it reads this switch per request. With it
+        # off, the refusal must come from the route's own auth: exactly 401.
+        monkeypatch.setenv("CSRF_PROTECTION", "false")
+        stub = rebalancer(_StubRebalancer(result=_result()))
+        r = client.post(REBALANCE_URL, json={"force": True})
+        assert r.status_code == 401, (r.status_code, r.text[:200])
+        assert r.json()["detail"] == "Not authenticated", r.text[:200]
+        assert stub.calls == [], f"a rebalance was executed for an anonymous caller: {stub.calls}"
 
     def test_a_non_admin_is_refused_before_the_rebalancer_is_touched(self, client, rebalancer):
         """Order is the whole assertion.
@@ -185,7 +200,10 @@ class TestTheRebalanceRoute:
         """
         stub = rebalancer(_StubRebalancer(result=_result()))
         r = client.post(REBALANCE_URL, json={"force": True}, headers=_headers("user"))
-        assert r.status_code in (401, 403), (r.status_code, r.text[:200])
+        # The caller IS authenticated, so the only refusal possible is the role
+        # gate's: exactly 403, naming the role it wanted.
+        assert r.status_code == 403, (r.status_code, r.text[:200])
+        assert "Role 'admin' required, caller has 'user'" in r.json()["detail"], r.text[:200]
         assert stub.calls == [], f"a rebalance was executed for a caller who was refused: {stub.calls}"
 
     @pytest.mark.parametrize(

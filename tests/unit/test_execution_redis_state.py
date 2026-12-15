@@ -24,6 +24,41 @@ def _mock_redis() -> MagicMock:
     return r
 
 
+class _FakeRedis:
+    """A dict-backed stand-in for the four Redis calls the store makes.
+
+    Unlike a bare MagicMock it keeps what was written, so a test can read the
+    store's own output back through ``load_orders`` / ``load_positions``.
+    """
+
+    def __init__(self) -> None:
+        self.kv: dict[str, str] = {}
+        self.ttl: dict[str, int | None] = {}
+        self.sets: dict[str, set[str]] = {}
+
+    def set(self, key, value, ex=None):
+        self.kv[key] = value
+        self.ttl[key] = ex
+        return True
+
+    def get(self, key):
+        return self.kv.get(key)
+
+    def delete(self, key):
+        return int(self.kv.pop(key, None) is not None)
+
+    def sadd(self, key, member):
+        self.sets.setdefault(key, set()).add(member)
+        return 1
+
+    def srem(self, key, member):
+        self.sets.get(key, set()).discard(member)
+        return 1
+
+    def smembers(self, key):
+        return set(self.sets.get(key, set()))
+
+
 class TestRedisStateStore:
     def test_save_order_calls_set(self):
         r = _mock_redis()
@@ -31,12 +66,23 @@ class TestRedisStateStore:
         store.save_order({"id": "ord1", "symbol": "XAUUSD", "side": "buy"})
         r.set.assert_called_once()
         r.sadd.assert_called_once()
+        key, payload = r.set.call_args.args
+        assert key == "hopefx:orders:ord1"
+        written = json.loads(payload)
+        assert {k: written[k] for k in ("id", "symbol", "side")} == {"id": "ord1", "symbol": "XAUUSD", "side": "buy"}
+        assert r.set.call_args.kwargs == {"ex": 7 * 24 * 3600}
+        assert r.sadd.call_args.args == ("hopefx:orders:index", "ord1")
 
     def test_save_order_no_id_skipped(self):
         r = _mock_redis()
         store = RedisStateStore(r)
         store.save_order({"symbol": "XAUUSD"})  # no id
         r.set.assert_not_called()
+        # Against a store that keeps state: nothing written, nothing indexed.
+        fake = _FakeRedis()
+        RedisStateStore(fake).save_order({"symbol": "XAUUSD"})
+        assert fake.kv == {} and fake.sets == {}
+        assert RedisStateStore(fake).load_orders() == []
 
     def test_remove_order(self):
         r = _mock_redis()
@@ -44,6 +90,15 @@ class TestRedisStateStore:
         store.remove_order("ord1")
         r.delete.assert_called_once()
         r.srem.assert_called_once()
+        # Round trip: a saved order is gone from the store after removal,
+        # while a sibling order survives.
+        fake = _FakeRedis()
+        live = RedisStateStore(fake)
+        live.save_order({"id": "ord1", "symbol": "XAUUSD"})
+        live.save_order({"id": "ord2", "symbol": "XAUUSD"})
+        live.remove_order("ord1")
+        assert [o["id"] for o in live.load_orders()] == ["ord2"]
+        assert "hopefx:orders:ord1" not in fake.kv
 
     def test_load_orders_empty(self):
         r = _mock_redis()
@@ -67,6 +122,16 @@ class TestRedisStateStore:
         store.save_position({"symbol": "XAUUSD", "side": "long", "quantity": 1.0})
         r.set.assert_called_once()
         r.sadd.assert_called_once()
+        fake = _FakeRedis()
+        live = RedisStateStore(fake)
+        live.save_position({"symbol": "XAUUSD", "side": "long", "quantity": 1.0})
+        (restored,) = live.load_positions()
+        assert {k: restored[k] for k in ("symbol", "side", "quantity")} == {
+            "symbol": "XAUUSD",
+            "side": "long",
+            "quantity": 1.0,
+        }
+        assert fake.ttl["hopefx:positions:XAUUSD"] == 7 * 24 * 3600
 
     def test_remove_position(self):
         r = _mock_redis()
@@ -74,6 +139,13 @@ class TestRedisStateStore:
         store.remove_position("XAUUSD")
         r.delete.assert_called_once()
         r.srem.assert_called_once()
+        fake = _FakeRedis()
+        live = RedisStateStore(fake)
+        live.save_position({"symbol": "XAUUSD", "quantity": 1.0})
+        live.save_position({"symbol": "EURUSD", "quantity": 2.0})
+        live.remove_position("XAUUSD")
+        assert [p["symbol"] for p in live.load_positions()] == ["EURUSD"]
+        assert fake.sets["hopefx:positions:index"] == {"EURUSD"}
 
     def test_load_positions_empty(self):
         r = _mock_redis()
@@ -90,12 +162,18 @@ class TestRedisStateStore:
         assert "orders" in state
         assert "positions" in state
 
-    def test_connection_error_handled(self):
+    def test_connection_error_handled(self, caplog):
         r = _mock_redis()
         r.set.side_effect = ConnectionError("Redis down")
         store = RedisStateStore(r)
         # Should not raise — errors are logged
-        store.save_order({"id": "ord1", "symbol": "XAUUSD"})
+        with caplog.at_level("ERROR", logger="execution.redis_state"):
+            result = store.save_order({"id": "ord1", "symbol": "XAUUSD"})
+        assert result is None
+        assert "RedisStateStore.save_order error: Redis down" in caplog.text
+        # The index write after the failed SET was never reached, so the
+        # order is not left indexed without its payload.
+        assert r.sadd.call_args is None
 
     def test_save_order_uses_order_id_key(self):
         r = _mock_redis()

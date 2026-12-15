@@ -191,7 +191,12 @@ class TestMacroStoreWiring:
         assert snap["dxy"]["n_observations"] == 1
 
     def test_align_to_hourly_forward_fills(self):
-        """align_to_hourly() forward-fills daily values to hourly bars."""
+        """align_to_hourly() forward-fills each value from the moment it was public.
+
+        Store ``dxy`` may be FRED DTWEXBGS (weekly H.10 release), so a value
+        dated D is used from D+8 days (ml.macro_alignment.STORE_PUBLICATION).
+        Until 2026-12-12 it was used from D 00:00, before it existed.
+        """
         import pandas as pd
 
         from ml.macro_store import MacroStore
@@ -200,7 +205,7 @@ class TestMacroStoreWiring:
         store.update("dxy", "2026-01-02", 102.5)
         store.update("dxy", "2026-01-03", 103.0)
 
-        idx = pd.date_range("2026-01-02 00:00", periods=48, freq="h", tz="UTC")
+        idx = pd.date_range("2026-01-10 00:00", periods=48, freq="h", tz="UTC")
         ohlcv = pd.DataFrame({"close": 1.0}, index=idx)
         aligned = store.align_to_hourly(ohlcv)
 

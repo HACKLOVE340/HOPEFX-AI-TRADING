@@ -60,6 +60,8 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
+from ml.macro_alignment import AS_OF_MARKER, STORE_PUBLICATION, align_as_of
+
 logger = logging.getLogger(__name__)
 
 # How far past its last observation a daily series may be forward-filled.
@@ -207,10 +209,10 @@ class MacroStore:
         """
         Align daily macro series to the hourly OHLCV index.
 
-        Each daily value is forward-filled to all hourly bars until the next
-        daily observation. This is the correct causal approach for macro data:
-        a DXY close of 102.34 on Monday applies to all hourly bars on
-        Tuesday until Tuesday's close is published.
+        Each value is carried to every bar from the moment it was public
+        (``ml.macro_alignment.STORE_PUBLICATION``) until a newer value is public.
+        A DXY close of 102.34 on Monday therefore applies to Tuesday's bars,
+        never to Monday's; a monthly CPI applies only after its release.
 
         bfill is intentionally NOT supported. Back-filling would propagate a
         future observation into past bars (look-ahead bias), corrupting any
@@ -223,9 +225,10 @@ class MacroStore:
 
         Returns
         -------
-        DataFrame with same index as ohlcv_h1, one column per macro series.
-        Leading NaNs (before the first observation) are filled with 0.0 —
-        the neutral/unknown value — rather than back-filled from the future.
+        DataFrame with same index as ohlcv_h1, one column per macro series,
+        marked as point-in-time (``attrs[AS_OF_MARKER]``). Bars before the first
+        public value are NaN: there is no neutral macro reading, and 0.0 (the
+        value used until 2026-12-12) is a real one.
         """
         if ohlcv_h1.empty:
             return pd.DataFrame(index=ohlcv_h1.index)
@@ -261,33 +264,53 @@ class MacroStore:
             if daily_index.tz is None:
                 daily = daily.tz_localize("UTC")
 
-            # Reindex to hourly then forward-fill only.
-            # Leading NaNs (before the first daily observation) are filled
-            # with 0.0 — never back-filled — to avoid look-ahead bias.
-            combined_idx = idx.union(cast(pd.DatetimeIndex, daily.index))
-            reindexed = daily.reindex(combined_idx).ffill()
-            aligned = reindexed.reindex(idx).fillna(0.0)
+            rule = STORE_PUBLICATION.get(name)
+            if rule is None:
+                # No publication rule means no date at which the value is known
+                # to have been public: emit NaN (fail closed) rather than use
+                # it on its own observation date. Add the series to
+                # ml.macro_alignment.STORE_PUBLICATION with its release delay.
+                if not self._stale_warned.get(f"norule:{name}"):
+                    logger.warning(
+                        "MacroStore: series %r has no publication rule — emitting NaN "
+                        "(add it to ml.macro_alignment.STORE_PUBLICATION)",
+                        name,
+                    )
+                    self._stale_warned[f"norule:{name}"] = True
+                aligned_cols[name] = pd.Series(np.nan, index=ohlcv_h1.index)
+                continue
 
-            # Cap the carry-forward. Everything above is unchanged: leading bars
-            # (before the first observation) keep 0.0, because that is
-            # pre-history in a 58-year training set rather than a staleness
-            # claim, and NaN-ing it would make historical backtests abstain.
+            # Point-in-time join (ml.macro_alignment): an observation is used
+            # only from the moment it was public — a daily close from the next
+            # day, a monthly print after its release — and a bar before the
+            # first public value is NaN. Until 2026-12-12 this reindexed on the
+            # observation date (an hourly bar at 01:00 read that day's close;
+            # January CPI, dated 2024-01-01, was used from 1 January) and filled
+            # pre-history with 0.0.
+            frame = pd.DataFrame({name: daily})
+            aligned = align_as_of(frame, idx, {name: rule})[name]
+            aligned.index = ohlcv_h1.index
+
+            # Cap the carry-forward, measured from the moment the newest value
+            # became public (it was measured from its observation date, which
+            # for a slow series is before it was ever usable).
             #
-            # A time-based cutoff rather than ffill(limit=N): `combined_idx` is
-            # the union of an hourly index and a daily one, so it is not
-            # uniformly spaced and a period count would not be an age.
+            # A time-based cutoff rather than ffill(limit=N): bars need not be
+            # uniformly spaced, so a period count would not be an age.
             if MACRO_STALE_POLICY != "passthrough" and not daily.empty:
-                cutoff = daily.index.max() + pd.Timedelta(days=MACRO_MAX_AGE_DAYS)
-                beyond = aligned.index > cutoff
+                newest_public = rule.available_at(pd.DatetimeIndex([daily.index.max()]))[0]
+                cutoff = newest_public + pd.Timedelta(days=MACRO_MAX_AGE_DAYS)
+                beyond = np.asarray(idx > cutoff)
                 if beyond.any():
                     if not self._stale_warned.get(name):
                         logger.warning(
-                            "MacroStore: %r last observed %s; %d bar(s) fall more than %d days past it "
-                            "and are NOT forward-filled (policy=%s). The engine will abstain rather "
-                            "than score on stale macro. Set FRED_API_KEY for live series, or "
-                            "MACRO_STALE_POLICY=passthrough to accept stale values deliberately.",
+                            "MacroStore: %r last observed %s (public from %s); %d bar(s) fall more than "
+                            "%d days past that and are NOT forward-filled (policy=%s). The engine will "
+                            "abstain rather than score on stale macro. Set FRED_API_KEY for live series, "
+                            "or MACRO_STALE_POLICY=passthrough to accept stale values deliberately.",
                             name,
                             daily.index.max().date(),
+                            newest_public,
                             int(beyond.sum()),
                             MACRO_MAX_AGE_DAYS,
                             MACRO_STALE_POLICY,
@@ -299,6 +322,8 @@ class MacroStore:
             aligned_cols[name] = aligned
 
         result = pd.DataFrame(aligned_cols, index=ohlcv_h1.index)
+        # Already point-in-time: a feature builder must not delay it again.
+        result.attrs[AS_OF_MARKER] = True
         return result
 
     # ── Introspection ─────────────────────────────────────────────────────────

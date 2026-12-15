@@ -967,8 +967,11 @@ def test_a_replayed_proof_cannot_execute_twice(monkeypatch, tmp_path):
         f"/api/superadmin/trading/interventions/{intervention_id}/execute", json={"step_up_proof": proof_id}
     )
     # 409 first: the intervention is no longer in the approved state, so the
-    # second request never reaches the proof check. Both layers refuse it.
-    assert replay.status_code in (403, 409), replay.text
+    # second request never reaches the proof check (execute_intervention's
+    # first refusal, "not_approved"). Both layers refuse it; the state check
+    # is the one that answers.
+    assert replay.status_code == 409, replay.text
+    assert "not_approved" in replay.json()["detail"], replay.text
     assert len(broker.close_calls) == 1, broker.close_calls
 
 
@@ -1116,13 +1119,17 @@ def test_the_routes_are_superadmin_only_and_need_a_2fa_verified_token(monkeypatc
         sub="operator-a", role="trader", two_factor_verified=True, jti="session-1a2b"
     )
     as_trader = client.get("/api/superadmin/step-up/status")
-    assert as_trader.status_code in (401, 403), as_trader.text
+    # The token is authenticated (get_current_user is overridden), so a refusal
+    # here can only be the role check: exactly 403, naming the role.
+    assert as_trader.status_code == 403, as_trader.text
+    assert "Role 'superadmin' required, caller has 'trader'" in as_trader.json()["detail"], as_trader.text
 
     client.app.dependency_overrides[get_current_user] = lambda: TokenPayload(
         sub="operator-a", role="superadmin", two_factor_verified=False, jti="session-1a2b"
     )
     without_2fa = client.get("/api/superadmin/step-up/status")
-    assert without_2fa.status_code in (401, 403), without_2fa.text
+    # Right role, no proved factor: require_superadmin_2fa answers exactly 403.
+    assert without_2fa.status_code == 403, without_2fa.text
     assert "2FA" in without_2fa.text or "two_factor" in without_2fa.text.lower(), without_2fa.text
 
     # and the control: a superadmin with a verified token gets in
@@ -1154,6 +1161,11 @@ def test_the_step_up_routes_are_reachable_in_the_assembled_app(monkeypatch):
     the catch-all.
     """
     monkeypatch.setenv("STARTUP_GATE", "false")  # the startup gate answers 503 before auth runs
+    # The CSRF middleware answers an unauthenticated POST with 403 BEFORE
+    # routing, which would prove nothing about reachability. It reads this
+    # switch per request, so turning it off here leaves the auth dependency's
+    # 401 as the only answer a route that was reached can give.
+    monkeypatch.setenv("CSRF_PROTECTION", "false")
 
     from app import app  # imported here: assembling the app is the point of this test
 
@@ -1165,12 +1177,16 @@ def test_the_step_up_routes_are_reachable_in_the_assembled_app(monkeypatch):
     with TestClient(app) as client:
         for path in paths:
             response = client.get(path) if path.endswith("status") else client.post(path, json={})
-            assert response.status_code in (401, 403), (
-                f"{path} answered {response.status_code}, not the auth dependency's 401/403 — "
+            assert response.status_code == 401, (
+                f"{path} answered {response.status_code}, not the auth dependency's 401 — "
                 f"the route is shadowed by whatever is mounted after it: {response.text[:200]}"
             )
+            assert response.json()["detail"] == "Not authenticated", response.text[:200]
         unclaimed = client.get("/api/superadmin/step-up/no-such-route-4f2a")
-        assert unclaimed.status_code in (404, 405), unclaimed.text[:200]
+        # No step-up route has a single free segment, so nothing matches this
+        # path under any method: exactly 404 (from the catch-all, or Starlette's
+        # own not-found when the frontend is not built), never 405.
+        assert unclaimed.status_code == 404, unclaimed.text[:200]
         assert unclaimed.status_code != 401, "the catch-all must not answer 401, or the checks above prove nothing"
 
 

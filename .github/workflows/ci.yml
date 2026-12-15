@@ -68,6 +68,19 @@ jobs:
         run: |
           python -m pip install --upgrade --retries 5 --timeout 60 pip
           pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+      # frontend-page-shell-ratchet (and the other frontend ratchets) parse pages
+      # with frontend/node_modules/typescript and refuse to guess without it, so
+      # any change to a page failed this job ("typescript is missing", PR #448,
+      # 2026-12-14). Same Node major and npm flags as the test shards.
+      - name: Set up Node.js (for the frontend ratchet hooks)
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies for the frontend ratchet hooks
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
       # The hooks check the files this change touches, as they do on a
       # developer's commit, not every file in the repository. With
       # --all-files (the action's default) the job met findings in files no
@@ -507,6 +520,9 @@ jobs:
 
       - name: Install ripgrep for source-scanning tests
         run: |
+          # The runner's packages.microsoft.com source answered 403 on 2026-12-13 and failed
+          # apt-get update; nothing here comes from it (test_ci_apt_ignores_the_runner_microsoft_source.py).
+          for f in /etc/apt/sources.list.d/*; do if grep -qs packages.microsoft.com "$f"; then sudo mv "$f" "$f.disabled"; fi; done
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ripgrep
           rg --version
@@ -932,6 +948,11 @@ jobs:
       - name: Coverage gate - news/ (70% required)
         run: coverage report --rcfile=.coveragerc --include="news/*" --fail-under=70
 
+      # Moved from tests.yml (2026-12-14) when the duplicate suite there was
+      # removed; it was the one floor only tests.yml enforced.
+      - name: Coverage gate - core/ (80% required)
+        run: coverage report --rcfile=.coveragerc --include="core/*" --fail-under=80
+
       - name: Security scan (bandit)
         run: |
           bandit -r api/ auth/ brokers/ config/ core/ execution/ ml/ risk/ strategies/ \
@@ -959,6 +980,9 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          # The runner's packages.microsoft.com source answered 403 on 2026-12-13 and failed
+          # apt-get update; nothing here comes from it (test_ci_apt_ignores_the_runner_microsoft_source.py).
+          for f in /etc/apt/sources.list.d/*; do if grep -qs packages.microsoft.com "$f"; then sudo mv "$f" "$f.disabled"; fi; done
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build pkg-config \

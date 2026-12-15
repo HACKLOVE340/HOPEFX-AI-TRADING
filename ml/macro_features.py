@@ -14,7 +14,13 @@ composite regime scores to the OHLCV feature matrix.
 Design goals
 ------------
 - Stateless: accepts a DataFrame with a DatetimeIndex, returns an enriched copy
-- No look-ahead: only ffill() is used — never bfill() across time
+- No look-ahead: a macro observation reaches a bar only once it was public
+  (``ml.macro_alignment``: each series has a publication delay measured from
+  its observation date). Never bfill(), never the observation date itself.
+- Missing stays missing: bars before a series starts, or past its last usable
+  value, are NaN — not 0.0. A series that is absent altogether yields a
+  constant 0.0 column so the schema stays fixed (a constant carries no
+  information, and it is the same at training and at serving).
 - Fixed-width output: always produces the same column set regardless of data gaps
 - Stationary inputs: all level series converted to returns or z-scores
 
@@ -32,7 +38,8 @@ Bug fixes vs prior version
 1. ^IRX (13-week T-bill) replaced with ^FVX (5-year yield).
    ^IRX gave the 10Y-3M spread; ^FVX gives the standard 10Y-5Y spread.
 2. bfill() removed. VIX starts ~1990; bfill injected 1990 VIX into 1974-1989
-   training bars (look-ahead bias). Now only ffill(); pre-history = 0.
+   training bars (look-ahead bias). Now only ffill(); pre-history is NaN
+   (it was 0.0 until 2026-12-12, a fabricated reading).
 3. macro_gold_tailwind: old yield_up = (spread_chg > 0) was wrong direction.
    Rising absolute 10Y yield is bearish for gold (opportunity cost).
    Fixed: yield_rising is now subtracted from the tailwind score.
@@ -49,6 +56,8 @@ UTC = timezone.utc
 
 import numpy as np
 import pandas as pd
+
+from ml.macro_alignment import AS_OF_MARKER, FEATURE_PUBLICATION, align_as_of, is_as_of
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +77,8 @@ _MACRO_TICKERS: dict[str, str] = {
     "usdcny": "CNY=X",  # USD/CNY — China gold demand proxy
 }
 
-# Columns always present in the output (filled with 0 if unavailable)
+# Columns always present in the output (constant 0.0 when the series is absent,
+# NaN on bars where a present series had no public value yet)
 MACRO_COLUMNS: list[str] = [
     "macro_dxy_ret",
     "macro_dxy_z20",
@@ -162,7 +172,9 @@ def _load_macro_from_csv(start: datetime, end: datetime) -> pd.DataFrame:
     if not frames:
         return pd.DataFrame()
 
-    df = pd.concat(frames.values(), axis=1).ffill().fillna(0.0)  # healer: ignore — fillna(0.0) guards residual NaN
+    # ffill only: bars before a series' first print stay NaN (they were 0.0,
+    # a VIX of zero and a 0% yield, until 2026-12-12).
+    df = pd.concat(frames.values(), axis=1).ffill()
     logger.info(
         "Macro data (CSV fallback): %d bars, %d series (%s → %s)",
         len(df),
@@ -188,7 +200,7 @@ def fetch_macro_history(
       2. data/macro/*.csv (pre-downloaded, covers DXY/VIX/yields/gold ETF flow)
 
     Only forward-fill is applied — never backward-fill — so pre-history bars
-    (e.g. pre-1990 VIX) remain NaN and are zeroed downstream after reindex.
+    (e.g. pre-1990 VIX) remain NaN, and stay NaN downstream.
     """
     end = end or datetime.now(UTC)
 
@@ -218,9 +230,8 @@ def fetch_macro_history(
                 logger.debug("Failed to fetch %s (%s): %s", ticker, name, exc)
 
         if frames:
-            df = (
-                pd.concat(frames.values(), axis=1).ffill().fillna(0.0)
-            )  # healer: ignore — fillna(0.0) guards residual NaN
+            # ffill only: pre-history stays NaN, never a 0.0 reading.
+            df = pd.concat(frames.values(), axis=1).ffill()
             logger.info(
                 "Macro data (Yahoo Finance): %d bars, %d series (%s → %s)",
                 len(df),
@@ -282,27 +293,36 @@ def _add_macro_features_utc(
             df[col] = 0.0
         return df
 
+    pre_aligned = is_as_of(macro_df)
     macro = _utc_indexed(macro_df, "macro")
-    macro_index = cast(pd.DatetimeIndex, macro.index)
-    if len(macro_index) > 0 and (macro_index.time == macro_index[0].time()).all():
-        macro.index = macro_index.normalize()
-    if macro.index.duplicated().any():
-        macro = macro[~macro.index.duplicated(keep="last")]
-    # Reindex to OHLCV dates: ffill only, then zero-fill remaining NaN.
-    macro = macro.reindex(df.index, method="ffill").fillna(0.0)
+    if pre_aligned:
+        macro.attrs[AS_OF_MARKER] = True
+    # Point-in-time join: each value only from the moment it was public, and
+    # NaN (not 0.0) on bars with no public value. See ml/macro_alignment.py.
+    macro = align_as_of(macro, df.index, FEATURE_PUBLICATION)
 
     def _zscore(s: pd.Series, w: int) -> pd.Series:
         mu = s.rolling(w).mean()
-        sig = s.rolling(w).std().replace(0, np.nan)
-        return ((s - mu) / sig).fillna(0.0)
+        sd = s.rolling(w).std()
+        z = (s - mu) / sd.replace(0, np.nan)
+        # A flat window is a measured deviation of zero; a missing input or an
+        # unfilled window stays NaN.
+        return z.mask((sd == 0) & s.notna(), 0.0)
+
+    def _flag(cond: pd.Series, *inputs: pd.Series) -> pd.Series:
+        """A 0/1 flag that is NaN wherever an input it was computed from is NaN."""
+        out = cond.astype(float)
+        for x in inputs:
+            out = out.where(x.notna())
+        return out
 
     def _has(col: str) -> bool:
-        return col in macro.columns and macro[col].abs().sum() > 0
+        return col in macro.columns and (bool(macro[col].isna().all()) or bool(macro[col].abs().sum() > 0))
 
     # ── DXY (stationary: returns + z-scores) ─────────────────────────────────
     if _has("dxy"):
         dxy = macro["dxy"]
-        df["macro_dxy_ret"] = dxy.pct_change(fill_method=None).fillna(0.0)
+        df["macro_dxy_ret"] = dxy.pct_change(fill_method=None)
         df["macro_dxy_z20"] = _zscore(dxy, lookback)
         df["macro_dxy_z60"] = _zscore(dxy, lookback * 3)
     else:
@@ -312,9 +332,9 @@ def _add_macro_features_utc(
     if _has("vix"):
         vix = macro["vix"]
         df["macro_vix_level"] = vix
-        df["macro_vix_ret"] = vix.pct_change(fill_method=None).fillna(0.0)
+        df["macro_vix_ret"] = vix.pct_change(fill_method=None)
         df["macro_vix_z20"] = _zscore(vix, lookback)
-        df["macro_vix_spike"] = (vix > 30).astype(float)
+        df["macro_vix_spike"] = _flag(vix > 30, vix)
     else:
         df["macro_vix_level"] = df["macro_vix_ret"] = 0.0
         df["macro_vix_z20"] = df["macro_vix_spike"] = 0.0
@@ -324,27 +344,27 @@ def _add_macro_features_utc(
     # 10Y-5Y spread: standard recession indicator (inversion = recession fear).
     if _has("yield_10y"):
         y10 = macro["yield_10y"]
-        df["macro_yield_10y_chg"] = y10.diff().fillna(0.0)
+        df["macro_yield_10y_chg"] = y10.diff()
     else:
         df["macro_yield_10y_chg"] = 0.0
 
     if _has("yield_5y"):
         y5 = macro["yield_5y"]
-        df["macro_yield_5y_chg"] = y5.diff().fillna(0.0)
+        df["macro_yield_5y_chg"] = y5.diff()
     else:
         df["macro_yield_5y_chg"] = 0.0
 
     y10_raw = macro["yield_10y"] if _has("yield_10y") else pd.Series(0.0, index=df.index)
     y5_raw = macro["yield_5y"] if _has("yield_5y") else pd.Series(0.0, index=df.index)
-    spread = (y10_raw - y5_raw).reindex(df.index).fillna(0.0)
+    spread = (y10_raw - y5_raw).reindex(df.index)
     df["macro_yield_spread"] = spread
-    df["macro_yield_spread_chg"] = spread.diff().fillna(0.0)
-    df["macro_curve_inverted"] = (spread < 0).astype(float)
+    df["macro_yield_spread_chg"] = spread.diff()
+    df["macro_curve_inverted"] = _flag(spread < 0, spread)
 
     # ── Real rate proxy ───────────────────────────────────────────────────────
     # Rising 10Y yield + falling TIPS = rising real rates = bearish gold.
     if _has("tips"):
-        tips_ret = macro["tips"].pct_change(fill_method=None).fillna(0.0)
+        tips_ret = macro["tips"].pct_change(fill_method=None)
         df["macro_real_rate_proxy"] = df["macro_yield_10y_chg"] - tips_ret
     else:
         df["macro_real_rate_proxy"] = df["macro_yield_10y_chg"]
@@ -357,7 +377,7 @@ def _add_macro_features_utc(
         ("macro_usdcny_ret", "usdcny"),
     ]:
         if _has(col_in):
-            df[col_out] = macro[col_in].pct_change(fill_method=None).fillna(0.0)
+            df[col_out] = macro[col_in].pct_change(fill_method=None)
         else:
             df[col_out] = 0.0
 
@@ -366,7 +386,7 @@ def _add_macro_features_utc(
     if _has("gold") and _has("silver"):
         silver = macro["silver"].replace(0, np.nan)
         ratio = (macro["gold"] / silver).replace([np.inf, -np.inf], np.nan)
-        df["macro_gold_silver_ratio_ret"] = ratio.pct_change(fill_method=None).fillna(0.0)
+        df["macro_gold_silver_ratio_ret"] = ratio.pct_change(fill_method=None)
         df["macro_gold_silver_ratio_z20"] = _zscore(ratio, lookback)
     else:
         df["macro_gold_silver_ratio_ret"] = 0.0
@@ -374,7 +394,7 @@ def _add_macro_features_utc(
 
     if _has("spx"):
         spx = macro["spx"]
-        df["macro_spx_ret"] = spx.pct_change(fill_method=None).fillna(0.0)
+        df["macro_spx_ret"] = spx.pct_change(fill_method=None)
         df["macro_spx_z20"] = _zscore(spx, lookback)
     else:
         df["macro_spx_ret"] = df["macro_spx_z20"] = 0.0
@@ -395,7 +415,7 @@ def _add_macro_features_utc(
             raw = macro[col_in]
             # Use diff() on the forward-filled series; consecutive identical
             # values (within a quarter) produce 0 change — correct behaviour.
-            df[col_out] = raw.diff().fillna(0.0)
+            df[col_out] = raw.diff()
         else:
             df[col_out] = 0.0
 
@@ -414,19 +434,18 @@ def _add_macro_features_utc(
         df["macro_wgc_etf_flow_z4"] = 0.0
 
     # Composite WGC demand score (0–3): count of bullish demand signals
+    cb, inv, flow = (df["macro_wgc_central_bank_chg"], df["macro_wgc_investment_chg"], df["macro_wgc_etf_flow"])
     df["macro_wgc_demand_score"] = (
-        (df["macro_wgc_central_bank_chg"] > 0).astype(float)  # CB buying more
-        + (df["macro_wgc_investment_chg"] > 0).astype(float)  # investment rising
-        + (df["macro_wgc_etf_flow"] > 0).astype(float)  # ETF inflows
+        _flag(cb > 0, cb)  # CB buying more
+        + _flag(inv > 0, inv)  # investment rising
+        + _flag(flow > 0, flow)  # ETF inflows
     )
 
     # ── Composite scores ─────────────────────────────────────────────────────
     # Risk-off score (0–4): conditions that drive safe-haven gold demand
+    spx_r, dxy_z = df["macro_spx_ret"], df["macro_dxy_z20"]
     df["macro_risk_off_score"] = (
-        df["macro_vix_spike"]
-        + (df["macro_spx_ret"] < 0).astype(float)
-        + df["macro_curve_inverted"]
-        + (df["macro_dxy_z20"] > 1.0).astype(float)
+        df["macro_vix_spike"] + _flag(spx_r < 0, spx_r) + df["macro_curve_inverted"] + _flag(dxy_z > 1.0, dxy_z)
     )
 
     # Gold tailwind: bullish signals minus bearish signals.
@@ -434,14 +453,20 @@ def _add_macro_features_utc(
     #          WGC demand score (central bank buying, investment demand, ETF inflows)
     # Bearish: rising 10Y yield (opportunity cost), strong DXY
     # FIX: old code used (yield_spread_chg > 0) as bullish — incorrect.
-    bullish = (
-        (df["macro_dxy_z20"] < -0.5).astype(float)
-        + (df["macro_vix_level"] > 20).astype(float)
-        + (df["macro_real_rate_proxy"] < 0).astype(float)
-        + (df["macro_spx_ret"] < -0.005).astype(float)
-        + (df["macro_wgc_demand_score"] >= 2).astype(float)
+    vix_l, real_r, wgc_s, y10_c = (
+        df["macro_vix_level"],
+        df["macro_real_rate_proxy"],
+        df["macro_wgc_demand_score"],
+        df["macro_yield_10y_chg"],
     )
-    bearish = (df["macro_yield_10y_chg"] > 0).astype(float) + (df["macro_dxy_z20"] > 0.5).astype(float)
+    bullish = (
+        _flag(dxy_z < -0.5, dxy_z)
+        + _flag(vix_l > 20, vix_l)
+        + _flag(real_r < 0, real_r)
+        + _flag(spx_r < -0.005, spx_r)
+        + _flag(wgc_s >= 2, wgc_s)
+    )
+    bearish = _flag(y10_c > 0, y10_c) + _flag(dxy_z > 0.5, dxy_z)
     df["macro_gold_tailwind"] = bullish - bearish
     df["macro_gold_headwind"] = bearish
 

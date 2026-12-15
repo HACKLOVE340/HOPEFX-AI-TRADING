@@ -79,24 +79,35 @@ async def test_delayed_fill_does_nothing_once_the_order_has_left_submitted(monke
     engine = _engine()
     engine._rng = _ScriptedRng(uniform=0.0)
     engine.price_cache["XAUUSD"] = _market(1990.0)
-    apply = AsyncMock()
+    # The real _apply_fill, observed: if it ran, the order would show it.
+    apply = AsyncMock(wraps=engine._apply_fill)
     monkeypatch.setattr(engine, "_apply_fill", apply)
 
     order = _limit("buy", 2000.0)
     order.status = OrderStatus.CANCELLED
     await engine._delayed_fill_simulation(order)
     apply.assert_not_awaited()
+    # The price is through the limit, yet a cancelled order stays cancelled
+    # and unfilled.
+    assert order.status == OrderStatus.CANCELLED
+    assert (order.filled_qty, order.avg_fill_price) == (0.0, 0.0)
 
 
 @pytest.mark.asyncio
 async def test_delayed_fill_does_nothing_without_market_data(monkeypatch):
     engine = _engine()
     engine._rng = _ScriptedRng(uniform=0.0)
-    apply = AsyncMock()
+    apply = AsyncMock(wraps=engine._apply_fill)
     monkeypatch.setattr(engine, "_apply_fill", apply)
 
-    await engine._delayed_fill_simulation(_limit("buy", 2000.0))
+    order = _limit("buy", 2000.0)
+    result = await engine._delayed_fill_simulation(order)
     apply.assert_not_awaited()
+    # Even the always-firing chance fill (uniform 0.0) cannot fill without a
+    # market: the order is left exactly as it was.
+    assert result is None
+    assert order.status == OrderStatus.SUBMITTED
+    assert order.filled_qty == 0.0
 
 
 @pytest.mark.asyncio
@@ -123,11 +134,20 @@ async def test_a_sell_limit_fills_when_the_market_is_at_or_above_it(monkeypatch)
     engine = _engine()
     engine._rng = _ScriptedRng(uniform=0.99)
     engine.price_cache["XAUUSD"] = _market(2010.0)
-    apply = AsyncMock()
+    apply = AsyncMock(wraps=engine._apply_fill)
     monkeypatch.setattr(engine, "_apply_fill", apply)
 
-    await engine._delayed_fill_simulation(_limit("sell", 2000.0))
+    order = _limit("sell", 2000.0, qty=2.0)
+    engine.pending_orders.add(order.id)
+    await engine._delayed_fill_simulation(order)
     apply.assert_awaited_once()
+    # Filled in full at the limit, not at the better market price.
+    _, fill = apply.await_args.args
+    assert (fill.side, fill.price, fill.quantity) == ("sell", 2000.0, 2.0)
+    assert order.status == OrderStatus.FILLED
+    assert order.filled_qty == 2.0
+    assert order.avg_fill_price == pytest.approx(2000.0, abs=1e-12)
+    assert order.id not in engine.pending_orders
 
 
 @pytest.mark.asyncio
@@ -151,11 +171,17 @@ async def test_an_unreached_limit_stays_open_when_the_chance_fill_does_not_fire(
     engine = _engine()
     engine._rng = _ScriptedRng(uniform=0.5)  # not below 0.1
     engine.price_cache["XAUUSD"] = _market(2050.0)
-    apply = AsyncMock()
+    apply = AsyncMock(wraps=engine._apply_fill)
     monkeypatch.setattr(engine, "_apply_fill", apply)
 
-    await engine._delayed_fill_simulation(_limit("buy", 2000.0))
+    order = _limit("buy", 2000.0)
+    engine.pending_orders.add(order.id)
+    await engine._delayed_fill_simulation(order)
     apply.assert_not_awaited()
+    # Still a working order: submitted, unfilled, and still pending.
+    assert order.status == OrderStatus.SUBMITTED
+    assert order.filled_qty == 0.0
+    assert order.id in engine.pending_orders
 
 
 @pytest.mark.asyncio

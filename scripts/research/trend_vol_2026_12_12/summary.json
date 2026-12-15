@@ -1,0 +1,59 @@
+{
+  "code_sha256": "d1a45f3429847f2c084f711598981eaa4b599667311e425b21c4e656b55efa90",
+  "data": {
+    "BTC-D1": {
+      "bars": 3113,
+      "duplicates_dropped": 0,
+      "first": "2016-01-01 00:00:00+00:00",
+      "flat_dropped": 0,
+      "h4_gaps": 0,
+      "last": "2024-07-09 00:00:00+00:00",
+      "sha256_close": "197afc097753a9c53b0fb69d5855f43e9221fb94670ebc34279e569e91c57269",
+      "source": "data/approved_sources/ohlcv/BTCUSD_D1.csv.gz"
+    },
+    "BTC-H4": {
+      "bars": 18674,
+      "duplicates_dropped": 0,
+      "first": "2016-01-01 00:00:00+00:00",
+      "flat_dropped": 0,
+      "h4_gaps": 2,
+      "last": "2024-07-09 20:00:00+00:00",
+      "sha256_close": "4de6855944330630f9b2250db9c75327dbb3a5389edc15fae61f6ff4d4aaeef1",
+      "source": "data/approved_sources/ohlcv/BTCUSD_H4.csv.gz"
+    },
+    "ETH-D1": {
+      "bars": 2747,
+      "duplicates_dropped": 0,
+      "first": "2017-01-01 00:00:00+00:00",
+      "flat_dropped": 0,
+      "h4_gaps": 0,
+      "last": "2024-07-09 00:00:00+00:00",
+      "sha256_close": "5d7229b272159972041923c9459329a68e12fab98e8c361601c1896382ef9259",
+      "source": "data/approved_sources/ohlcv/ETHUSD_D1.csv.gz"
+    },
+    "ETH-H4": {
+      "bars": 16481,
+      "duplicates_dropped": 0,
+      "first": "2017-01-01 00:00:00+00:00",
+      "flat_dropped": 0,
+      "h4_gaps": 1,
+      "last": "2024-07-09 20:00:00+00:00",
+      "sha256_close": "4b81134a008817d05bf99d6f3a0883fd4ae65bafa1b2fab98f3309646f525843",
+      "source": "data/approved_sources/ohlcv/ETHUSD_H4.csv.gz"
+    },
+    "XAU-D1": {
+      "bars": 1090,
+      "duplicates_dropped": 0,
+      "first": "2020-01-02 00:00:00+00:00",
+      "flat_dropped": 63,
+      "h4_gaps": 0,
+      "last": "2024-07-09 00:00:00+00:00",
+      "sha256_close": "c04a1cd31794c780e9448c34cc10329dcbb6431cd1baf6bbdf9b596be5b9aaee",
+      "source": "data/frozen/XAUUSD_40Y_frozen.csv"
+    }
+  },
+  "ledger_trials_after_run": 78,
+  "passed": [],
+  "prereg_sha256": "a175130ef737edd6055195dedd4c17b6518cc1a4ea543099c5a0e5dc69263c6d",
+  "verdict": "no development evidence"
+}

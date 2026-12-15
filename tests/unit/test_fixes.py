@@ -252,26 +252,13 @@ class TestCodeAnalyzerClean:
 
 
 # ---------------------------------------------------------------------------
-# 6. CFTC COT — _offline_warned module-level flag
+# 6. CFTC COT — _offline_warned module-level flag and no neutral fallback
 # ---------------------------------------------------------------------------
-
-
-class TestCFTCOfflineWarned:
-    def test_offline_warned_flag_exists(self):
-        """cftc_cot module must have a module-level _offline_warned flag."""
-        import data_layer.feeds.macro.cftc_cot as cot_mod
-
-        assert hasattr(cot_mod, "_offline_warned"), "cftc_cot must have a module-level _offline_warned flag"
-        assert isinstance(cot_mod._offline_warned, bool)
-
-    def test_neutral_series_has_all_keys(self):
-        """CFTCCOTFeed._neutral_series() must return all 4 expected series."""
-        from data_layer.feeds.macro.cftc_cot import CFTCCOTFeed
-
-        feed = CFTCCOTFeed()
-        neutral = feed._neutral_series()
-        expected = {"cot_net_spec", "cot_net_spec_pct", "cot_comm_net", "cot_open_interest"}
-        assert set(neutral.keys()) == expected
+# These two tests now live in tests/unit/test_cftc_cot.py
+# (class TestCFTCOfflineWarned). Keeping the cftc_cot import here paired this
+# file — whose TestCodeAnalyzerClean scans the whole repository (~63 s under
+# coverage tracing) — with data_layer/feeds/macro/cftc_cot.py and pushed
+# scripts/pre_commit_coverage.py past its 60 s per-module budget.
 
 
 # ---------------------------------------------------------------------------

@@ -64,7 +64,9 @@ docker info >/dev/null 2>&1 || { echo "UNMEASURED: the docker daemon is not reac
 
 COMMIT="$(git -C "$REPO" rev-parse --verify "${REF}^{commit}")" || { echo "unknown ref: $REF" >&2; exit 2; }
 SHORT="${COMMIT:0:8}"
-OUT="$REPO/.local_ci/container/$SHORT-py$PY"
+# LOCAL_CONTAINER_CI_OUT moves the results (the tests point it at a temporary
+# directory, so a test run never writes a clone into the working tree).
+OUT="${LOCAL_CONTAINER_CI_OUT:-$REPO/.local_ci/container}/$SHORT-py$PY"
 SRC="$OUT/src"
 TAG="hopefx-local-ci:py$PY-$(sha256sum "$REPO/requirements-ci.lock.txt" | cut -c1-12)"
 RUN_ID="hlci-$SHORT-$$"
@@ -186,7 +188,7 @@ if [ "$ONLY" = all ] || [ "$ONLY" = shards ]; then
       python scripts/ci/shard_tests.py --shards '"$SHARDS"' --verify coverage-data
       coverage combine --rcfile=.coveragerc --keep coverage-data/
       coverage report --rcfile=.coveragerc --fail-under=70 | tail -3
-      for spec in "risk/*:80" "execution/*:80" "kill_switch.py:80" "brokers/*:80" "compliance/*:80" "brain/*:70" "ml/*:70" "news/*:70"; do
+      for spec in "risk/*:80" "execution/*:80" "kill_switch.py:80" "brokers/*:80" "compliance/*:80" "brain/*:70" "ml/*:70" "news/*:70" "core/*:80"; do
         coverage report --rcfile=.coveragerc --include="${spec%:*}" --fail-under="${spec##*:}" | tail -1
       done' > "$OUT/logs/coverage.log" 2>&1
     [ $? = 0 ] && record coverage PASSED || record coverage FAILED

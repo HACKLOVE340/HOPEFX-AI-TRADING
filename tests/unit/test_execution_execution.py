@@ -437,23 +437,34 @@ class TestTheFillNotificationKeepsTheCallerRunning:
         redis.ltrim.assert_called_once_with(key, 0, 999)
         redis.expire.assert_called_once_with(key, 86400)
 
-    def test_no_redis_means_no_write_and_no_error(self) -> None:
+    def test_no_redis_means_no_write_and_no_error(self, caplog) -> None:
         orch = self._orchestrator(redis=None)
         ex._wire_notify_fill(orch)
-        orch.notify_fill("XAUUSD", "BUY", 1.0, 2400.0, "f", "s", "paper", 1.0)
+        with caplog.at_level(logging.DEBUG, logger="execution.execution"):
+            result = orch.notify_fill("XAUUSD", "BUY", 1.0, 2400.0, "f", "s", "paper", 1.0)
+        assert result is None
+        # No cache, so no cache error; the fill is still reported in full.
+        assert "Redis update failed" not in caplog.text
+        assert "notify_fill: BUY XAUUSD qty=1.0000 price=2400.0000 broker=paper latency=1.0ms" in caplog.text
 
-    def test_a_redis_failure_does_not_reach_the_caller(self) -> None:
+    def test_a_redis_failure_does_not_reach_the_caller(self, caplog) -> None:
         """The fill already happened. Raising here cannot un-fill it, and would
         break the engine loop on the tick after a real execution."""
         redis = create_autospec(_Redis, instance=True)
         redis.lpush.side_effect = RuntimeError("redis down")
         orch = self._orchestrator(redis=redis)
         ex._wire_notify_fill(orch)
-        orch.notify_fill("XAUUSD", "SELL", 2.0, 2399.0, "f2", "s2", "ibkr", 8.0)
+        with caplog.at_level(logging.DEBUG, logger="execution.execution"):
+            result = orch.notify_fill("XAUUSD", "SELL", 2.0, 2399.0, "f2", "s2", "ibkr", 8.0)
+        assert result is None
+        assert "notify_fill Redis update failed: redis down" in caplog.text
+        # The failure is recorded and the fill is still reported after it.
+        assert "notify_fill: SELL XAUUSD qty=2.0000 price=2399.0000 broker=ibkr latency=8.0ms" in caplog.text
 
     def test_the_replay_engine_is_told_what_actually_filled(self) -> None:
         replay = create_autospec(_Replay, instance=True)
-        orch = self._orchestrator(replay=replay)
+        redis = create_autospec(_Redis, instance=True)
+        orch = self._orchestrator(redis=redis, replay=replay)
         ex._wire_notify_fill(orch)
 
         orch.notify_fill("XAUUSD", "BUY", 3.0, 2402.5, "f3", "s3", "cme", 4.0)
@@ -461,15 +472,34 @@ class TestTheFillNotificationKeepsTheCallerRunning:
         replay.on_fill.assert_called_once_with(
             symbol="XAUUSD", fill_price=2402.5, quantity=3.0, direction="BUY", fill_id="f3"
         )
+        # The cached fill record and the replay notification describe the same
+        # execution: one price, one quantity, one fill id.
+        record = json.loads(redis.lpush.call_args.args[1])
+        assert {
+            k: record[k] for k in ("fill_id", "signal_id", "direction", "quantity", "fill_price", "latency_ms")
+        } == {
+            "fill_id": "f3",
+            "signal_id": "s3",
+            "direction": "BUY",
+            "quantity": 3.0,
+            "fill_price": 2402.5,
+            "latency_ms": 4.0,
+        }
 
-    def test_a_replay_failure_does_not_reach_the_caller(self) -> None:
+    def test_a_replay_failure_does_not_reach_the_caller(self, caplog) -> None:
         replay = create_autospec(_Replay, instance=True)
         replay.on_fill.side_effect = ValueError("replay closed")
-        orch = self._orchestrator(replay=replay)
+        redis = create_autospec(_Redis, instance=True)
+        orch = self._orchestrator(redis=redis, replay=replay)
         ex._wire_notify_fill(orch)
-        orch.notify_fill("XAUUSD", "BUY", 1.0, 2400.0, "f4", "s4", "paper", 2.0)
+        with caplog.at_level(logging.DEBUG, logger="execution.execution"):
+            result = orch.notify_fill("XAUUSD", "BUY", 1.0, 2400.0, "f4", "s4", "paper", 2.0)
+        assert result is None
+        assert "notify_fill replay engine update failed: replay closed" in caplog.text
+        # The cache had already recorded the fill before the replay engine failed.
+        assert json.loads(redis.lpush.call_args.args[1])["fill_id"] == "f4"
 
-    def test_the_cache_write_and_the_replay_call_are_independent(self) -> None:
+    def test_the_cache_write_and_the_replay_call_are_independent(self, caplog) -> None:
         """A dead Redis must not cost the replay engine its notification: the
         two are separate `try` blocks and this pins that they stay separate."""
         redis = create_autospec(_Redis, instance=True)
@@ -478,9 +508,12 @@ class TestTheFillNotificationKeepsTheCallerRunning:
         orch = self._orchestrator(redis=redis, replay=replay)
         ex._wire_notify_fill(orch)
 
-        orch.notify_fill("XAUUSD", "BUY", 1.0, 2400.0, "f5", "s5", "oanda", 3.0)
+        with caplog.at_level(logging.DEBUG, logger="execution.execution"):
+            orch.notify_fill("XAUUSD", "BUY", 1.0, 2400.0, "f5", "s5", "oanda", 3.0)
 
         replay.on_fill.assert_called_once()
+        assert "notify_fill Redis update failed: redis down" in caplog.text
+        assert "replay engine update failed" not in caplog.text
 
 
 class _Engine:
@@ -583,22 +616,32 @@ class TestShutdownRunsInReverseDependencyOrder:
 
 
 class TestHealthReportingSurvivesMissingComponents:
-    def test_it_reports_nothing_when_there_is_no_engine(self) -> None:
+    def test_it_reports_nothing_when_there_is_no_engine(self, caplog) -> None:
         """No engine means nothing is trading; a HEALTH line would be noise."""
         system = ExecutionSystem_or_skip()
-        system._log_health()
+        with caplog.at_level(logging.INFO, logger="execution.execution"):
+            result = system._log_health()
+        assert result is None
+        assert "HEALTH" not in caplog.text
 
-    def test_it_reports_with_only_an_engine_wired(self) -> None:
+    def test_it_reports_with_only_an_engine_wired(self, caplog) -> None:
         """Every other component is None here, so each `if` takes its empty
         side. An unconditional dereference would raise."""
         system = ExecutionSystem_or_skip()
         engine = create_autospec(_Engine, instance=True)
         engine.metrics.return_value = {"tick_count": 7, "signal_count": 2}
         system._engine = engine
-        system._log_health()
+        with caplog.at_level(logging.INFO, logger="execution.execution"):
+            system._log_health()
         engine.metrics.assert_called_once()
+        # The engine's figures are reported; every absent component reads as
+        # its neutral value, and the orchestrator as not safe.
+        assert (
+            "HEALTH | engine: ticks=7 signals=2 fills=0 rejects=0 | risk: dd=0.00% halt=False "
+            "| gate: pass=0 block=0 | router: filled=0/0 | orch: safe=False feeds=[]"
+        ) in caplog.text
 
-    def test_it_reports_with_every_component_wired(self) -> None:
+    def test_it_reports_with_every_component_wired(self, caplog) -> None:
         system = ExecutionSystem_or_skip()
         engine = create_autospec(_Engine, instance=True)
         engine.metrics.return_value = {"tick_count": 1, "fill_count": 1}
@@ -610,7 +653,12 @@ class TestHealthReportingSurvivesMissingComponents:
         orch = create_autospec(_Orchestrator, instance=True)
         orch.health.return_value = {"is_safe": True, "gold_feeds": {"oanda": {}}}
         system._orchestrator = orch
-        system._log_health()
+        with caplog.at_level(logging.INFO, logger="execution.execution"):
+            system._log_health()
+        assert (
+            "HEALTH | engine: ticks=1 signals=0 fills=1 rejects=0 | risk: dd=0.00% halt=False "
+            "| gate: pass=0 block=0 | router: filled=0/0 | orch: safe=True feeds=['oanda']"
+        ) in caplog.text
 
     def test_the_loop_keeps_running_when_a_report_fails(self) -> None:
         """A health reporter that dies takes the only running signal with it."""
@@ -641,13 +689,20 @@ class TestSignalHandlersAreOptional:
         """`add_signal_handler` is unavailable on some platforms; startup must
         continue rather than refusing to run at all."""
         system = ExecutionSystem_or_skip()
+        attempted: list[int] = []
+
+        def refuse(sig, _cb):
+            attempted.append(sig)
+            raise RuntimeError("unsupported")
 
         async def drive():
             loop = asyncio.get_running_loop()
-            with patch.object(loop, "add_signal_handler", side_effect=RuntimeError("unsupported")):
-                system._install_signal_handlers()
+            with patch.object(loop, "add_signal_handler", side_effect=refuse):
+                return system._install_signal_handlers()
 
-        asyncio.run(drive())
+        assert asyncio.run(drive()) is None
+        # It tried SIGTERM, was refused, and stopped there instead of raising.
+        assert attempted == [signal.SIGTERM]
 
     def test_they_are_registered_when_the_platform_allows(self) -> None:
         system = ExecutionSystem_or_skip()

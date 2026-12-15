@@ -232,6 +232,46 @@ def _auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _not_authenticated(res) -> None:
+    """The exact refusal every token dependency in this app gives a tokenless call.
+
+    `api.auth.get_current_user` and `auth.router._get_current_user_id` both use
+    `HTTPBearer(auto_error=False)` and raise 401 "Not authenticated" themselves,
+    so "no credentials" is never a 403.
+    """
+    assert res.status_code == 401, (res.status_code, res.text[:200])
+    assert res.json()["detail"] == "Not authenticated", res.text[:200]
+
+
+def _without_compliance_layer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fix the KYC dependency's environment so its outcome is deterministic.
+
+    `require_kyc` passes a non-operator through only when no compliance manager
+    is wired AND strict mode is off; a manager left by another module, or a
+    strict environment, would answer first with a different refusal.
+    """
+    from core.app_state import app_state as _global_state
+
+    monkeypatch.setenv("HOPEFX_REQUIRE_KYC_STRICT", "false")
+    monkeypatch.setattr(_global_state, "compliance_manager", None, raising=False)
+
+
+def _mint_access_token(role: str) -> str:
+    """An access token for a role self-service signup cannot obtain."""
+    import time
+
+    import jwt
+
+    from api.auth import _get_jwt_secret
+
+    now = int(time.time())
+    return jwt.encode(
+        {"sub": f"e2e-{role}-{uuid.uuid4().hex[:6]}", "role": role, "type": "access", "iat": now, "exp": now + 600},
+        _get_jwt_secret(),
+        algorithm="HS256",
+    )
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # 1. AUTH FLOW
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -263,7 +303,10 @@ class TestAuthFlow:
         r1 = await client.post("/api/auth/register", json=payload)
         assert r1.status_code in (200, 201)
         r2 = await client.post("/api/auth/register", json={**payload, "username": "other"})
-        assert r2.status_code in (400, 409, 422)
+        # The body is valid (so not 422); the service refuses the duplicate and
+        # the route maps every service refusal to 400 with its message.
+        assert r2.status_code == 400, (r2.status_code, r2.text[:200])
+        assert r2.json()["detail"] == "Email already registered"
 
     @pytest.mark.asyncio
     async def test_login_returns_token(self, client: AsyncClient):
@@ -282,7 +325,11 @@ class TestAuthFlow:
             },
         )
         res = await client.post("/api/auth/login", json={"email": email, "password": "WrongPass!"})
-        assert res.status_code in (400, 401, 403)
+        # A failed credential check is 401 with the generic message (no hint
+        # whether the account exists).
+        assert res.status_code == 401, (res.status_code, res.text[:200])
+        assert res.json()["detail"] == "Invalid credentials"
+        assert "access_token" not in res.json()
 
     @pytest.mark.asyncio
     async def test_me_returns_user_profile(self, client: AsyncClient):
@@ -295,7 +342,7 @@ class TestAuthFlow:
     @pytest.mark.asyncio
     async def test_me_without_token_rejected(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/auth/me")
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
     async def test_logout_invalidates_session(self, client: AsyncClient):
@@ -322,7 +369,10 @@ class TestAuthFlow:
                 "username": f"u_{uuid.uuid4().hex[:6]}",
             },
         )
-        assert res.status_code in (400, 422)
+        # RegisterRequest.password has min_length=8: pydantic refuses it with
+        # 422 before the service (whose own check would be a 400) is reached.
+        assert res.status_code == 422, (res.status_code, res.text[:200])
+        assert any(err["loc"][-1] == "password" for err in res.json()["detail"]), res.text[:300]
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -373,7 +423,7 @@ class TestBillingFlow:
     @pytest.mark.asyncio
     async def test_subscription_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/billing/subscription")
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
     async def test_new_user_has_free_plan(self, client: AsyncClient):
@@ -405,10 +455,15 @@ class TestBillingFlow:
         # Authentication precedes the payments configuration check for both
         # money-moving endpoints, even on deployments without provider keys.
         res = await anon_client.post(path, json=payload)
-        assert res.status_code in (401, 403)
+        # get_current_user is the FIRST route dependency, so the anonymous call
+        # is refused 401 before require_payments_configured can answer 503.
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
-    async def test_checkout_invalid_plan_rejected(self, client: AsyncClient):
+    async def test_checkout_invalid_plan_rejected(self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+        # With a provider configured, the plan is checked against the catalogue
+        # before any provider is called: an unknown plan is exactly 422.
+        monkeypatch.setenv("FLUTTERWAVE_SECRET_KEY", "FLWSECK_TEST-e2e-not-a-real-key")
         token, _ = await _register_and_login(client)
         # Flutterwave init also validates plan; use it as a checkout proxy
         res = await client.post(
@@ -416,12 +471,33 @@ class TestBillingFlow:
             json={"plan": "nonexistent_plan", "interval": "monthly"},
             headers=_auth(token),
         )
-        assert res.status_code in (400, 422, 503)  # 503 when Flutterwave key absent
+        assert res.status_code == 422, (res.status_code, res.text[:200])
+        assert res.json()["detail"] == "Unknown plan: 'nonexistent_plan'"
+
+    @pytest.mark.asyncio
+    async def test_checkout_without_a_payment_provider_is_refused(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The other environment, pinned on its own instead of accepted beside 422.
+
+        No provider configured: require_payments_configured refuses with 503
+        before the body is looked at, whatever plan was asked for.
+        """
+        for key in ("STRIPE_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY", "CRYPTO_WEBHOOK_SECRET"):
+            monkeypatch.delenv(key, raising=False)
+        token, _ = await _register_and_login(client)
+        res = await client.post(
+            "/api/billing/payments/flutterwave/init",
+            json={"plan": "nonexistent_plan", "interval": "monthly"},
+            headers=_auth(token),
+        )
+        assert res.status_code == 503, (res.status_code, res.text[:200])
+        assert res.json()["detail"].startswith("Payments are not configured on this deployment.")
 
     @pytest.mark.asyncio
     async def test_payment_methods_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/billing/payment-methods")
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
     async def test_payment_methods_refuses_when_stripe_did_not_answer(self, client: AsyncClient):
@@ -504,7 +580,7 @@ class TestTradingFlow:
     @pytest.mark.asyncio
     async def test_account_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/trading/account")
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
     async def test_account_returns_balance(self, client: AsyncClient):
@@ -518,7 +594,7 @@ class TestTradingFlow:
     @pytest.mark.asyncio
     async def test_positions_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/trading/positions")
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
     async def test_positions_returns_list(self, client: AsyncClient):
@@ -539,10 +615,11 @@ class TestTradingFlow:
                 "size": 0.01,
             },
         )
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
-    async def test_place_market_order(self, client: AsyncClient):
+    async def test_place_market_order(self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+        _without_compliance_layer(monkeypatch)
         token, _ = await _register_and_login(client)
         res = await client.post(
             "/api/trading/orders",
@@ -554,12 +631,16 @@ class TestTradingFlow:
             },
             headers=_auth(token),
         )
-        # A newly registered free-tier user may be denied by the trader/KYC
-        # gates; paper brokers can otherwise accept the order.
-        assert res.status_code in (200, 201, 400, 403, 422, 503)
+        # Public signup registers role "user" (auth/router.py), and the order
+        # route depends on require_role("trader"). Dependencies are solved
+        # before the body is validated, so the refusal is the role gate's:
+        # exactly 403, and no order reaches the broker.
+        assert res.status_code == 403, (res.status_code, res.text[:200])
+        assert res.json()["detail"] == "Role 'trader' required, caller has 'user'"
 
     @pytest.mark.asyncio
-    async def test_place_order_invalid_side_rejected(self, client: AsyncClient):
+    async def test_place_order_invalid_side_rejected(self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+        _without_compliance_layer(monkeypatch)
         token, _ = await _register_and_login(client)
         res = await client.post(
             "/api/trading/orders",
@@ -570,14 +651,19 @@ class TestTradingFlow:
             },
             headers=_auth(token),
         )
-        # Authorization gates run before payload validation for a new free-tier user.
-        assert res.status_code in (400, 403, 422)
+        # Authorization gates run before payload validation for a new free-tier
+        # user, so the bad side never gets as far as a 422.
+        assert res.status_code == 403, (res.status_code, res.text[:200])
+        assert res.json()["detail"] == "Role 'trader' required, caller has 'user'"
 
     @pytest.mark.asyncio
     async def test_close_nonexistent_position(self, client: AsyncClient):
         token, _ = await _register_and_login(client)
         res = await client.delete("/api/trading/positions/nonexistent-id-12345", headers=_auth(token))
-        assert res.status_code in (404, 400, 403, 422)
+        # close_position depends on require_role("trader"); a self-registered
+        # "user" is refused before the position lookup can say 404.
+        assert res.status_code == 403, (res.status_code, res.text[:200])
+        assert res.json()["detail"] == "Role 'trader' required, caller has 'user'"
 
     @pytest.mark.asyncio
     async def test_signals_endpoint(self, client: AsyncClient):
@@ -589,19 +675,31 @@ class TestTradingFlow:
     async def test_prices_endpoint(self, client: AsyncClient):
         token, _ = await _register_and_login(client)
         res = await client.get("/api/trading/prices", headers=_auth(token))
-        # 200 when price engine is running; 503 when not initialised (test env)
-        assert res.status_code in (200, 503)
+        # get_prices has no unavailable branch: with no price engine it returns
+        # whatever display quotes exist (possibly none), as a symbol->quote map.
+        assert res.status_code == 200, (res.status_code, res.text[:200])
+        prices = res.json()
+        assert isinstance(prices, dict), prices
+        for symbol, quote in prices.items():
+            assert {"bid", "ask", "source", "market_live"} <= set(quote), (symbol, quote)
 
     @pytest.mark.asyncio
     async def test_emergency_stop_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.post("/api/trading/emergency-stop")
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
     async def test_risk_metrics_endpoint(self, client: AsyncClient):
         token, _ = await _register_and_login(client)
         res = await client.get("/api/trading/risk", headers=_auth(token))
-        assert res.status_code in (200, 404)  # 404 if no positions yet
+        # get_risk_alias catches every read failure and answers 200 with
+        # `available: false` and a reason -- there is no 404 branch, and a flat
+        # account is a reading, not a missing resource.
+        assert res.status_code == 200, (res.status_code, res.text[:200])
+        body = res.json()
+        assert isinstance(body["available"], bool), body
+        if body["available"] is False:
+            assert body["reason"], body
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -615,35 +713,44 @@ class TestWhitelabelFlow:
     @pytest.mark.asyncio
     async def test_list_tenants_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
         res = await anon_client.get("/api/whitelabel/tenants")
-        assert res.status_code in (401, 403)
+        _not_authenticated(res)
 
     @pytest.mark.asyncio
     async def test_list_tenants_returns_structure(self, client: AsyncClient):
         token, _ = await _register_and_login(client)
         res = await client.get("/api/whitelabel/tenants", headers=_auth(token))
-        # 403 = requires superadmin; 503 = DB unavailable in test env
-        assert res.status_code in (200, 403, 503)
-        if res.status_code == 200:
-            body = res.json()
-            assert "tenants" in body
-            assert "total" in body
+        # Every whitelabel route depends on require_role("superadmin"): a
+        # self-registered "user" is refused exactly 403.
+        assert res.status_code == 403, (res.status_code, res.text[:200])
+        assert res.json()["detail"] == "Role 'superadmin' required, caller has 'user'"
+
+        # list_tenants has no unavailable status: with no model or session it
+        # answers an empty list, so the superadmin read is exactly 200.
+        res = await client.get("/api/whitelabel/tenants", headers=_auth(_mint_access_token("superadmin")))
+        assert res.status_code == 200, (res.status_code, res.text[:200])
+        body = res.json()
+        assert body["total"] == len(body["tenants"])
 
     @pytest.mark.asyncio
     async def test_create_and_get_tenant(self, client: AsyncClient):
-        token, _ = await _register_and_login(client)
-        create_res = await client.post(
-            "/api/whitelabel/tenants",
-            json={
-                "name": "Test Tenant Co",
-                "owner_email": _unique_email(),
-                "plan": "professional",
-                "trial_days": 14,
-            },
-            headers=_auth(token),
-        )
-        if create_res.status_code in (403, 503):
-            pytest.skip("superadmin role required or DB unavailable in test environment")
-        assert create_res.status_code == 201
+        user_token, _ = await _register_and_login(client)
+        tenant_body = {
+            "name": "Test Tenant Co",
+            "owner_email": _unique_email(),
+            "plan": "professional",
+            "trial_days": 14,
+        }
+        # A self-registered user cannot create a tenant: exactly 403.
+        refused = await client.post("/api/whitelabel/tenants", json=tenant_body, headers=_auth(user_token))
+        assert refused.status_code == 403, (refused.status_code, refused.text[:200])
+        assert refused.json()["detail"] == "Role 'superadmin' required, caller has 'user'"
+
+        # The superadmin flow runs against the module's in-memory database
+        # (_build_test_app points database.connection.SessionLocal at it), so
+        # creation is exactly 201 rather than skipped.
+        token = _mint_access_token("superadmin")
+        create_res = await client.post("/api/whitelabel/tenants", json=tenant_body, headers=_auth(token))
+        assert create_res.status_code == 201, (create_res.status_code, create_res.text[:200])
         tenant = create_res.json()
         assert tenant["name"] == "Test Tenant Co"
         assert tenant["tier"] == "professional"
