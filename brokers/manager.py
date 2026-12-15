@@ -381,6 +381,22 @@ class BrokerManager:
         self._check_kill_switch("place_order")
 
         broker = self._require_connected_broker()
+        # Standing limits (owner decision 2026-12-13): with live-order approvals on, a
+        # live order must fit the limits in force for the broker manager, or nothing is
+        # sent. No risk manager is held here, so today's loss is unmeasured and a live
+        # order is refused until one is wired. Paper and the switch off are unchanged.
+        from core.live_order_gate import engine_order_refusal_sync
+
+        limit_refusal = engine_order_refusal_sync(
+            source="broker_manager",
+            brokers=broker,
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            risk_manager=getattr(self, "_risk_manager", None),
+        )
+        if limit_refusal is not None:
+            raise RuntimeError(f"order refused by standing limits: {limit_refusal}")
         try:
             order = broker.place_order(
                 symbol=symbol,

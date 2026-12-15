@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ai.core import review_store
 from ai.departments import build_tool_bus
@@ -418,3 +418,45 @@ async def put_widget_layout(body: WidgetLayoutBody, user: TokenPayload = Depends
             detail="The layout was not saved: the database is unavailable. Your edits are still on this page.",
         )
     return {"layout": layout, "sizes": spans, "saved": True, "source": "saved"}
+
+
+class PresenceMissionRequest(BaseModel):
+    """Read-only multi-department mission dispatched through AI Presence Orchestrator."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mission: Literal["platform_audit", "market_risk_brief", "security_posture", "full_platform_sweep"] = (
+        "platform_audit"
+    )
+    departments: list[str] | None = Field(default=None, max_length=19)
+
+
+@router.post("/presence/orchestrate", summary="Run a governed read-only mission via AI Presence Orchestrator")
+async def presence_orchestrate(
+    body: PresenceMissionRequest,
+    user: TokenPayload = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Execute read-only multi-department synthesis via ``hopefx.presence.orchestrator``."""
+    if user.role != _SUPERADMIN_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="AI Presence orchestration is restricted to the Super Admin.",
+        )
+
+    from ai.agent.presence_brain import PresenceOrchestrator
+    from ai.agent.registry import AgentRegistryError
+
+    brain = PresenceOrchestrator()
+    bus = build_tool_bus(live_mode=False)
+    try:
+        return await asyncio.to_thread(
+            brain.run_mission,
+            body.mission,
+            bus=bus,
+            operator=user.sub,
+            departments=body.departments,
+        )
+    except AgentRegistryError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

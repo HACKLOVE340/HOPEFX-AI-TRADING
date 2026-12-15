@@ -36,6 +36,7 @@ cannot be forgotten.
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -135,17 +136,25 @@ def test_a_switch_that_cannot_be_read_refuses_rather_than_permits(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_brain_places_no_order_while_the_kill_switch_is_active(armed_kill_switch):
+async def test_the_brain_places_no_order_while_the_kill_switch_is_active(armed_kill_switch, caplog):
     broker = a_broker()
     brain = a_brain(RiskManager(config=RiskConfig()), broker)
 
-    await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": 1.0})
+    with caplog.at_level(logging.ERROR, logger="brain.brain"):
+        await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": 1.0})
 
     broker.place_market_order.assert_not_called()
+    # Refused by the risk gate, for the kill switch, and loudly -- not by some
+    # unrelated error that happened to stop the order first.
+    refusals = [r.getMessage() for r in caplog.records if "risk gate refused" in r.getMessage()]
+    assert refusals == [
+        "Brain: risk gate refused BUY 1.0 XAUUSD — kill_switch:test: does the AI stop?. No order placed."
+    ]
+    assert list(brain.decision_history) == []
 
 
 @pytest.mark.asyncio
-async def test_the_brain_can_still_close_a_position_with_the_switch_active(armed_kill_switch):
+async def test_the_brain_can_still_close_a_position_with_the_switch_active(armed_kill_switch, caplog):
     """Reducing exposure must survive the halt.
 
     A kill switch that also prevents closing freezes the account holding exactly
@@ -154,9 +163,13 @@ async def test_the_brain_can_still_close_a_position_with_the_switch_active(armed
     broker = a_broker()
     brain = a_brain(RiskManager(config=RiskConfig()), broker)
 
-    await brain._execute_signal({"action": "close", "symbol": "XAUUSD", "size": 1.0, "position_id": "pos-1"})
+    with caplog.at_level(logging.INFO, logger="brain.brain"):
+        await brain._execute_signal({"action": "close", "symbol": "XAUUSD", "size": 1.0, "position_id": "pos-1"})
 
     broker.close_position.assert_awaited_once_with("pos-1")
+    messages = [r.getMessage() for r in caplog.records]
+    assert "Closed position pos-1" in messages
+    assert not [m for m in messages if "risk gate refused" in m or "Signal execution error" in m]
 
 
 # ── the facts this rests on, asserted so they cannot rot ────────────────────

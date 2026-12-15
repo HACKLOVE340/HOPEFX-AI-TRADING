@@ -18,7 +18,6 @@ the gate could not fire. Both are fixed (MASTER_OUTSTANDING §E12), and the
 assumption these tests were always making now has to be stated out loud.
 """
 
-import contextlib
 import logging
 from unittest.mock import MagicMock, patch
 
@@ -261,58 +260,90 @@ class TestNotificationManagerExtended:
         }
         return NotificationManager(config=config)
 
+    @staticmethod
+    def _notifications(caplog):
+        """(level, message) of every record the notification manager logged."""
+        return [(r.levelname, r.getMessage()) for r in caplog.records if r.name == "notifications.manager"]
+
     def test_send_console_info(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
-        with caplog.at_level(logging.INFO):
+        with caplog.at_level(logging.INFO, logger="notifications.manager"):
             mgr._send_console("Test info message", NotificationLevel.INFO)
-        # Just verify the method runs without exception; log may go to different logger
+        assert self._notifications(caplog) == [("INFO", "[NOTIFICATION] Test info message")]
 
     def test_send_console_warning(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.WARNING, logger="notifications.manager"):
             mgr._send_console("Test warning", NotificationLevel.WARNING)
+        assert self._notifications(caplog) == [("WARNING", "[NOTIFICATION] Test warning")]
 
     def test_send_console_error(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
-        with caplog.at_level(logging.ERROR):
+        with caplog.at_level(logging.ERROR, logger="notifications.manager"):
             mgr._send_console("Test error", NotificationLevel.ERROR)
+        assert self._notifications(caplog) == [("ERROR", "[NOTIFICATION] Test error")]
 
     def test_send_console_critical(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
-        with caplog.at_level(logging.CRITICAL):
+        with caplog.at_level(logging.CRITICAL, logger="notifications.manager"):
             mgr._send_console("Test critical", NotificationLevel.CRITICAL)
+        # A critical alert must reach the log at CRITICAL, not be downgraded.
+        assert self._notifications(caplog) == [("CRITICAL", "[NOTIFICATION] Test critical")]
 
-    def test_notify_console_channel(self, mgr):
+    def test_notify_console_channel(self, mgr, caplog):
         from notifications.manager import NotificationChannel, NotificationLevel
 
         # Ensure CONSOLE is in enabled_channels
         if NotificationChannel.CONSOLE not in mgr.enabled_channels:
             mgr.enabled_channels.append(NotificationChannel.CONSOLE)
-        mgr.send("Test", level=NotificationLevel.INFO, channels=[NotificationChannel.CONSOLE])
+        with caplog.at_level(logging.INFO, logger="notifications.manager"):
+            mgr.send("Test", level=NotificationLevel.INFO, channels=[NotificationChannel.CONSOLE])
+        assert self._notifications(caplog) == [("INFO", "[NOTIFICATION] Test")]
+        assert mgr.notification_history == [
+            {"message": "Test", "level": "info", "channels": ["console"], "metadata": {}}
+        ]
 
-    def test_notify_multiple_channels(self, mgr):
+    def test_notify_multiple_channels(self, mgr, caplog):
         from notifications.manager import NotificationChannel, NotificationLevel
 
         if NotificationChannel.CONSOLE not in mgr.enabled_channels:
             mgr.enabled_channels.append(NotificationChannel.CONSOLE)
         if NotificationChannel.DISCORD not in mgr.enabled_channels:
             mgr.enabled_channels.append(NotificationChannel.DISCORD)
-        mgr.send(
-            "Test",
-            level=NotificationLevel.INFO,
-            channels=[NotificationChannel.CONSOLE, NotificationChannel.DISCORD],
-        )
+        with (
+            caplog.at_level(logging.DEBUG, logger="notifications.manager"),
+            patch("requests.post") as mock_post,
+        ):
+            mgr.send(
+                "Test",
+                level=NotificationLevel.INFO,
+                channels=[NotificationChannel.CONSOLE, NotificationChannel.DISCORD],
+            )
+        # Console delivered; Discord, with no webhook configured, is skipped
+        # without a network call -- and one history entry names both channels.
+        mock_post.assert_not_called()
+        logged = self._notifications(caplog)
+        assert ("INFO", "[NOTIFICATION] Test") in logged
+        assert ("DEBUG", "Discord webhook not configured; skipping") in logged
+        assert mgr.notification_history == [
+            {"message": "Test", "level": "info", "channels": ["console", "discord"], "metadata": {}}
+        ]
 
     def test_notify_discord_no_webhook(self, mgr, caplog):
         from notifications.manager import NotificationLevel
 
-        with caplog.at_level(logging.WARNING):
-            mgr._send_discord("Test", NotificationLevel.INFO, None)
-        # Should log that webhook not configured
+        with (
+            caplog.at_level(logging.DEBUG, logger="notifications.manager"),
+            patch("requests.post") as mock_post,
+        ):
+            assert mgr._send_discord("Test", NotificationLevel.INFO, None) is None
+        # Should log that webhook not configured, and never reach the network.
+        mock_post.assert_not_called()
+        assert self._notifications(caplog) == [("DEBUG", "Discord webhook not configured; skipping")]
 
     def test_send_discord_with_webhook(self, mgr):
         from notifications.manager import NotificationLevel
@@ -323,8 +354,17 @@ class TestNotificationManagerExtended:
             mock_response.raise_for_status = MagicMock()
             mock_post.return_value = mock_response
             mgr._send_discord("Test", NotificationLevel.INFO, {"key": "value"})
-            # Should have called post
+            # Should have called post, with the embed the manager built
             mock_post.assert_called_once()
+        args, kwargs = mock_post.call_args
+        assert args == ("https://discord.com/api/webhooks/test",)
+        assert kwargs == {
+            "json": {
+                "embeds": [{"description": "Test", "fields": [{"name": "key", "value": "value", "inline": True}]}]
+            },
+            "timeout": 5,
+        }
+        mock_response.raise_for_status.assert_called_once()
 
     def test_send_discord_with_metadata_fields(self, mgr):
         from notifications.manager import NotificationLevel
@@ -338,20 +378,33 @@ class TestNotificationManagerExtended:
             mgr._send_discord("Test", NotificationLevel.WARNING, metadata)
             # Verify call was made
             mock_post.assert_called_once()
+        # Every metadata entry becomes a field, stringified -- None included.
+        payload = mock_post.call_args.kwargs["json"]
+        assert payload["embeds"][0]["fields"] == [
+            {"name": "price", "value": "1950.0", "inline": True},
+            {"name": "side", "value": "BUY", "inline": True},
+            {"name": "empty", "value": "None", "inline": True},
+        ]
 
-    def test_send_discord_import_error_fallback(self, mgr):
+    def test_send_discord_import_error_fallback(self, mgr, caplog):
+        """A failing post is caught and logged at ERROR.
+
+        The name is historical: ``_send_discord`` has no urllib fallback. An
+        exception from ``requests.post`` (an ImportError here) lands in its
+        ``except Exception`` and is logged; nothing else is attempted.
+        """
         from notifications.manager import NotificationLevel
 
         mgr.config["discord_webhook_url"] = "https://discord.com/api/webhooks/test"
-        # Simulate ImportError on requests, fallback to urllib
         with (
+            caplog.at_level(logging.ERROR, logger="notifications.manager"),
             patch("requests.post", side_effect=ImportError("no requests")),
             patch("urllib.request.urlopen") as mock_urlopen,
         ):
             mock_urlopen.return_value = MagicMock()
-            # Should not raise; either uses urllib fallback or logs an error
-            with contextlib.suppress(Exception):
-                mgr._send_discord("Test", NotificationLevel.INFO, None)
+            assert mgr._send_discord("Test", NotificationLevel.INFO, None) is None
+        mock_urlopen.assert_not_called()
+        assert self._notifications(caplog) == [("ERROR", "Discord send failed: no requests")]
 
     def test_send_discord_http_scheme_rejected(self, mgr, caplog):
         """Discord webhook with http (non-https) should be rejected."""
@@ -359,24 +412,35 @@ class TestNotificationManagerExtended:
 
         mgr.config["discord_webhook_url"] = "http://discord.com/api/webhooks/test"
         with (
-            patch("requests.post", side_effect=ImportError("no requests")),
+            patch("requests.post", side_effect=ImportError("no requests")) as mock_post,
             patch("urllib.request.urlopen") as mock_urlopen,
         ):
-            with caplog.at_level(logging.ERROR):
+            with caplog.at_level(logging.WARNING, logger="notifications.manager"):
                 mgr._send_discord("Test", NotificationLevel.INFO, None)
             # urlopen must NOT be called because http scheme is rejected
             mock_urlopen.assert_not_called()
+            mock_post.assert_not_called()
+        # Rejected before any send, and the rejection names the rule.
+        assert self._notifications(caplog) == [("WARNING", "Rejecting Discord webhook: must be HTTPS discord.com URL")]
 
-    def test_notify_error_handling(self, mgr):
+    def test_notify_error_handling(self, mgr, caplog):
         from notifications.manager import NotificationChannel, NotificationLevel
 
         """Notification handler errors should not crash."""
         if NotificationChannel.CONSOLE not in mgr.enabled_channels:
             mgr.enabled_channels.append(NotificationChannel.CONSOLE)
-        with patch.object(mgr, "_send_console", side_effect=RuntimeError("test")):
+        with (
+            caplog.at_level(logging.ERROR, logger="notifications.manager"),
+            patch.object(mgr, "_send_console", side_effect=RuntimeError("test")),
+        ):
             # The send method catches exceptions, should not propagate
             mgr.send(
                 "Test",
                 level=NotificationLevel.INFO,
                 channels=[NotificationChannel.CONSOLE],
             )
+        # The channel failure is logged at ERROR and the attempt still recorded.
+        assert self._notifications(caplog) == [("ERROR", "Notification channel console error: test")]
+        assert mgr.notification_history == [
+            {"message": "Test", "level": "info", "channels": ["console"], "metadata": {}}
+        ]

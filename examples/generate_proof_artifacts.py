@@ -318,11 +318,13 @@ def add_features(df: pd.DataFrame, macro_df=None) -> pd.DataFrame:
 
     # ── Macro cross-asset (yfinance) ──────────────────────────────────────────
     if macro_df is not None and not macro_df.empty:
-        macro = macro_df.copy()
-        if macro.index.tz is not None:
-            macro.index = macro.index.tz_localize(None)
-        macro.index = pd.to_datetime(macro.index).normalize()
-        macro = macro.reindex(d.index, method="ffill").fillna(0.0)
+        from ml.macro_alignment import FEATURE_PUBLICATION, align_as_of
+
+        # Point-in-time join: a close is used from the next day, never on its
+        # own date (this was `reindex(method="ffill").fillna(0.0)`, the same
+        # same-day leak fixed in ml/macro_features.py on 2026-12-12). Bars with
+        # no public value stay NaN here; the zero-fills below are unchanged.
+        macro = align_as_of(macro_df, d.index, FEATURE_PUBLICATION)
 
         gold_ret = d["ret_1"].fillna(0.0)
 

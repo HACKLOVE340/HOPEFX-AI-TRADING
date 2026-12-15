@@ -41,10 +41,10 @@ kubernetes>=29.0.0            # sync K8s client (used when no event loop is runn
 PyJWT==2.15.1  # 2.15.x fixes the 2026 key-confusion, canonicalization, and nested-payload advisories; 2.15.1 keeps strict junk rejection while restoring valid padding
 itsdangerous>=2.1.2
 argon2-cffi>=23.1.0,<24.0.0
-bcrypt>=4.1.3,<6.0.0
-passlib==1.7.4
+bcrypt>=5.1.0,<6.0.0
+passlib==1.9.6
 cryptography>=50.0.0  # CVE-2026-69247: PKCS#7 EnvelopedData decryption exposes a Bleichenbacher oracle; fixed in 50.0.0. (Earlier floor was 47.0.0 for the bundled-OpenSSL GHSA through 46.0.7.)
-pyotp>=2.9.0,<3.0.0
+pyotp>=2.12.5,<3.0.0
 # No direct python-ecdsa requirement. hdwallet still pulls in ecdsa 0.19.2 on
 # supported hosts; the current no-upstream-fix advisory remains tracked. Merely
 # installing cryptography does not migrate callers or mitigate every ecdsa path.
@@ -75,8 +75,8 @@ hdwallet>=3.6.1,<4.0.0; sys_platform != "win32"
 pydantic[email]>=2.5.0,<3.0.0
 email-validator>=2.1.0,<3.0.0
 # Web framework — pin minor to avoid breaking middleware changes
-fastapi>=0.136.0,<1.0.0  # >=0.136 resolves with the patched starlette 1.3.x line
-uvicorn[standard]>=0.27.0,<1.0.0
+fastapi>=0.167.0,<1.0.0  # >=0.136 resolves with the patched starlette 1.3.x line
+uvicorn[standard]>=0.56.0,<1.0.0
 starlette>=1.3.1  # GHSA: Host-header path poisoning, UNC StaticFiles SSRF, form() limit DoS fixed in 1.3.x
 
 # ── Data & numerics ───────────────────────────────────────────────────────────
@@ -110,7 +110,7 @@ tensorboard>=2.14.0
 tqdm>=4.67.0  # CVE-2024-34062 fixed in 4.66.4+
 rich>=13.0.0
 httpx>=0.26.0
-yfinance>=0.2.40
+yfinance>=1.8.0
 curl-cffi>=0.15.0  # CVE-2026-33752: SSRF via redirect — transitive dep of yfinance; pin to patched version
 
 # ── Machine learning ──────────────────────────────────────────────────────────
@@ -297,7 +297,7 @@ opentelemetry-exporter-otlp-proto-http>=1.24.0,<2.0.0
 # Auto-instrumentation
 opentelemetry-instrumentation-fastapi>=0.45b0,<1.0.0
 opentelemetry-instrumentation-sqlalchemy>=0.45b0,<1.0.0
-opentelemetry-instrumentation-redis>=0.45b0,<1.0.0
+opentelemetry-instrumentation-redis>=0.67b1,<1.0.0
 opentelemetry-instrumentation-aiohttp-client>=0.45b0,<1.0.0
 # W3C trace context propagation
 opentelemetry-propagator-b3>=1.24.0,<2.0.0

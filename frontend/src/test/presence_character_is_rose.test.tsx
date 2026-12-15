@@ -134,7 +134,7 @@ describe('fallback', () => {
       />,
     );
     await waitFor(() => expect(screen.getByText('BUILTIN')).toBeTruthy());
-    expect(screen.getByText(/Rose is not on this host/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/Rose is not on this host/)).toBeTruthy(), { timeout: 3000 });
     vi.doUnmock('../hub/character/loadRose');
     vi.doUnmock('../hooks/useApi');
   });

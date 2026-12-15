@@ -85,6 +85,19 @@ def test_training_drops_eval_sources_questions_and_stated_answers() -> None:
     assert ev.exclusion_reason("docs/x.md", "q", "The ewma centre of mass is 60.", DATA) is None
 
 
+def test_exclusion_index_matches_exclusion_reason() -> None:
+    idx = ev.build_exclusion_index(DATA)
+    src = ANSWERABLE["source"]["path"]
+    cases = [
+        (src, "anything", "anything at all"),
+        ("docs/x.md", ANSWERABLE["question"], "a"),
+        ("docs/x.md", "q", "The EWMA_COM setting is 60."),
+        ("docs/x.md", "q", "The ewma centre of mass is 60."),
+    ]
+    for path, q, a in cases:
+        assert idx.reason(path, q, a) == ev.exclusion_reason(path, q, a, DATA)
+
+
 def test_the_built_training_data_holds_none_of_the_eval(tmp_path: Path) -> None:
     m = sft.build(ROOT, tmp_path)
     assert m["eval_set_excluded"]["version"] == DATA["version"]

@@ -85,3 +85,47 @@ def test_gate_m_still_uses_a_different_factor_and_that_is_recorded():
     assert "np.sqrt(periods_per_year)" in ab
     doc = (ROOT / "docs" / "audit" / "MODEL_METRICS_RECONCILIATION.md").read_text()
     assert "1.587" in doc, "the ratio between the two conventions is no longer documented"
+
+
+# ── the same guarantees, by running the gate rather than reading its text ─────
+#
+# The tests above read ml/verify_model.py as text, so a refactor that kept the
+# sentence but broke the branch would still pass. These call the gate itself on
+# the shipped ledger with only the factor changed.
+
+
+def _gate_with_factor(tmp_path, factor):
+    from ml.verify_model import validate_trade_evidence
+
+    data = json.loads(LEDGER.read_text())
+    data["annualization_factor"] = factor
+    path = tmp_path / "trade_evidence.json"
+    path.write_text(json.dumps(data))
+    return validate_trade_evidence(path, data["model_sha256"], require_realized=False)
+
+
+def test_the_gate_threshold_is_one_when_imported():
+    from ml import verify_model
+
+    assert verify_model._REQUIRED_SHARPE == 1.0
+
+
+@pytest.mark.parametrize("factor", [252, math.sqrt(252), 11, 9.99])
+def test_the_gate_refuses_a_ledger_that_picks_its_own_factor(tmp_path, factor):
+    ok, reason, _ = _gate_with_factor(tmp_path, factor)
+    assert ok is False
+    assert reason == "trade evidence annualization_factor must equal the gate's fixed factor 10"
+
+
+def test_factor_ten_reaches_the_sharpe_check_and_the_shipped_ledger_fails_it(tmp_path):
+    """With the gate's own factor the ledger is judged on its cost-charged Sharpe, below 1.0.
+
+    Since ADR 0076 the gate charges the measured cost per trade (4.11 bps), so the shipped
+    ledger reads 0.6262 here, not the 0.6822 gross figure in the module docstring.
+    """
+    ok, reason, metrics = _gate_with_factor(tmp_path, 10)
+    assert ok is False
+    assert reason.startswith(f"verified trade Sharpe={metrics['sharpe']:.4f} at ")
+    assert "does not meet gate" in reason
+    assert metrics["sharpe"] < 1.0
+    assert metrics["sharpe"] == pytest.approx(0.6262, abs=5e-5)

@@ -109,10 +109,24 @@ class TestExecutionSystem:
         assert isinstance(h, dict)
 
     @pytest.mark.asyncio
-    async def test_stop_not_started(self):
+    async def test_stop_not_started(self, caplog):
         from execution.execution import ExecutionSystem
 
-        await ExecutionSystem().stop()
+        s = ExecutionSystem()
+        with caplog.at_level("INFO", logger="execution.execution"):
+            result = await s.stop()
+        assert result is None
+        assert "ExecutionSystem: shutdown complete" in caplog.text
+        # Nothing was wired, so nothing was reported as running afterwards.
+        assert s.health() == {
+            "started": False,
+            "uptime_s": 0,
+            "engine": {},
+            "risk": {},
+            "gatekeeper": {},
+            "router": {},
+            "orchestrator": {},
+        }
 
     @pytest.mark.asyncio
     async def test_start_sets_flag(self):
@@ -123,6 +137,70 @@ class TestExecutionSystem:
         with patch("execution.execution.ExecutionSystem.start", AsyncMock()) as m:
             await s.start()
         m.assert_called_once()
+
+        # The patch above replaces start() itself, so it proves nothing about the
+        # production method. Run the real start() with only its collaborators
+        # replaced, and check the state it leaves behind.
+        import sys
+        import types
+
+        fake_orch = MagicMock(name="orchestrator")
+        fake_orch.start = AsyncMock()
+        fake_orch.stop = AsyncMock()
+        fake_orch._started = True
+        fake_orch_module = types.ModuleType("data_layer.orchestrator")
+        fake_orch_module.orchestrator = fake_orch
+        engine = MagicMock(name="engine")
+        engine.start = AsyncMock()
+        engine.stop = AsyncMock()
+        engine._state.value = "running"
+        paper = MagicMock(name="paper_broker")
+        paper.disconnect = AsyncMock()
+        real = ExecutionSystem()
+
+        async def _connect(self_):
+            self_._brokers["paper"] = paper
+
+        async def _idle(self_):
+            await asyncio.Event().wait()
+
+        with (
+            patch.dict(sys.modules, {"data_layer.orchestrator": fake_orch_module}),
+            patch("risk.manager.RiskManager") as risk_cls,
+            # start() registers a process-wide risk-override provider; keep it
+            # from outliving this test.
+            patch("risk.manager.set_risk_override_provider") as set_override,
+            patch("risk.gatekeeper.Gatekeeper"),
+            patch("execution.smart_router.SmartRouter") as router_cls,
+            patch("execution.hopefx_engine.HopeFXEngine", return_value=engine) as engine_cls,
+            patch.object(ExecutionSystem, "_connect_brokers", _connect),
+            patch.object(ExecutionSystem, "_health_loop", _idle),
+            patch.object(ExecutionSystem, "_install_signal_handlers"),
+            patch("execution.execution._wire_notify_fill") as wire,
+            patch("execution.execution._configure_logging"),
+        ):
+            await real.start()
+            try:
+                assert real._started is True
+                assert real._start_time > 0
+                assert real._orchestrator is fake_orch and real._engine is engine
+                assert real._lineage is fake_orch._lineage
+                # Each component was handed the same orchestrator and lineage.
+                assert risk_cls.call_args.kwargs == {"orchestrator": fake_orch, "lineage_store": fake_orch._lineage}
+                assert engine_cls.call_args.kwargs["risk_manager"] is real._risk
+                assert engine_cls.call_args.kwargs["smart_router"] is real._router
+                # The connected broker is registered with the router.
+                assert router_cls.return_value.add_broker.call_args.args == ("paper", paper)
+                assert wire.call_args.args == (fake_orch,)
+                assert callable(set_override.call_args.args[0])
+                assert real.health()["started"] is True
+            finally:
+                await real.stop()
+        assert real._started is False
+        # stop() unwinds in reverse: engine, broker, then orchestrator.
+        engine.stop.assert_awaited_once()
+        paper.disconnect.assert_awaited_once()
+        fake_orch.stop.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_start_idempotent_via_flag(self):
@@ -149,10 +227,17 @@ class TestFIXRouter:
         assert not r._running and not r._fix_available
 
     @pytest.mark.asyncio
-    async def test_stop_not_running(self):
+    async def test_stop_not_running(self, caplog):
         from execution.fix_router import FIXRouter
 
-        await FIXRouter(gate=AlwaysAllowGate()).stop()
+        r = FIXRouter(gate=AlwaysAllowGate())
+        before = r.metrics()
+        with caplog.at_level("INFO", logger="execution.fix_router"):
+            await r.stop()
+        assert r._running is False
+        assert "FIXRouter stopped. orders=0 fills=0 rejects=0" in caplog.text
+        # Stopping an idle router neither halts it nor changes its counters.
+        assert r.metrics() == before
 
     def test_metrics(self):
         from execution.fix_router import FIXRouter
@@ -234,7 +319,11 @@ class TestFIXAdapterCircuitBreaker:
         from execution.fix_adapter import CircuitBreaker
 
         cb = CircuitBreaker(threshold_ms=100.0, reset_after_sec=30.0)
-        cb.check()  # should not raise
+        assert cb.check() is None  # should not raise
+        # A latency AT the threshold is not over it: the breaker stays closed.
+        cb.record_latency(100.0)
+        assert cb.is_open is False
+        assert cb.check() is None
 
 
 # ---------------------------------------------------------------------------
@@ -308,7 +397,45 @@ class TestFIXAdapterInit:
 # ---------------------------------------------------------------------------
 # AsyncRedisStateStore
 # ---------------------------------------------------------------------------
+class _FakeAsyncRedis:
+    """Dict-backed async stand-in for the Redis calls the store makes; keeps state."""
+
+    def __init__(self):
+        self.kv = {}
+        self.ttl = {}
+        self.sets = {}
+
+    async def set(self, key, value, ex=None):
+        self.kv[key] = value
+        self.ttl[key] = ex
+        return True
+
+    async def get(self, key):
+        return self.kv.get(key)
+
+    async def delete(self, key):
+        return int(self.kv.pop(key, None) is not None)
+
+    async def sadd(self, key, member):
+        self.sets.setdefault(key, set()).add(member)
+        return 1
+
+    async def srem(self, key, member):
+        self.sets.get(key, set()).discard(member)
+        return 1
+
+    async def smembers(self, key):
+        return set(self.sets.get(key, set()))
+
+
 class TestAsyncRedisStateStore:
+    @staticmethod
+    def _live_store():
+        from execution.redis_state import AsyncRedisStateStore
+
+        fake = _FakeAsyncRedis()
+        return AsyncRedisStateStore(fake), fake
+
     def _store(self):
         from execution.redis_state import AsyncRedisStateStore
 
@@ -326,18 +453,32 @@ class TestAsyncRedisStateStore:
         s, r = self._store()
         await s.save_order({"id": "o1", "symbol": "XAUUSD"})
         r.set.assert_called()
+        live, fake = self._live_store()
+        await live.save_order({"id": "o1", "symbol": "XAUUSD"})
+        (restored,) = await live.load_orders()
+        assert (restored["id"], restored["symbol"]) == ("o1", "XAUUSD")
+        assert fake.ttl["hopefx:orders:o1"] == 7 * 24 * 3600
 
     @pytest.mark.asyncio
     async def test_save_order_no_id_skipped(self):
         s, r = self._store()
         await s.save_order({"symbol": "XAUUSD"})
         r.set.assert_not_called()
+        live, fake = self._live_store()
+        await live.save_order({"symbol": "XAUUSD"})
+        assert fake.kv == {} and fake.sets == {}
+        assert await live.load_orders() == []
 
     @pytest.mark.asyncio
     async def test_remove_order(self):
         s, r = self._store()
         await s.remove_order("o1")
         r.delete.assert_called()
+        live, _ = self._live_store()
+        await live.save_order({"id": "o1", "symbol": "XAUUSD"})
+        await live.save_order({"id": "o2", "symbol": "XAUUSD"})
+        await live.remove_order("o1")
+        assert [o["id"] for o in await live.load_orders()] == ["o2"]
 
     @pytest.mark.asyncio
     async def test_load_orders_empty(self):
@@ -350,12 +491,21 @@ class TestAsyncRedisStateStore:
         s, r = self._store()
         await s.save_position({"symbol": "XAUUSD", "qty": 1.0})
         r.set.assert_called()
+        live, _ = self._live_store()
+        await live.save_position({"symbol": "XAUUSD", "qty": 1.0})
+        (restored,) = await live.load_positions()
+        assert (restored["symbol"], restored["qty"]) == ("XAUUSD", 1.0)
 
     @pytest.mark.asyncio
-    async def test_redis_error_non_fatal(self):
+    async def test_redis_error_non_fatal(self, caplog):
         s, r = self._store()
         r.set.side_effect = ConnectionError("down")
-        await s.save_order({"id": "o1", "symbol": "XAUUSD"})
+        with caplog.at_level("ERROR", logger="execution.redis_state"):
+            result = await s.save_order({"id": "o1", "symbol": "XAUUSD"})
+        assert result is None
+        assert "AsyncRedisStateStore.save_order error: down" in caplog.text
+        # The failed SET stops the write before the order is indexed.
+        assert r.sadd.await_args is None
 
 
 # ---------------------------------------------------------------------------

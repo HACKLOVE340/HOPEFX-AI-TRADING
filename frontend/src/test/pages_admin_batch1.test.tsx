@@ -589,7 +589,7 @@ describe('AuditLog page', () => {
 
   it('renders Export button', async () => {
     await renderAuditLog();
-    expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Export CSV$/i })).toBeInTheDocument();
   });
 
   it('shows empty state when no events', async () => {

@@ -55,6 +55,12 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 pytestmark = [pytest.mark.unit]
 
 
+def _signing_key() -> str:
+    from api.auth import _get_jwt_secret
+
+    return _get_jwt_secret()
+
+
 def _token(role: str) -> str:
     now = int(time.time())
     return jwt.encode(
@@ -65,7 +71,11 @@ def _token(role: str) -> str:
             "iat": now,
             "type": "access",
         },
-        _SECRET,
+        # Sign with the key the route verifies with. The suite's environment
+        # may already hold another SECURITY_JWT_SECRET (CI sets one), and then
+        # the setdefault above does nothing and a token signed with _SECRET
+        # reads as forged (seen on PR shards whose test order differs).
+        _signing_key(),
         algorithm="HS256",
     )
 

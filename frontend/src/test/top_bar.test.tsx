@@ -8,6 +8,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../hooks/useApi', () => ({
   notificationsApi: { list: vi.fn(async () => ({ data: { total: 3 } })) },
@@ -27,10 +28,13 @@ function renderTopBar(role = 'trader') {
     isAuthenticated: true,
     user: { id: 'u', username: 'mary', role, plan: 'elite' } as never,
   } as never);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={['/dashboard']}>
-      <TopBar />
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <TopBar />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

@@ -120,6 +120,11 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     TOTP, 24h time-lock, automated independent holdout re-run, weekly-review
     entry), weaker than two people, with the statistical gate unchanged; scans,
     red-team closure, interventions, HRI and the code quorum stay as decided.
+    *Narrowed 2026-12-13 ([ADR 0079](../decisions/0079-solo-owner-approves-own-live-orders-inside-standing-limits.md), accepted in [ADR 0080](../decisions/0080-owner-accepts-0079-solo-owner-approvals.md)):*
+    the owner, as the only owner and admin, may approve their own live order and their own standing limits for
+    the engine, with a fresh TOTP, one exact order at a time, single-use, expiring, marked `self_approved`, and only
+    inside the standing limits. It applies only to the one named owner account and only when
+    `HOPEFX_SOLO_OWNER_APPROVALS=on` (off by default). Every other approval keeps the rule as written.
 17. **Unchanged by these decisions.** Live trading stays disabled until the
     production release gates pass and the owner separately and explicitly
     activates it. The isolated-security-tools rule is unchanged: offensive

@@ -84,7 +84,9 @@ Neither the durable runner nor `ai/skills_learning/` has a production caller;
 |------|---------|
 | `app.py` | FastAPI application factory, startup/shutdown lifecycle |
 | `hopefx_engine.py` | Standalone trading engine entry point (NuclearStreamer → Brain → Risk → Broker) |
+| `data_layer/feeds/brokers/` | Broker feed pipeline for the data plant: read-only adapters per broker, one quote schema, quality checks, per-feed candles, cross-checks, SQLite store and replay. Off unless `BROKER_FEED_ENABLED=true`; see `docs/ai/data-plant/BROKER_FEED.md` |
 | `data_layer/orchestrator.py` | `MarketDataOrchestrator` — all price data, microstructure, and ML features flow through here |
+| `data_layer/history/` | Broker price history in our own append-only SQLite store: per-broker bars M1..MN1 with source tag, resumable backfill to each broker's first bar, gap repair, cross-broker consolidation. Off by default (`BAR_BACKFILL_ENABLED`); `docs/ai/data-plant/BROKER_HISTORY.md` |
 | `strategies/strategy_brain.py` | 5-phase signal pipeline: MTF fusion → ML → regime → routing → confidence |
 | `core/decision/HOPEFXDecisionEngine.py` | Central 5-phase decision pipeline: Signal → ML Enrichment → Risk Gate → Execution → Post-Trade |
 | `core/startup_factories.py` | Component factory functions wired into FastAPI startup sequence |
@@ -175,7 +177,7 @@ Neither the durable runner nor `ai/skills_learning/` has a production caller;
 | `ai/memory/operator_sql_backend.py` | Durable SQL backend for operator-scoped §16 memory tiers and pending long-term proposals: session, episodic, project and approved long-term survive restart; working memory intentionally stays turn-local. Operator/session columns make recovery, scoped deletion and approval lifecycle enforceable in storage |
 | `ai/agent/runtime.py` | Production executor for reviewed read-only task graphs: graph-ready work runs in bounded parallel batches through ToolBus, lifecycle events go over AgentBus, and failed dependencies block downstream work |
 | `ai/bus/agent_bus.py` | Typed operator-scoped agent messaging with direct in-process delivery plus Redis cross-worker publish **and demand-driven receive**; one reader per operator with local subscribers, self-echo suppressed in degraded local fallback |
-| `ai/assistant/` | What every AI page shares on top of the gateway: `routing.py` (who would answer, and why not — from the gateway's own chain), `knowledge.py` (the platform reference sent with every chat turn: `platform_facts.md`, `platform_pages.json` derived by `scripts/ai_platform_catalogue.py`, live routing), `service.py` (the one chat path: routed, grounded, images, attribution) |
+| `ai/assistant/` | What every AI page shares on top of the gateway: `routing.py` (who would answer, and why not — from the gateway's own chain), `knowledge.py` (the platform reference sent with every chat turn: `platform_facts.md`, `platform_pages.json` derived by `scripts/ai_platform_catalogue.py`, live routing), `service.py` (the one chat path: routed, grounded, images, attribution), `enhanced_inference.py` (opt-in sampling/self-consistency), `user_memory.py` (workspace-scoped operator memory recall); adapter head-to-head eligibility lives in `ai/evals/adapter_head_to_head.py` |
 | `ml/validation/` | Selection-bias statistics (PSR, DSR, effective sample size, CSCV PBO), purged k-fold with embargo, Holm step-down (`multiple_testing.py`), the date-block bootstrap (`block_bootstrap.py`), and a DSR whose trial count comes from `ml/experiment_tracker.py`. Research/promotion evidence only; no live caller |
 | `scripts/colab_train_all.py` + `notebooks/colab_train_all.ipynb` | Runs every training job the owner's rules allow (benchmark default/prior, component skill) in a scratch clone on Colab: inputs cut before the sealed date, committed data only, network refused per job (`scripts/colab_sitecustomize/`), protected model paths fingerprinted, outputs to Drive. Registers and promotes nothing |
 | `scripts/build_assistant_eval_set.py` + `ml/finetune/assistant_eval.py` + `scripts/eval_assistant_adapter.py` | The assistant fact evaluation: 146 cited, line-checked items; base vs adapter scored correct/abstained/hallucinated; its sources are excluded from the fine-tune data; `scripts/check_assistant_heldout_overlap.py` checks a run's held-out split. Registers and promotes nothing |
@@ -400,6 +402,10 @@ weekly counts, equity curves and exports derive from the same account as Positio
 and Recent Trades. Closed trades alone count as performance trades. The startup
 signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
 `SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
+
+The labelled moving-average-cross TEST SIGNAL (`core/paper_test_signal.py`, 2026-12-13) drives this
+same paper broker through `RiskManager` and `PreTradeGate` while no model can serve paper trading. It is a plumbing check with no
+measured edge, paper only, off unless `PAPER_TEST_SIGNAL_ENABLED=true`; see CLAUDE.md for its limits.
 
 Verification and remaining limits are recorded in
 `docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify

@@ -1,0 +1,136 @@
+{
+ "run_at_utc": "2026-12-13T22:06:00.114042+00:00",
+ "data": {
+  "file_sha256": "15fee08a14f83f477ba478dace6f3a71a693d4619ef57795ae0ea6d3b81a4606",
+  "rows_read": 50392,
+  "bars_sha256": "534c697c0655dbd060915d15e43bcdfffb01115e9efb777c1f91fc949c38d3dd",
+  "first_bar_utc": "2016-01-03 23:00:00+00:00",
+  "last_bar_utc": "2024-07-09 23:00:00+00:00"
+ },
+ "alignment_gate": {
+  "CPI": {
+   "bar_ny_hour": 8,
+   "n": 100,
+   "median_abs_bp": 30.75429456908871,
+   "prev_bar_median_abs_bp": 6.904932063572119,
+   "ratio": 4.453960485916589
+  },
+  "FOMC": {
+   "bar_ny_hour": 14,
+   "n": 67,
+   "median_abs_bp": 46.35694730453983,
+   "prev_bar_median_abs_bp": 6.427607508770772,
+   "ratio": 7.212162105617619
+  },
+  "passed": true
+ },
+ "ledger": {
+  "branch_n": 74,
+  "union_n": 82,
+  "chain_problems": []
+ },
+ "trials": {
+  "H1": {
+   "rule": "FLAT",
+   "n_dates": 2132,
+   "n_windows": 167,
+   "first_date": "2016-01-05",
+   "last_date": "2024-07-09",
+   "primary": {
+    "delta_sr": -0.21780276069401028,
+    "ci_low": -0.36590146241531224,
+    "ci_high": -0.06453664938632846,
+    "p": 0.9970014992503748,
+    "sr_sized": 0.4491623755383177,
+    "sr_base": 0.666965136232328
+   },
+   "stress": {
+    "delta_sr": -0.24514092899424123,
+    "ci_low": -0.3942701272841443,
+    "ci_high": -0.09181451267189121,
+    "p": 0.999000499750125,
+    "sr_sized": 0.4218242072380868,
+    "sr_base": 0.666965136232328
+   },
+   "gross": {
+    "delta_sr": -0.15889501135314088,
+    "ci_low": -0.30471300833064163,
+    "ci_high": -0.007091601423606003,
+    "p": 0.9795102448775612,
+    "sr_sized": 0.5080701248791871,
+    "sr_base": 0.666965136232328
+   },
+   "half1_delta_sr": -0.10730614973212849,
+   "half2_delta_sr": -0.31711270605632275,
+   "split_date": "2020-04-06",
+   "maxdd_sized": -0.35187093760759425,
+   "maxdd_base": -0.24030816615321954,
+   "mean_window_bp": 12.479564396803037,
+   "holm_p": 0.9970014992503748,
+   "ledger_appended": true,
+   "dsr_branch": 0.13092777909117154,
+   "dsr_branch_n": 74,
+   "dsr_union": 0.12104237651838329,
+   "dsr_union_n": 82,
+   "conditions": {
+    "1_holm_p_lt_0.05": false,
+    "2_dsr_union_gt_0.95": false,
+    "3_stress_delta_pos_and_p_lt_0.05": false,
+    "4_both_halves_pos": false,
+    "5_maxdd_not_deeper": false
+   },
+   "verdict": "FAIL"
+  },
+  "H2": {
+   "rule": "DOUBLE",
+   "n_dates": 2132,
+   "n_windows": 167,
+   "first_date": "2016-01-05",
+   "last_date": "2024-07-09",
+   "primary": {
+    "delta_sr": 0.06155443208116884,
+    "ci_low": -0.08184156647318212,
+    "ci_high": 0.19866755302561298,
+    "p": 0.19890054972513743,
+    "sr_sized": 0.7285195683134968,
+    "sr_base": 0.666965136232328
+   },
+   "stress": {
+    "delta_sr": 0.03683052730117775,
+    "ci_low": -0.10755234435296396,
+    "ci_high": 0.1730861554306277,
+    "p": 0.31334332833583206,
+    "sr_sized": 0.7037956635335058,
+    "sr_base": 0.666965136232328
+   },
+   "gross": {
+    "delta_sr": 0.11472424466260422,
+    "ci_low": -0.028036601675875492,
+    "ci_high": 0.2525012808291669,
+    "p": 0.05347326336831584,
+    "sr_sized": 0.7816893808949322,
+    "sr_base": 0.666965136232328
+   },
+   "half1_delta_sr": -0.04791108117378595,
+   "half2_delta_sr": 0.15778427610456225,
+   "split_date": "2020-04-06",
+   "maxdd_sized": -0.24138574705884042,
+   "maxdd_base": -0.24030816615321954,
+   "mean_window_bp": 12.479564396803037,
+   "holm_p": 0.39780109945027486,
+   "ledger_appended": true,
+   "dsr_branch": 0.37630810004532045,
+   "dsr_branch_n": 74,
+   "dsr_union": 0.3582585746068079,
+   "dsr_union_n": 82,
+   "conditions": {
+    "1_holm_p_lt_0.05": false,
+    "2_dsr_union_gt_0.95": false,
+    "3_stress_delta_pos_and_p_lt_0.05": false,
+    "4_both_halves_pos": false,
+    "5_maxdd_not_deeper": false
+   },
+   "verdict": "FAIL"
+  }
+ }
+}

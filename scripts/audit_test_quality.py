@@ -201,7 +201,22 @@ def _has_assert(body_node: ast.AST, helpers: set[str] | None = None) -> bool:
                 "pytest_fail",
             ):
                 return True
+            # Any `<obj>.assert_*()` / `self.assertX()` call can fail, so it is an assertion. It used
+            # to count only when the text contained "mock": `broker.place_market_order.assert_not_called()`
+            # was therefore VACUOUS ("cannot fail") *and* MOCK-ONLY ("every assertion is about a
+            # double") at the same time — 76 tests carried both labels, which contradict each other.
+            # Whether such an assertion checks anything real is MOCK-ONLY's question, not this one's.
+            if isinstance(f, ast.Attribute) and name.startswith("assert"):
+                return True
             if name.startswith("assert") and "mock" in ast.unparse(n).lower():
+                return True
+            if (
+                helpers
+                and isinstance(f, ast.Attribute)
+                and isinstance(f.value, ast.Name)
+                and f.value.id in ("self", "cls")
+                and f"self.{name}" in helpers
+            ):
                 return True
     return False
 
@@ -218,6 +233,9 @@ def _is_mock_assertion(node: ast.AST) -> bool:
             "call_count",
             "assert_awaited",
             "not_called",
+            "not_awaited",
+            "await_count",
+            "awaited_with",
             ".calls",
             "called_once",
             "mock_open",
@@ -227,11 +245,44 @@ def _is_mock_assertion(node: ast.AST) -> bool:
     )
 
 
+def _asserting_methods(cls: ast.ClassDef, module_helpers: set[str]) -> set[str]:
+    """Non-test methods of one test class whose own body asserts, as `self.<name>` keys.
+
+    The class-level twin of `_asserting_helpers`: `self._assert_refused(result, "equity:non_finite")`
+    asserts five properties of a refused sizing, and the auditor reported every test that called it
+    as VACUOUS because it only resolved module-level functions. The scope is the test's *own* class
+    (a method of another class is not reachable through `self`), and the helper must contain a real
+    assertion, one level of indirection resolved, exactly like the module rule.
+    """
+    direct = {
+        node.name
+        for node in cls.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not _is_test(node)
+        and _has_assert(node, module_helpers)
+    }
+    names = {f"self.{n}" for n in direct}
+    for _ in range(2):
+        for node in cls.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or _is_test(node):
+                continue
+            if _has_assert(node, module_helpers | names):
+                names.add(f"self.{node.name}")
+    return names
+
+
 def check_vacuous(file: str, tree: ast.AST) -> list[Finding]:
     out: list[Finding] = []
     helpers = _asserting_helpers(tree)
+    owner: dict[int, set[str]] = {}
+    for cls in ast.walk(tree):
+        if isinstance(cls, ast.ClassDef):
+            methods = _asserting_methods(cls, helpers)
+            for node in cls.body:
+                if _is_test(node):
+                    owner[id(node)] = methods
     for fn in _tests(tree):
-        if _has_assert(fn, helpers):
+        if _has_assert(fn, helpers | owner.get(id(fn), set())):
             continue
         out.append(
             Finding(
@@ -570,6 +621,47 @@ def imports_repo_tooling(tree: ast.AST, roots: set[str] | None = None) -> list[s
     return hits
 
 
+def _tests_helper_modules(tree: ast.AST) -> set[str]:
+    """Dotted `tests.*` modules this file imports, including `from tests.unit import _helper`."""
+    mods: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            mods.update(a.name for a in node.names if a.name.split(".")[0] == "tests")
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            if node.module.split(".")[0] != "tests":
+                continue
+            mods.add(node.module)
+            mods.update(f"{node.module}.{a.name}" for a in node.names)
+    return mods
+
+
+def imports_test_helper_that_reaches_production(tree: ast.AST) -> list[str]:
+    """Tests-local helper modules imported here that themselves import repository code.
+
+    `tests/unit/test_community_pending_invites_are_listed.py` builds its app through
+    `tests/unit/_community.py`, which imports `api.community_store`, `api.community_chat` and
+    `auth.jwt`; the test file names only `tests.unit._community`, so it was reported as reaching no
+    repository code. One level is followed, the helper must be a real file under the repository,
+    and it must import a product root itself — a helper that imports only the standard library, or
+    a `tests.*` name with no file behind it, still leaves the test reported.
+    """
+    product = set(PRODUCTION_ROOTS) | set(_product_roots())
+    hits: list[str] = []
+    for dotted in sorted(_tests_helper_modules(tree)):
+        rel = Path(*dotted.split("."))
+        for candidate in (REPO / rel.with_suffix(".py"), REPO / rel / "__init__.py"):
+            if not candidate.is_file():
+                continue
+            try:
+                helper = ast.parse(candidate.read_text(encoding="utf-8", errors="replace"))
+            except SyntaxError:
+                continue
+            if _imports(helper) & product:
+                hits.append(dotted)
+            break
+    return hits
+
+
 def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     roots = _imports(tree)
     if roots & (set(PRODUCTION_ROOTS) | set(_product_roots())):
@@ -580,6 +672,8 @@ def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     if launches_repo_source(tree):
         return []
     if imports_repo_tooling(tree, roots):
+        return []
+    if imports_test_helper_that_reaches_production(tree):
         return []
     return [
         Finding(
@@ -775,6 +869,88 @@ def test_delegates_its_check():
 """,
         "VACUOUS",
         False,
+    ),
+    # The class-method twin of the helper exemption, both directions.
+    "class_helper_with_assert_counts": (
+        """
+class TestSizing:
+    def _assert_refused(self, result):
+        assert result.quantity == 0.0
+
+    def test_nan_sizes_nothing(self):
+        self._assert_refused(size(float("nan")))
+""",
+        "VACUOUS",
+        False,
+    ),
+    "class_helper_without_assert_still_vacuous": (
+        """
+class TestSizing:
+    def _build(self):
+        return size(1.0)
+
+    def test_builds(self):
+        self._build()
+""",
+        "VACUOUS",
+        True,
+    ),
+    "another_classes_helper_is_not_reachable": (
+        """
+class Helpers:
+    def _check(self, r):
+        assert r
+
+
+class TestOther:
+    def test_uses_a_name_it_cannot_reach(self):
+        self._check(call())
+""",
+        "VACUOUS",
+        True,
+    ),
+    # A mock assertion can fail, so it is not VACUOUS — it is MOCK-ONLY, which is the honest label.
+    "a_lone_mock_assertion_is_mock_only_not_vacuous": (
+        """
+def test_order_does_not_reach_the_broker():
+    run(broker)
+    broker.place_market_order.assert_not_called()
+""",
+        "VACUOUS",
+        False,
+    ),
+    "a_lone_mock_assertion_is_still_mock_only": (
+        """
+def test_order_does_not_reach_the_broker():
+    run(broker)
+    broker.place_market_order.assert_not_called()
+""",
+        "MOCK-ONLY",
+        True,
+    ),
+    # Following one tests-local helper, both directions: a helper that imports product code counts;
+    # a `tests.*` name with no file behind it does not.
+    "a_tests_helper_that_imports_product_code_counts": (
+        """
+from tests.unit._community import ALICE
+
+
+def test_alice_is_named():
+    assert ALICE
+""",
+        "NO-PRODUCTION",
+        False,
+    ),
+    "a_tests_name_with_no_file_still_reaches_nothing": (
+        """
+from tests.unit._no_such_helper_module import thing
+
+
+def test_thing():
+    assert thing
+""",
+        "NO-PRODUCTION",
+        True,
     ),
     # The two sides of the generalised production-import rule. Without the first, the rule forgives a
     # test module that genuinely touches nothing; without the second, it forgives only the package names

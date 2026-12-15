@@ -150,12 +150,14 @@ class _SGDAdapter:
             return
         with self._lock:
             try:
-                self._recent_labels.append(y)
+                # Include this candidate label when calculating the weight,
+                # but only retain it after partial_fit succeeds.
+                candidate_labels = (*self._recent_labels, y)
                 # Adaptive sample weight: upweight minority class to prevent
                 # drift toward loss-prediction under imbalanced fill outcomes
-                n_labels = len(self._recent_labels)
+                n_labels = len(candidate_labels)
                 if n_labels >= 10:
-                    n_pos = sum(self._recent_labels)
+                    n_pos = sum(candidate_labels)
                     n_neg = n_labels - n_pos
                     if y == 1 and n_pos > 0:
                         _sw = n_neg / n_pos  # upweight wins if they're rarer
@@ -167,9 +169,12 @@ class _SGDAdapter:
                 else:
                     _sw = 1.0
                 self._clf.partial_fit(X.reshape(1, -1), [y], classes=[0, 1], sample_weight=[_sw])
+                self._recent_labels.append(y)
                 self._n_updates += 1
                 logger.debug("SGD adapter updated (n=%d sw=%.2f)", self._n_updates, _sw)
             except Exception as exc:
+                # A failed fit is not training evidence and is never retained
+                # in the rolling class-weight window.
                 logger.warning("SGD adapter update failed: %s", exc)
 
     def predict_proba(self, X: np.ndarray) -> float | None:
@@ -556,17 +561,31 @@ class AdvancedPredictor:
     def _align_features(self, X: pd.DataFrame) -> pd.DataFrame:
         """
         Align feature columns to the model's expected order.
-        Missing columns are filled with 0 (neutral/unknown).
+
+        A missing column takes the training mean when the model's scaler
+        recorded one. Without a recorded mean it stays NaN, and the caller
+        refuses to score it: 0.0 is a reading, not "unknown" (2026-12-13).
         Extra columns are dropped.
         """
         if self._feature_names is None:
             return X
         missing = [c for c in self._feature_names if c not in X.columns]
         if missing:
-            logger.debug("Filling %d missing features with training mean (or 0)", len(missing))
+            no_mean = [c for c in missing if c not in self._feature_means]
+            logger.debug(
+                "Filling %d missing features with the training mean; %d have none and stay NaN",
+                len(missing) - len(no_mean),
+                len(no_mean),
+            )
             for col in missing:
-                X[col] = self._feature_means.get(col, 0.0)
+                X[col] = self._feature_means.get(col, np.nan)
         return X[self._feature_names]
+
+    @staticmethod
+    def _unmeasured_columns(row: pd.DataFrame) -> list[str]:
+        """Columns of a one-row frame whose value is NaN or infinite."""
+        values = row.iloc[-1].to_numpy(dtype=float)
+        return [str(c) for c, v in zip(row.columns, values, strict=False) if not np.isfinite(v)]
 
     # ── Core prediction ───────────────────────────────────────────────────────
 
@@ -665,7 +684,9 @@ class AdvancedPredictor:
             try:
                 # Trim to as_of so future regime data never propagates backward
                 _mtf = mtf_df[mtf_df.index <= as_of] if as_of is not None else mtf_df
-                mtf_last = _mtf.reindex(X.index).ffill().fillna(0.0)
+                # No fill: a regime column with no reading yet stays NaN and the
+                # row is refused below, instead of being scored as 0.0.
+                mtf_last = _mtf.reindex(X.index).ffill()
                 mtf_cols = [c for c in mtf_last.columns if c not in X.columns]
                 if mtf_cols:
                     # Only append MTF columns that the model was actually trained on;
@@ -679,26 +700,43 @@ class AdvancedPredictor:
                     if mtf_cols:
                         X = pd.concat(
                             [X, mtf_last[mtf_cols]], axis=1
-                        )  # healer: ignore — fillna(0.0) applied after _align_features
+                        )  # healer: ignore — NaN is refused after _align_features
             except Exception as exc:
                 logger.debug("MTF append failed (non-fatal): %s", exc)
 
         # ── Align to model feature space ──────────────────────────────────────
         X = self._align_features(X)
-        X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
+        X = X.replace([np.inf, -np.inf], np.nan)
+
+        # ── Refuse an unmeasured feature (2026-12-13) ─────────────────────────
+        # Every NaN used to become 0.0 here and the row was scored. 0.0 is a
+        # reading (a z-score at the mean, an RSI at its floor), so a dead feed
+        # produced a confident prediction instead of an abstention.
+        unmeasured = self._unmeasured_columns(X.iloc[[-1]])
+        if unmeasured:
+            self._abstain_count += 1
+            logger.warning(
+                "AdvancedPredictor: refusing %s — %d feature(s) unmeasured on the scored row: %s",
+                symbol,
+                len(unmeasured),
+                unmeasured[:10],
+            )
+            return self._neutral(ohlcv, reason=f"unmeasured_features:{len(unmeasured)}", t0=t0)
 
         # ── Per-feature variance check — across the WINDOW, not one row ──────
         # The model scores the newest row; data quality is judged on the last
         # 20 rows of the window it came from. A one-row frame has zero std in
-        # every column, which made this check abstain on every call.
+        # every column, which made this check abstain on every call. Missing
+        # cells on older rows are skipped, not zero-filled; a column with no
+        # spread to measure counts as zero variance.
         window = getattr(self, "_last_feature_window", None)
         if window is not None and len(window) > 1:
-            window = self._align_features(window.copy()).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+            window = self._align_features(window.copy()).replace([np.inf, -np.inf], np.nan)
         else:
             window = X
         window = window.iloc[-min(len(window), 20) :]
         X = X.iloc[[-1]]
-        feat_stds = window.values.std(axis=0)
+        feat_stds = np.nan_to_num(window.std(axis=0, ddof=0).to_numpy(dtype=float), nan=0.0)
         zero_var_mask = feat_stds < 1e-8
         zero_var_count = int(zero_var_mask.sum())
         if zero_var_count == X.shape[1]:
@@ -841,7 +879,10 @@ class AdvancedPredictor:
             return False
 
         X = self._align_features(X)
-        X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
+        X = X.replace([np.inf, -np.inf], np.nan)
+        if self._unmeasured_columns(X.iloc[[-1]]):
+            # Never teach the adapter a zero that was not measured.
+            return False
 
         if self._adapter is not None:
             self._adapter.update(X.values[-1], int(label))
@@ -1067,7 +1108,11 @@ class HybridEnsemblePredictor:
             with pred._lock:
                 X_df = pd.DataFrame(X, columns=names)
                 X_df = pred._align_features(X_df)
-                X_df = X_df.replace([np.inf, -np.inf], np.nan).fillna(0.0)
+                X_df = X_df.replace([np.inf, -np.inf], np.nan)
+                bad = AdvancedPredictor._unmeasured_columns(X_df)
+                if bad:
+                    logger.warning("HybridEnsemble: XGB leg given unmeasured features %s — not scoring", bad[:10])
+                    return None
                 proba = pred._model.predict_proba(X_df)
             return float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
         except Exception as exc:

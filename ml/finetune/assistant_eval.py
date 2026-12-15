@@ -37,6 +37,7 @@ import random
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -147,7 +148,17 @@ def eval_sources(data: Mapping[str, Any]) -> set[str]:
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", text.strip().lower())
+    return " ".join(text.lower().split())
+
+
+@lru_cache(maxsize=2048)
+def _key_pattern(key: str, flags: int) -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w-]){re.escape(key)}(?![\w-])", flags)
+
+
+@lru_cache(maxsize=2048)
+def _must_pattern(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern, re.I)
 
 
 def leaks_answer(text: str, item: Mapping[str, Any]) -> bool:
@@ -156,9 +167,92 @@ def leaks_answer(text: str, item: Mapping[str, Any]) -> bool:
     if item["kind"] != "answerable" or not key:
         return False
     flags = 0 if key.isupper() else re.I  # CANDIDATES the constant, not "candidates" the word
-    if not re.search(rf"(?<![\w-]){re.escape(key)}(?![\w-])", text, flags):
+    if flags == 0:
+        if key not in text:
+            return False
+    elif key.isascii() and key.lower() not in text.lower():
         return False
-    return all(re.search(p, text, re.I) for p in item["must"])
+    if not _key_pattern(key, flags).search(text):
+        return False
+    return all(_must_pattern(p).search(text) for p in item["must"])
+
+
+class _AnswerCheck:
+    __slots__ = ("flags", "is_ascii", "key", "key_lower", "key_re", "must_res")
+
+    def __init__(
+        self,
+        *,
+        key: str,
+        key_lower: str,
+        flags: int,
+        is_ascii: bool,
+        key_re: re.Pattern[str],
+        must_res: tuple[re.Pattern[str], ...],
+    ) -> None:
+        self.key = key
+        self.key_lower = key_lower
+        self.flags = flags
+        self.is_ascii = is_ascii
+        self.key_re = key_re
+        self.must_res = must_res
+
+
+class ExclusionIndex:
+    """Precomputed index for fast repeated ``exclusion_reason`` checks."""
+
+    __slots__ = ("checks", "questions", "sources")
+
+    def __init__(
+        self,
+        *,
+        sources: frozenset[str],
+        questions: frozenset[str],
+        checks: tuple[_AnswerCheck, ...],
+    ) -> None:
+        self.sources = sources
+        self.questions = questions
+        self.checks = checks
+
+    def reason(self, source: str, question: str, answer: str) -> str | None:
+        if source in self.sources:
+            return "eval_set_source"
+        if _norm(question) in self.questions:
+            return "eval_set_question"
+        text = f"{question}\n{answer}"
+        text_lower = text.lower()
+        for chk in self.checks:
+            if chk.flags == 0:
+                if chk.key not in text:
+                    continue
+            elif chk.is_ascii and chk.key_lower not in text_lower:
+                continue
+            if chk.key_re.search(text) and all(pat.search(text) for pat in chk.must_res):
+                return "eval_set_answer_in_text"
+        return None
+
+
+def build_exclusion_index(data: Mapping[str, Any]) -> ExclusionIndex:
+    """Precompute eval sources, normalised questions, and compiled answer-leak patterns."""
+    sources = frozenset(eval_sources(data))
+    questions = frozenset(_norm(it["question"]) for it in data["items"])
+    checks: list[_AnswerCheck] = []
+    for it in data["items"]:
+        key = it.get("key")
+        if it["kind"] != "answerable" or not key:
+            continue
+        flags = 0 if key.isupper() else re.I
+        checks.append(
+            _AnswerCheck(
+                key=key,
+                key_lower=key.lower(),
+                flags=flags,
+                is_ascii=key.isascii(),
+                key_re=_key_pattern(key, flags),
+                must_res=tuple(_must_pattern(p) for p in it["must"]),
+            )
+        )
+    return ExclusionIndex(sources=sources, questions=questions, checks=tuple(checks))
 
 
 def exclusion_reason(source: str, question: str, answer: str, data: Mapping[str, Any]) -> str | None:
@@ -167,10 +261,20 @@ def exclusion_reason(source: str, question: str, answer: str, data: Mapping[str,
         return "eval_set_source"
     qn = _norm(question)
     text = f"{question}\n{answer}"
+    text_lower = text.lower()
     for it in data["items"]:
         if _norm(it["question"]) == qn:
             return "eval_set_question"
-        if leaks_answer(text, it):
+        key = it.get("key")
+        if it["kind"] != "answerable" or not key:
+            continue
+        flags = 0 if key.isupper() else re.I
+        if flags == 0:
+            if key not in text:
+                continue
+        elif key.isascii() and key.lower() not in text_lower:
+            continue
+        if _key_pattern(key, flags).search(text) and all(_must_pattern(p).search(text) for p in it["must"]):
             return "eval_set_answer_in_text"
     return None
 

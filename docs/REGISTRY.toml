@@ -3011,6 +3011,13 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/data-plant/BROKER_FEED.md"
+tier = "T2"
+subject = "data-plant-broker-feed"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/handover/2026-11/BACKLOG_NOTES.md"
 tier = "T3"
 subject = "handover_2026_11_backlog_notes"
@@ -5383,6 +5390,13 @@ state = "active"
 note = "The page contract, navigation (ADR 0073), shell, interaction patterns, state continuity, migration batches. Marks each requirement ENFORCED / IMPLEMENTED / SPECIFIED."
 
 [[document]]
+path = "docs/frontend/OUTSTANDING_INVENTORY.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Snapshot inventory of unfinished front-end work, measured against the code on 2026-12-14; scripts/frontend_capability_map.py is current for capability counts."
+
+[[document]]
 path = "docs/audit/FRONTEND_HANDOVER.md"
 tier = "T3"
 owner = "hacklove340"
@@ -7620,6 +7634,22 @@ state = "active"
 note = "Results of 10 pre-registered volatility trials: TTM does not beat Log-HAR; T08 sizing passes on 1-minute data; T10 on daily bars fails on drawdown, so the sizing switch stays off. Snapshot; summary.json is the source."
 
 [[document]]
+path = "scripts/research/event_sizing_2026_12_13/PREREG.md"
+tier = "T3"
+subject = "research_event_sizing_2026_12_13_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration of the FOMC/CPI day position-sizing trials T1-T4 (daily bars), with results appended below its separator. Frozen above the separator; sha256 in run_event_sizing.py."
+
+[[document]]
+path = "scripts/research/event_sizing_2026_12_13/PREREG_H1_GOLD.md"
+tier = "T3"
+subject = "research_event_sizing_2026_12_13_prereg_h1_gold"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration of the hourly gold FOMC/CPI sizing trials H1 and H2, with an alignment gate run before any strategy return. Frozen above the separator; sha256 in run_h1_gold.py."
+
+[[document]]
 path = "docs/ai/research/HF_USE_OF_ASSETS_2026-12-06.md"
 tier = "T3"
 subject = "research_hf_use_of_assets_2026_12_06"
@@ -7692,8 +7722,83 @@ state = "draft"
 note = "PROPOSED, not accepted: a live order is refused unless the active model stays profitable at the 6 bps stress cost (api/trading.py::_check_live_deployment_gates via ml.verify_model.live_cost_stress_failures). Built on the owner's 'Fix it'; acceptance pending."
 
 [[document]]
+path = "docs/decisions/0079-solo-owner-approves-own-live-orders-inside-standing-limits.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted by 0080 (2026-12-13; drafted as 0075): engine live orders need a per-strategy standing limit (default 0, fail closed); the pinned owner may self-approve one manual order with a fresh TOTP behind HOPEFX_SOLO_OWNER_APPROVALS, which is off."
+
+[[document]]
+path = "docs/decisions/0080-owner-accepts-0079-solo-owner-approvals.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-12-13 (drafted as 0076): the owner's voice approval of ADR 0079. Accepting it turns no switch on."
+
+[[document]]
 path = "docs/decisions/outcomes/0077.md"
 tier = "T2"
 subject = "0077"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "scripts/research/trend_vol_2026_12_12/README.md"
+tier = "T3"
+subject = "research_trend_vol_2026_12_12_readme"
+owner = "hacklove340"
+state = "active"
+note = "How to rerun the volatility-targeted trend study and where its inputs come from."
+
+[[document]]
+path = "scripts/research/trend_vol_2026_12_12/PREREG.md"
+tier = "T3"
+subject = "research_trend_vol_2026_12_12_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for the volatility-targeted trend study. Frozen; sha256 in PREREG.sha256."
+
+[[document]]
+path = "scripts/research/trend_vol_2026_12_12/RESULTS.md"
+tier = "T3"
+subject = "research_trend_vol_2026_12_12_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of the ten pre-registered trend trials, run once on development data: no trial passes. Snapshot; summary.json is the source."
+
+[[document]]
+path = "docs/ai/data-plant/BROKER_HISTORY.md"
+tier = "T2"
+subject = "data-plant-broker-history"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0079.md"
+tier = "T2"
+subject = "0079"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0080.md"
+tier = "T2"
+subject = "0080"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "scripts/research/edge_plan_2026_12_14_vol_sizing/PREREG.md"
+tier = "T3"
+subject = "research_edge_plan_2026_12_14_vol_sizing_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for edge plan idea 1 (volatility-managed sizing, 2026-12-14). Frozen; committed before running the trial."
+
+[[document]]
+path = "scripts/research/edge_plan_2026_12_14_vol_sizing/RESULTS.md"
+tier = "T3"
+subject = "research_edge_plan_2026_12_14_vol_sizing_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of edge plan idea 1 (volatility-managed sizing): FAIL (missed 3 of 6 pre-set bars; stopped after one run). Snapshot; results.json is the source."

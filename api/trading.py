@@ -539,9 +539,10 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
     Block production order execution unless the AuthorityGate permits it.
 
     Placing an order is a RESTRICTED-level action (production financial
-    operation). The AuthorityGate requires an explicit approval token
-    issued by a superadmin, the token's operator must match the caller,
-    and 2FA must be verified server-side.
+    operation). It needs a server-verified second factor, then a single-use,
+    unexpired approval token, issued by a different account for exactly this
+    order (symbol, side, quantity) and for this caller, taken atomically from
+    the approval store (``ai/authority/order_approval.py``).
 
     Paper broker orders are exempt — they are not production financial
     actions. This exemption is deliberate: paper trading is a simulation
@@ -555,22 +556,14 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
     if broker_type == "paper" and not force_live:
         return  # paper orders are simulations, not production financial actions
 
-    from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError
+    from ai.authority.ladder import AuthorityError
+    from ai.authority.order_approval import authorize_live_order
 
-    gate = AuthorityGate(
-        max_level=AuthorityLevel.RESTRICTED,
-        operator_id=user.sub,
-        require_2fa=True,
-    )
-
-    # The approval token must be supplied by the caller (superadmin-issued).
-    # In a production deployment, this would come from a prior
-    # /api/nucleus/authority/approval call or a signed request header.
-    approval_token = getattr(order, "approval_token", None) or ""
     # Live money needs a PROVED second factor (owner decision 2026-12-06, Greptile P2 on PR 420).
     # `factor_policy_satisfied` is True for an account that never enrolled TOTP, which let a
     # stolen password satisfy this gate; here the raw claim is read instead. Paper orders returned
-    # above, so they are unaffected. A missing claim reads as not proved (fail closed).
+    # above, so they are unaffected. A missing claim reads as not proved (fail closed). Checked
+    # before the token is touched, so a session without a proved factor does not spend it.
     _2fa_verified = bool(getattr(user, "two_factor_verified", False))
     if not _2fa_verified:
         raise HTTPException(
@@ -581,18 +574,108 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
             ),
         )
 
+    # The approval (2026-12-13). This used to build a fresh AuthorityGate here, whose
+    # token table was always empty, so no token could ever pass, and the action it
+    # checked named only the symbol. Now the token is taken atomically out of the same
+    # store /api/nucleus/authority/approval writes, and must name this exact order
+    # (symbol, side, quantity), this account as the placer, a DIFFERENT account as the
+    # approver, the restricted level and an unexpired time (ai/authority/order_approval.py).
+    # A refused token is already spent. The token itself is never logged or echoed.
+    #
+    # Or (2026-12-13, owner: "Build the queue") an approved request from the live-order
+    # approval queue (ai/authority/live_order_queue.py): asked for by this account, approved
+    # by a DIFFERENT account with a fresh TOTP code, for exactly this order, spent here once
+    # whether or not it matches. Presenting both a token and a request is refused: one
+    # order is authorised by one approval.
+    approval_token = getattr(order, "approval_token", None) or ""
+    approval_request_id = getattr(order, "approval_request_id", None) or ""
     try:
-        gate.check(
-            AuthorityLevel.RESTRICTED,
-            action=f"place_order:{getattr(order, 'symbol', 'unknown')}",
-            approval_token=approval_token or None,
-            _2fa_verified=_2fa_verified,
+        if approval_token and approval_request_id:
+            raise AuthorityError("send either an approval token or an approved request, not both")
+        if approval_request_id:
+            from ai.authority.live_order_queue import spend_for_order
+
+            spend_for_order(
+                approval_request_id,
+                placer_id=str(getattr(user, "sub", "") or ""),
+                symbol=getattr(order, "symbol", None),
+                side=getattr(order, "side", None),
+                quantity=getattr(order, "quantity", None),
+            )
+            return
+        authorize_live_order(
+            approval_token,
+            placer_id=str(getattr(user, "sub", "") or ""),
+            symbol=getattr(order, "symbol", None),
+            side=getattr(order, "side", None),
+            quantity=getattr(order, "quantity", None),
+            consume=lambda token: _consume_order_approval(token, user),
         )
     except AuthorityError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Authority ladder refusal: {exc}",
         ) from exc
+
+
+async def _check_manual_standing_limits(user: Any, order: Any, *, force_live: bool = False) -> None:
+    """A manual live order must also fit the standing limits kept under ``manual``.
+
+    Owner decision 2026-12-13: an approved live order (approved by a second person,
+    or by the pinned owner under the solo-owner rule of ADR 0079 when its switch is on) still
+    has to fit the same standing limits as the engine's orders
+    (``ai/authority/engine_limits.py``). With no ``manual`` limits in force, a live
+    order is refused. Paper orders and the switch off are unchanged. Checked before
+    the approval is spent, so a refusal here does not use up the approval. The open
+    position is read from the user's own account, today's P&L from the app's risk
+    manager; anything unmeasured refuses.
+    """
+    broker_type = os.getenv("BROKER_TYPE", "paper").lower()
+    if broker_type == "paper" and not force_live:
+        return
+    from core.live_order_gate import open_quantity_of, queue_on
+
+    if not queue_on():
+        return
+    from ai.authority import engine_limits
+
+    try:
+        positions = await _user_broker_call(user.sub, "get_positions")
+        held = open_quantity_of(positions, getattr(order, "symbol", None))
+    except Exception as exc:  # unmeasured, which refuses
+        logger.error("standing limits: positions unreadable for %s: %s", user.sub, exc)
+        held = None
+    risk_manager = getattr(app_state, "risk_manager", None) if app_state is not None else None
+    try:
+        daily_pnl = risk_manager.daily_pnl if risk_manager is not None else None
+    except Exception as exc:  # unmeasured, which refuses
+        logger.error("standing limits: daily P&L unreadable: %s", exc)
+        daily_pnl = None
+    reason = engine_limits.check(
+        strategy="manual",
+        symbol=getattr(order, "symbol", None),
+        quantity=getattr(order, "quantity", None),
+        open_quantity=held,
+        daily_pnl=daily_pnl,
+    )
+    if reason is not None:
+        logger.critical("LIVE MANUAL ORDER REFUSED by standing limits | user=%s reason=%s", user.sub, reason)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Standing limits refusal: {reason}",
+        )
+
+
+def _consume_order_approval(token: str, user: Any) -> dict | None:
+    """Take one approval out of the shared approval store, atomically (single use).
+
+    The store and its getdel are ``api.nucleus._consume_approval``'s, the same
+    path ``/authority/execute`` spends tokens through, so a token cannot be spent
+    once there and again here.
+    """
+    from api.nucleus import _consume_approval
+
+    return _consume_approval(token, user)
 
 
 # ---------------------------------------------------------------------------
@@ -695,6 +778,14 @@ class OrderRequest(BaseModel):
     take_profit: float | None = Field(None, gt=0, description="Take-profit price (optional)")
     trailing_distance: float | None = Field(None, gt=0, description="Trailing stop distance in price units")
     comment: str | None = Field(None, max_length=128)
+    # A live order's approval from a second person (ai/authority/order_approval.py).
+    # Excluded from model_dump and repr, so it never reaches the decision ledger, the
+    # idempotency record or a log line. Paper orders ignore it.
+    approval_token: str | None = Field(None, max_length=256, exclude=True, repr=False)
+    # Or the id of an approved request from the live-order approval queue
+    # (ai/authority/live_order_queue.py). Not a secret: it only works for the account
+    # that asked, with a proved second factor, for exactly the order it names.
+    approval_request_id: str | None = Field(None, min_length=1, max_length=64, pattern=r"^[0-9a-f]{32}$")
 
     @field_validator("symbol")
     @classmethod
@@ -840,6 +931,9 @@ class OHLCVBar(BaseModel):
     volume: float
     source: str | None = None
     historical_only: bool = False
+    # True when the bar is known or suspected not to be a venue print (a tick-built
+    # bar that took a synthetic or unproven tick). None when the source says nothing.
+    is_synthetic: bool | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -3005,6 +3099,11 @@ async def place_order_for_user(
         _run_gate(
             gates, "live_deployment_gates", lambda: _check_live_deployment_gates(force_live=force_live)
         )  # Sharpe gate + CI model guard
+        await _run_gate_async(
+            gates,
+            "standing_limits",
+            lambda: _check_manual_standing_limits(user, order, force_live=force_live),
+        )
         _run_gate(
             gates, "authority_ladder", lambda: _check_authority_ladder(user, order, force_live=force_live)
         )  # RESTRICTED + approval token
@@ -3417,6 +3516,92 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
             )
 
     return orders
+
+
+# ---------------------------------------------------------------------------
+# Live-order approval queue: the trader's side (owner decision 2026-12-13).
+# A trader asks for one exact live order; a DIFFERENT superadmin approves it at
+# /api/superadmin/trading/live-order-approvals with a fresh TOTP code; the order is
+# then placed with ``approval_request_id`` and spends the approval once. The policy
+# is ai/authority/live_order_queue.py. Nothing here places an order or lifts a gate.
+# ---------------------------------------------------------------------------
+
+
+class LiveApprovalRequestBody(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=20)
+    side: str = Field(..., pattern=r"^(?i:buy|sell)$")
+    quantity: float = Field(..., gt=0)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+
+def _live_queue_http(exc: Any) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail={"gate": exc.gate, "detail": exc.message})
+
+
+def _live_queue_public(view: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in view.items() if k != "recorded_state"}
+
+
+@router.post(
+    "/live-approvals",
+    status_code=status.HTTP_201_CREATED,
+    summary="Ask a second person to approve one exact live order",
+)
+async def request_live_order_approval(
+    body: LiveApprovalRequestBody,
+    user: TokenPayload = Depends(require_kyc),
+    _role: TokenPayload = Depends(require_role("trader")),
+) -> dict[str, Any]:
+    from fastapi.concurrency import run_in_threadpool
+
+    from ai.authority import live_order_queue as q
+
+    try:
+        view = await run_in_threadpool(
+            lambda: q.request_approval(
+                requester=str(user.sub),
+                symbol=body.symbol,
+                side=body.side,
+                quantity=Decimal(str(body.quantity)),
+                reason=body.reason,
+            )
+        )
+    except q.QueueRefusal as exc:
+        raise _live_queue_http(exc) from exc
+    return _live_queue_public(view)
+
+
+@router.get("/live-approvals/mine", summary="My live-order approval requests")
+async def my_live_order_approvals(
+    user: TokenPayload = Depends(require_kyc),
+    _role: TokenPayload = Depends(require_role("trader")),
+) -> dict[str, Any]:
+    from fastapi.concurrency import run_in_threadpool
+
+    from ai.authority import live_order_queue as q
+
+    try:
+        rows = await run_in_threadpool(lambda: q.list_requests(requested_by=str(user.sub)))
+    except q.QueueRefusal as exc:
+        raise _live_queue_http(exc) from exc
+    return {"mode": q.queue_mode(), "requests": [_live_queue_public(r) for r in rows]}
+
+
+@router.post("/live-approvals/{request_id}/cancel", summary="Withdraw my live-order approval request")
+async def cancel_live_order_approval(
+    request_id: str,
+    user: TokenPayload = Depends(require_kyc),
+    _role: TokenPayload = Depends(require_role("trader")),
+) -> dict[str, Any]:
+    from fastapi.concurrency import run_in_threadpool
+
+    from ai.authority import live_order_queue as q
+
+    try:
+        view = await run_in_threadpool(lambda: q.cancel(request_id, actor=str(user.sub)))
+    except q.QueueRefusal as exc:
+        raise _live_queue_http(exc) from exc
+    return _live_queue_public(view)
 
 
 @router.get("/orders", summary="List open and recent orders")

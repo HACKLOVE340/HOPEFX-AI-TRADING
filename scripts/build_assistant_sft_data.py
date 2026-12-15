@@ -498,6 +498,7 @@ def build(
     # The evaluation belongs to this checkout's code, whichever tree --repo points at.
     ev = _load_eval_module(REPO_ROOT) if exclude_eval else None
     eval_data = ev.load_eval_set(REPO_ROOT / "ml" / "finetune" / "assistant_eval_set.json") if ev else None
+    eval_index = ev.build_exclusion_index(eval_data) if ev and eval_data is not None else None
     sources: list[Iterable[Example]] = [
         routing_examples(repo), doc_examples(repo), code_examples(repo),
         trade_examples(repo, cutoff, drops), policy_examples(),
@@ -510,8 +511,8 @@ def build(
     for src in sources:
         for ex in src:
             reason = drop_reason(ex, cutoff)
-            if reason is None and ev is not None:
-                reason = ev.exclusion_reason(ex.source, ex.question, ex.answer, eval_data)
+            if reason is None and eval_index is not None:
+                reason = eval_index.reason(ex.source, ex.question, ex.answer)
             if reason:
                 drops[reason] += 1
                 continue

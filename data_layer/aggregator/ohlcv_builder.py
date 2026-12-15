@@ -120,6 +120,9 @@ class BarState:
     tick_count: int = 0
     buy_volume: float = 0.0  # Lee-Ready classified buy volume
     sell_volume: float = 0.0  # Lee-Ready classified sell volume
+    # True for a gap-fill bar this builder manufactured (no tick, flat at the prior
+    # close). Such a bar is not a market print (core.bar_provenance).
+    is_synthetic: bool = False
     _cum_pv: float = field(default=0.0, repr=False)  # Σ(price × volume)
     _cum_vol: float = field(default=0.0, repr=False)  # Σ(volume)
 
@@ -171,6 +174,7 @@ class BarState:
             "buy_volume": self.buy_volume,
             "sell_volume": self.sell_volume,
             "delta": round(self.delta, 6),
+            "is_synthetic": self.is_synthetic,
         }
 
 
@@ -424,6 +428,7 @@ class OHLCVBuilder:
                     close=bar.close,
                     volume=0.0,
                     tick_count=0,
+                    is_synthetic=True,
                 )
                 await self._emit_closed_bar(key, gap_bar)
                 closed.append(gap_bar)

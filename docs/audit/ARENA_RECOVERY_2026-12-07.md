@@ -427,3 +427,95 @@ Recorded, not changed (MASTER_OUTSTANDING): legacy no-spec positions in a
 non-USD-quote pair book quote-currency P&L as dollars (USDMXN); XAUEUR marks
 enter equity without appearing in `pnl_unmeasured`; the gate's reduce check in
 `record_fill` uses a 1e-12 absolute tolerance where a relative one is needed.
+
+## Re-review of #439 at 03e0729e1 (branch `claude/arena-followups-2`)
+
+The re-review found #439 mergeable; these are its follow-up findings. Each fix
+has a test that failed on a `git archive` copy of 03e0729e1 and a row in
+`docs/GATE_EVIDENCE.toml`.
+
+* **(5) A margin refusal latched the paper router.** `MarginUnmeasured` (and
+  `ConversionRateUnavailable`) from `PaperTradingBroker.place_order` fell into
+  `FIXRouter._route`'s generic exception branch, which latches `_halted`; the
+  next order — a closing SELL that reduces risk — was dropped. Both are now
+  refused per order like a bad quote (`_is_designed_paper_refusal`), never
+  latched; a following close fills. Any other paper-broker exception still
+  latches.
+* **(6) Reduce-only is capped at the smaller of the venue's and the gate's
+  quantity.** The venue match is relative (1e-9), so at a large size the gate's
+  figure could exceed what the venue holds and the capped "reduce" could open a
+  real short.
+* **(7, the reader part)** The venue position reader's answer counts only if it
+  is an `int` or `float` and not a `bool`; `True`, `"2.0"` and `b"2"` fall back
+  to `assess()`.
+* **(1) A failed marker write could resurrect a closed position.** Reduce write
+  fails (marker snapshot 2.0), the close's Redis write succeeds, the marker file
+  write fails: the file kept 2.0, a restart with `broker=None` restored 2.0 and
+  the retry tick wrote it back to Redis. Each marker entry now also records the
+  Redis record it overrides (`supersedes`); on restore its snapshot is applied
+  only while Redis still holds exactly that record, so once a later write has
+  landed Redis wins. Clearing writes the file first and drops the in-memory
+  entry only after the write succeeds (new risk stays refused and the reconcile
+  tick retries); the CRITICAL log names the symbol (it printed `-`). An entry
+  with no `supersedes` (written by 03e0729e1) keeps Redis and stays unresolved.
+* **(2) An unreadable marker started the process with empty state.**
+  `restore_from_redis` raised and `core/startup_factories.py` caught it,
+  skipping the broker reconcile and marking nothing unresolved, on every
+  restart. Now an unreadable, empty or non-object file does not raise: the
+  restore and the broker reconcile run, every restored symbol is unresolved (new
+  risk refused), the file is moved aside as `<path>.unreadable-<time>` and a
+  fresh one records those symbols. Writes use a unique temporary file, fsync of
+  the file and of its directory, then an atomic rename. **Operator step:**
+  reconcile the positions against the broker (`/api/trading/positions` vs the
+  venue); each symbol clears by itself when the reconcile tick re-persists it to
+  Redis. Inspect the moved-aside file for what it held, then delete it. Do not
+  delete the live marker file to "unstick" trading: it is the record that Redis
+  is stale.
+* **(3) The marker is shared by the worker processes, not "per pod".** With
+  `API_WORKERS>1` each process has its own `PositionManager`; the file was
+  last-writer-wins. A write now merges per symbol under an inter-process `flock`
+  on `<path>.lock` and touches only the symbols it changes.
+
+### Independent review of a3c3b502c: `supersedes` must be what Redis holds (blocker, fixed)
+
+* **B1 — regression.** `supersedes` came from the in-memory record, so when
+  memory and Redis already differed — a broker reconcile that adopted another
+  quantity without writing it back, a legacy `"long"` side in Redis, or a
+  successful write whose marker clear then failed — a closed position's entry
+  never matched Redis, and a restart with `broker=None`
+  (`core/startup_factories.py` passes `getattr(s, "broker", None)`) kept Redis's
+  stale open record. Now `PositionManager._redis_known` holds the last record
+  KNOWN to be in Redis — set from the restored records at restore (a marker or
+  broker-adopted symbol Redis lacks is known absent) and on every successful
+  `save_position`/`remove_position` (open, reduce, close, update, retry) — and
+  `supersedes` is `{"record": <that>}`; a failed clear refreshes it. Records are
+  compared normalised (`core.side` spelling, relative 1e-9 on quantity and entry
+  price, key order irrelevant).
+* **Old-format entries** (no `supersedes`, `null`, or a bare record from
+  a3c3b502c) are *unknown*: Redis is kept, the symbol stays unresolved (new risk
+  refused) until it is re-persisted or reconciled with the broker, and the next
+  failure records what Redis is known to hold, never `null`.
+* **Marker read errors.** Only a JSON or shape error is corruption and sets the
+  file aside, under `<path>.unreadable-<ns>-<pid>-<n>` created with `os.link`
+  (never overwrites). Any other `OSError` (EMFILE, EIO, EACCES) fails the write:
+  no file is moved and every in-memory symbol stays unresolved.
+* **Redis down at restart.** The marker is read first. If `load_state_on_boot`
+  fails, every symbol the marker names is unresolved (new risk refused), and the
+  reconcile tick re-runs the restore before any retry write — a retry never
+  writes the empty pre-restore memory over Redis.
+* **Gate probe:** a dust book (5e-10) against a flat venue was approved
+  `reduce_only` for 0.0; it is now assessed. A `Decimal` venue answer counts as a
+  number.
+* **Router (e).** A `MarginUnmeasured` / `ConversionRateUnavailable` refusal is
+  counted (`margin_unmeasured_refused_count`, `conversion_rate_refused_count` in
+  `metrics()`) and publishes `paper_order_refused_by_broker` ("refused by the
+  broker; nothing filled"), not `paper_quote_refused`; it halts nothing.
+* **Property test.** 200 seeded runs of 25 random steps over {open, reduce,
+  close, retry tick, restart without broker, restart with broker} with Redis and
+  marker writes each failing 40% of the time. Invariant: whenever the latest
+  change reached Redis or the marker, a restart without a broker restores
+  exactly the broker's state — a closed position is never restored as open — and
+  every unresolved symbol refuses new risk. When BOTH writes of the latest change
+  fail nothing durable records it, so no restore without the broker can know;
+  the test then resynchronises through a broker restart. 3 of the 200 seeds
+  failed on a3c3b502c.

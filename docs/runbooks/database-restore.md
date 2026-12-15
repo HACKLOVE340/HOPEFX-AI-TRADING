@@ -393,3 +393,15 @@ The restore path is exercised automatically on every CI run:
 To rehearse by hand, take a backup of a scratch database and walk §4–§7. The
 whole point of this phase was that **a backup nobody has restored is not a
 backup** — the same is true of a runbook nobody has walked.
+
+## PostgreSQL Client (`pg_dump`) Version Pinning
+
+Scheduled backups run `pg_dump` inside the application container. Always pin the
+installed `postgresql-client-<MAJOR>` package in the container image to match
+the production PostgreSQL server major version (e.g. `postgresql-client-16` for
+PostgreSQL 16) so `pg_dump` never aborts with a server/client version mismatch.
+Verify inside the container before enabling scheduled backups:
+
+```bash
+pg_dump --version
+```

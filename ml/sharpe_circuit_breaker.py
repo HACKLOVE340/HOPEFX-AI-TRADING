@@ -301,15 +301,21 @@ class SharpeCircuitBreaker:
             CONSECUTIVE_WINDOWS,
             EVAL_INTERVAL_S,
         )
-        while self._running:
-            try:
-                await self._evaluate_all()
-            except asyncio.CancelledError:
-                logger.info("SharpeCircuitBreaker stopped")
-                return
-            except Exception as exc:
-                logger.warning("SharpeCircuitBreaker evaluation error: %s", exc)
-            await asyncio.sleep(EVAL_INTERVAL_S)
+        try:
+            while self._running:
+                try:
+                    await self._evaluate_all()
+                except asyncio.CancelledError:
+                    logger.info("SharpeCircuitBreaker stopped")
+                    return
+                except Exception as exc:
+                    logger.warning("SharpeCircuitBreaker evaluation error: %s", exc)
+                await asyncio.sleep(EVAL_INTERVAL_S)
+        finally:
+            # A cancel (inside evaluation or during the sleep) must not leave the
+            # flag set, or every later run() on the singleton returns at once and
+            # the breaker never evaluates again.
+            self._running = False
 
     def stop(self) -> None:
         self._running = False

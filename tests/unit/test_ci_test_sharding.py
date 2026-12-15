@@ -203,7 +203,7 @@ def _jobs(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["jobs"]
 
 
-@pytest.mark.parametrize("workflow", ["tests.yml", "ci.yml"])
+@pytest.mark.parametrize("workflow", ["ci.yml"])  # the one workflow that runs the suite (2026-12-14)
 def test_the_test_job_is_sharded_and_the_coverage_job_verifies_every_shard(workflow):
     jobs = _jobs(workflow)
     matrix = jobs["test"]["strategy"]["matrix"]
@@ -231,7 +231,7 @@ def test_the_test_job_is_sharded_and_the_coverage_job_verifies_every_shard(workf
     assert "--fail-under=70" in combine_run
 
 
-@pytest.mark.parametrize("workflow", ["tests.yml", "ci.yml"])
+@pytest.mark.parametrize("workflow", ["ci.yml"])  # the one workflow that runs the suite (2026-12-14)
 def test_shard_coverage_data_is_uploaded_even_when_tests_fail(workflow):
     steps = _jobs(workflow)["test"]["steps"]
     uploads = [
@@ -244,11 +244,16 @@ def test_shard_coverage_data_is_uploaded_even_when_tests_fail(workflow):
     assert step["with"].get("if-no-files-found") == "error"
 
 
-def test_both_workflows_shard_the_same_way():
-    a = _jobs("tests.yml")["test"]["strategy"]["matrix"]
-    b = _jobs("ci.yml")["test"]["strategy"]["matrix"]
-    assert a["shard"] == b["shard"]
-    assert a["python-version"] == b["python-version"]
+def test_the_suite_shards_both_interpreters_eight_ways():
+    """Since 2026-12-14 ci.yml is the only workflow that runs the suite.
+
+    This replaced a check that tests.yml and ci.yml sharded the same way.
+    test_ci_workflow_parity.py refuses a second copy of the suite.
+    """
+    matrix = _jobs("ci.yml")["test"]["strategy"]["matrix"]
+    assert matrix["shard"] == list(range(8))
+    assert matrix["python-version"] == ["3.11", "3.12"]
+    assert "test" not in _jobs("tests.yml")
 
 
 def test_the_durations_file_names_its_source():

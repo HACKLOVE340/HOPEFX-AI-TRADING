@@ -51,9 +51,18 @@ class TestRiskEnforcementModule(unittest.TestCase):
 
         mock_ks = MagicMock()
         mock_ks.is_active.return_value = False
+        mock_ks.reason = "contrast"
 
         with patch("kill_switch.kill_switch", new=mock_ks):
-            enforce_kill_switch()  # should not raise
+            assert enforce_kill_switch() is None  # should not raise
+            mock_ks.is_active.assert_called_once_with()
+            # The pass came from reading the switch: the same call with the
+            # switch active refuses, so the inactive case is not unconditional.
+            mock_ks.is_active.return_value = True
+            with self.assertRaises(HTTPException) as ctx:
+                enforce_kill_switch()
+            assert ctx.exception.status_code == 503
+            assert "kill switch active: contrast" in ctx.exception.detail
 
     def test_kill_switch_unavailable_blocks(self) -> None:
         """Fail-closed: if kill switch raises, order is blocked."""
@@ -84,10 +93,18 @@ class TestRiskEnforcementModule(unittest.TestCase):
         from risk.enforcement import enforce_trading_paused
 
         mock_store = MagicMock()
-        mock_store.get_with_status.return_value = ("0", True)
 
         with patch("core.config_store.config_store", new=mock_store):
-            enforce_trading_paused()  # should not raise
+            for unpaused in ("0", "false", "off"):
+                mock_store.get_with_status.return_value = (unpaused, True)
+                assert enforce_trading_paused() is None, unpaused  # should not raise
+            mock_store.get_with_status.assert_called_with("engine_paused")
+            # Contrast: the same readable store saying "paused" refuses.
+            mock_store.get_with_status.return_value = ("true", True)
+            with self.assertRaises(HTTPException) as ctx:
+                enforce_trading_paused()
+            assert ctx.exception.status_code == 503
+            assert "paused by administrator" in ctx.exception.detail
 
     def test_trading_paused_unreadable_blocks(self) -> None:
         """Fail-closed: if pause state can't be read, order is blocked."""
@@ -150,11 +167,16 @@ class TestRiskEnforcementModule(unittest.TestCase):
         mock_state = MagicMock()
         mock_state.risk_manager = MagicMock()
 
+        mock_ks.reason = "first gate"
+
         with patch("kill_switch.kill_switch", new=mock_ks):
             with patch("core.config_store.config_store", new=mock_store):
-                with self.assertRaises(HTTPException):
+                with self.assertRaises(HTTPException) as ctx:
                     enforce_pre_trade_gates(mock_state)
-                # Trading pause should not have been called
+                # The refusal is the kill switch's, not a later gate's ...
+                assert ctx.exception.status_code == 503
+                assert "kill switch active: first gate" in ctx.exception.detail
+                # ... and trading pause should not have been called
                 mock_store.get_with_status.assert_not_called()
 
     def test_enforce_pre_trade_gates_safe_returns_tuple(self) -> None:

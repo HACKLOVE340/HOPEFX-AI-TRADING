@@ -200,13 +200,45 @@ def ws_accept_subprotocol(websocket: Any) -> str | None:
     return WS_AUTH_SUBPROTOCOL if WS_AUTH_SUBPROTOCOL in parts else None
 
 
+WS_TICKET_TTL_S = 30.0
+_WS_TICKET_PREFIX = "wstkt:"
+_ws_tickets: dict[str, tuple[dict[str, Any], float]] = {}
+
+
+def issue_ws_ticket(sub: str, *, role: str = "trader", ttl_s: float = WS_TICKET_TTL_S) -> dict[str, Any]:
+    """Issue a single-use short-lived WebSocket auth ticket (Directive 76)."""
+    import secrets as _secrets
+    import time as _time
+
+    now = _time.monotonic()
+    for tok in [k for k, (_p, exp) in _ws_tickets.items() if exp <= now]:
+        _ws_tickets.pop(tok, None)
+    raw = _secrets.token_urlsafe(24)
+    _ws_tickets[raw] = ({"sub": sub, "role": role, "auth_via": "ws_ticket"}, now + max(1.0, float(ttl_s)))
+    return {"ticket": raw, "expires_in_s": int(ttl_s)}
+
+
+def consume_ws_ticket(ticket: str) -> dict[str, Any] | None:
+    """Consume a single-use WebSocket ticket; returns payload once or None if expired/unknown."""
+    import time as _time
+
+    entry = _ws_tickets.pop(ticket, None)
+    if entry is None:
+        return None
+    payload, expires_at = entry
+    if _time.monotonic() > expires_at:
+        return None
+    return dict(payload)
+
+
 def ws_auth_token(websocket: Any) -> str | None:
-    """Extract the bearer token a client offered, preferring the header.
+    """Extract the bearer token or single-use ticket a client offered, preferring header/ticket.
 
     Order:
 
     1. ``Sec-WebSocket-Protocol: hopefx.auth.bearer, <token>`` — preferred.
-    2. ``?token=<token>`` — deprecated. Still accepted so existing scripts and
+    2. ``?ticket=<one-time-ticket>`` — single-use 30s ticket (Directive 76), never a JWT.
+    3. ``?token=<token>`` — deprecated. Still accepted so existing scripts and
        non-browser clients keep working, but every use is logged, and a
        deployment whose clients have all moved can refuse it outright with
        ``WS_ALLOW_QUERY_TOKEN=false``.
@@ -222,6 +254,13 @@ def ws_auth_token(websocket: Any) -> str | None:
     if len(parts) >= 2 and parts[0] == WS_AUTH_SUBPROTOCOL:
         return parts[1]
 
+    try:
+        ticket = websocket.query_params.get("ticket") or ""
+    except Exception:
+        ticket = ""
+    if ticket:
+        return f"{_WS_TICKET_PREFIX}{ticket}"
+
     if os.getenv("WS_ALLOW_QUERY_TOKEN", "true").strip().lower() in {"0", "false", "no", "off"}:
         return None
 
@@ -235,7 +274,7 @@ def ws_auth_token(websocket: Any) -> str | None:
     client = getattr(getattr(websocket, "client", None), "host", "unknown")
     logger.warning(
         "WS auth token supplied in the query string by %s — deprecated, it reaches access "
-        "logs and Referer headers; use the %r subprotocol instead",
+        "logs and Referer headers; use the %r subprotocol or ?ticket= instead",
         client,
         WS_AUTH_SUBPROTOCOL,
     )
@@ -243,7 +282,9 @@ def ws_auth_token(websocket: Any) -> str | None:
 
 
 def _validate_ws_token(token: str) -> dict | None:
-    """Validate a Bearer token from a WS auth message. Returns payload or None."""
+    """Validate a Bearer token or single-use ticket from a WS auth message. Returns payload or None."""
+    if token.startswith(_WS_TICKET_PREFIX):
+        return consume_ws_ticket(token[len(_WS_TICKET_PREFIX) :])
     token = token.removeprefix("Bearer ")
     try:
         from auth.jwt import decode_access_token
@@ -2814,3 +2855,9 @@ async def ws_audit_events(websocket: WebSocket) -> None:
             pass
     finally:
         logger.debug("ws_audit_events: disconnected user=%s", user_id)
+
+
+@router.post("/api/ws/ticket", summary="Issue a single-use 30-second WebSocket auth ticket (Directive 76)")
+async def create_ws_ticket(user: Any = Depends(_stats_caller())) -> dict[str, Any]:
+    """Issue a single-use 30s WebSocket ticket so clients never pass a JWT in `?token=`."""
+    return issue_ws_ticket(str(user.sub), role=str(getattr(user, "role", "trader")))

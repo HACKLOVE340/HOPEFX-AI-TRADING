@@ -54,6 +54,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import errno
 import io
 import logging
 import os
@@ -109,7 +110,7 @@ _COL_MAP = {
 
 # Local cache directory
 _CACHE_DIR = Path(os.getenv("COT_CACHE_DIR", "data/macro"))
-_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+_UNWRITABLE_ERRNOS = frozenset({errno.EROFS, errno.EACCES, errno.EPERM})
 
 _HTTP_TIMEOUT = aiohttp.ClientTimeout(total=float(os.getenv("CFTC_HTTP_TIMEOUT_S", "10.0")))
 
@@ -126,6 +127,17 @@ class CFTCCOTFeed:
     """
 
     def __init__(self) -> None:
+        try:
+            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if exc.errno not in _UNWRITABLE_ERRNOS:
+                raise
+            logger.warning(
+                "COT: cache directory %s is not writable (%s); the feed runs without its local cache. "
+                "Set COT_CACHE_DIR to a writable path to keep one.",
+                _CACHE_DIR,
+                exc.strerror or exc,
+            )
         self._session: aiohttp.ClientSession | None = None
         self._running = False
         self._last_fetch: datetime | None = None
@@ -214,16 +226,22 @@ class CFTCCOTFeed:
     # ── Parse ─────────────────────────────────────────────────────────────────
 
     def _compute_series(self, df: pd.DataFrame) -> dict[str, pd.Series]:
-        """Compute COT positioning series from raw gold rows."""
+        """Compute COT positioning series from raw gold rows.
+
+        A report field that is absent gives no series, and a week whose inputs
+        are missing (or whose open interest is zero, for the percentage) is
+        left out of that series. Both used to become 0.0, which reads as a
+        flat book (2026-12-13).
+        """
         if df.empty or "date" not in df.columns:
             return {}
 
         df = df.sort_values("date").set_index("date")
 
-        def _to_float(col: str) -> pd.Series:
-            if col in df.columns:
-                return pd.to_numeric(df[col], errors="coerce").fillna(0.0)
-            return pd.Series(0.0, index=df.index)
+        def _to_float(col: str) -> pd.Series | None:
+            if col not in df.columns:
+                return None
+            return pd.to_numeric(df[col], errors="coerce")
 
         large_spec_long = _to_float("large_spec_long")
         large_spec_short = _to_float("large_spec_short")
@@ -231,19 +249,20 @@ class CFTCCOTFeed:
         comm_short = _to_float("comm_short")
         open_interest = _to_float("open_interest")
 
-        net_spec = large_spec_long - large_spec_short
-        comm_net = comm_long - comm_short
+        out: dict[str, pd.Series] = {}
+        net_spec = None
+        if large_spec_long is not None and large_spec_short is not None:
+            net_spec = large_spec_long - large_spec_short
+            out["cot_net_spec"] = net_spec
+            if open_interest is not None:
+                # Normalise net spec by open interest (-1 to +1); zero OI is undefined.
+                out["cot_net_spec_pct"] = (net_spec / open_interest.where(open_interest != 0)).clip(-1.0, 1.0)
+        if comm_long is not None and comm_short is not None:
+            out["cot_comm_net"] = comm_long - comm_short
+        if open_interest is not None:
+            out["cot_open_interest"] = open_interest
 
-        # Normalise net spec by open interest (-1 to +1)
-        net_spec_pct = net_spec / open_interest.replace(0, float("nan"))
-        net_spec_pct = net_spec_pct.fillna(0.0).clip(-1.0, 1.0)
-
-        return {
-            "cot_net_spec": net_spec,
-            "cot_net_spec_pct": net_spec_pct,
-            "cot_comm_net": comm_net,
-            "cot_open_interest": open_interest,
-        }
+        return {name: series.dropna().rename(name) for name, series in out.items() if series.notna().any()}
 
     # ── Inject into MacroStore ────────────────────────────────────────────────
 
@@ -280,29 +299,6 @@ class CFTCCOTFeed:
                 logger.debug("COT: saved %s → %s", name, path)
             except Exception as exc:
                 logger.warning("COT: CSV save failed for %s: %s", name, exc)
-
-    def _neutral_series(self) -> dict[str, pd.Series]:
-        """
-        Return zero-valued weekly COT series spanning the last 5 years.
-
-        Used when both CFTC download and local cache are unavailable so the
-        ML feature pipeline always has the expected column names.  Zero values
-        represent a neutral (no positioning) state — the least biased default.
-        """
-        _now = datetime.now(UTC)
-        end = (
-            pd.Timestamp(_now).normalize().tz_localize("UTC") if _now.tzinfo is None else pd.Timestamp(_now).normalize()
-        )
-        start = end - timedelta(days=365 * 5)
-        # Weekly Friday dates
-        idx = pd.date_range(start=start, end=end, freq="W-FRI", tz="UTC")
-        zeros = pd.Series(0.0, index=idx)
-        return {
-            "cot_net_spec": zeros.rename("cot_net_spec"),
-            "cot_net_spec_pct": zeros.rename("cot_net_spec_pct"),
-            "cot_comm_net": zeros.rename("cot_comm_net"),
-            "cot_open_interest": zeros.rename("cot_open_interest"),
-        }
 
     def _load_from_cache(self) -> dict[str, pd.Series]:
         """Load previously saved COT series from local CSV files in _CACHE_DIR."""
@@ -359,27 +355,30 @@ class CFTCCOTFeed:
                 self._last_fetch = datetime.now(UTC)
                 return {k: len(v) for k, v in cached.items()}
 
-            # No cache either — inject neutral zeros and warn once per process.
+            # No cache either — inject nothing. Five years of zero positioning
+            # used to go into MacroStore here, dated up to today, so it read as
+            # a fresh measurement of a flat book (2026-12-13). With no series
+            # the COT features are missing and their consumers abstain.
             global _offline_warned
             if not _offline_warned:
                 logger.warning(
-                    "COT: CFTC unreachable (years %s) and no local cache — "
-                    "injecting neutral zero-valued COT series into MacroStore. "
-                    "Place cached CSVs in %s or ensure outbound HTTPS access to www.cftc.gov.",
+                    "COT: CFTC unreachable (years %s) and no local cache — no COT series "
+                    "injected; COT features stay missing. Place cached CSVs in %s or ensure "
+                    "outbound HTTPS access to www.cftc.gov.",
                     failed_years,
                     str(_CACHE_DIR.resolve()),
                 )
                 _offline_warned = True
             else:
-                logger.debug("COT: CFTC still unreachable — using neutral series (warning suppressed).")
-            neutral = self._neutral_series()
-            self._inject_into_macro_store(neutral)
+                logger.debug("COT: CFTC still unreachable — no COT series injected (warning suppressed).")
             self._last_fetch = datetime.now(UTC)
-            return {k: len(v) for k, v in neutral.items()}
+            return {}
         elif failed_years:
             logger.debug("COT: %d year(s) unavailable: %s", len(failed_years), failed_years)
 
-        combined = pd.concat(all_frames, ignore_index=True).ffill().fillna(0.0)
+        # No ffill/fillna: copying one report's counts onto another row, or a
+        # missing count becoming 0, invents positioning that CFTC never published.
+        combined = pd.concat(all_frames, ignore_index=True)
         series_dict = self._compute_series(combined)
 
         self._inject_into_macro_store(series_dict)

@@ -1,0 +1,202 @@
+{
+ "trial": "EP1_VolManagedSizing_T10_vs_FixedSize",
+ "verdict": "FAIL",
+ "bars": {
+  "1_dsr_ge_0.95": false,
+  "2_net_sharpe_gt_0.5": true,
+  "3_trades_ge_100": true,
+  "4_both_halves": false,
+  "5_maxdd_le_1.5x_benchmark": true,
+  "6_sharpe_gt_benchmark": false
+ },
+ "candidate": {
+  "sharpe_ann": 0.6243180580805339,
+  "max_drawdown": -0.41838830464369514,
+  "n_days": 2957,
+  "from": "2013-01-03",
+  "to": "2024-07-09",
+  "ann_return": 0.11967437954537263,
+  "ann_vol": 0.19168815957896776
+ },
+ "benchmark": {
+  "sharpe_ann": 0.7004546560341021,
+  "max_drawdown": -0.4115399446298431,
+  "ann_return": 0.13630362579804145,
+  "ann_vol": 0.1945930755457858
+ },
+ "trades": 21232,
+ "halves": {
+  "first": {
+   "from": "2013-01-03",
+   "to": "2018-11-07",
+   "n": 1478,
+   "sharpe_candidate": -0.1830477383438573,
+   "sharpe_benchmark": 0.03222849772336802
+  },
+  "second": {
+   "from": "2018-11-08",
+   "to": "2024-07-09",
+   "n": 1479,
+   "sharpe_candidate": 1.023264894265427,
+   "sharpe_benchmark": 1.0612898190740336
+  }
+ },
+ "dsr_all_branches": {
+  "value": 0.10104504062142794,
+  "n_trials": 97,
+  "trial_sharpe_variance": 0.000594919332156811,
+  "sr0_per_obs": 0.06146201167627769,
+  "unmeasured": null
+ },
+ "dsr_this_branch_ledger": {
+  "value": 0.2760868335954714,
+  "n_trials": 69
+ },
+ "ledger_appended": true,
+ "ledger_metrics": {
+  "sharpe": 0.03932834096875885,
+  "n_obs": 2957.0,
+  "skew": 5.798743182701038,
+  "kurtosis": 130.04712151541548
+ },
+ "config_hash": "3d6013200e9784a208edb5702fb31b1c0be51610d66184f571dd22a121a5226c",
+ "per_symbol": {
+  "EURUSD": {
+   "first_active": "2013-01-03",
+   "last": "2024-07-09",
+   "days": 2878,
+   "mean_factor": 1.0478686781327913,
+   "trades": 2417,
+   "floor_hits": 145,
+   "sharpe_candidate": -0.2626948075597416,
+   "sharpe_benchmark": -0.18549265381550895,
+   "maxdd_candidate": -0.32597101620125757,
+   "maxdd_benchmark": -0.3225624585587228
+  },
+  "GBPUSD": {
+   "first_active": "2013-01-03",
+   "last": "2024-07-09",
+   "days": 2878,
+   "mean_factor": 1.0296839349023301,
+   "trades": 2602,
+   "floor_hits": 368,
+   "sharpe_candidate": -0.37289343145961323,
+   "sharpe_benchmark": -0.18499228708371349,
+   "maxdd_candidate": -0.40193200036330046,
+   "maxdd_benchmark": -0.3858325209182404
+  },
+  "AUDUSD": {
+   "first_active": "2013-01-03",
+   "last": "2024-07-09",
+   "days": 2878,
+   "mean_factor": 1.0509537423475261,
+   "trades": 2718,
+   "floor_hits": 988,
+   "sharpe_candidate": -0.5083111546220833,
+   "sharpe_benchmark": -0.32697268645290173,
+   "maxdd_candidate": -0.5238506714075759,
+   "maxdd_benchmark": -0.4735826263262223
+  },
+  "NZDUSD": {
+   "first_active": "2013-01-03",
+   "last": "2024-07-09",
+   "days": 2878,
+   "mean_factor": 1.0567114456184994,
+   "trades": 2742,
+   "floor_hits": 951,
+   "sharpe_candidate": -0.4434763625396983,
+   "sharpe_benchmark": -0.19591594020753522,
+   "maxdd_candidate": -0.5245594089414574,
+   "maxdd_benchmark": -0.3863012221343708
+  },
+  "USDJPY": {
+   "first_active": "2013-01-03",
+   "last": "2024-07-09",
+   "days": 2878,
+   "mean_factor": 1.0431452657515254,
+   "trades": 2630,
+   "floor_hits": 524,
+   "sharpe_candidate": 0.437061575592661,
+   "sharpe_benchmark": 0.6301606807823071,
+   "maxdd_candidate": -0.2565168985961569,
+   "maxdd_benchmark": -0.2111951729046202
+  },
+  "USDCHF": {
+   "first_active": "2013-01-03",
+   "last": "2024-07-09",
+   "days": 2878,
+   "mean_factor": 1.0336945002416962,
+   "trades": 2381,
+   "floor_hits": 294,
+   "sharpe_candidate": -0.06698082515365772,
+   "sharpe_benchmark": 0.02363347243123615,
+   "maxdd_candidate": -0.27338775340809773,
+   "maxdd_benchmark": -0.19370895522180798
+  },
+  "USDCAD": {
+   "first_active": "2013-01-03",
+   "last": "2024-07-09",
+   "days": 2878,
+   "mean_factor": 1.0298747142304745,
+   "trades": 2555,
+   "floor_hits": 524,
+   "sharpe_candidate": 0.39142851221364006,
+   "sharpe_benchmark": 0.4253529096203997,
+   "maxdd_candidate": -0.18966823355585216,
+   "maxdd_benchmark": -0.18062598375245775
+  },
+  "XAUUSD": {
+   "first_active": "2022-04-04",
+   "last": "2024-07-09",
+   "days": 568,
+   "mean_factor": 1.0336329539869114,
+   "trades": 430,
+   "floor_hits": 10,
+   "sharpe_candidate": 0.6093150270747352,
+   "sharpe_benchmark": 0.7218721794298026,
+   "maxdd_candidate": -0.19144023935409193,
+   "maxdd_benchmark": -0.18695905618190323
+  },
+  "BTCUSD": {
+   "first_active": "2017-09-21",
+   "last": "2024-07-09",
+   "days": 1774,
+   "mean_factor": 1.0848181211239825,
+   "trades": 1445,
+   "floor_hits": 7,
+   "sharpe_candidate": 0.7264550699220158,
+   "sharpe_benchmark": 0.9038747137668081,
+   "maxdd_candidate": -0.8808242112984298,
+   "maxdd_benchmark": -0.8600107013817228
+  },
+  "ETHUSD": {
+   "first_active": "2018-07-23",
+   "last": "2024-07-09",
+   "days": 1557,
+   "mean_factor": 1.0959809227258126,
+   "trades": 1312,
+   "floor_hits": 11,
+   "sharpe_candidate": 0.7722511319739159,
+   "sharpe_benchmark": 0.7962074037160257,
+   "maxdd_candidate": -0.8971757877213573,
+   "maxdd_benchmark": -0.856665506408685
+  }
+ },
+ "not_measured": {
+  "XAGUSD": "LBMA silver fix: provenance not recorded, licence NEEDS REVIEW"
+ },
+ "sources": {
+  "EURUSD": "fred:882c3431d37aee37fd7fd8e17e1715be46b3529a51446f559978fed60cdc4f40",
+  "GBPUSD": "fred:7a464bff2ddd6a9c8f2bc2ad4bb14bb45ec441f444e2705dcbc539c858fc66c7",
+  "AUDUSD": "fred:eb7b659f87f54a18a0fe1284284b5e3faf8e83c47199324b5755206b6717f2f4",
+  "NZDUSD": "fred:a04e60764ff2a98314068f6ba83512929a65f2c5d6c37491069d2bd87ab59d6e",
+  "USDJPY": "fred:72a54f0f72dbe5760178b6e7386db538e40606ffe74ae06db854769c5376993a",
+  "USDCHF": "fred:0ce1a064d5bb528fdd55accae70e4c59ef358525ab5ee044e35049ab02971fcd",
+  "USDCAD": "fred:005761571942174a5afa7582867a98916dfdee0b99213e20b86ecf729a5ee850",
+  "XAUUSD": "frozen:c102c2e1852b98265d23f7e4375de513746f91971d368783b8dfe021c24d4a4e",
+  "BTCUSD": "coinbase:b1dce088ee4a705a639523cc7e06c42d8c61b08b6f224fd1d6f387910285de50",
+  "ETHUSD": "coinbase:70ece963624ee2f792cf4bc1b3322dd47a9493d03a4c1a5e46dba09876ea134f"
+ },
+ "code_sha256": "804a84225764f21f18ada538e910b6ceb9d12945827afd79fdce9f38f5ec9bdb",
+ "prereg_sha256": "80975b6765d79e493afa14da2741d2ccdd01d2e6aa42a79ff207bb6b89fd0835"
+}

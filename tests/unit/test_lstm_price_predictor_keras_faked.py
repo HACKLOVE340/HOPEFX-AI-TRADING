@@ -205,19 +205,41 @@ def test_predict_failure_is_reraised(keras) -> None:
         p.predict(_series(12))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=IndexError,
-    reason=(
-        "ml/models/lstm.py: predict_next() hands predict() exactly sequence_length points, but "
-        "predict() builds windows with range(sequence_length, len(X)) and so gets zero windows -> "
-        "IndexError on every input. Remove this marker when predict_next is fixed."
-    ),
-)
-def test_predict_next_currently_cannot_produce_a_forecast(keras) -> None:
+def test_predict_next_forecasts_from_the_last_window(keras) -> None:
+    """predict_next used to raise IndexError on every input (it handed predict() a window that
+    predict() turns into zero sequences). It must forecast from the last sequence_length points
+    and roll the window forward onto each forecast."""
     p = LSTMPricePredictor(config={"sequence_length": 5})
     p.train(_series(40), _series(40, 1))
-    p.predict_next(_series(8, 9), steps=1)
+    seen: list[np.ndarray] = []
+    real_predict = p.model.predict
+
+    def recording_predict(X, verbose=0):
+        seen.append(np.array(X))
+        return real_predict(X, verbose=verbose)
+
+    p.model.predict = recording_predict
+    recent = _series(8, 9)
+
+    out = p.predict_next(recent, steps=2)
+
+    assert out.shape == (2,)
+    assert np.all(np.isfinite(out))
+    # the fake model answers 0.5 in scaled space; the forecast is that, un-scaled
+    expected = float(p.scaler_y.inverse_transform(np.array([[0.5]]))[0, 0])
+    assert out == pytest.approx([expected, expected], rel=1e-12)
+    # one window per step, each exactly (1, sequence_length, 1)
+    assert [w.shape for w in seen] == [(1, 5, 1), (1, 5, 1)]
+    first = p.scaler_X.transform(recent[-5:].reshape(-1, 1)).reshape(1, 5, 1)
+    np.testing.assert_allclose(seen[0], first)
+    rolled = np.append(recent[-4:], out[0])
+    np.testing.assert_allclose(seen[1], p.scaler_X.transform(rolled.reshape(-1, 1)).reshape(1, 5, 1))
+
+
+def test_predict_next_refuses_an_untrained_model(keras) -> None:
+    p = LSTMPricePredictor(config={"sequence_length": 5})
+    with pytest.raises(ValueError, match="not trained"):
+        p.predict_next(_series(8), steps=1)
 
 
 def test_get_model_summary_uses_print_fn(keras) -> None:

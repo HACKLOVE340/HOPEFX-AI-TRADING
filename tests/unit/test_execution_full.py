@@ -149,7 +149,11 @@ class TestFIXCircuitBreaker:
         from execution.fix_adapter import CircuitBreaker
 
         cb = CircuitBreaker(threshold_ms=100.0)
-        cb.check()  # should not raise
+        assert cb.check() is None  # should not raise
+        # A latency exactly at the threshold is not over it.
+        cb.record_latency(100.0)
+        assert cb.is_open is False
+        assert cb.check() is None
 
     def test_resets_after_cooldown(self):
         from execution.fix_adapter import CircuitBreaker
@@ -193,12 +197,48 @@ class TestFIXAdapterInit:
 
         with contextlib.suppress(RuntimeError, OSError, FileNotFoundError, ImportError):
             adapter.start()
+        adapter.stop()
 
-    def test_stop_without_start_no_crash(self):
+        # The two outcomes the suppress above hides, pinned one at a time with no
+        # FIX library: where simulation is permitted the adapter starts and says
+        # it is simulating; where it is not, it refuses and stays stopped.
+        with (
+            patch("execution.fix_adapter._FIX_BACKEND", "none"),
+            patch("execution.fix_adapter._simulation_forbidden_by_environment", return_value=None),
+        ):
+            sim = FIXAdapter(config_file="nonexistent.cfg")
+            sim.start()
+            try:
+                assert sim._running is True
+                assert sim.backend_status()["kind"] == "simulated"
+            finally:
+                sim.stop()
+            assert sim._running is False
+
+        with (
+            patch("execution.fix_adapter._FIX_BACKEND", "none"),
+            patch(
+                "execution.fix_adapter._simulation_forbidden_by_environment",
+                return_value="TRADING_MODE=live",
+            ),
+        ):
+            refused = FIXAdapter(config_file="nonexistent.cfg")
+            with pytest.raises(RuntimeError, match="simulated fills are refused because TRADING_MODE=live"):
+                refused.start()
+            assert refused._running is False
+            assert refused.backend_status()["kind"] == "absent"
+
+    def test_stop_without_start_no_crash(self, caplog):
         from execution.fix_adapter import FIXAdapter
 
         adapter = FIXAdapter(config_file="nonexistent.cfg")
-        adapter.stop()
+        with caplog.at_level("INFO", logger="execution.fix_adapter"):
+            result = adapter.stop()
+        assert result is None
+        assert adapter._running is False
+        assert "fix_adapter.stopped" in caplog.text
+        # Nothing was started, so there was no session to stop.
+        assert "initiator.stop() raised" not in caplog.text
 
     def test_circuit_breaker_is_closed_initially(self):
         from execution.fix_adapter import FIXAdapter
@@ -213,6 +253,10 @@ class TestFIXAdapterInit:
 
 
 class TestFIXRouter:
+    @pytest.fixture(autouse=True)
+    def _capture_logs(self, caplog):
+        self._caplog = caplog
+
     def test_init_state(self):
         from execution.fix_router import FIXRouter
 
@@ -255,7 +299,21 @@ class TestFIXRouter:
 
         router = FIXRouter(gate=AlwaysAllowGate())
         router._halted = True
-        await router._route({"symbol": "XAUUSD", "direction": "BUY", "units": 1000})
+        with patch.object(router._fallback, "send", new=AsyncMock()) as send:
+            with self._caplog.at_level("WARNING", logger="execution.fix_router"):
+                result = await router._route({"symbol": "XAUUSD", "direction": "BUY", "units": 1000})
+        assert result is None
+        assert "FIXRouter: order rejected — router is halted." in self._caplog.text
+        # The halt is checked first: the order is not counted, the kill switch
+        # and the gate are never asked, and no venue is tried.
+        m = router.metrics()
+        assert (m["order_count"], m["fill_count"], m["kill_switch_refused_count"], m["gate_refused_count"]) == (
+            0,
+            0,
+            0,
+            0,
+        )
+        assert send.await_count == 0
 
     @pytest.mark.asyncio
     async def test_route_uses_fallback_when_fix_unavailable(self):
@@ -276,7 +334,14 @@ class TestFIXRouter:
         }
         # Patch _PAPER_MODE=False so the FIX/fallback path is exercised regardless
         # of whether a prior test set PAPER_TRADING=true at module level.
-        with patch("execution.fix_router._PAPER_MODE", False):
+        # The kill switch is read for real on every order; here it is held
+        # clear so the test exercises the venue choice and not the switch
+        # (which tests of its own pin, and which fails closed when the switch
+        # module cannot be imported).
+        with (
+            patch("execution.fix_router._PAPER_MODE", False),
+            patch.object(FIXRouter, "_kill_switch_refusal", staticmethod(lambda: None)),
+        ):
             with patch.object(router._fallback, "send", new=AsyncMock(return_value=fill_response)) as mock_send:
                 with patch("execution.fix_router.bus") as mock_bus:
                     mock_bus.publish = AsyncMock()
@@ -284,6 +349,12 @@ class TestFIXRouter:
                     mock_bus.publish_local = AsyncMock()
                     await router._route({"symbol": "XAUUSD", "direction": "BUY", "units": 1000})
                 mock_send.assert_called_once()
+        # The order went to REST with its own symbol, side and size, and the
+        # REST fill is the one published and counted.
+        assert mock_send.await_args.args == ("XAUUSD", "BUY", 1000.0)
+        assert mock_bus.publish_order.await_args.args == (fill_response,)
+        m = router.metrics()
+        assert (m["order_count"], m["fill_count"], m["reject_count"]) == (1, 1, 0)
 
     def test_counters_initial_zero(self):
         from execution.fix_router import FIXRouter
