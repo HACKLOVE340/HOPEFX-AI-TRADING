@@ -1655,10 +1655,10 @@ function CapabilitiesPanel() {
         ) : (
           <div style={{ padding: 'var(--space-16)' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
-              <KpiTile label="Routes" value={app.routes ?? app.total_routes ?? '—'} icon={<Server size={20} />} accent="var(--link)" />
+              <KpiTile label="Routes" value={app.routes ?? app.total_routes ?? (typeof app.reads === 'number' && typeof app.writes === 'number' ? app.reads + app.writes : app.visible) ?? '—'} icon={<Server size={20} />} accent="var(--link)" />
               <KpiTile label="Visible" value={app.visible ?? '—'} icon={<CheckCircle2 size={20} />} accent="var(--gain)" />
               <KpiTile label="Invokable" value={app.invokable ?? app.invokable_count ?? '—'} icon={<Zap size={20} />} accent="var(--ai-model)" />
-              <KpiTile label="Tools" value={app.tools ?? app.tool_count ?? '—'} icon={<Layers3 size={20} />} accent="var(--accent)" />
+              <KpiTile label="Tools" value={app.tools ?? app.tools_registered ?? app.tool_count ?? '—'} icon={<Layers3 size={20} />} accent="var(--accent)" />
             </div>
             <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
               Discovery is not capability. Visible and invokable are reported separately — knowing a route
