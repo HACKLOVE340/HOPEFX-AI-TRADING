@@ -77,7 +77,10 @@ def _relevance(question: str, content: str, *, tier: str) -> float:
     return min(1.0, floor + (1.0 - floor) * overlap)
 
 
-def _age_seconds(raw_at: Any, *, now: datetime) -> float:
+_UNKNOWN_AGE_SECONDS = 365.0 * 86400.0
+
+
+def _age_seconds(raw_at: Any, *, now: datetime) -> float | None:
     if isinstance(raw_at, datetime):
         dt = raw_at if raw_at.tzinfo is not None else raw_at.replace(tzinfo=UTC)
         return max(0.0, (now - dt).total_seconds())
@@ -91,14 +94,15 @@ def _age_seconds(raw_at: Any, *, now: datetime) -> float:
                 dt = dt.replace(tzinfo=UTC)
             return max(0.0, (now - dt).total_seconds())
         except ValueError:
-            return 0.0
-    return 0.0
+            return None
+    return None
 
 
 def load_user_memory_items(
     operator: str | None,
     question: str,
     *,
+    workspace_id: str | None = None,
     now: datetime | None = None,
     max_items: int = 8,
 ) -> tuple[ContextItem, ...]:
@@ -113,7 +117,10 @@ def load_user_memory_items(
     try:
         from ai.memory import tiers
 
-        recalled = tiers.recall_all(operator=subject)
+        if workspace_id is not None:
+            recalled = tiers.recall_all(operator=subject, workspace_id=workspace_id)
+        else:
+            recalled = tiers.recall_all(operator=subject)
     except Exception as exc:
         logger.warning("chat memory recall skipped (%s)", type(exc).__name__)
         return ()
@@ -152,7 +159,7 @@ def load_user_memory_items(
                     trusted=False,
                     relevance=rel,
                     confidence=confidence,
-                    age_seconds=age,
+                    age_seconds=age if age is not None else _UNKNOWN_AGE_SECONDS,
                 )
             )
 
@@ -169,13 +176,14 @@ def assemble_user_memory_block(
     operator: str | None,
     question: str,
     *,
+    workspace_id: str | None = None,
     budget_tokens: int = DEFAULT_MEMORY_BUDGET_TOKENS,
     memory_half_life_s: float = MEMORY_HALF_LIFE_S,
     now: datetime | None = None,
     max_items: int = 8,
 ) -> tuple[str, dict[str, int]]:
     """Assemble and fence an operator's recalled memories within ``budget_tokens``."""
-    items = load_user_memory_items(operator, question, now=now, max_items=max_items)
+    items = load_user_memory_items(operator, question, workspace_id=workspace_id, now=now, max_items=max_items)
     if not items:
         return "", {"considered": 0, "included": 0, "dropped": 0, "tokens_used": 0}
 

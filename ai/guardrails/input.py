@@ -60,7 +60,7 @@ def screen_input(text: str) -> ScreenedInput:
             clf = active_classifier()
             if clf is not None:
                 verdict = clf.classify(text)
-                if verdict.unsafe(strict=clf.strict) is True:
+                if verdict.unsafe(strict=clf.strict) is not False:
                     cats = ", ".join(verdict.categories) or "Unsafe"
                     raise GuardrailViolation(f"input rejected by safety classifier ({cats})")
         except GuardrailViolation:

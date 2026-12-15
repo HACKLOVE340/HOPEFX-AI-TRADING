@@ -420,17 +420,21 @@ async def run_enhanced_chat(
     cfg = config or inference_config()
     params = inspect.signature(agent.chat).parameters
     supports_persist = "persist" in params
+    supports_temperature = "temperature" in params
 
-    async def _call(sent: str) -> tuple[str, Any]:
+    async def _call(sent: str, *, use_temperature: bool = False) -> tuple[str, Any, Any]:
         kwargs: dict[str, Any] = {"extra_context": extra_context}
         if supports_persist:
             kwargs["persist"] = False
+        if use_temperature and supports_temperature:
+            kwargs["temperature"] = cfg.temperature
         reply = await agent.chat(sent, **kwargs)
         err = getattr(agent, "last_error", None)
-        return str(reply), err
+        resp = getattr(agent, "last_response", None)
+        return str(reply), err, resp
 
     if cfg.mode == "off":
-        raw, err = await _call(message)
+        raw, err, _resp = await _call(message)
         if err:
             return EnhancedResult(text=raw, mode="off", samples_drawn=1, selected_by="error")
         if supports_persist and hasattr(agent, "remember_exchange"):
@@ -440,8 +444,11 @@ async def run_enhanced_chat(
     n_to_draw = 1 if cfg.mode == "scaffold" else cfg.samples
     sent_prompt = scaffold_prompt(message)
     drawn: list[str] = []
+    responses: list[Any] = []
+    vote_counts: dict[str, int] = {}
+    majority = (n_to_draw // 2) + 1
     for _ in range(n_to_draw):
-        raw, err = await _call(sent_prompt)
+        raw, err, resp = await _call(sent_prompt, use_temperature=(cfg.mode != "scaffold"))
         if err:
             return EnhancedResult(
                 text=raw,
@@ -451,11 +458,31 @@ async def run_enhanced_chat(
                 domain=hcb_domain_of(message),
             )
         drawn.append(raw)
+        responses.append(resp)
+        if cfg.mode == "self_consistency":
+            key = " ".join(raw.strip().lower().split())
+            vote_counts[key] = vote_counts.get(key, 0) + 1
+            if vote_counts[key] >= majority:
+                break
 
     def _replay(_prompt: str, index: int = 0) -> str:
-        return drawn[index]
+        return drawn[min(index, len(drawn) - 1)]
 
-    result = run_enhanced_answer(message, _replay, config=cfg, passages=passages)
+    effective_cfg = (
+        EnhancedInferenceConfig(
+            mode=cfg.mode,
+            samples=len(drawn),
+            temperature=cfg.temperature,
+            early_stop=cfg.early_stop,
+        )
+        if len(drawn) < n_to_draw
+        else cfg
+    )
+    result = run_enhanced_answer(message, _replay, config=effective_cfg, passages=passages)
+    for idx, sample_text in enumerate(drawn):
+        if sample_text == result.text and responses[idx] is not None:
+            agent.last_response = responses[idx]
+            break
     if supports_persist and hasattr(agent, "remember_exchange"):
         agent.remember_exchange(message, result.text)
     return result

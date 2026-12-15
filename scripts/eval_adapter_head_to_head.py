@@ -209,6 +209,15 @@ def main(argv: list[str] | None = None) -> int:
     base = AutoModelForCausalLM.from_pretrained(str(model_dir), **kwargs)  # pragma: no cover
     if not plan.quant_4bit:  # pragma: no cover
         base.to("cuda")
+    adapter_cfg_path = Path(args.adapter) / "adapter_config.json"  # pragma: no cover
+    if adapter_cfg_path.is_file():  # pragma: no cover
+        adapter_cfg = json.loads(adapter_cfg_path.read_text(encoding="utf-8"))
+        declared_base = str(adapter_cfg.get("base_model_name_or_path") or "").strip()
+        allowed_bases = {str(plan.model_id).strip(), str(model_dir).strip(), str(model_dir.resolve())}
+        if declared_base and declared_base not in allowed_bases:
+            raise SystemExit(
+                f"Adapter base_model_name_or_path {declared_base!r} does not match pinned base {plan.model_id!r}"
+            )
     model = PeftModel.from_pretrained(base, str(args.adapter))  # pragma: no cover
     model.eval()  # pragma: no cover
 

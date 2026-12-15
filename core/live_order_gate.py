@@ -155,6 +155,40 @@ async def _positions_async(broker: Any) -> Any:
     return result
 
 
+_RESERVATION_TTL_S = 30.0
+_in_flight_reservations: dict[tuple[str, str], list[tuple[str, Decimal, float]]] = {}
+
+
+def _prune_and_sum_reservations_locked(source: str, symbol: str, now: float) -> Decimal:
+    key = (str(source), str(symbol).upper())
+    entries = _in_flight_reservations.get(key)
+    if not entries:
+        return Decimal(0)
+    active = [(tok, qty, ts) for tok, qty, ts in entries if now - ts <= _RESERVATION_TTL_S]
+    if active:
+        _in_flight_reservations[key] = active
+    else:
+        _in_flight_reservations.pop(key, None)
+    return sum((qty for _tok, qty, _ts in active), Decimal(0))
+
+
+def release_exposure_reservation(token: str) -> None:
+    """Release an in-flight exposure reservation once the venue reflects the order."""
+    with _lock:
+        for key in list(_in_flight_reservations):
+            remaining = [e for e in _in_flight_reservations[key] if e[0] != token]
+            if remaining:
+                _in_flight_reservations[key] = remaining
+            else:
+                _in_flight_reservations.pop(key, None)
+
+
+def clear_exposure_reservations() -> None:
+    """Clear all in-flight exposure reservations (for reconciliation or tests)."""
+    with _lock:
+        _in_flight_reservations.clear()
+
+
 def _decide(
     *,
     source: str,
@@ -165,19 +199,31 @@ def _decide(
     held: Decimal | None,
     daily_pnl: Any,
 ) -> str | None:
-    try:
-        from ai.authority import engine_limits
-
-        reason = engine_limits.check(
-            strategy=source, symbol=symbol, quantity=quantity, open_quantity=held, daily_pnl=daily_pnl
-        )
-    except Exception as exc:  # a limit check that cannot run is a refusal
-        reason = f"engine_limit:check_failed:{type(exc).__name__}"
-    if reason is None:
-        return None
+    import time as _time
+    import uuid as _uuid
 
     global _refused_count
     with _lock:
+        now = _time.monotonic()
+        pending = _prune_and_sum_reservations_locked(source, str(symbol), now)
+        effective_held = (held + pending) if held is not None else None
+        try:
+            from ai.authority import engine_limits
+
+            reason = engine_limits.check(
+                strategy=source, symbol=symbol, quantity=quantity, open_quantity=effective_held, daily_pnl=daily_pnl
+            )
+        except Exception as exc:  # a limit check that cannot run is a refusal
+            reason = f"engine_limit:check_failed:{type(exc).__name__}"
+        if reason is None:
+            try:
+                qty_dec = abs(Decimal(str(quantity)))
+            except Exception:
+                qty_dec = Decimal(0)
+            if qty_dec > 0:
+                key = (str(source), str(symbol).upper())
+                _in_flight_reservations.setdefault(key, []).append((_uuid.uuid4().hex, qty_dec, now))
+            return None
         _refused_count += 1
     logger.critical(
         "LIVE ENGINE ORDER REFUSED by %s | source=%s symbol=%s side=%s quantity=%s reason=%s",

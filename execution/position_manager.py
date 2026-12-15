@@ -125,6 +125,18 @@ def _records_match(a: Any, b: Any) -> bool:
             return False
         if not (math.isfinite(x) and math.isfinite(y) and math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-12)):
             return False
+    for key in ("stop_loss", "take_profit", "last_price"):
+        va, vb = a.get(key), b.get(key)
+        if va is None and vb is None:
+            continue
+        if va is None or vb is None:
+            return False
+        try:
+            x, y = float(va), float(vb)
+        except (TypeError, ValueError):
+            return False
+        if not (math.isfinite(x) and math.isfinite(y) and math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-12)):
+            return False
     return True
 
 
