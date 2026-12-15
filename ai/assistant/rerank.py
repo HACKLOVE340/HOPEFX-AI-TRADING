@@ -47,9 +47,12 @@ logger = logging.getLogger(__name__)
 MIN_EVENTS = 40
 HOLDOUT_FRACTION = 0.3
 MIN_CANDIDATES = 2
+REFRESH_EVERY = 10
 _lock = threading.Lock()
 _active: Reranker | None = None
 _active_loaded = False
+_last_labelled_count = 0
+_last_report: TrainReport | None = None
 
 
 def log_path() -> Path:
@@ -92,6 +95,38 @@ def record_shown(event_id: str | None, message: str, *, path: Path | None = None
         return False
 
 
+def _enabled() -> bool:
+    return os.getenv("ASSISTANT_RERANK_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def maybe_refresh(path: Path | None = None) -> TrainReport | None:
+    """Re-train the reranker when enough new labelled events have arrived."""
+    global _active, _active_loaded, _last_labelled_count, _last_report
+    if not _enabled():
+        return None
+    try:
+        events = load_events(path)
+        n = len(events)
+        if n < MIN_EVENTS:
+            return None
+        with _lock:
+            needs_refresh = (
+                _last_report is None or _last_labelled_count < MIN_EVENTS or (n - _last_labelled_count) >= REFRESH_EVERY
+            )
+        if not needs_refresh:
+            return _last_report
+        report = train(events)
+        with _lock:
+            _last_report = report
+            _last_labelled_count = n
+            _active_loaded = True
+            _active = report.reranker
+        return report
+    except Exception as exc:
+        logger.warning("rerank: refresh failed (%s); existing state kept", type(exc).__name__)
+        return None
+
+
 def record_label(event_id: str, label: str, *, path: Path | None = None) -> None:
     if label not in {"helpful", "needs_correction"}:
         return
@@ -99,6 +134,8 @@ def record_label(event_id: str, label: str, *, path: Path | None = None) -> None
         _append({"type": "label", "event_id": str(event_id), "label": label}, path)
     except Exception as exc:
         logger.warning("rerank: label not recorded (%s)", type(exc).__name__)
+        return
+    maybe_refresh(path)
 
 
 @dataclass(frozen=True)
@@ -234,13 +271,17 @@ def train(events: list[Event] | None = None) -> TrainReport:
 
 def active_reranker() -> Reranker | None:
     """The reranker in use, trained once per process from the log, or None."""
-    global _active, _active_loaded
-    if os.getenv("ASSISTANT_RERANK_ENABLED", "true").strip().lower() in {"0", "false", "no", "off"}:
+    global _active, _active_loaded, _last_labelled_count, _last_report
+    if not _enabled():
         return None
     if not _active_loaded:
         _active_loaded = True
         try:
-            _active = train().reranker
+            events = load_events()
+            report = train(events)
+            _last_report = report
+            _last_labelled_count = len(events)
+            _active = report.reranker
         except Exception as exc:
             logger.warning("rerank: training failed (%s); unranked order kept", type(exc).__name__)
             _active = None
@@ -248,25 +289,42 @@ def active_reranker() -> Reranker | None:
 
 
 def reset() -> None:
-    global _active, _active_loaded
-    _active, _active_loaded = None, False
+    global _active, _active_loaded, _last_labelled_count, _last_report
+    with _lock:
+        _active, _active_loaded, _last_labelled_count, _last_report = None, False, 0, None
 
 
-def status() -> dict[str, Any]:
+def status(path: Path | None = None) -> dict[str, Any]:
+    enabled = _enabled()
     try:
-        report = train()
+        report = train(load_events(path))
     except Exception as exc:
-        return {"usable": False, "reason": f"unavailable ({type(exc).__name__})"}
-    return report.as_dict()
+        return {
+            "enabled": enabled,
+            "active": _active is not None,
+            "labelled_events": 0,
+            "min_events": MIN_EVENTS,
+            "usable": False,
+            "reason": f"unavailable ({type(exc).__name__})",
+        }
+    return {
+        **report.as_dict(),
+        "enabled": enabled,
+        "active": _active is not None,
+        "labelled_events": report.n_events,
+        "min_events": MIN_EVENTS,
+    }
 
 
 __all__ = [
     "MIN_EVENTS",
+    "REFRESH_EVERY",
     "Event",
     "Reranker",
     "TrainReport",
     "active_reranker",
     "load_events",
+    "maybe_refresh",
     "pairs",
     "record_label",
     "record_shown",

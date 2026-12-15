@@ -16,10 +16,14 @@ the approval gates in `ai/policy/roles.py`.
 
 from __future__ import annotations
 
+import logging
+import os
 import re
 from dataclasses import dataclass
 
 from ai.guardrails.output import GuardrailViolation
+
+logger = logging.getLogger(__name__)
 
 #: Phrases whose presence in operator-supplied text is refused outright. Kept
 #: short and specific: a broad list refuses legitimate questions about the
@@ -44,11 +48,25 @@ class ScreenedInput:
 
 
 def screen_input(text: str) -> ScreenedInput:
-    """Refuse text carrying a known injection pattern."""
+    """Refuse text carrying a known injection pattern or flagged by optional safety model."""
     lowered = (text or "").lower()
     hits = tuple(marker for marker in _BLOCKED if marker in lowered)
     if hits:
         raise GuardrailViolation(f"input contains an unsafe instruction pattern: {hits[0]!r}")
+    if os.getenv("CHAT_SAFETY_MODEL_ENFORCE", "false").strip().lower() == "true":
+        try:
+            from ai.guardrails.safety_model import active_classifier
+
+            clf = active_classifier()
+            if clf is not None:
+                verdict = clf.classify(text)
+                if verdict.unsafe(strict=clf.strict) is not False:
+                    cats = ", ".join(verdict.categories) or "Unsafe"
+                    raise GuardrailViolation(f"input rejected by safety classifier ({cats})")
+        except GuardrailViolation:
+            raise
+        except Exception as exc:
+            logger.warning("safety classifier check skipped (%s)", type(exc).__name__)
     return ScreenedInput(text=text)
 
 

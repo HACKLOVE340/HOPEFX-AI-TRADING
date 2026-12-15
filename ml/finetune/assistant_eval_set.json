@@ -141,7 +141,7 @@
    "key": "CHAT_LEG_TIMEOUT_S",
    "source": {
     "path": "ai/assistant/service.py",
-    "line": 95,
+    "line": 100,
     "text": "DEFAULT_CHAT_LEG_TIMEOUT_S = 60.0"
    }
   },

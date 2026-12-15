@@ -449,7 +449,9 @@ def _excerpt_text(s: Section) -> str:
     return f"{_EXCERPT_HEADER}\n[{s.source}] {s.heading}\n{s.body[:_DOC_EXCERPT_CHARS]}".strip()
 
 
-def _brief_items(question: str, *, page_detail: str) -> list[Any]:
+def _brief_items(question: str, *, page_detail: str, memory_items: tuple[Any, ...] | list[Any] = ()) -> list[Any]:
+    from dataclasses import replace
+
     from ai.context import ContextItem
 
     facts = list(gated_facts())
@@ -504,6 +506,9 @@ def _brief_items(question: str, *, page_detail: str) -> list[Any]:
                 f"fact:{i:03d}", "knowledge", fact.text(), source=fact.source[:120], trusted=True, relevance=rel
             )
         )
+    for mem in memory_items:
+        if isinstance(mem, ContextItem):
+            items.append(replace(mem, trusted=False) if mem.trusted else mem)
     for i, ex in enumerate(excerpts):
         items.append(
             ContextItem(
@@ -535,7 +540,9 @@ def _assemble_within(items: list[Any], max_chars: int) -> Any:
     raise ContextBudgetError(f"the trusted rules alone do not fit {max_chars} characters")
 
 
-def platform_context(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) -> Brief:
+def platform_context(
+    question: str = "", *, max_chars: int = MAX_BRIEF_CHARS, memory_items: tuple[Any, ...] | list[Any] = ()
+) -> Brief:
     """The platform reference for one question, assembled by ``ai.context.assemble``.
 
     * The rules are the one trusted INSTRUCTION: first, verbatim, never
@@ -553,11 +560,11 @@ def platform_context(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) ->
     items: list[Any] = []
     detail = "full"
     for detail in ("full", "compact"):
-        items = _brief_items(question, page_detail=detail)
+        items = _brief_items(question, page_detail=detail, memory_items=memory_items)
         ctx = _assemble_within(items, max_chars)
         # Page descriptions go before any fact or the page list itself does,
-        # as they always have: only excerpts may be shed with full detail.
-        if all(d.item_id.startswith("excerpt:") for d in ctx.dropped):
+        # as they always have: only excerpts or memory may be shed with full detail.
+        if all(d.item_id.startswith(("excerpt:", "memory:")) for d in ctx.dropped):
             break
     if not any(r.item_id == "pages" for r in ctx.items):
         detail = "none"

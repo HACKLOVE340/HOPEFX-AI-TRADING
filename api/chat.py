@@ -1299,6 +1299,19 @@ def _fallback_status() -> dict:
     }
 
 
+def _ai_enhancements_status(reranker_status: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Non-sensitive status snapshot of inference, memory, safety classifier, and reranker."""
+    from ai.assistant import enhanced_inference, rerank, user_memory
+    from ai.guardrails import safety_model
+
+    return {
+        "inference": enhanced_inference.status_dict(),
+        "memory_context": user_memory.status_dict(),
+        "safety_model": safety_model.status(),
+        "reranker": reranker_status if reranker_status is not None else rerank.status(),
+    }
+
+
 @router.get("/status", summary="AI chat readiness check")
 async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """
@@ -1321,6 +1334,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
     # Cold, this builds the retrieval index and reads corpus governance:
     # measured 6.9 s on the event loop the first time.
     fallback = await asyncio.to_thread(_fallback_status)
+    enhancements = await asyncio.to_thread(_ai_enhancements_status, fallback.get("reranker"))
     api_key_set = bool(routing["available"])
     model = routing["model"]
 
@@ -1363,6 +1377,10 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         # answering leg of recent turns, and the prompt profile in force.
         "latency": latency.snapshot(),
         "fallback": fallback,
+        "inference": enhancements["inference"],
+        "memory_context": enhancements["memory_context"],
+        "safety_model": enhancements["safety_model"],
+        "reranker": enhancements["reranker"],
         # The chat profile this caller gets, decided from the token's role
         # (ai/assistant/conversations.py::profile_for_role), never by the client.
         "profile": _profile_of(user),
