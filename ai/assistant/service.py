@@ -255,6 +255,16 @@ async def converse(
 
         extra_context = (extra_context + "\n\n" if extra_context else "") + as_context(handoff)
 
+    memory_items_included = 0
+    if caller is not None:
+        from ai.assistant import user_memory
+
+        if user_memory.memory_context_enabled():
+            mem_block, mem_stats = user_memory.assemble_user_memory_block(getattr(caller, "subject", None), message)
+            memory_items_included = mem_stats["included"]
+            if mem_block:
+                extra_context = (extra_context + "\n\n" if extra_context else "") + mem_block
+
     send_message, send_images = message, images
     if images:
         if vision_leg() is not None:
@@ -311,7 +321,9 @@ async def converse(
             notice=notice,
             tools=tuple(tools),
             handoff=handoff,
-            inference_meta=inference_meta,
+            inference_meta={**inference_meta, "memory_items": memory_items_included}
+            if inference_meta is not None
+            else None,
         )
 
     downgraded = getattr(response, "downgraded_from", None)
@@ -358,6 +370,14 @@ async def converse_stream(
         from ai.assistant.handoff import as_context
 
         extra_context = (extra_context + "\n\n" if extra_context else "") + as_context(handoff)
+
+    if caller is not None:
+        from ai.assistant import user_memory
+
+        if user_memory.memory_context_enabled():
+            mem_block, _mem_stats = user_memory.assemble_user_memory_block(getattr(caller, "subject", None), message)
+            if mem_block:
+                extra_context = (extra_context + "\n\n" if extra_context else "") + mem_block
 
     send_message, send_images = message, images
     if images:
