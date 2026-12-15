@@ -252,29 +252,13 @@ class TestCodeAnalyzerClean:
 
 
 # ---------------------------------------------------------------------------
-# 6. CFTC COT — _offline_warned module-level flag
+# 6. CFTC COT — _offline_warned module-level flag and no neutral fallback
 # ---------------------------------------------------------------------------
-
-
-class TestCFTCOfflineWarned:
-    def test_offline_warned_flag_exists(self):
-        """cftc_cot module must have a module-level _offline_warned flag."""
-        import data_layer.feeds.macro.cftc_cot as cot_mod
-
-        assert hasattr(cot_mod, "_offline_warned"), "cftc_cot must have a module-level _offline_warned flag"
-        assert isinstance(cot_mod._offline_warned, bool)
-
-    def test_there_is_no_neutral_series_to_inject(self):
-        """An outage injects nothing (2026-12-13): the zero-valued fallback is gone.
-
-        ``_neutral_series()`` used to give five years of zero positioning that
-        went into MacroStore when CFTC and the cache were both unavailable. The
-        outage behaviour itself is tested in
-        tests/unit/test_unmeasured_inputs_are_refused_not_zeroed.py.
-        """
-        from data_layer.feeds.macro.cftc_cot import CFTCCOTFeed
-
-        assert not hasattr(CFTCCOTFeed(), "_neutral_series")
+# These two tests now live in tests/unit/test_cftc_cot.py
+# (class TestCFTCOfflineWarned). Keeping the cftc_cot import here paired this
+# file — whose TestCodeAnalyzerClean scans the whole repository (~63 s under
+# coverage tracing) — with data_layer/feeds/macro/cftc_cot.py and pushed
+# scripts/pre_commit_coverage.py past its 60 s per-module budget.
 
 
 # ---------------------------------------------------------------------------
