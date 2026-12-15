@@ -470,3 +470,6 @@ frontend/public/presence/
 # locks that are actually installed. `uv run` recreates it, so keep it out of the index.
 # Guard: tests/unit/test_uv_lock_has_no_reader.py.
 /uv.lock
+
+# Broker price history store (data_layer/history)
+data/bar_history/

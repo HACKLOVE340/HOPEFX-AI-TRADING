@@ -86,6 +86,7 @@ Neither the durable runner nor `ai/skills_learning/` has a production caller;
 | `hopefx_engine.py` | Standalone trading engine entry point (NuclearStreamer → Brain → Risk → Broker) |
 | `data_layer/feeds/brokers/` | Broker feed pipeline for the data plant: read-only adapters per broker, one quote schema, quality checks, per-feed candles, cross-checks, SQLite store and replay. Off unless `BROKER_FEED_ENABLED=true`; see `docs/ai/data-plant/BROKER_FEED.md` |
 | `data_layer/orchestrator.py` | `MarketDataOrchestrator` — all price data, microstructure, and ML features flow through here |
+| `data_layer/history/` | Broker price history in our own append-only SQLite store: per-broker bars M1..MN1 with source tag, resumable backfill to each broker's first bar, gap repair, cross-broker consolidation. Off by default (`BAR_BACKFILL_ENABLED`); `docs/ai/data-plant/BROKER_HISTORY.md` |
 | `strategies/strategy_brain.py` | 5-phase signal pipeline: MTF fusion → ML → regime → routing → confidence |
 | `core/decision/HOPEFXDecisionEngine.py` | Central 5-phase decision pipeline: Signal → ML Enrichment → Risk Gate → Execution → Post-Trade |
 | `core/startup_factories.py` | Component factory functions wired into FastAPI startup sequence |
