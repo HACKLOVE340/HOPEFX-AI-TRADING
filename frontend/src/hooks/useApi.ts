@@ -3027,3 +3027,8 @@ export const nucleusApi = {
   orchestrationStats: () =>
     api.get('/nucleus/orchestration/stats'),
 };
+
+/** Single-use 30-second WebSocket authentication tickets (Directive 76 / §A31 item 10). */
+export const wsApi = {
+  ticket: () => api.post<{ ticket: string; expires_in_s: number }>('/ws/ticket'),
+};
