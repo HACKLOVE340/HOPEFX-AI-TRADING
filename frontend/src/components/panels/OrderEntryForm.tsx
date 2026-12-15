@@ -14,6 +14,7 @@ import { useTradingMode } from '../../hooks/useTradingMode';
 import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
 import { findApprovedRequestId } from '../../lib/liveApprovals';
 import { usePersistedDraft } from '../../lib/continuity';
+import { orderKeyFor, settleOrderKey, submitOutcomeUnknown } from '../../lib/orderIdempotency';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectIsBlackout, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
@@ -432,7 +433,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
     const ok = await confirm({
       title:        'Place this order?',
       description:  lines.join('\n'),
-      confirmLabel: side === 'buy' ? 'Buy' : 'Sell',
+      // §D3: the button names the action and its size, e.g. "Sell 0.5 XAUUSD".
+      confirmLabel: `${side === 'buy' ? 'Buy' : 'Sell'} ${qtyNum} ${symbol}`,
       variant:      'danger',
       // Page audit 2026-11-24: on a stale feed the warning was skimmable and
       // Confirm was one click. It now needs an explicit tick; the server's own
@@ -450,7 +452,12 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
 
     // Sent: from here on this ticket is an order whose outcome may be unknown,
     // never a draft to offer again.
-    sentRef.current = JSON.stringify({ symbol: internalSymbol, side, orderType, qty, limitPx, sl, tp });
+    const ticket = JSON.stringify({ symbol: internalSymbol, side, orderType, qty, limitPx, sl, tp });
+    sentRef.current = ticket;
+    // One Idempotency-Key per ticket: a retry of a ticket whose outcome is
+    // unknown sends the same key, so the server refuses it instead of placing
+    // a second order (lib/orderIdempotency.ts).
+    const idempotencyKey = orderKeyFor(ticket);
     clearDraft();
     setShowRestored(false);
     setSubmitting(true);
@@ -461,7 +468,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
         const approvalId = await findApprovedRequestId({ symbol, side, quantity: qtyNum });
         if (approvalId) payload.approval_request_id = approvalId;
       }
-      const res = await tradingApi.placeOrder(payload);
+      const res = await tradingApi.placeOrder(payload, idempotencyKey);
+      settleOrderKey(ticket, false);
 
       const outcome = describeOrderAcknowledgement(res.data, payload);
       setResult({ ok: outcome.severity === 'success', msg: outcome.message });
@@ -476,6 +484,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
       qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
       onOrderPlaced?.();
     } catch (e: unknown) {
+      settleOrderKey(ticket, submitOutcomeUnknown(e));
       const httpStatus = (e as { response?: { status?: number } })?.response?.status;
       let detail: string;
       if (httpStatus === 503) {

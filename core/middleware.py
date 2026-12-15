@@ -283,6 +283,9 @@ def setup_cors(app: FastAPI) -> None:
             "Content-Type",
             "X-Request-ID",
             "X-Webhook-Signature",
+            # The order routes' duplicate guard (api/trading.py). The ticket sends
+            # it on every order; a cross-origin frontend needs it allowed here.
+            "Idempotency-Key",
             # Required for CSRF double-submit cookie pattern — must be listed here
             # or the browser will block the preflight for all state-changing requests.
             "X-CSRF-Token",

@@ -21,6 +21,7 @@ import { isSuperAdmin } from '../../lib/subscription';
 import { useVoice } from '../../hooks/useVoice';
 import { parseVoiceCommand, describeIntent, type VoiceIntent } from '../../lib/voiceCommands';
 import { tradingApi } from '../../hooks/useApi';
+import { orderKeyFor, settleOrderKey, submitOutcomeUnknown } from '../../lib/orderIdempotency';
 import { describeOrderAcknowledgement, describeSubmitFailure } from '../../lib/utils';
 import { useToast } from '../Toast';
 import { AlertTriangle, Mic, Square } from 'lucide-react';
@@ -76,14 +77,19 @@ const VoiceTradingPanel: React.FC = () => {
   const confirm = useCallback(async () => {
     if (!pending) return;
     setBusy(true);
+    let ticket: string | null = null;
     try {
       if (pending.kind === 'trade') {
-        const response = await tradingApi.placeOrder({
+        const order = {
           symbol: pending.symbol,
           side: pending.side,
           quantity: pending.quantity,
           order_type: 'market',
-        });
+        };
+        // Same ticket, same Idempotency-Key until its outcome is known (lib/orderIdempotency.ts).
+        ticket = JSON.stringify(order);
+        const response = await tradingApi.placeOrder(order, orderKeyFor(ticket));
+        settleOrderKey(ticket, false);
         const outcome = describeOrderAcknowledgement(response.data, pending);
         toast[outcome.severity](outcome.message, outcome.status === 'uncertain' ? { duration: 0 } : undefined);
         voice.speak(outcome.message);
@@ -94,6 +100,7 @@ const VoiceTradingPanel: React.FC = () => {
         voice.speak(msg);
       }
     } catch (e: unknown) {
+      if (ticket) settleOrderKey(ticket, submitOutcomeUnknown(e));
       const status = (e as { response?: { status?: number } })?.response?.status;
       // F2-01: the old fallback said "Command failed. Nothing was executed." —
       // out loud, and on a timeout it is a flat assertion of something we do

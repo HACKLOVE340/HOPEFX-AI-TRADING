@@ -180,7 +180,7 @@ describe('OrderEntryForm — a second submit does not place a second order (F2-0
     // No escape hatch: if the dialog never opened, this test proves nothing and
     // must say so rather than pass quietly.
     const dialog = await screen.findByRole('dialog');
-    const confirmBtn = within(dialog).getByRole('button', { name: /^(buy|sell)$/i });
+    const confirmBtn = within(dialog).getByRole('button', { name: /^(buy|sell) [\d.]+ \S+$/i });
     await userEvent.click(confirmBtn);
 
     await waitFor(() => expect(placeOrder).toHaveBeenCalled());

@@ -5390,6 +5390,13 @@ state = "active"
 note = "The page contract, navigation (ADR 0073), shell, interaction patterns, state continuity, migration batches. Marks each requirement ENFORCED / IMPLEMENTED / SPECIFIED."
 
 [[document]]
+path = "docs/frontend/OUTSTANDING_INVENTORY.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Snapshot inventory of unfinished front-end work, measured against the code on 2026-12-14; scripts/frontend_capability_map.py is current for capability counts."
+
+[[document]]
 path = "docs/audit/FRONTEND_HANDOVER.md"
 tier = "T3"
 owner = "hacklove340"

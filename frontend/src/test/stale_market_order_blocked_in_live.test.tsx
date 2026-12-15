@@ -47,7 +47,7 @@ describe('a market order on a stale feed', () => {
     mode({ trading_mode: 'live' });
     const place = vi.spyOn(tradingApi, 'placeOrder');
     await openConfirm();
-    expect(screen.getByRole('button', { name: /^buy$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^buy [\d.]+ \S+$/i })).toBeDisabled();
     expect(screen.getByText(/live trading.*not live|cannot be placed/i)).toBeTruthy();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(place).not.toHaveBeenCalled();
@@ -56,7 +56,7 @@ describe('a market order on a stale feed', () => {
   it('mode unknown: treated as live and blocked', async () => {
     mode({}, false);
     await openConfirm();
-    expect(screen.getByRole('button', { name: /^buy$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^buy [\d.]+ \S+$/i })).toBeDisabled();
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 

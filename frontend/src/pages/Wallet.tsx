@@ -13,6 +13,7 @@
  *           POST /api/payments/withdraw
  */
 
+import { describeWalletBalance, formatUsd, type BalancePayload } from '../lib/walletBalance';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../hooks/useApi';
@@ -162,9 +163,9 @@ const AmountForm: React.FC<{
 const Wallet: React.FC = () => {
   const confirm = useConfirm();
   const [tab, setTab]                   = useState<WalletTab>('overview');
-  const [balance, setBalance]           = useState(0);
-  const [frozen, setFrozen]             = useState(0);
-  const [pendingBal, setPendingBal]     = useState(0);
+  // What GET /billing/balance said, read through lib/walletBalance.ts: an
+  // unmeasured balance is null (never drawn as $0.00) and the source is named.
+  const [balancePayload, setBalancePayload] = useState<BalancePayload | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(true);
   // When the balance was read. It is fetched once on mount and never refreshed,
   // so without this the figure below reads as current no matter how long the
@@ -183,6 +184,7 @@ const Wallet: React.FC = () => {
   const [pmErr, setPmErr]               = useState('');
   const [actionMode, setActionMode]     = useState<'deposit' | 'withdraw' | null>(null);
   const [actionMsg, setActionMsg]       = useState('');
+  const balanceView = describeWalletBalance(balancePayload);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -193,9 +195,9 @@ const Wallet: React.FC = () => {
   useEffect(() => {
     const ctrl = new AbortController();
 
-    api.get<{ balance: number; frozen: number; pending: number }>(
+    api.get<BalancePayload>(
       '/billing/balance', { signal: ctrl.signal })
-      .then(r => { setBalance(r.data?.balance ?? 0); setFrozen(r.data?.frozen ?? 0); setPendingBal(r.data?.pending ?? 0); setBalanceAt(Date.now()); })
+      .then(r => { setBalancePayload(r.data ?? null); setBalanceAt(Date.now()); })
       .catch(e => { if ((e as {name?:string}).name !== 'CanceledError') setBalanceErr(extractApiError(e, 'Failed to load balance.')); })
       .finally(() => { if (mountedRef.current) setBalanceLoading(false); });
 
@@ -334,13 +336,14 @@ const Wallet: React.FC = () => {
       <div className="bg-terminal-surface border border-terminal-border rounded-xl p-4 sm:p-6 mb-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            {/* Audit #14: this figure is the BROKER account balance and "frozen"
-                is margin_used — GET /billing/balance reads both straight off the
-                broker (api/billing.py::get_balance). Calling it "Available
-                Balance" beside Deposit/Withdraw buttons presented paper-trading
-                equity as spendable cash. */}
+            {/* Audit #14: never call this "Available Balance" beside
+                Deposit/Withdraw. GET /billing/balance (api/billing.py::get_balance)
+                answers from the wallet ledger once it is reconciled, else from the
+                broker; the source is named under the figure, a ledger that
+                disagrees is shown beside it, and an unmeasured balance reads
+                "Unavailable", never $0.00 (lib/walletBalance.ts). */}
             <div className="text-[var(--text-muted)] text-xs font-semibold uppercase tracking-wider mb-1">
-              Trading Account Balance
+              Balance
             </div>
             {balanceLoading ? (
               <div className="flex items-center gap-3">
@@ -349,17 +352,27 @@ const Wallet: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="text-3xl sm:text-4xl font-black text-amber-400 tabular-nums tracking-tight">
-                  ${balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                <div data-testid="wallet-balance" className="text-3xl sm:text-4xl font-black text-amber-400 tabular-nums tracking-tight">
+                  {balanceView.amount === null ? 'Unavailable' : formatUsd(balanceView.amount)}
                 </div>
-                <div className="text-[var(--text-muted)] text-xs mt-1.5 flex gap-3 flex-wrap">
-                  <span>Margin used: <span className="text-[var(--text-dim)]">${frozen.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></span>
-                  <span>Pending: <span className="text-[var(--text-dim)]">${pendingBal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></span>
-                </div>
+                {balanceView.ledgerAmount !== null && (
+                  <div data-testid="wallet-ledger-balance" className="text-sm text-[var(--warn)] tabular-nums mt-1">
+                    Wallet ledger: {formatUsd(balanceView.ledgerAmount)}
+                  </div>
+                )}
+                {(balanceView.frozen !== null || balanceView.pending !== null) && (
+                  <div className="text-[var(--text-muted)] text-xs mt-1.5 flex gap-3 flex-wrap">
+                    {balanceView.frozen !== null && <span>Margin used: <span className="text-[var(--text-dim)]">{formatUsd(balanceView.frozen)}</span></span>}
+                    {balanceView.pending !== null && <span>Pending: <span className="text-[var(--text-dim)]">{formatUsd(balanceView.pending)}</span></span>}
+                  </div>
+                )}
                 <div className="text-[var(--text-muted)] text-2xs mt-1 flex items-center gap-2 flex-wrap">
-                  <span>Reported by your connected broker — not a cash wallet balance.</span>
+                  <span data-testid="wallet-balance-source">Source: {balanceView.sourceLabel}</span>
                   <DataAge at={balanceAt} label="read" staleAfterMs={120_000} />
                 </div>
+                {balanceView.notes.map((n) => (
+                  <div key={n} className="text-[var(--text-muted)] text-2xs mt-1">{n}</div>
+                ))}
               </>
             )}
           </div>

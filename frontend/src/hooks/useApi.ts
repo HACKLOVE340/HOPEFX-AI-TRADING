@@ -542,13 +542,18 @@ export const tradingApi = {
   // OHLCV may fetch from yfinance — allow up to 30s before giving up
   ohlcv:          (symbol: string, timeframe = '1h', limit = 200) =>
     api.get(`/trading/ohlcv/${encodeURIComponent(symbol)}`, { params: { timeframe, limit }, timeout: 30_000 }),
-  placeOrder:     (order: object) => api.post('/trading/orders', order),
+  /** `idempotencyKey`: one per ticket, reused on a retry whose outcome is unknown (lib/orderIdempotency.ts). */
+  placeOrder:     (order: object, idempotencyKey?: string) =>
+    api.post('/trading/orders', order, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
   /** Live-order approval queue: ask a second person to approve one exact live order. */
   requestLiveApproval: (body: { symbol: string; side: 'buy' | 'sell'; quantity: number; reason: string }) =>
     api.post('/trading/live-approvals', body),
   liveApprovalsMine:   () => api.get<LiveApprovalList>('/trading/live-approvals/mine'),
   cancelLiveApproval:  (id: string) => api.post(`/trading/live-approvals/${encodeURIComponent(id)}/cancel`),
   closePosition:  (id: string)    => api.delete(`/trading/positions/${id}`),
+  /** A new opposite-side order beside the position; one Idempotency-Key per intended hedge. 409 on a netting venue. */
+  hedgePosition:  (id: string, idempotencyKey: string) =>
+    api.post(`/trading/positions/${encodeURIComponent(id)}/hedge`, undefined, { headers: { 'Idempotency-Key': idempotencyKey } }),
   partialClosePosition: (id: string, quantity: number) =>
     api.post(`/trading/positions/${id}/partial-close`, { quantity }),
   modifyPosition: (id: string, payload: { stop_loss?: number; take_profit?: number; trailing_stop?: number }) =>

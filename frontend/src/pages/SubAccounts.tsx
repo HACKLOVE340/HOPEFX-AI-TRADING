@@ -58,6 +58,16 @@ const ROLE_VARIANT: Record<string, BadgeVariant> = {
   viewer:  'neutral',
 };
 
+/** Sum of the measured values; null when any is missing, so a gap is never drawn as part of a total. */
+function sumMeasured(values: Array<number | null | undefined>): number | null {
+  let t = 0;
+  for (const v of values) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+    t += v;
+  }
+  return t;
+}
+
 function fmt(n: number | null | undefined, prefix = '$'): string {
   if (n == null || !Number.isFinite(n)) return '—';
   return `${prefix}${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -89,6 +99,7 @@ function buildAccCols(
       sortKey: 'balance',
       sortable: true,
       render: (r) => <span style={{ fontFamily: 'monospace' }}>{fmt(r.balance)}</span>,
+      total: (rows) => <span style={{ fontFamily: 'monospace' }}>{fmt(sumMeasured(rows.map((r) => r.balance)))}</span>,
     },
     {
       key: 'equity',
@@ -97,6 +108,7 @@ function buildAccCols(
       sortKey: 'equity',
       sortable: true,
       render: (r) => <span style={{ fontFamily: 'monospace' }}>{fmt(r.equity)}</span>,
+      total: (rows) => <span style={{ fontFamily: 'monospace' }}>{fmt(sumMeasured(rows.map((r) => r.equity)))}</span>,
     },
     {
       key: 'daily_pnl',
@@ -404,6 +416,7 @@ const SubAccounts: React.FC = () => {
             rowKey={(r) => r.account_id}
             loading={loading}
             pageSize={10}
+            exportFilename="sub-accounts"
           />
         )}
       </section>
