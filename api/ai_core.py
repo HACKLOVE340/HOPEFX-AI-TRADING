@@ -1460,14 +1460,20 @@ async def governed_agents(user: TokenPayload = Depends(_viewer)) -> dict[str, An
     default — and this returns it as an empty list rather than as an error.
     """
     from ai.agent.registry import get_agent_registry
+    from ai.agent.specs.roster import PRESENCE_ORCHESTRATOR_ID, roster_by_id
 
     registry = get_agent_registry()
+    roster = roster_by_id()
     agents: list[dict[str, Any]] = []
+    depts: set[str] = set()
     for spec in registry.list():
         try:
             status = registry.status(spec.agent_id).value
         except Exception:
             status = "unknown"
+        entry = roster.get(spec.agent_id)
+        if entry is not None:
+            depts.add(entry.department)
         agents.append(
             {
                 "agent_id": spec.agent_id,
@@ -1483,23 +1489,33 @@ async def governed_agents(user: TokenPayload = Depends(_viewer)) -> dict[str, An
                 "timeout_seconds": spec.timeout_seconds,
                 "memory_policy": str(getattr(spec.memory_policy, "value", spec.memory_policy)),
                 "stop_condition": spec.stop_condition,
+                "department": entry.department if entry is not None else None,
+                "role": entry.role if entry is not None else None,
+                "wave": entry.wave if entry is not None else None,
+                "category": entry.category if entry is not None else None,
+                "is_orchestrator": entry.is_orchestrator if entry is not None else False,
             }
         )
-    audit = [
-        {
-            "at": getattr(entry, "at", None),
-            "actor": getattr(entry, "actor", None),
-            "agent_id": getattr(entry, "agent_id", None),
-            "action": getattr(entry, "action", None),
-            "from": getattr(entry, "frm", None),
-            "to": getattr(entry, "to", None),
-        }
-        for entry in tuple(registry.audit())[-50:]
-    ]
+    audit = []
+    for entry in tuple(registry.audit())[-50:]:
+        frm = getattr(entry, "from_status", getattr(entry, "frm", None))
+        to = getattr(entry, "to_status", getattr(entry, "to", None))
+        audit.append(
+            {
+                "at": getattr(entry, "at", None),
+                "actor": getattr(entry, "actor", None),
+                "agent_id": getattr(entry, "agent_id", None),
+                "action": getattr(entry, "action", None),
+                "from": getattr(frm, "value", frm),
+                "to": getattr(to, "value", to),
+            }
+        )
     return {
         "agents": agents,
         "count": len(agents),
         "approved": sum(1 for a in agents if a["status"] == "approved"),
+        "departments_covered": sorted(depts),
+        "presence_orchestrator_id": PRESENCE_ORCHESTRATOR_ID,
         "audit": audit,
     }
 
