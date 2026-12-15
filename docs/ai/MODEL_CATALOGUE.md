@@ -42,7 +42,7 @@ limit on what may be configured.
 | `claude-opus-5` | anthropic | vision | fallback 1 | 2026-09-05 | Vision-capable fallback; more expensive, so it is not the primary for a high-volume role. |
 | `text-embedding-3-large` | openai | embedding | primary | 2026-09-05 | Changing this **invalidates every stored vector**: embeddings from two models are not comparable. Re-index before switching, never after. |
 | `gemini-embedding` | google | embedding | fallback 1 | 2026-09-05 | Same warning applies; a fallback that silently writes vectors from a second model into one index produces a corrupt index, so the embedding role should be pinned in production rather than allowed to fall through. |
-| `llama3` | ollama | reasoning (local, opt-in) | not in the default chain | 2026-09-05 | Local inference is **optional, off by default, and never a primary leg**. Capability drops sharply against every row above; it exists for a deployment that must not egress prompts, and the UI has to say so. `OLLAMA_MODEL` overrides the identifier; `OLLAMA_BASE_URL` is what makes the provider reachable at all. |
+| `llama3` | ollama | reasoning (local, opt-in) | not in the default chain | 2026-09-05 | Local inference is **optional and off by default**; it leads the chain only when no hosted leg is credentialed or `llm_local_first` is set (`ai/gateway/chain.py`). The owner's fine-tuned `hopefx-assistant` can stand ahead of it: `docs/ai/ASSISTANT_LOCAL_MODEL.md`. Capability drops sharply against every row above; it exists for a deployment that must not egress prompts, and the UI has to say so. `OLLAMA_MODEL` overrides the identifier; `OLLAMA_BASE_URL` is what makes the provider reachable at all. |
 
 ## Not routed to
 

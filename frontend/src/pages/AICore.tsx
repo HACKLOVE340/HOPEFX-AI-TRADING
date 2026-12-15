@@ -565,7 +565,7 @@ export const AICore: React.FC = () => {
                   <div>
                     <strong style={{ color: COLOR.text }}>Local inference: </strong>
                     {s.local_inference_enabled
-                      ? 'enabled — optional, and never a primary leg; capability drops sharply against a hosted model'
+                      ? 'enabled — answers first when no vendor key is set; capability drops sharply against a hosted model, and whichever model answers, an action that changes something still waits for your approval'
                       : 'not configured (optional, off by default)'}
                   </div>
                 </div>
