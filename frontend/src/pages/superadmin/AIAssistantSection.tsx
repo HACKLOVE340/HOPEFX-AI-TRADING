@@ -2089,7 +2089,7 @@ function CallsPanel() {
                     {served ? <CheckCircle2 size={14} style={{ color: tone }} /> : <XCircle size={14} style={{ color: tone }} />}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {c.model || c.provider || 'Unknown model'}
+                        {c.model || c.served_by || c.provider || (c as { role?: string }).role || (served ? 'Local model' : 'Unserved (no provider)')}
                       </div>
                       <div style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>
                         {c.created_at ? new Date(c.created_at).toLocaleString() : ''}
@@ -2098,7 +2098,11 @@ function CallsPanel() {
                     </div>
                     {c.latency_ms !== undefined && (
                       <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-                        {c.latency_ms}ms
+                        {typeof c.latency_ms === 'number' && Number.isFinite(c.latency_ms)
+                          ? c.latency_ms >= 1000
+                            ? `${(c.latency_ms / 1000).toFixed(1)}s`
+                            : `${Math.round(c.latency_ms)}ms`
+                          : `${c.latency_ms}ms`}
                       </span>
                     )}
                     <span style={{
