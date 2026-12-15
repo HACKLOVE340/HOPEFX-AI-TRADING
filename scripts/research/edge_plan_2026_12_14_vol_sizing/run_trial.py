@@ -118,7 +118,9 @@ def all_branch_trials() -> dict[str, float]:
                           cwd=REPO, capture_output=True, text=True, check=True).stdout.split()  # fmt: skip
     seen: dict[str, float] = {}
     for ref in refs + ["HEAD"]:
-        r = subprocess.run(["git", "show", f"{ref}:{LEDGER_REL}"], cwd=REPO, capture_output=True, text=True, check=False)
+        r = subprocess.run(
+            ["git", "show", f"{ref}:{LEDGER_REL}"], cwd=REPO, capture_output=True, text=True, check=False
+        )
         if r.returncode:
             continue
         for line in r.stdout.splitlines():
