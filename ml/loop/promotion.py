@@ -206,6 +206,14 @@ class PromotionDesk:
             reasons.extend(prop.evaluation.reasons)
         elig = promotion_eligible(run, self.tracker, self._thresholds(prop.evaluation.margin))
         reasons.extend(elig.reasons)
+        if getattr(self, "require_dsr", False):
+            dsr_ok, dsr_info = check_selection_bias(
+                self.tracker,
+                entrypoint=getattr(self, "dsr_entrypoint", None) or prop.component,
+                min_dsr=getattr(self, "min_dsr", 0.95),
+            )
+            if not dsr_ok:
+                reasons.append(f"selection-bias DSR guard refused: {dsr_info.get('reason', 'below threshold')}")
         if reasons:
             self._log({"event": "refused", "proposal_id": proposal_id, "reasons": reasons})
             raise PromotionRefused(reasons)
@@ -255,3 +263,29 @@ class PromotionDesk:
         }
         self._log(record)
         return record | {"registry_result": registry_result}
+
+
+def check_selection_bias(
+    store: ExperimentStore,
+    *,
+    entrypoint: str,
+    metric: str = "sharpe",
+    min_dsr: float = 0.95,
+) -> tuple[bool, dict[str, Any]]:
+    """Run ``ml.validation.trials.trial_deflated_sharpe`` as a fail-closed promotion guard."""
+    from ml.validation.selection_bias import Unmeasured
+    from ml.validation.trials import trial_deflated_sharpe
+
+    result = trial_deflated_sharpe(store, entrypoint=entrypoint, metric=metric)
+    if isinstance(result, Unmeasured):
+        return False, {"measured": False, "entrypoint": entrypoint, "reason": result.reason}
+    dsr_val = float(result.dsr.probability)
+    passed = math.isfinite(dsr_val) and dsr_val >= float(min_dsr)
+    return passed, {
+        "measured": True,
+        "entrypoint": entrypoint,
+        "dsr": round(dsr_val, 6),
+        "min_dsr": float(min_dsr),
+        "n_trials": result.n_trials,
+        "reason": "ok" if passed else f"dsr {dsr_val:.4f} < {min_dsr:.4f}",
+    }
