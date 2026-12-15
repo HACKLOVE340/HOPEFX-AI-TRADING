@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from ai.frameworks._core import FrameworkError, fence_output, get_adapter
+from ai.frameworks._core import FrameworkError, fence_output, get_adapter, verified_artifact
 
 
 def _is_local(host: str) -> bool:
@@ -79,11 +79,28 @@ class VLLMEndpoint:
 @dataclass
 class OfflineEngine:
     model_path: str | Path
+    manifest: Any = None
+    base_dir: str | Path | None = None
+    key: str | bytes | None = None
+    require_manifest: bool = False
+    artifact_path: str | Path | None = None
     _llm: Any = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not Path(self.model_path).exists():
             raise FrameworkError(f"model_path must exist locally: {self.model_path}")
+        if self.require_manifest or self.manifest is not None:
+            default_target = (
+                Path(self.model_path) / "config.json" if Path(self.model_path).is_dir() else Path(self.model_path)
+            )
+            target = Path(self.artifact_path) if self.artifact_path is not None else default_target
+            verified_artifact(
+                target,
+                manifest=self.manifest,
+                base_dir=self.base_dir,
+                key=self.key,
+                require_manifest=True,
+            )
 
     def generate(self, prompt: str, *, max_tokens: int = 256, temperature: float = 0.0) -> str:
         vllm = get_adapter("vllm").require()
