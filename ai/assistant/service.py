@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import re
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -290,7 +291,12 @@ async def converse(
         from ai.assistant import user_memory
 
         if user_memory.memory_context_enabled():
-            mem_block, mem_stats = user_memory.assemble_user_memory_block(getattr(caller, "subject", None), message)
+            mem_block, mem_stats = await asyncio.to_thread(
+                user_memory.assemble_user_memory_block,
+                getattr(caller, "subject", None),
+                message,
+                workspace_id=getattr(caller, "workspace_id", None),
+            )
             memory_items_included = mem_stats["included"]
             if mem_block:
                 extra_context = (extra_context + "\n\n" if extra_context else "") + mem_block
@@ -439,7 +445,12 @@ async def converse_stream(
         from ai.assistant import user_memory
 
         if user_memory.memory_context_enabled():
-            mem_block, mem_stats = user_memory.assemble_user_memory_block(getattr(caller, "subject", None), message)
+            mem_block, mem_stats = await asyncio.to_thread(
+                user_memory.assemble_user_memory_block,
+                getattr(caller, "subject", None),
+                message,
+                workspace_id=getattr(caller, "workspace_id", None),
+            )
             memory_items_included = mem_stats["included"]
             if mem_block:
                 extra_context = (extra_context + "\n\n" if extra_context else "") + mem_block
@@ -453,6 +464,10 @@ async def converse_stream(
             images_seen = False
             notice = f"Your image was not read. {VISION_HELP}"
 
+    from ai.assistant import enhanced_inference
+
+    inf_cfg = enhanced_inference.inference_config()
+
     if _wants_tools(message, images, caller, agent):
         from ai.assistant.agentic import converse_with_tools_stream
 
@@ -465,6 +480,16 @@ async def converse_stream(
             emit=emit,
             timeout_s=max(5.0, chat_timeout_s() - 5.0),
         )
+    elif not send_images and inf_cfg.mode != "off":
+        inf_result = await enhanced_inference.run_enhanced_chat(
+            agent,
+            send_message,
+            extra_context=extra_context,
+            config=inf_cfg,
+        )
+        text = inf_result.text
+        if text:
+            await emit(text)
     else:
         pieces: list[str] = []
         async for piece in agent.stream_chat(
