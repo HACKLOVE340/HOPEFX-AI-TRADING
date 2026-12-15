@@ -3391,6 +3391,19 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     only by `/authority/execute`, so every non-paper order is refused. Wiring it is live-milestone work (owner decision
     2026-12-06). `tests/unit/test_live_orders_need_a_proved_second_factor.py` patches `AuthorityGate.check` and so did
     not see it. Item 9 (proved 2FA on every user-initiated live order path) is related and equally open.
+    **2026-12-13, in a draft PR, not merged:** the gate now spends a token from the shared
+    store and requires the exact order (symbol, side, quantity), the placer, a different approver, `restricted` and an
+    unexpired time (`ai/authority/order_approval.py`). Still open, owner decision: a two-person issuance route; until
+    it exists no token can pass, so live orders stay refused.
+    **2026-12-13, owner chose the queue:** `ai/authority/live_order_queue.py` lets a trader ask for one exact order and a
+    different superadmin approve it with a fresh TOTP code; the order spends it once. Off unless
+    `HOPEFX_LIVE_ORDER_APPROVALS=on`, and live orders still meet the release gates first. Open: engine orders skip the check.
+    **2026-12-13, owner: "Close the gap", standing limits, solo owner:** with the switch on, every engine live order
+    (8 paths) and every manual live order must fit standing limits per strategy (`ai/authority/engine_limits.py`,
+    `core/live_order_gate.py`); none in force refuses. The pinned owner may approve their own order or limits with a
+    fresh TOTP under ADR 0079 (solo owner, accepted 2026-12-13) when `HOPEFX_SOLO_OWNER_APPROVALS=on` (off). Still open:
+    name the owner account; set limits; no admin page for limits yet; the FIX router, OMS
+    and `BrokerManager` cannot measure an input, so their live orders stay refused even with limits.
 25. **Two tick writers do not stamp provenance**, so live non-gold orders are refused (the guard fails closed on a tick
     that does not prove it is real): `data_feed/redis_tick_writer.py` and `cache/market_data_cache.py`. Evidence:
     `tests/unit/test_synthetic_provenance_survives_the_tick_cache.py`, gate row `synthetic_provenance_survives_tick_cache`.

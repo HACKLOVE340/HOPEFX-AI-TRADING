@@ -535,6 +535,27 @@ def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "M
         logger.error("pre-trade gate unavailable, refusing the order: %s", exc)
         return _refused(f"risk_unavailable: {exc}")
 
+    # Standing limits (owner decision 2026-12-13): with live-order approvals on, a live
+    # order must fit the limits in force for this department, or nothing is sent. Paper
+    # and the switch off are unchanged. A limit check that cannot run refuses.
+    try:
+        from core.live_order_gate import engine_order_refusal_sync
+        from risk.manager import get_risk_manager as _get_rm
+
+        limit_refusal = engine_order_refusal_sync(
+            source="markets_execution",
+            brokers=broker,
+            symbol=symbol,
+            side=str(getattr(side, "value", side)),
+            quantity=quantity,
+            risk_manager=_get_rm(),
+        )
+    except Exception as exc:
+        logger.error("standing-limit check unavailable, refusing the order: %s", exc)
+        return _refused(f"engine_limit_unavailable: {exc}")
+    if limit_refusal is not None:
+        return _refused(limit_refusal)
+
     # THE RETURN VALUE MUST MATCH WHAT HAPPENED.
     #
     # Once the broker has been asked, only its answer can say "not placed". A

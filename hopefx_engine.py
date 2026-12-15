@@ -2046,6 +2046,8 @@ class HopeFXEngine:
                     # A large order run as an algo applies these once, to its one position.
                     "stop_loss": stop_loss_price,
                     "take_profit": take_profit_price,
+                    # The strategy the router checks standing limits under.
+                    "strategy": "root_engine",
                 }
                 sr_result = await self._smart_router.route_and_execute(sr_request)
                 if sr_result.get("status") == "algo_submitted":
@@ -2123,6 +2125,21 @@ class HopeFXEngine:
                     return
                 if not _auth.allowed:
                     logger.critical("Direct order for %s BLOCKED: %s", symbol, _auth.reason)
+                    return
+                # Standing limits (owner decision 2026-12-13): with live-order approvals
+                # on, a direct live order must fit the limits in force for this engine,
+                # or nothing is sent. The routed path is checked by the SmartRouter.
+                from core.live_order_gate import engine_order_refusal
+
+                _limit_refusal = await engine_order_refusal(
+                    source="root_engine",
+                    brokers=broker,
+                    symbol=symbol,
+                    side=side,
+                    quantity=quantity,
+                    risk_manager=risk_manager,
+                )
+                if _limit_refusal is not None:
                     return
                 _order_coro = broker.place_order(**order_kwargs)
                 result = await _order_coro if _inspect.isawaitable(_order_coro) else _order_coro

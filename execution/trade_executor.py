@@ -627,6 +627,31 @@ class TradeExecutor:
                 latency_ms=0,
             )
 
+        # ── 5b. Standing limits on a live engine order (owner decision 2026-12-13) ──
+        # With live-order approvals on, the order must fit the limits in force for this
+        # strategy, or nothing is sent. Paper and the switch off are unchanged.
+        from core.live_order_gate import engine_order_refusal
+
+        limit_refusal = await engine_order_refusal(
+            source="trade_executor",
+            brokers=self.broker,
+            symbol=symbol,
+            side=side,
+            quantity=size,
+            risk_manager=self.risk_manager,
+        )
+        if limit_refusal is not None:
+            return ExecutionResult(
+                success=False,
+                order_id=None,
+                filled_quantity=0,
+                average_price=0,
+                commission=0,
+                status=OrderStatus.REJECTED,
+                message=f"[ENGINE_LIMITS] {limit_refusal}",
+                latency_ms=0,
+            )
+
         # The window between the broker acking a fill and add_position() below
         # is a crash window. If the process dies inside it, the broker holds a
         # position nothing local ever recorded: it was never written before

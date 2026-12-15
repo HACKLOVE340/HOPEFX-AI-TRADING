@@ -1482,6 +1482,10 @@ is always empty); and tokens issued through `/authority/approval` live in a stor
 why no test saw it. Owner decision 2026-12-06: record it and wire it at the live milestone; nothing
 changed here. MASTER_OUTSTANDING §A31.
 
+**Update 2026-12-13:** the gate is now wired, and stricter than "a token": see "A live order needs a second
+person's single-use approval for that exact order — 2026-12-13" at the end of this file. Live orders are still
+refused in practice, because nothing issues the two-person token yet.
+
 
 ## The market-data WebSocket needs a token like the REST routes beside it — 2026-12-06
 
@@ -2263,3 +2267,102 @@ The analytics test (`api/performance.py::_personal_equity_and_trades` reads the 
 not run where this was written. **Not done:** no live market feed is wired to `on_bar` (the paper runner's
 FIXRouter path refuses dict orders through `RiskManagerGate` by design), and the shared signal engine is
 unchanged.
+
+
+## A live order needs a second person's single-use approval for that exact order — 2026-12-13
+
+Measured before: `api/trading.py::_check_authority_ladder` built a fresh `AuthorityGate` whose token table was
+empty, so a token genuinely issued by `POST /api/nucleus/authority/approval` was refused, and `OrderRequest` had no
+field for one. Not a bypass: every live order was refused. Wired naively it would have been weak: the action named
+the symbol only (one token passes any size or side), and a token records no approver (self-approval, against
+directive 16).
+
+Now `ai/authority/order_approval.py::authorize_live_order` takes the token atomically out of the same store
+`/authority/execute` uses (`api.nucleus._consume_approval`, via `_consume_order_approval`) and refuses unless the
+record is `restricted`, its action is exactly `place_order:<SYMBOL>:<side>:<quantity>`, its operator is the placer,
+its `approver_id` is a different account, and it has not expired. A refused token is already spent. The proved
+second factor is checked first, so an unproved session does not spend a token. `OrderRequest.approval_token` is
+excluded from `model_dump` and `repr`. Paper orders are unchanged.
+
+**Still refused in practice:** `/authority/approval` binds the token to the issuer and writes no `approver_id`, so
+no token it issues can pass. A two-person issuance route (a superadmin approving a named trader's exact order) is
+the owner's decision and is not built. GraphQL `placeOrder` and the hedge route carry no token, so live orders there
+stay refused. The engine, SmartRouter and copy-trading paths use their own approval tokens and were not changed.
+Evidence: `tests/unit/test_live_order_needs_a_second_persons_single_use_approval.py` (27 pass here; the 4 route tests
+need FastAPI, which is not installed in this session, and were not run).
+
+**Open risk (recorded 2026-12-13; addressed the same day by the standing limits at the end of this file):** this second-person approval guards `POST /api/trading/orders`
+only (and through it the REST hedge route). Automated engine orders never reach `_check_authority_ladder`: no caller
+outside `api/trading.py` calls it. Engine orders carry the risk manager's own
+approval tokens (`risk/approval_tokens`), which prove a risk check ran, not that a second person agreed. Once
+`ENGINE_AUTOSTART` and auto-trading are on against a live venue, no human approves an engine order (the root
+engine and `execution/trade_executor.py` require `risk_approval_token` from `RiskManager.size_order`; the signal
+engine and copy-trading order paths were not traced here). The live
+deployment gates and the kill switch still apply there. Whether engine trading needs a separate live activation
+approval (for example a session-level, expiring two-person grant) is an owner decision.
+
+## Live-order approval queue: a trader asks, a second person approves, the order spends it once — 2026-12-13
+
+Owner decision ("Build the queue"). Nothing issued a token the approval check above would accept, so this is how a
+live order gets its second person. Same dual-control shape as `api/superadmin/trading_interventions.py`.
+
+* **Ask:** `POST /api/trading/live-approvals` (trader, KYC) names one exact order: symbol, side, quantity, and a
+  reason. It authorises nothing. `GET /api/trading/live-approvals/mine`, `POST .../{id}/cancel`.
+* **Decide:** `GET/POST /api/superadmin/trading/live-order-approvals[/{id}[/approve|/reject]]`
+  (`require_superadmin_2fa`). Approve also needs a TOTP code verified at that moment
+  (`core.step_up._default_second_factor`), because the session claim survives refresh. The requester cannot approve
+  their own request (directive 16 does not cover live trading); that is refused before the code is checked, so a
+  request that cannot be approved never burns a code, and again inside the ledger write. Each decision is also written
+  to the superadmin audit chain (best effort; the ledger is the record).
+* **Spend:** `OrderRequest.approval_request_id` (32 hex). `_check_authority_ladder` calls
+  `ai/authority/live_order_queue.py::spend_for_order`, which spends the request in the same `BEGIN IMMEDIATE` as it is
+  judged by `check_order_approval_record`: wrong symbol, side, size, account or an expired approval refuses and still
+  spends it, and the event records which. A token and a request together are refused without spending either. The
+  proved-2FA check still runs first. The ticket (`frontend/src/lib/liveApprovals.ts`) attaches a matching approved
+  request on non-paper orders; the trader panel is `LiveApprovalRequests` on `/trade`, the queue is
+  `LiveOrderApprovalQueue` on the superadmin Trading Engine page.
+* **Ledger:** `persistence/live_order_approval_store.py`, SQLite at `HOPEFX_LIVE_ORDER_APPROVAL_STORE` (default
+  `data/live_order_approvals.sqlite3`; `/app/state/...` in the compose and k8s files), append-only events, state from
+  the latest event, partial unique indexes so a request is decided once and spent once. Approvals last 15 minutes,
+  undecided requests 1 hour; expiry is derived, not written.
+* **Off by default:** `HOPEFX_LIVE_ORDER_APPROVALS=on` turns it on; anything else refuses every request, decision and
+  spend. On, it still does not enable live trading: the kill switch, synthetic-data check and live deployment gates
+  (Sharpe gate, model verification) run before the approval is looked at, and Gate M fails today.
+* Evidence: `tests/unit/test_live_order_approval_queue.py`, 28 passed and 5 skipped here (the route and gate-order
+  behaviour tests need FastAPI, not installed in this session). A static test checks that `kill_switch`,
+  `trading_paused`, `synthetic_data_source` and `live_deployment_gates` run before `authority_ladder`. Mutations: removing
+  either self-approval check, the fresh-2FA check, the single-spend check, the order match or the off switch each fails a
+  test. The frontend was not built or tested here (no `node_modules`); the colour, size and emoji ratchets pass.
+* Not done: SQLite is per host, so several API hosts need a shared volume (same limit as the intervention ledger); an
+  idempotent retry of a live order that already spent its approval is refused, not replayed; the route-matrix lines were
+  written by hand, not measured; engine orders still skip the check (open risk above).
+
+
+## Standing limits for live orders, and a solo-owner approval behind its switch — 2026-12-13
+
+Owner decisions on a call ("Close the gap", standing limits for the engine, "I'm the only owner"). Built on draft PR 448's
+branch, off by default, not merged.
+
+* **Engine live orders.** With `HOPEFX_LIVE_ORDER_APPROVALS=on`, a live order from any of eight engine paths must fit the
+  standing limits in force for its strategy, or nothing is sent (`core/live_order_gate.py::engine_order_refusal`, called
+  right before each broker call and after that path's kill-switch and risk checks): root engine direct path
+  (`root_engine`), `SmartRouter` (the request's `strategy`, else `smart_router`; an unwind is not checked), signal engine,
+  `TradeExecutor`, FIX router, OMS, `BrokerManager`, markets-execution. Limits (`ai/authority/engine_limits.py`, ledger
+  `persistence/engine_limit_store.py`, `HOPEFX_ENGINE_LIMIT_STORE`): symbols, max order size, max gross open position
+  per symbol (read from the venue's `get_positions`), max day's loss (the risk manager's `daily_pnl`), expiry at most
+  7 days. No limits in force (the default), expired or revoked ones, an uncovered symbol, a cap exceeded or an
+  unmeasured input refuses, logged CRITICAL and written to the decision ledger. A paper broker or the switch off is
+  unchanged. A refusal reason starts `engine_limit:`, which the root engine treats as terminal.
+* **Manual live orders** must also fit the limits under `manual` (`api/trading.py::_check_manual_standing_limits`, gate
+  `standing_limits`, after the kill switch and the release gates, before the approval is spent).
+* **Setting limits:** `/api/superadmin/trading/engine-limits` (list, propose, approve with a fresh TOTP, reject,
+  withdraw, revoke), `require_superadmin_2fa`, audited. The proposer cannot approve their own limits.
+* **Solo owner (ADR 0079, accepted by the owner 2026-12-13; switch still off):** the pinned owner account (`security/owner_account.py`) may approve
+  its own live order or its own limits with a fresh TOTP, marked `self_approved`, only when
+  `HOPEFX_SOLO_OWNER_APPROVALS=on` (`ai/authority/solo_owner.py`). The switch is re-read when a self-approved order is
+  spent. Off (the default) keeps directive 16 exactly. This record and its acceptance were drafted as 0075 and 0076 and are now 0079 and 0080, because main already holds 0075 to 0078.
+* **Measured limits of the build:** the FIX router (adapter reports no positions), the OMS and `BrokerManager` (no risk
+  manager) cannot measure an input, so their live orders stay refused even with limits. Exposure is gross per symbol
+  and the day's loss is account-wide, both conservative. No admin page for limits yet; no weekly self-approval review.
+* Evidence: `tests/unit/test_engine_standing_limits.py` (45 passed, 1 skipped here without FastAPI; 15 of them failed
+  against the call sites and queue before the change). No broker, venue or browser run; live trading stays off.
