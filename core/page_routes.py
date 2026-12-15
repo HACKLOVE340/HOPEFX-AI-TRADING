@@ -337,15 +337,11 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
     branches shipped a redirect to a two-week-old bundle for that reason.
     """
 
-    @app.get("/docs/", include_in_schema=False)
-    async def docs_trailing_slash() -> RedirectResponse:
-        """Redirect /docs/ → /docs so the Swagger UI loads correctly."""
-        return RedirectResponse(url="/docs", status_code=301)
-
-    @app.get("/redoc/", include_in_schema=False)
-    async def redoc_trailing_slash() -> RedirectResponse:
-        """Redirect /redoc/ → /redoc so the ReDoc UI loads correctly."""
-        return RedirectResponse(url="/redoc", status_code=301)
+    # The /docs/ and /redoc/ trailing-slash redirects to Swagger lived here.
+    # Swagger moved to /api/docs and /api/redoc (owner decision 2026-12-06:
+    # the React DocsPage owns /docs), and with nothing registered at /docs the
+    # redirect turned into a loop: the catch-all saw /docs/ registered and sent
+    # /docs to /docs/, which sent it back to /docs.
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon() -> Response:

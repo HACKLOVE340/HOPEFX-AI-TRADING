@@ -1,5 +1,5 @@
 {
- "audited_files": 2323,
+ "audited_files": 2327,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -666,7 +666,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 421,
+   "line": 431,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_price_broadcaster_task_can_be_created"
@@ -675,7 +675,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 436,
+   "line": 446,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_sharpe_circuit_breaker_runnable"
@@ -684,7 +684,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 461,
+   "line": 471,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_startup_validator_runs_in_test_mode(self):",
    "test": "test_startup_validator_runs_in_test_mode"
@@ -693,7 +693,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 554,
+   "line": 564,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_outbox_write_event_degrades_gracefully_without_db(self):",
    "test": "test_outbox_write_event_degrades_gracefully_without_db"
@@ -702,7 +702,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 584,
+   "line": 594,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_metrics_registry_record_trade(self):",
    "test": "test_metrics_registry_record_trade"
@@ -1134,7 +1134,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "VACUOUS",
-   "line": 164,
+   "line": 168,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_reduce_exposure_does_nothing_without_a_broker"
@@ -6538,7 +6538,7 @@
    },
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "MOCK-ONLY",
-   "line": 185,
+   "line": 189,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "brain.broker.close_position.assert_awaited_once_with('only')",
    "test": "test_reduce_exposure_closes_one_position_from_a_single_position_book"
@@ -6549,7 +6549,7 @@
    },
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "MOCK-ONLY",
-   "line": 193,
+   "line": 197,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert broker.close_position.await_count == 2",
    "test": "test_reduce_exposure_keeps_going_when_one_close_fails"
@@ -6560,7 +6560,7 @@
    },
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "MOCK-ONLY",
-   "line": 208,
+   "line": 212,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "brain.broker.close_position.assert_not_awaited()",
    "test": "test_reduce_exposure_with_no_positions_closes_nothing"
@@ -11721,5 +11721,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38808
+ "test_functions": 38816
 }

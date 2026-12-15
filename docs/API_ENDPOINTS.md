@@ -131,6 +131,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/models` | JWT | Which models each vendor currently serves. | AI Core |
 | `GET` | `/api/ai-core/presence` | JWT | One auditable snapshot for the immersive Presence surface. | AI Core |
 | `GET` | `/api/ai-core/presence-capabilities` | JWT |  | AI Core governed actions |
+| `POST` | `/api/ai-core/presence/orchestrate` | JWT | Run a governed read-only mission via AI Presence Orchestrator | AI Core governed actions |
 | `GET` | `/api/ai-core/review-status` | JWT | What the operator has looked at, and what is worth surfacing. | AI Core |
 | `GET` | `/api/ai-core/review-tasks` | JWT |  | AI Core governed actions |
 | `POST` | `/api/ai-core/review-tasks` | JWT |  | AI Core governed actions |
@@ -1397,6 +1398,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `DELETE` | `/api/whitelabel/tenants/{tenant_id}/features/{feature}` | JWT |  | Whitelabel |
 | `GET` | `/api/whitelabel/tenants/{tenant_id}/preview` | JWT | Return branded theme data for dashboard preview. | Whitelabel |
 | `POST` | `/api/whitelabel/tenants/{tenant_id}/suspend` | JWT |  | Whitelabel |
+| `POST` | `/api/ws/ticket` | JWT | Issue a single-use 30-second WebSocket auth ticket (Directive 76) | WebSocket Live |
 | `POST` | `/kyc/applicants` | JWT | Create a KYC applicant and return the provider SDK token. | kyc |
 | `GET` | `/kyc/applicants/{applicant_id}/status` | JWT | Poll the KYC provider for the current verification status. | kyc |
 | `POST` | `/kyc/sanctions/screen` | JWT | Manual sanctions screening. Requires admin role. | kyc |

@@ -12,6 +12,9 @@
 # requires-python floor does not exclude. Do not restore the unqualified
 # usage line: tests/unit/test_the_lock_is_installable_where_it_claims.py
 # fails on it, and the interpreter-specific pin set is recomputed there.
+# The pins the test records as 3.12-only: contourpy, deprecated, networkx,
+# numpy, scipy, shap and xgboost. On 3.11 `pip install -r requirements.lock`
+# fails on them; CI at 3.11 installs requirements-ci.lock.txt instead.
 #
 # Do NOT edit manually. Regenerate when upgrading dependencies.
 absl-py==2.5.1

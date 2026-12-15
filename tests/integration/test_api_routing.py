@@ -206,7 +206,8 @@ class TestHealthEndpoints:
         assert "html" in r.headers.get("content-type", "").lower(), r.headers.get("content-type")
 
     def test_docs_endpoint_accessible(self, client):
-        r = client.get("/docs")
+        # Swagger is served at /api/docs; /docs belongs to the React DocsPage.
+        r = client.get("/api/docs")
         assert r.status_code == 200
 
     def test_openapi_schema_accessible(self, client):
