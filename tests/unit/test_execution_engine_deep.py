@@ -557,7 +557,7 @@ class TestAlgoRouting:
 class TestRecordTcaSignalPrice:
     def test_records_when_signal_price_in_metadata(self):
         eng = _make_engine()
-        req = _buy_request(metadata={"signal_price": 2000.0, "model_version": "v1"})
+        req = _buy_request(price=2010.0, metadata={"signal_price": 2000.0, "model_version": "v1"})
 
         mock_recorder = MagicMock()
         mock_module = MagicMock()
@@ -567,6 +567,17 @@ class TestRecordTcaSignalPrice:
             eng._record_tca_signal_price(req)
 
         mock_recorder.record_signal.assert_called_once()
+        # The metadata's signal price wins over the order's own price, and the
+        # record carries this request's identity and size.
+        recorded = mock_recorder.record_signal.call_args.kwargs
+        assert recorded == {
+            "request_id": req.request_id,
+            "symbol": "XAUUSD",
+            "side": "BUY",
+            "signal_price": 2000.0,
+            "quantity": 1.0,
+            "model_version": "v1",
+        }
 
     def test_skips_when_no_signal_price(self):
         eng = _make_engine()
@@ -578,10 +589,24 @@ class TestRecordTcaSignalPrice:
 
         with patch.dict("sys.modules", {"execution.tca_recorder": mock_module}):
             eng._record_tca_signal_price(req)
+            # A zero signal price is no price either.
+            eng._record_tca_signal_price(_buy_request(price=None, metadata={"signal_price": 0.0}))
+            # Control: with a price the same engine does record, so the skips
+            # above are the price check and not a broken recorder.
+            priced = _buy_request(price=2001.5, metadata={})
+            eng._record_tca_signal_price(priced)
 
-        mock_recorder.record_signal.assert_not_called()
+        assert mock_recorder.record_signal.call_count == 1
+        recorded = mock_recorder.record_signal.call_args.kwargs
+        assert (recorded["request_id"], recorded["signal_price"], recorded["model_version"]) == (
+            priced.request_id,
+            2001.5,
+            "unknown",
+        )
 
-    def test_recorder_error_does_not_raise(self):
+    def test_recorder_error_does_not_raise(self, caplog):
+        import logging
+
         eng = _make_engine()
         req = _buy_request(price=2000.0, metadata={"signal_price": 2000.0})
 
@@ -591,14 +616,23 @@ class TestRecordTcaSignalPrice:
         mock_module.get_tca_recorder.return_value = mock_recorder
 
         with patch.dict("sys.modules", {"execution.tca_recorder": mock_module}):
-            eng._record_tca_signal_price(req)  # must not raise
+            with caplog.at_level(logging.DEBUG, logger="execution.engine"):
+                result = eng._record_tca_signal_price(req)  # must not raise
+        assert result is None
+        assert "TCA record_signal failed: recorder down" in caplog.text
 
-    def test_recorder_import_error_does_not_raise(self):
+    def test_recorder_import_error_does_not_raise(self, caplog):
+        import logging
+
         eng = _make_engine()
         req = _buy_request(price=2000.0, metadata={"signal_price": 2000.0})
 
         with patch.dict("sys.modules", {"execution.tca_recorder": None}):
-            eng._record_tca_signal_price(req)  # must not raise
+            with caplog.at_level(logging.DEBUG, logger="execution.engine"):
+                result = eng._record_tca_signal_price(req)  # must not raise
+        assert result is None
+        assert "TCA record_signal failed:" in caplog.text
+        assert "execution.tca_recorder" in caplog.text
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -660,7 +694,21 @@ class TestUpdateSharpeCircuitBreaker:
 
         mock_cb.record_trade.assert_called_once_with(pnl=50.0, model_version="v1")
 
-    def test_skips_when_no_model_version(self):
+        # A realised P&L that arrives as text is recorded as the number it is.
+        text_report = ExecutionReport(
+            request_id=req.request_id,
+            status=ExecutionStatus.FILLED,
+            metadata={"realised_pnl": "-12.5"},
+        )
+        with patch.dict("sys.modules", {"ml.sharpe_circuit_breaker": mock_module}):
+            eng._update_sharpe_circuit_breaker(req, text_report)
+        recorded = mock_cb.record_trade.call_args.kwargs
+        assert recorded["pnl"] == -12.5 and type(recorded["pnl"]) is float
+        assert recorded["model_version"] == "v1"
+
+    def test_skips_when_no_model_version(self, caplog):
+        import logging
+
         eng = _make_engine()
         req = _buy_request(strategy_id=None, metadata={})
         report = ExecutionReport(request_id=req.request_id, status=ExecutionStatus.FILLED)
@@ -671,19 +719,48 @@ class TestUpdateSharpeCircuitBreaker:
 
         with patch.dict("sys.modules", {"ml.sharpe_circuit_breaker": mock_module}):
             eng._update_sharpe_circuit_breaker(req, report)
+            # A blank model version is no provenance either, whatever the P&L.
+            blank = _buy_request(metadata={"model_version": "   "})
+            pnl_report = ExecutionReport(
+                request_id=blank.request_id,
+                status=ExecutionStatus.FILLED,
+                metadata={"realised_pnl": 50.0},
+            )
+            eng._update_sharpe_circuit_breaker(blank, pnl_report)
+            # A model version with a non-finite P&L is refused, and says so.
+            inf_req = _buy_request(metadata={"model_version": "v1"})
+            inf_report = ExecutionReport(
+                request_id=inf_req.request_id,
+                status=ExecutionStatus.FILLED,
+                metadata={"realised_pnl": float("inf")},
+            )
+            with caplog.at_level(logging.WARNING, logger="execution.engine"):
+                eng._update_sharpe_circuit_breaker(inf_req, inf_report)
 
         mock_cb.record_trade.assert_not_called()
+        assert "SharpeCircuitBreaker skipped non-finite realised P&L" in caplog.text
 
-    def test_exception_does_not_raise(self):
+    def test_exception_does_not_raise(self, caplog):
+        import logging
+
         eng = _make_engine()
         req = _buy_request(metadata={"model_version": "v1"})
-        report = ExecutionReport(request_id=req.request_id, status=ExecutionStatus.FILLED)
+        report = ExecutionReport(
+            request_id=req.request_id,
+            status=ExecutionStatus.FILLED,
+            metadata={"realised_pnl": 25.0},
+        )
 
         mock_module = MagicMock()
         mock_module.get_sharpe_cb.side_effect = RuntimeError("cb down")
 
         with patch.dict("sys.modules", {"ml.sharpe_circuit_breaker": mock_module}):
-            eng._update_sharpe_circuit_breaker(req, report)  # must not raise
+            with caplog.at_level(logging.DEBUG, logger="execution.engine"):
+                result = eng._update_sharpe_circuit_breaker(req, report)  # must not raise
+        assert result is None
+        # The breaker was reached (a P&L and a model version were present) and
+        # its failure is reported, not silently dropped.
+        assert "SharpeCircuitBreaker record failed: cb down" in caplog.text
 
 
 # ─────────────────────────────────────────────────────────────────────────────

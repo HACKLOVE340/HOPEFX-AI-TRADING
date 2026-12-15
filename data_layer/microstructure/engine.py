@@ -217,7 +217,8 @@ class MicrostructureEngine:
         Return 16 microstructure features for ML pipeline injection.
 
         All features computed from past ticks only (causal).
-        Returns zero-filled dict when insufficient history.
+        With fewer than 10 ticks returns placeholder values and
+        ``micro_measured`` 0.0; otherwise ``micro_measured`` is 1.0.
         """
         with self._lock:
             if len(self._ticks) < 10:
@@ -304,6 +305,8 @@ class MicrostructureEngine:
                 # from the most recent L2 snapshot injection
                 "micro_ofi_l2_delta": round(self._ofi_l2_delta, 6),
                 "micro_ofi_l2_ema": round(self._ofi_l2_ema, 6),
+                # 1.0: these are readings from at least 10 ticks.
+                "micro_measured": 1.0,
             }
 
     # ── Amihud illiquidity ratio ──────────────────────────────────────────────
@@ -792,6 +795,10 @@ class MicrostructureEngine:
             "micro_tick_count": float(self._tick_count),
             "micro_ofi_l2_delta": 0.0,
             "micro_ofi_l2_ema": 0.0,
+            # 0.0: fewer than 10 ticks, so every value above is a placeholder.
+            # The ML feature builder leaves the group missing; other readers
+            # keep the neutral values they always had (2026-12-13).
+            "micro_measured": 0.0,
         }
 
 

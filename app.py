@@ -227,8 +227,8 @@ app = FastAPI(
         "`RegimeResponse`, `SystemStatusResponse`, `SignalOut`, and `BrokerStatusResponse`."
     ),
     version="11.0.0",
-    docs_url=None if os.getenv("APP_ENV") == "production" else "/docs",
-    redoc_url=None if os.getenv("APP_ENV") == "production" else "/redoc",
+    docs_url=None if os.getenv("APP_ENV") == "production" else "/api/docs",
+    redoc_url=None if os.getenv("APP_ENV") == "production" else "/api/redoc",
     # Disable /openapi.json in production — prevents endpoint enumeration
     # even when /docs and /redoc are already gated.
     openapi_url=None if os.getenv("APP_ENV") == "production" else "/openapi.json",
@@ -603,14 +603,15 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Rebuild in-memory subscription records from persisted users.plan so
     # plan gates survive process restarts (see core/startup_helpers.py).
     _seed_subscriptions_from_user_plans()
-    # WP-13: the chat orchestrator runs under an approved, read-only AgentSpec,
-    # so run_loop's registry governance applies to the live chat path.
+    # WP-13 / Phase 4: the chat orchestrator, Presence Orchestrator, and specialist
+    # department agents run under approved, read-only AgentSpecs so run_loop's
+    # registry governance applies across the platform.
     try:
-        from ai.agent.specs.chat import ensure_chat_agent
+        from ai.agent.specs.roster import ensure_default_agents
 
-        ensure_chat_agent()
-    except Exception as exc:  # chat then refuses tools (fail-closed), app still starts
-        logger.error("chat agent registration failed: %s", exc)
+        ensure_default_agents()
+    except Exception as exc:  # agents then fail-closed on execution, app still starts
+        logger.error("governed agent roster registration failed: %s", exc)
     # The assistant corpus is registered into the durable knowledge registry.
     # Never fatal and never empties chat: on any failure it serves from the
     # bundled, hash-pinned manifest and GET /api/chat/status reports the

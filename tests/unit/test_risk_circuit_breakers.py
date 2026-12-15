@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from datetime import timezone
 from unittest.mock import MagicMock
 
@@ -19,6 +21,15 @@ from risk.circuit_breakers import (
 )
 
 UTC = timezone.utc
+
+
+def _logged(caplog, level: str | None = None) -> list[str]:
+    """Messages the circuit-breaker module logged, optionally at one level."""
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "risk.circuit_breakers" and (level is None or r.levelname == level)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -336,7 +347,7 @@ class TestCheckRiskLimits:
 
 class TestExecuteKillSwitch:
     @pytest.mark.asyncio
-    async def test_closes_all_positions(self):
+    async def test_closes_all_positions(self, caplog):
         broker = _make_broker()
         call_count = {"n": 0}
 
@@ -349,20 +360,33 @@ class TestExecuteKillSwitch:
 
         broker.get_positions.side_effect = _get_positions
         cb = CircuitBreaker(broker=broker, redis_client=None)
-        await cb._execute_kill_switch("TEST")
+        with caplog.at_level(logging.INFO, logger="risk.circuit_breakers"):
+            await cb._execute_kill_switch("TEST")
         broker.cancel_all_orders.assert_called()
         broker.close_position.assert_called()
+        # Each open position is closed at market, and the closure is verified.
+        assert broker.close_position.call_args_list[0].args == ({"symbol": "XAUUSD", "notional": 1000},)
+        assert broker.close_position.call_args_list[0].kwargs == {"order_type": "MARKET"}
+        messages = _logged(caplog)
+        assert "✅ All positions closed successfully" in messages
+        assert not [m for m in messages if "PARTIAL FAILURE" in m]
 
     @pytest.mark.asyncio
-    async def test_no_positions_exits_early(self):
+    async def test_no_positions_exits_early(self, caplog):
         broker = _make_broker()
         broker.get_positions.return_value = []
         cb = CircuitBreaker(broker=broker, redis_client=None)
-        await cb._execute_kill_switch("TEST")
+        with caplog.at_level(logging.INFO, logger="risk.circuit_breakers"):
+            await cb._execute_kill_switch("TEST")
         broker.cancel_all_orders.assert_not_called()
+        broker.close_position.assert_not_called()
+        messages = _logged(caplog)
+        assert "No open positions to close" in messages
+        # Nothing open means nothing to escalate.
+        assert not [m for m in messages if "PARTIAL FAILURE" in m or "BROKER-LEVEL" in m]
 
     @pytest.mark.asyncio
-    async def test_close_position_exception_continues(self):
+    async def test_close_position_exception_continues(self, caplog):
         broker = _make_broker()
         call_count = {"n": 0}
 
@@ -376,18 +400,35 @@ class TestExecuteKillSwitch:
         broker.close_position.side_effect = RuntimeError("broker error")
         cb = CircuitBreaker(broker=broker, redis_client=None)
         # Should not raise
-        await cb._execute_kill_switch("TEST")
+        with caplog.at_level(logging.INFO, logger="risk.circuit_breakers"):
+            assert await cb._execute_kill_switch("TEST") is None
+        # The failed close is reported at ERROR with the position and the cause,
+        # and the loop still went on to verify (and found the book flat).
+        assert _logged(caplog, "ERROR") == [
+            "Failed to close position {'symbol': 'XAUUSD', 'notional': 1000}: broker error"
+        ]
+        assert "✅ All positions closed successfully" in _logged(caplog, "INFO")
 
     @pytest.mark.asyncio
-    async def test_remaining_positions_triggers_broker_level_cancel(self):
+    async def test_remaining_positions_triggers_broker_level_cancel(self, caplog):
         broker = _make_broker()
         # Always returns positions — never clears
         broker.get_positions.return_value = [{"symbol": "XAUUSD", "notional": 1000}]
+        broker._ib = None  # not IBKR: the escalation is the generic cancel-all
         cb = CircuitBreaker(broker=broker, redis_client=None)
         # Should not raise even with persistent positions
-        await cb._execute_kill_switch("TEST")
+        with caplog.at_level(logging.INFO, logger="risk.circuit_breakers"):
+            await cb._execute_kill_switch("TEST")
         # cancel_all_orders called multiple times (retries + broker-level escalation)
         assert broker.cancel_all_orders.call_count >= 1
+        critical = _logged(caplog, "CRITICAL")
+        assert (
+            "🚨 KILL SWITCH PARTIAL FAILURE: 1 position(s) remain after 3 retries — escalating to broker-level cancel"
+        ) in critical
+        assert "BROKER-LEVEL CANCEL-ALL triggered. reason=TEST broker=MagicMock" in critical
+        assert "broker.cancel_all_orders() executed as broker-level escalation." in critical
+        assert [m for m in critical if m.startswith("EMERGENCY ALERT: Kill switch partial failure: 1 position(s)")]
+        assert len([m for m in _logged(caplog, "WARNING") if "still open, retrying" in m]) == 3
 
 
 # ---------------------------------------------------------------------------
@@ -416,32 +457,45 @@ class TestBrokerLevelCancelAll:
         cb._broker_level_cancel_all("TEST")
         assert getattr(broker, "_cancelled", False) is True
 
-    def test_ibkr_path_with_ib_object(self):
+    def test_ibkr_path_with_ib_object(self, caplog):
         broker = _make_broker()
         ib_mock = MagicMock()
         # Explicitly set _ib so getattr finds it
         broker._ib = ib_mock
         # Remove auto-spec so hasattr works correctly
         cb = CircuitBreaker(broker=broker, redis_client=None)
-        cb._broker_level_cancel_all("TEST")
+        with caplog.at_level(logging.INFO, logger="risk.circuit_breakers"):
+            cb._broker_level_cancel_all("TEST")
         ib_mock.reqGlobalCancel.assert_called_once()
+        # The IBKR global cancel is the escalation; the generic fallback is not reached.
+        assert "IBKR reqGlobalCancel() executed." in _logged(caplog, "CRITICAL")
+        assert not [m for m in _logged(caplog) if "cancel_all_orders() executed" in m]
 
-    def test_ibkr_exception_falls_through_to_generic(self):
+    def test_ibkr_exception_falls_through_to_generic(self, caplog):
         broker = _make_broker()
         ib_mock = MagicMock()
         ib_mock.reqGlobalCancel.side_effect = RuntimeError("ib error")
         broker._ib = ib_mock
         cb = CircuitBreaker(broker=broker, redis_client=None)
         # Should not raise — falls through to generic cancel
-        cb._broker_level_cancel_all("TEST")
+        with caplog.at_level(logging.INFO, logger="risk.circuit_breakers"):
+            cb._broker_level_cancel_all("TEST")
         broker.cancel_all_orders.assert_called()
+        assert _logged(caplog, "ERROR") == ["IBKR reqGlobalCancel failed: ib error"]
+        assert "broker.cancel_all_orders() executed as broker-level escalation." in _logged(caplog, "CRITICAL")
 
-    def test_cancel_all_orders_exception_does_not_propagate(self):
+    def test_cancel_all_orders_exception_does_not_propagate(self, caplog):
         broker = _make_broker()
         broker.cancel_all_orders.side_effect = RuntimeError("broker down")
+        # A MagicMock grows an `_ib` on access, which would take the IBKR branch
+        # and never reach cancel_all_orders; this test is about the generic one.
+        broker._ib = None
         cb = CircuitBreaker(broker=broker, redis_client=None)
         # Should not raise
-        cb._broker_level_cancel_all("TEST")
+        with caplog.at_level(logging.INFO, logger="risk.circuit_breakers"):
+            assert cb._broker_level_cancel_all("TEST") is None
+        assert _logged(caplog, "ERROR") == ["broker.cancel_all_orders() escalation failed: broker down"]
+        assert not [m for m in _logged(caplog) if "executed as broker-level escalation" in m]
 
 
 # ---------------------------------------------------------------------------
@@ -454,16 +508,34 @@ class TestPersistAndLoadState:
         redis_mock = MagicMock()
         broker = _make_broker()
         cb = CircuitBreaker(broker=broker, redis_client=redis_mock)
+        redis_mock.reset_mock()
+        cb.daily_pnl = -250.0
+        cb.consecutive_losses = 2
         cb._persist_state()
         redis_mock.hset.assert_called()
         redis_mock.expire.assert_called()
+        # The exact hash written, under the key `_load_state` reads back, with a TTL.
+        key = redis_mock.hset.call_args.args[0]
+        written = redis_mock.hset.call_args.kwargs["mapping"]
+        assert key == "circuit_breaker:state"
+        assert written["state"] == "closed"
+        assert written["daily_pnl"] == -250.0
+        assert written["peak_balance"] == cb.peak_balance == 100_000.0
+        assert written["consecutive_losses"] == 2
+        assert json.loads(written["breach_history"]) == []
+        assert redis_mock.expire.call_args.args == ("circuit_breaker:state", 86400)
 
-    def test_persist_state_redis_exception_no_crash(self):
+    def test_persist_state_redis_exception_no_crash(self, caplog):
         redis_mock = MagicMock()
         redis_mock.hset.side_effect = Exception("redis down")
         broker = _make_broker()
         cb = CircuitBreaker(broker=broker, redis_client=redis_mock)
-        cb._persist_state()  # should not raise
+        caplog.clear()
+        with caplog.at_level(logging.ERROR, logger="risk.circuit_breakers"):
+            assert cb._persist_state() is None  # should not raise
+        # The lost write is reported, and the in-memory state is unaffected.
+        assert _logged(caplog, "ERROR") == ["Failed to persist state: redis down"]
+        assert cb.state == CircuitState.CLOSED
 
     def test_load_state_with_redis_data(self):
         redis_mock = MagicMock()
@@ -619,11 +691,16 @@ class TestOnBreachCallback:
         assert fired[0]["reason"] == "TEST"
 
     @pytest.mark.asyncio
-    async def test_callback_exception_does_not_propagate(self):
+    async def test_callback_exception_does_not_propagate(self, caplog):
         cb = _make_cb()
         cb.on_breach = lambda breach: (_ for _ in ()).throw(RuntimeError("boom"))
         # Should not raise
-        await cb._trigger_circuit_breaker("TEST", "test")
+        with caplog.at_level(logging.ERROR, logger="risk.circuit_breakers"):
+            await cb._trigger_circuit_breaker("TEST", "test")
+        # A broken callback neither undoes the halt nor goes unreported.
+        assert cb.state == CircuitState.OPEN
+        assert cb.breach_history[-1]["reason"] == "TEST"
+        assert "Breach callback error: boom" in _logged(caplog, "ERROR")
 
 
 # ---------------------------------------------------------------------------
@@ -683,7 +760,7 @@ class TestGetLastBreachReason:
 
 class TestMonitoringLoop:
     @pytest.mark.asyncio
-    async def test_monitoring_loop_handles_exception(self):
+    async def test_monitoring_loop_handles_exception(self, caplog):
         cb = _make_cb()
         cb._shutdown = False
         call_count = {"n": 0}
@@ -696,8 +773,14 @@ class TestMonitoringLoop:
 
         cb._check_risk_limits = _bad_check
         # Run one iteration — exception should be caught, not propagated
-        await cb._monitoring_loop()
+        with caplog.at_level(logging.ERROR, logger="risk.circuit_breakers"):
+            await cb._monitoring_loop()
         assert call_count["n"] >= 1
+        # The loop survived the error, reported it, and ran again; one failure is
+        # below the fail-closed threshold, so the breaker stays closed.
+        assert call_count["n"] == 2
+        assert _logged(caplog, "ERROR") == ["Risk monitoring error (1 consecutive): transient error"]
+        assert cb.state == CircuitState.CLOSED
 
 
 # ---------------------------------------------------------------------------
@@ -794,15 +877,23 @@ class TestManualOverrideDisable:
 
 
 class TestSendCircuitBreakerTelegram:
-    def test_no_alert_engine_no_crash(self):
+    def test_no_alert_engine_no_crash(self, caplog):
         from unittest.mock import patch
         from risk.circuit_breakers import _send_circuit_breaker_telegram
 
         # Patch get_alert_engine inside the notifications module
-        with patch("notifications.get_alert_engine", return_value=None):
-            _send_circuit_breaker_telegram("TEST", "test message")
+        with (
+            caplog.at_level(logging.DEBUG, logger="risk.circuit_breakers"),
+            patch("notifications.get_alert_engine", return_value=None),
+            patch("risk.circuit_breakers.spawn") as spawned,
+        ):
+            assert _send_circuit_breaker_telegram("TEST", "test message") is None
+        # No engine: nothing is scheduled, and it is a clean return, not a
+        # failure swallowed by the handler.
+        spawned.assert_not_called()
+        assert not [m for m in _logged(caplog) if "alert suppressed" in m]
 
-    def test_import_error_no_crash(self):
+    def test_import_error_no_crash(self, caplog):
         import sys
         from risk.circuit_breakers import _send_circuit_breaker_telegram
 
@@ -814,7 +905,13 @@ class TestSendCircuitBreakerTelegram:
         old = sys.modules.get("notifications")
         sys.modules["notifications"] = broken
         try:
-            _send_circuit_breaker_telegram("TEST", "test message")
+            with caplog.at_level(logging.DEBUG, logger="risk.circuit_breakers"):
+                assert _send_circuit_breaker_telegram("TEST", "test message") is None
+            # The failure is swallowed (a notification outage must not block the
+            # breaker) but leaves a trace naming the cause.
+            assert _logged(caplog, "DEBUG") == [
+                "Circuit-breaker Telegram alert suppressed: 'NoneType' object is not callable"
+            ]
         finally:
             if old is not None:
                 sys.modules["notifications"] = old

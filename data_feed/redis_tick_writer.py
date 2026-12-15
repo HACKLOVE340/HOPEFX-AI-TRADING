@@ -140,8 +140,25 @@ def build_tick_payload(
     source: str,
     bid: float | None = None,
     ask: float | None = None,
+    *,
+    is_synthetic: bool | None = None,
+    source_type: str | None = None,
+    source_id: str | None = None,
+    environment: str | None = None,
+    data_quality: str | None = None,
 ) -> dict[str, Any]:
-    """Build the canonical tick payload dict."""
+    """Build the canonical tick payload dict, tagged real or synthetic.
+
+    The payload carries the five provenance fields that
+    ``data_layer.types.provenance_from_record`` reads back from the same
+    ``hopefx:dl:tick:*`` key. A caller that does not say ``is_synthetic=True`` or
+    ``False`` has not proven the price came from a venue or feed, so the tick is
+    written synthetic with ``data_quality=provenance_unknown`` (fail closed). It
+    used to carry none of these fields, so every tick this writer stored read back
+    as unproven, and nothing downstream could tell a feed price from a generated one.
+    """
+    from utils.bar_provenance import stamp_tick_provenance
+
     now = time.time()
     payload: dict[str, Any] = {
         "symbol": symbol,
@@ -154,7 +171,14 @@ def build_tick_payload(
         payload["bid"] = bid
     if ask is not None:
         payload["ask"] = ask
-    return payload
+    return stamp_tick_provenance(
+        payload,
+        is_synthetic=is_synthetic,
+        source_type=source_type,
+        source_id=source_id if source_id is not None else source,
+        environment=environment,
+        data_quality=data_quality,
+    )
 
 
 class RedisTickWriter:
@@ -270,9 +294,19 @@ class RedisTickWriter:
         source: str,
         bid: float | None = None,
         ask: float | None = None,
+        *,
+        is_synthetic: bool | None = None,
+        source_type: str | None = None,
+        source_id: str | None = None,
+        environment: str | None = None,
+        data_quality: str | None = None,
     ) -> bool:
         """
         Enqueue one tick for async Redis persistence.
+
+        ``is_synthetic`` must be a real boolean for the tick to be stored as real;
+        anything else is stored synthetic / provenance_unknown (see
+        ``build_tick_payload``).
 
         Returns immediately — never blocks the caller's event loop.
 
@@ -285,7 +319,18 @@ class RedisTickWriter:
         if self._redis is None:
             return False
 
-        payload = build_tick_payload(symbol, price, source, bid, ask)
+        payload = build_tick_payload(
+            symbol,
+            price,
+            source,
+            bid,
+            ask,
+            is_synthetic=is_synthetic,
+            source_type=source_type,
+            source_id=source_id,
+            environment=environment,
+            data_quality=data_quality,
+        )
 
         if self._write_queue.full():
             # Evict the oldest tick — ticks are ephemeral; latest wins.

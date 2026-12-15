@@ -120,6 +120,11 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     TOTP, 24h time-lock, automated independent holdout re-run, weekly-review
     entry), weaker than two people, with the statistical gate unchanged; scans,
     red-team closure, interventions, HRI and the code quorum stay as decided.
+    *Narrowed 2026-12-13 ([ADR 0079](../decisions/0079-solo-owner-approves-own-live-orders-inside-standing-limits.md), accepted in [ADR 0080](../decisions/0080-owner-accepts-0079-solo-owner-approvals.md)):*
+    the owner, as the only owner and admin, may approve their own live order and their own standing limits for
+    the engine, with a fresh TOTP, one exact order at a time, single-use, expiring, marked `self_approved`, and only
+    inside the standing limits. It applies only to the one named owner account and only when
+    `HOPEFX_SOLO_OWNER_APPROVALS=on` (off by default). Every other approval keeps the rule as written.
 17. **Unchanged by these decisions.** Live trading stays disabled until the
     production release gates pass and the owner separately and explicitly
     activates it. The isolated-security-tools rule is unchanged: offensive
@@ -543,3 +548,13 @@ MASTER_OUTSTANDING §A32.
      a TOTP code verified at that moment (ADR 0060 pattern: superadmin role + fresh TOTP at approval); without it the
      self-grant is refused. The grant and its audit entry carry `self_approved`, and self-approved grants are listable
      for the weekly review ADR 0060 describes. Granting others is unchanged (scope: Community; built 2026-12-07).
+110. **Assistant fine-tune: download and LoRA-train Qwen3 S, M and L on the owner's Colab A100** (owner, voice,
+     2026-12-14 06:28-06:30 UTC: "approve everything we need to run it", training data "both" — platform material and
+     trading records — and "make use of everything we have including ... hugging face"). Recorded in
+     `ml/model_manifest/owner_approvals.json` (approval id `owner-2026-12-14-colab-assistant-lora`): Qwen3-4B, Qwen3-8B,
+     Qwen3-32B and Qwen3-30B-A3B at their pinned revisions (LICENSE sha256 = the Apache-2.0 text read 2026-12-03);
+     Qwen3-235B (XL) stays unapproved because it cannot train on one 40 GB GPU. Hugging Face data only when its card
+     licence is apache-2.0, mit, cc-by-4.0 or cc0-1.0 and not gated or excluded; no web scrape, no share-alike or
+     non-commercial data. The model explains the platform; it is not registered, promoted or wired into signals, orders
+     or risk. The frozen split from 2024-07-10, directive 65, directive 90, Gate M and promotion rules are unchanged
+     (scope: assistant; built 2026-12-14, not yet run).

@@ -331,6 +331,11 @@ def daily_closes(symbol: str, bars: Sequence[Any] | None, now: float) -> tuple[n
         raise VolTargetRefusal(f"bad_series:{_norm_symbol(symbol)}")
     if t_arr[-1] > now + FUTURE_TOLERANCE.total_seconds():
         raise VolTargetRefusal(f"bad_series:{_norm_symbol(symbol)}")
+    days = np.floor(t_arr / 86400.0).astype(np.int64)
+    if np.any(np.diff(days) <= 0):
+        # Two bars on one UTC day: not a daily series. Checked before age, so
+        # the reason does not depend on the time of day the check runs.
+        raise VolTargetRefusal(f"bad_series:{_norm_symbol(symbol)}")
     last = datetime.fromtimestamp(t_arr[-1], tz=UTC)
     now_dt = datetime.fromtimestamp(now, tz=UTC)
     allowed = MAX_BAR_AGE
@@ -338,10 +343,6 @@ def daily_closes(symbol: str, bars: Sequence[Any] | None, now: float) -> tuple[n
         allowed += timedelta(days=_weekend_days_between(last, now_dt))
     if now_dt - last > allowed:
         raise VolTargetRefusal(f"stale:{_norm_symbol(symbol)}")
-    days = np.floor(t_arr / 86400.0).astype(np.int64)
-    if np.any(np.diff(days) <= 0):
-        # Two bars on one UTC day: not a daily series.
-        raise VolTargetRefusal(f"bad_series:{_norm_symbol(symbol)}")
     return days, np.asarray(closes, dtype=float)
 
 

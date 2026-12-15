@@ -29,75 +29,45 @@ import re
 import pytest
 import yaml
 
-_TESTS_YML = pathlib.Path(".github/workflows/tests.yml")
+# Since 2026-12-14 the suite and its coverage gate run once, in ci.yml; the
+# tests.yml `coverage-gate` job described above went with the duplicate suite.
+# The property this file guards is unchanged: the job that gates coverage must
+# be able to fail, with coverage.py's own total, on every floor it names.
+_CI_YML = pathlib.Path(".github/workflows/ci.yml")
 
 
 @pytest.fixture(scope="module")
-def coverage_gate_job() -> dict:
-    workflow = yaml.safe_load(_TESTS_YML.read_text(encoding="utf-8"))
-    job = workflow["jobs"].get("coverage-gate")
-    assert job is not None, "the coverage-gate job is gone"
+def coverage_job() -> dict:
+    workflow = yaml.safe_load(_CI_YML.read_text(encoding="utf-8"))
+    job = workflow["jobs"].get("coverage")
+    assert job is not None, "ci.yml has no coverage job"
     return job
 
 
-def _steps(job: dict) -> dict[str, dict]:
-    return {step["name"]: step for step in job["steps"] if step.get("name")}
+def _floors(job: dict) -> list[dict]:
+    return [s for s in job["steps"] if "--fail-under=" in str(s.get("run", ""))]
 
 
-# ── the name and the exit code agree ──────────────────────────────────────────
+def test_the_whole_suite_floor_is_seventy_and_can_fail(coverage_job: dict) -> None:
+    whole = [s for s in _floors(coverage_job) if "--include" not in s["run"]]
+    assert whole, "no whole-suite coverage floor"
+    assert any(re.search(r"coverage report [^\n]*--fail-under=70\b", s["run"]) for s in whole)
 
 
-def test_the_job_still_calls_itself_a_gate(coverage_gate_job: dict) -> None:
-    assert "gate" in coverage_gate_job["name"].lower()
+def test_no_floor_is_allowed_to_pass_when_it_fails(coverage_job: dict) -> None:
+    floors = _floors(coverage_job)
+    assert len(floors) >= 9, f"expected the whole-suite floor and the package floors, found {len(floors)}"
+    for step in floors:
+        assert not step.get("continue-on-error"), step.get("name")
+        assert "|| true" not in step["run"] and "exit 0" not in step["run"], step.get("name")
+    assert not coverage_job.get("continue-on-error")
 
 
-def test_the_gate_has_a_step_that_can_fail(coverage_gate_job: dict) -> None:
-    """The finding itself: four steps and no `exit 1` in any of them."""
-    steps = _steps(coverage_gate_job)
-    assert "Enforce the coverage gate" in steps, (
-        "the job is named a gate and has no enforcing step; either it fails on a "
-        "real threshold or it should not claim to be a gate"
-    )
-    run = steps["Enforce the coverage gate"]["run"]
-    assert "sys.exit(1)" in run, "the enforcing step cannot fail the build"
-    assert re.search(r"gate\s*=\s*70", run), "the enforcing step does not check the 70% threshold"
-
-
-def test_the_gate_runs_after_the_comment_is_posted(coverage_gate_job: dict) -> None:
-    """A red check with no number leaves the author nothing to act on."""
-    order = [step["name"] for step in coverage_gate_job["steps"] if step.get("name")]
-    assert order.index("Post coverage comment on PR") < order.index("Enforce the coverage gate")
-
-    comment = _steps(coverage_gate_job)["Post coverage comment on PR"]
-    assert "always()" in comment.get("if", ""), (
-        "the comment is skipped when the gate fails, which is exactly when it is needed"
-    )
-
-
-# ── the number is not fabricated, and is the right number ────────────────────
-
-
-def test_an_unreadable_report_is_not_reported_as_zero(coverage_gate_job: dict) -> None:
-    """0.0 from a failed parse is a fabricated measurement on a control surface."""
-    run = _steps(coverage_gate_job)["Extract coverage percentage"]["run"]
-    assert "print('0.0')" not in run and 'print("0.0")' not in run, (
-        "a missing or corrupt coverage.xml still renders as 0.0% and passes"
-    )
-    assert "SystemExit(1)" in run or "sys.exit(1)" in run, (
-        "the extraction step does not fail when it cannot read the report"
-    )
-
-
-def test_the_percentage_matches_what_coverage_py_reports(coverage_gate_job: dict) -> None:
-    """The mean of two rates over different denominators is a different figure."""
-    run = _steps(coverage_gate_job)["Extract coverage percentage"]["run"]
-    assert "lines-covered" in run and "branches-covered" in run, (
-        "the step does not read the covered/valid counters, so it cannot reproduce coverage.py's total"
-    )
-    assert "(line_rate + branch_rate) / 2" not in run, (
-        "the step still averages two rates computed over different denominators; "
-        "measured, that reads 83.55% where coverage.py reports 85.25%"
-    )
+def test_the_figure_is_coverage_pys_own_total(coverage_job: dict) -> None:
+    """The threshold is read by `coverage report`, never by averaging two rates."""
+    runs = "\n".join(str(s.get("run", "")) for s in coverage_job["steps"])
+    assert "coverage combine" in runs and "coverage report" in runs
+    assert "line-rate" not in runs and "branch-rate" not in runs
 
 
 def test_the_formula_reproduces_coverage_pys_total() -> None:

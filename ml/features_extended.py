@@ -25,6 +25,7 @@ Total output: 230+ features when combined with build_advanced_features().
 from __future__ import annotations
 
 import contextlib
+import math
 import logging
 
 import numpy as np
@@ -999,6 +1000,42 @@ def _zscore(s: pd.Series, w: int) -> pd.Series:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+#: dl_* columns the orchestrator reads from the CURRENT live state whatever
+#: ``as_of`` says (``data_layer/orchestrator.py::get_ml_features``).
+_LIVE_ONLY_DL_COLUMNS = frozenset(
+    {
+        "dl_spread", "dl_spread_pct", "dl_ofi", "dl_trade_pressure", "dl_buy_pressure",
+        "dl_sell_pressure", "dl_cumulative_delta", "dl_volume_delta", "dl_vwap", "dl_bid_depth",
+        "dl_ask_depth", "dl_depth_imbalance", "dl_tick_count", "dl_spread_z20", "dl_ofi_ema5",
+        "dl_pressure_divergence", "dl_tick_confidence", "dl_tick_spread_pct", "dl_tick_source_count",
+        "dl_macro_dxy", "dl_macro_us10y", "dl_macro_us2y", "dl_macro_vix", "dl_macro_cpi",
+        "dl_macro_pce", "dl_macro_yield_curve",
+    }
+)  # fmt: skip
+
+
+def _snapshot_row(index: pd.Index, as_of: pd.Timestamp | None) -> int | None:
+    """Position of the row a data-layer snapshot describes, or None if no row fits.
+
+    Live (``as_of`` None): the newest row. Otherwise the last row stamped at or
+    before ``as_of``; a tz-naive index is read as UTC. A non-time index cannot
+    be placed against ``as_of``, so no row is filled.
+    """
+    if len(index) == 0:
+        return None
+    if as_of is None:
+        return len(index) - 1
+    if not isinstance(index, pd.DatetimeIndex):
+        return None
+    ts = pd.Timestamp(as_of)
+    if index.tz is None and ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    elif index.tz is not None and ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    hits = np.flatnonzero(np.asarray(index <= ts))
+    return int(hits[-1]) if len(hits) else None
+
+
 def add_data_layer_features(
     df: pd.DataFrame,
     as_of: pd.Timestamp | None = None,
@@ -1036,8 +1073,14 @@ def add_data_layer_features(
 
     Returns
     -------
-    DataFrame with 26 additional dl_* columns appended.
-    All columns are forward-filled and NaN-filled with neutral values.
+    DataFrame with the dl_* columns appended. Only the row the snapshot
+    describes is filled: the newest row (``as_of`` is None) or the last row at
+    or before ``as_of``. Every other row is NaN. With ``as_of``, the live-only
+    groups (microstructure, tick quality, FRED macro) are NaN on every row,
+    because the orchestrator cannot read them as of a past moment. A
+    non-finite reading stays NaN, and so does a key the orchestrator did not
+    return, a microstructure group the engine reports as unmeasured
+    (``micro_measured`` 0.0), and a value derived from a missing input.
     """
     d = df.copy()
     _n = len(d)
@@ -1051,118 +1094,172 @@ def add_data_layer_features(
     except Exception as exc:
         logger.debug("add_data_layer_features: orchestrator unavailable: %s", exc)
 
+    # A key the orchestrator did not return is unmeasured: it stays NaN. Every
+    # one used to take a placeholder here (spread 0.0, buy pressure 0.5, hours
+    # to the next event 48.0, tick confidence 1.0, VIX 0.0), which the model
+    # read as a real reading (2026-12-13).
+    def _reading(key: str, source: dict[str, float] | None = None) -> float:
+        raw = (features if source is None else source).get(key)
+        if raw is None:
+            return math.nan
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return math.nan
+        return value if math.isfinite(value) else math.nan
+
+    # The microstructure engine reports `micro_measured` = 0.0 when it has too
+    # few ticks; its other micro_* keys are then placeholders, not readings.
+    micro_measured = features.get("micro_measured", 1.0) != 0.0
+
+    def _micro(key: str) -> float:
+        return _reading(key) if micro_measured else math.nan
+
     # ── Microstructure features (keys match orchestrator.get_ml_features()) ──
-    spread = features.get("micro_spread", 0.0)
-    spread_pct = features.get("micro_spread_pct", 0.0)
-    ofi = features.get("micro_ofi", 0.0)
-    trade_pressure = features.get("micro_trade_pressure", 0.0)
-    buy_pressure = features.get("micro_buy_pressure", 0.5)
-    sell_pressure = features.get("micro_sell_pressure", 0.5)
-    cum_delta = features.get("micro_cumulative_delta", 0.0)
-    vol_delta = features.get("micro_volume_delta", 0.0)
-    vwap = features.get("micro_vwap_dev", 0.0)
+    spread = _micro("micro_spread")
+    spread_pct = _micro("micro_spread_pct")
+    ofi = _micro("micro_ofi")
+    trade_pressure = _micro("micro_trade_pressure")
+    buy_pressure = _micro("micro_buy_pressure")
+    sell_pressure = _micro("micro_sell_pressure")
+    cum_delta = _micro("micro_cumulative_delta")
+    vol_delta = _micro("micro_volume_delta")
+    vwap = _micro("micro_vwap_dev")
     # ── L2 order book features (populated from OrderBookFeed when available) ──
-    bid_depth = features.get("micro_bid_depth", 0.0)
-    ask_depth = features.get("micro_ask_depth", 0.0)
-    depth_imbalance = features.get("micro_depth_imbalance", 0.0)
-    # Supplement with live L2 feed if orchestrator didn't provide depth data
-    if bid_depth == 0.0 and ask_depth == 0.0:
+    bid_depth = _micro("micro_bid_depth")
+    ask_depth = _micro("micro_ask_depth")
+    depth_imbalance = _micro("micro_depth_imbalance")
+    # Supplement with the live L2 feed when the orchestrator gave no depth
+    # (absent, or reported as 0.0 on both sides).
+    if not (math.isfinite(bid_depth) and math.isfinite(ask_depth)) or (bid_depth == 0.0 and ask_depth == 0.0):
         try:
             from market_data.order_book import get_order_book_feed
 
             _l2_feed = get_order_book_feed()
             # Derive symbol from DataFrame index or use default
             _symbol = getattr(df, "_hopefx_symbol", "XAU_USD")
-            _l2_features = _l2_feed.get_ml_features(_symbol)
-            bid_depth = _l2_features.get("micro_bid_depth", 0.0)
-            ask_depth = _l2_features.get("micro_ask_depth", 0.0)
-            depth_imbalance = _l2_features.get("micro_depth_imbalance", depth_imbalance)
-            # Also update OFI and pressure from L2 if available
-            if _l2_features.get("micro_obi", 0.0) != 0.0:
-                ofi = _l2_features["micro_obi"]
+            # With no order-book snapshot the feed returns zeros for every
+            # field; those are placeholders, so take nothing from it.
+            _snapshot = getattr(_l2_feed, "get_snapshot", None)
+            _has_book = _snapshot(_symbol) is not None if callable(_snapshot) else True
+            _l2_features = _l2_feed.get_ml_features(_symbol) if _has_book else {}
+            bid_depth = _reading("micro_bid_depth", _l2_features)
+            ask_depth = _reading("micro_ask_depth", _l2_features)
+            _l2_imbalance = _reading("micro_depth_imbalance", _l2_features)
+            if math.isfinite(_l2_imbalance):
+                depth_imbalance = _l2_imbalance
+            # Also update OFI from L2 if available
+            _obi = _reading("micro_obi", _l2_features)
+            if math.isfinite(_obi) and _obi != 0.0:
+                ofi = _obi
         except Exception as _l2_exc:
             logger.debug("L2 order book features unavailable: %s", _l2_exc)
     # tick_count from microstructure snapshot (normalised to [0, 1] range)
-    tick_count = min(features.get("micro_tick_count", 0.0) / 500.0, 1.0)
+    _ticks = _micro("micro_tick_count")
+    tick_count = min(_ticks / 500.0, 1.0) if math.isfinite(_ticks) else math.nan
 
-    # Derived microstructure
-    spread_z20 = features.get("micro_spread_z", 0.0)
-    ofi_ema5 = features.get("micro_ofi", ofi)  # EMA already in engine
+    # Derived microstructure (NaN in, NaN out)
+    spread_z20 = _micro("micro_spread_z")
+    ofi_ema5 = _micro("micro_ofi")  # EMA already in engine
+    if not math.isfinite(ofi_ema5):
+        ofi_ema5 = ofi
     pressure_div = buy_pressure - sell_pressure
 
     # ── Sentiment features ────────────────────────────────────────────────────
-    news_sentiment = features.get("news_sentiment_score", 0.0)
-    news_momentum = features.get("news_sentiment_momentum", 0.0)
-    news_count_1h = features.get("news_article_count_1h", 0.0)
-    news_bull_ratio = features.get("news_bullish_ratio", 0.5)
+    news_sentiment = _reading("news_sentiment_score")
+    news_momentum = _reading("news_sentiment_momentum")
+    news_count_1h = _reading("news_article_count_1h")
+    news_bull_ratio = _reading("news_bullish_ratio")
+    if news_count_1h == 0.0:
+        # The bullish share of zero articles is undefined, not 0.5.
+        news_bull_ratio = math.nan
 
     # ── Macro calendar features ───────────────────────────────────────────────
-    macro_impact = features.get("macro_impact_score_now", 0.0)
-    hours_to_next = features.get("macro_hours_to_next_high", 48.0)
-    hours_since_last = features.get("macro_hours_since_last_high", 48.0)
-    macro_surprise = features.get("macro_surprise_last", 0.0)
-    high_count_24h = features.get("macro_high_event_count_24h", 0.0)
-    is_blackout = features.get("macro_is_blackout", 0.0)
+    macro_impact = _reading("macro_impact_score_now")
+    hours_to_next = _reading("macro_hours_to_next_high")
+    hours_since_last = _reading("macro_hours_since_last_high")
+    macro_surprise = _reading("macro_surprise_last")
+    high_count_24h = _reading("macro_high_event_count_24h")
+    is_blackout = _reading("macro_is_blackout")
 
     # ── Tick quality / confidence ─────────────────────────────────────────────
-    tick_confidence = features.get("tick_confidence", 1.0)
-    tick_spread_pct = features.get("tick_spread_pct", 0.0)
-    tick_src_count = features.get("tick_source_count", 1.0)
+    tick_confidence = _reading("tick_confidence")
+    tick_spread_pct = _reading("tick_spread_pct")
+    tick_src_count = _reading("tick_source_count")
 
     # ── FRED macro features (injected by MacroStoreBridge) ────────────────────
-    macro_dxy = features.get("macro_dxy", 0.0)
-    macro_us10y = features.get("macro_us10y", 0.0)
-    macro_us2y = features.get("macro_us2y", 0.0)
-    macro_vix = features.get("macro_vix", 0.0)
-    macro_cpi = features.get("macro_cpi", 0.0)
-    macro_pce = features.get("macro_pce", 0.0)
-    macro_yield_curve = macro_us10y - macro_us2y  # 10y-2y spread
+    # The bridge omits a missing or stale series; it stays NaN here too.
+    macro_dxy = _reading("macro_dxy")
+    macro_us10y = _reading("macro_us10y")
+    macro_us2y = _reading("macro_us2y")
+    macro_vix = _reading("macro_vix")
+    macro_cpi = _reading("macro_cpi")
+    macro_pce = _reading("macro_pce")
+    macro_yield_curve = macro_us10y - macro_us2y  # 10y-2y spread; NaN if either is
 
-    # ── Broadcast scalars to full DataFrame length ────────────────────────────
-    # For live inference: all rows get the same current value (latest snapshot)
-    # For backtesting with as_of: caller should iterate and call per-bar
-    d["dl_spread"] = spread
-    d["dl_spread_pct"] = spread_pct
-    d["dl_ofi"] = ofi
-    d["dl_trade_pressure"] = trade_pressure
-    d["dl_buy_pressure"] = buy_pressure
-    d["dl_sell_pressure"] = sell_pressure
-    d["dl_cumulative_delta"] = cum_delta
-    d["dl_volume_delta"] = vol_delta
-    d["dl_vwap"] = vwap
-    d["dl_bid_depth"] = bid_depth
-    d["dl_ask_depth"] = ask_depth
-    d["dl_depth_imbalance"] = depth_imbalance
-    d["dl_tick_count"] = tick_count
-    d["dl_spread_z20"] = spread_z20
-    d["dl_ofi_ema5"] = ofi_ema5
-    d["dl_pressure_divergence"] = pressure_div
-    d["dl_news_sentiment"] = news_sentiment
-    d["dl_news_momentum"] = news_momentum
-    d["dl_news_count_1h"] = news_count_1h
-    d["dl_news_bullish_ratio"] = news_bull_ratio
-    d["dl_macro_impact"] = macro_impact
-    d["dl_hours_to_next_high"] = hours_to_next
-    d["dl_hours_since_last_high"] = hours_since_last
-    d["dl_macro_surprise"] = macro_surprise
-    d["dl_high_event_count_24h"] = high_count_24h
-    d["dl_is_blackout"] = is_blackout
-    # Tick quality
-    d["dl_tick_confidence"] = tick_confidence
-    d["dl_tick_spread_pct"] = tick_spread_pct
-    d["dl_tick_source_count"] = tick_src_count
-    # FRED macro
-    d["dl_macro_dxy"] = macro_dxy
-    d["dl_macro_us10y"] = macro_us10y
-    d["dl_macro_us2y"] = macro_us2y
-    d["dl_macro_vix"] = macro_vix
-    d["dl_macro_cpi"] = macro_cpi
-    d["dl_macro_pce"] = macro_pce
-    d["dl_macro_yield_curve"] = macro_yield_curve
-
-    # Ensure no NaN/inf leaks
-    dl_cols = [c for c in d.columns if c.startswith("dl_")]
-    d[dl_cols] = d[dl_cols].replace([float("inf"), float("-inf")], 0.0).fillna(0.0)
+    # ── Place the snapshot on the one row it describes ────────────────────────
+    # `get_ml_features()` returns ONE moment's reading. Assigning a scalar to a
+    # column used to broadcast it to every row, so a bar from weeks ago carried
+    # today's spread, VIX and news (MASTER_OUTSTANDING A13). Now every other row
+    # is NaN: those bars were never measured by this call.
+    values: dict[str, float] = {
+        "dl_spread": spread,
+        "dl_spread_pct": spread_pct,
+        "dl_ofi": ofi,
+        "dl_trade_pressure": trade_pressure,
+        "dl_buy_pressure": buy_pressure,
+        "dl_sell_pressure": sell_pressure,
+        "dl_cumulative_delta": cum_delta,
+        "dl_volume_delta": vol_delta,
+        "dl_vwap": vwap,
+        "dl_bid_depth": bid_depth,
+        "dl_ask_depth": ask_depth,
+        "dl_depth_imbalance": depth_imbalance,
+        "dl_tick_count": tick_count,
+        "dl_spread_z20": spread_z20,
+        "dl_ofi_ema5": ofi_ema5,
+        "dl_pressure_divergence": pressure_div,
+        "dl_news_sentiment": news_sentiment,
+        "dl_news_momentum": news_momentum,
+        "dl_news_count_1h": news_count_1h,
+        "dl_news_bullish_ratio": news_bull_ratio,
+        "dl_macro_impact": macro_impact,
+        "dl_hours_to_next_high": hours_to_next,
+        "dl_hours_since_last_high": hours_since_last,
+        "dl_macro_surprise": macro_surprise,
+        "dl_high_event_count_24h": high_count_24h,
+        "dl_is_blackout": is_blackout,
+        # Tick quality
+        "dl_tick_confidence": tick_confidence,
+        "dl_tick_spread_pct": tick_spread_pct,
+        "dl_tick_source_count": tick_src_count,
+        # FRED macro
+        "dl_macro_dxy": macro_dxy,
+        "dl_macro_us10y": macro_us10y,
+        "dl_macro_us2y": macro_us2y,
+        "dl_macro_vix": macro_vix,
+        "dl_macro_cpi": macro_cpi,
+        "dl_macro_pce": macro_pce,
+        "dl_macro_yield_curve": macro_yield_curve,
+    }
+    for col in values:
+        d[col] = np.nan
+    row = _snapshot_row(d.index, as_of)
+    if row is not None:
+        for col, raw in values.items():
+            # The orchestrator cannot filter these groups by `as_of`: they always
+            # read the current live state. A row labelled `as_of` does not get them.
+            if as_of is not None and col in _LIVE_ONLY_DL_COLUMNS:
+                continue
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                continue
+            # A non-finite reading is unmeasured: it stays NaN (the scorer refuses
+            # NaN) instead of becoming a 0 the model never saw for that meaning.
+            if math.isfinite(value):
+                d.iloc[row, d.columns.get_loc(col)] = value
+    dl_cols = list(values)
 
     logger.debug(
         "add_data_layer_features: injected %d features, ofi=%.3f sent=%.3f impact=%.3f tick_conf=%.2f",

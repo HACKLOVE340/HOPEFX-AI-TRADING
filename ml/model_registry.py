@@ -1463,8 +1463,14 @@ class ModelRegistry:
             if by_symbol is not None:
                 return by_symbol
 
-        # Fall back to whichever entry names this model's artifact stem.
+        # Fall back to the ACTIVE entry that names this model's artifact stem.
+        # Only the active entry: a staging candidate stored as
+        # `candidates/<run>/advanced_oos.pkl` shares the served model's stem, and
+        # binding the `advanced_oos` tracker to it measured drift against a model
+        # that serves nothing (and refused the served model's own reference).
         for entry in versions.values():
+            if not isinstance(entry, dict) or not is_active_state(entry.get("state")):
+                continue
             declared = str(entry.get("file") or "")
             if declared and Path(declared).stem == name:
                 return entry

@@ -305,8 +305,8 @@ Full list: `.env.example`
 
 | Workflow | What it checks |
 |----------|---------------|
-| `ci.yml` | pre-commit, ruff, bandit, mypy, pytest |
-| `tests.yml` | Full test suite with coverage |
+| `ci.yml` | pre-commit, ruff, bandit, mypy, the full pytest suite (8 shards per Python) with the 70% coverage gate and per-package floors |
+| `tests.yml` | Structural gates A to N (since 2026-12-14 it no longer runs a second copy of the suite) |
 | `security-scan.yml` | pip-audit, bandit, detect-secrets |
 | `codeql.yml` | CodeQL static analysis |
 | `docker-smoke.yml` | Docker build + smoke test |
@@ -314,7 +314,7 @@ Full list: `.env.example`
 
 CI skips `e2e` and `slow` markers automatically (`-m "not slow and not e2e"`).
 
-`tests.yml` also runs structural quality gates:
+`tests.yml` runs the structural quality gates:
 
 | Gate | Script | What it enforces |
 |------|--------|-----------------|

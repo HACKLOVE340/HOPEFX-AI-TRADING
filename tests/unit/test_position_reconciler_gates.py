@@ -73,19 +73,27 @@ def enforcement(monkeypatch: pytest.MonkeyPatch):
 
 class TestReconciliationInvariant:
     @pytest.mark.asyncio
-    async def test_the_configured_tolerance_is_what_gets_enforced(self, enforcement) -> None:
+    async def test_the_configured_tolerance_is_what_gets_enforced(
+        self, enforcement, caplog: pytest.LogCaptureFixture
+    ) -> None:
         """The invariant is handed `value_tol=self._drift_value`. If that ever
         stops matching the configured threshold, the halt fires at a different
         number than the one an operator set."""
         reconciler = _reconciler(drift_value_threshold=250.0)
 
-        await reconciler._enforce_reconciliation(10_000.0, 9_900.0)
+        with caplog.at_level(logging.WARNING):
+            await reconciler._enforce_reconciliation(10_000.0, 9_900.0)
 
         assert enforcement.calls["reconciliation"]["kwargs"] == {
             "internal_value": 10_000.0,
             "external_value": 9_900.0,
             "value_tol": 250.0,
         }
+        # The check ran to completion: neither the swallowed-failure path nor a
+        # kill-switch escalation was taken for a within-tolerance book.
+        messages = [r.getMessage() for r in caplog.records]
+        assert not [m for m in messages if "Reconciliation invariant check failed" in m]
+        assert not [m for m in messages if "RECONCILE_KILL" in m]
 
     @pytest.mark.asyncio
     async def test_a_clean_book_trips_nothing(self, enforcement, monkeypatch) -> None:
@@ -206,17 +214,28 @@ class TestExposureInvariant:
 
 
 class TestVarInvariant:
-    def test_no_risk_manager_means_nothing_to_check(self, enforcement, monkeypatch) -> None:
+    def test_no_risk_manager_means_nothing_to_check(
+        self, enforcement, monkeypatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
         monkeypatch.setitem(sys.modules, "core.app_state", _app_state(None))
-        _reconciler()._enforce_var()
+        with caplog.at_level(logging.WARNING):
+            _reconciler()._enforce_var()
         assert "var" not in enforcement.calls
+        # A deliberate skip, not a crash swallowed by the fail-safe handler.
+        assert not [r for r in caplog.records if "VaR invariant check failed" in r.getMessage()]
 
-    def test_a_risk_manager_without_var_is_skipped(self, enforcement, monkeypatch) -> None:
+    def test_a_risk_manager_without_var_is_skipped(
+        self, enforcement, monkeypatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
         monkeypatch.setitem(sys.modules, "core.app_state", _app_state(object()))
-        _reconciler()._enforce_var()
+        with caplog.at_level(logging.WARNING):
+            _reconciler()._enforce_var()
         assert "var" not in enforcement.calls
+        assert not [r for r in caplog.records if "VaR invariant check failed" in r.getMessage()]
 
-    def test_var_is_compared_as_a_positive_loss_magnitude(self, enforcement, monkeypatch) -> None:
+    def test_var_is_compared_as_a_positive_loss_magnitude(
+        self, enforcement, monkeypatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
         """The limit is a positive USD figure; a risk manager reporting a
         negative VaR must not read as "within limit" by sign alone."""
 
@@ -226,10 +245,15 @@ class TestVarInvariant:
 
         monkeypatch.setitem(sys.modules, "core.app_state", _app_state(_RM()))
         monkeypatch.setattr(pr, "_APPROVED_VAR_USD", 1_000.0)
+        enforcement.var_result = _Result(violations=["var"], reason="VaR 5000 over 1000")
 
-        _reconciler()._enforce_var()
+        with caplog.at_level(logging.WARNING):
+            _reconciler()._enforce_var()
 
-        assert enforcement.calls["var"]["args"][0] == 5_000.0
+        assert enforcement.calls["var"]["args"] == (5_000.0, 1_000.0)
+        # The breach the invariant reported is surfaced, not dropped.
+        warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        assert warnings == ["VAR: VaR 5000 over 1000"]
 
     def test_a_breach_is_reported(self, enforcement, monkeypatch, caplog: pytest.LogCaptureFixture) -> None:
         class _RM:
@@ -374,8 +398,21 @@ class TestDriftHalt:
         assert any("Could not halt risk manager" in r.message for r in caplog.records)
 
     @pytest.mark.asyncio
-    async def test_no_alert_engine_is_not_an_error(self) -> None:
-        await _reconciler(alert_engine=None)._trigger_drift_halt(**DRIFT)  # must not raise
+    async def test_no_alert_engine_is_not_an_error(self, monkeypatch, caplog: pytest.LogCaptureFixture) -> None:
+        halts: list[tuple] = []
+        monkeypatch.setitem(sys.modules, "core.app_state", _app_state(_HaltingRM(halts)))
+        reconciler = _reconciler(alert_engine=None)
+
+        with caplog.at_level(logging.ERROR):
+            assert await reconciler._trigger_drift_halt(**DRIFT) is None
+
+        # Without an alert engine the halt itself still happens, once.
+        assert reconciler._halted_symbols == {"XAUUSD"}
+        assert len(halts) == 1
+        reason, duration_hours = halts[0]
+        assert reason.startswith("Position drift on XAUUSD: DB qty=3.0000 broker qty=1.0000")
+        assert duration_hours == 1.0
+        assert not [r for r in caplog.records if "Alert engine notification failed" in r.getMessage()]
 
 
 class _HaltingRM:

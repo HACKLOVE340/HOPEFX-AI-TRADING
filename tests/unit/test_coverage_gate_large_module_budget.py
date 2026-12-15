@@ -80,3 +80,12 @@ def test_community_chat_gets_the_long_budget():
     g = _gate()
     assert "api/community_chat.py" in g.LARGE_MODULES
     assert g._module_timeout(Path("api/community_chat.py"), 10) == 600
+
+
+def test_the_superadmin_router_package_gets_the_long_budget():
+    # 2026-12-14: api/superadmin/__init__.py pairs with 76 test files and timed
+    # out at 180 s in PR #448's hosted pre-commit job, so no number was produced.
+    # Added at the coordinator's request; the 80% floor is unchanged.
+    g = _gate()
+    assert "api/superadmin/__init__.py" in g.LARGE_MODULES
+    assert g._module_timeout(Path("api/superadmin/__init__.py"), 76) == 600

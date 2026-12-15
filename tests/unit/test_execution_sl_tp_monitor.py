@@ -136,15 +136,22 @@ class TestCheckAllPositions:
     @pytest.mark.asyncio
     async def test_no_positions_no_close(self):
         m, broker, _ = _make(positions=[])
-        await m._check_all_positions()
+        result = await m._check_all_positions()
+        await asyncio.sleep(0)
         broker.place_order.assert_not_called()
+        assert result is None
+        assert m._closing == set()
 
     @pytest.mark.asyncio
     async def test_no_price_skips(self):
         pos = _pos(side="LONG", sl=1880.0)
         m, broker, _ = _make(positions=[pos])
         await m._check_all_positions()
+        await asyncio.sleep(0)
         broker.place_order.assert_not_called()
+        # No tick means no price, so the position is not marked as closing.
+        assert m._get_mid("XAUUSD") is None
+        assert m._closing == set()
 
     @pytest.mark.asyncio
     async def test_already_closing_skipped(self):
@@ -155,7 +162,13 @@ class TestCheckAllPositions:
         ticks["XAUUSD"] = tick
         m._closing.add("p1")
         await m._check_all_positions()
+        await asyncio.sleep(0)
         broker.place_order.assert_not_called()
+        # The price IS through the stop, so the skip is the duplicate-close
+        # guard: the in-flight close keeps its mark and no second one starts.
+        assert m._get_mid("XAUUSD") == 1875.0
+        assert m._check_breach(pos, 1875.0) == "stop_loss"
+        assert m._closing == {"p1"}
 
     @pytest.mark.asyncio
     async def test_sl_breach_adds_to_closing(self):

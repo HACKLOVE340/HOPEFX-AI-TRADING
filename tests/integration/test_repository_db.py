@@ -49,12 +49,9 @@ except Exception as _e:
 if not _MODELS_OK:
     pytest.skip(f"Models not importable: {_MODELS_ERR}", allow_module_level=True)
 
-try:
-    from database.models import Position as _Position
-
-    _POSITION_OK = True
-except ImportError:
-    _POSITION_OK = False
+# `database.models.Position` exists (database/models.py), so its absence is a defect, not a
+# reason to skip: this was a guard that turned a renamed or deleted model into a skipped class.
+from database.models import Position as _Position
 
 try:
     from database.repositories.trade_repository import TradeRepository
@@ -605,13 +602,7 @@ class TestSignalRepository:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
-@pytest.mark.skipif(not _POSITION_OK, reason="Position model not available")
 class TestPositionRepository:
-    @pytest.fixture(autouse=True)
-    def _skip_if_no_position(self):
-        if not _POSITION_OK:
-            pytest.skip("Position model not available")
-
     @pytest.mark.asyncio
     async def test_create_and_get_open_positions(self, session: AsyncSession):
         from database.repositories.position_repository import PositionRepository

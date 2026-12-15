@@ -71,7 +71,10 @@ def test_an_unreadable_account_table_links_the_avatar_to_the_session(client, mon
     the SQLAlchemy error straight through the handler (hosted CI, 2026-12-13, on a database the
     job never migrated), so a stored avatar answered "Internal Server Error".
     """
-    from social.profiles import ProfileStore
+    # The class api.profiles holds, so its errors are the ones the route catches: a fresh
+    # `from social.profiles import` can return a re-imported module whose
+    # ProfileStorageUnavailable the route does not know (seen on PR shards, 500 not 200).
+    ProfileStore = profiles.ProfileStore
 
     monkeypatch.setattr(profiles, "_identity_store", ProfileStore(session_factory=_UnreadableSession))
     png = b"\x89PNG\r\n\x1a\n" + b"1" * 32

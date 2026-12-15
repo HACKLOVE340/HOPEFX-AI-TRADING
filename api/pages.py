@@ -179,6 +179,12 @@ async def terms_page() -> Response:
     return _spa()
 
 
+@router.get("/kyc", response_class=HTMLResponse, include_in_schema=False)
+async def kyc_page() -> Response:
+    """KYC Verification — served by the React SPA (KYCPage.tsx)."""
+    return _spa()
+
+
 # ── Documentation pages ───────────────────────────────────────────────────────
 
 

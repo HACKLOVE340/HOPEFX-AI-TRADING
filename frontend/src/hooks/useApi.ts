@@ -13,6 +13,30 @@ import type { HubChatContext } from '../hub/chatContext';
 // which makes axios resolve every path against the page origin. See getApiBase.
 const BASE_URL = getApiBase();
 
+/** One live-order approval request, as the queue reports it. */
+export interface LiveApprovalRequest {
+  id: string;
+  requested_by: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  quantity: string;
+  action: string;
+  reason: string;
+  requested_at: number;
+  request_expires_at: number;
+  state: 'requested' | 'approved' | 'rejected' | 'cancelled' | 'spent' | 'expired';
+  decided_by: string | null;
+  decided_at: number | null;
+  approval_expires_at: number | null;
+}
+
+export interface LiveApprovalList {
+  mode: 'on' | 'off';
+  requests: LiveApprovalRequest[];
+  awaiting_decision?: number;
+  note?: string;
+}
+
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   timeout: 30_000,
@@ -521,6 +545,11 @@ export const tradingApi = {
   /** `idempotencyKey`: one per ticket, reused on a retry whose outcome is unknown (lib/orderIdempotency.ts). */
   placeOrder:     (order: object, idempotencyKey?: string) =>
     api.post('/trading/orders', order, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
+  /** Live-order approval queue: ask a second person to approve one exact live order. */
+  requestLiveApproval: (body: { symbol: string; side: 'buy' | 'sell'; quantity: number; reason: string }) =>
+    api.post('/trading/live-approvals', body),
+  liveApprovalsMine:   () => api.get<LiveApprovalList>('/trading/live-approvals/mine'),
+  cancelLiveApproval:  (id: string) => api.post(`/trading/live-approvals/${encodeURIComponent(id)}/cancel`),
   closePosition:  (id: string)    => api.delete(`/trading/positions/${id}`),
   /** A new opposite-side order beside the position; one Idempotency-Key per intended hedge. 409 on a netting venue. */
   hedgePosition:  (id: string, idempotencyKey: string) =>
@@ -983,6 +1012,12 @@ export const calendarApi = {
 // ── SuperAdmin ────────────────────────────────────────────────────────────────
 
 export const superadminApi = {
+  /** Live-order approvals awaiting a second person (never your own request). */
+  liveOrderApprovals:       () => api.get<LiveApprovalList>('/superadmin/trading/live-order-approvals'),
+  approveLiveOrder:         (id: string, body: { totp_code: string; note?: string }) =>
+    api.post(`/superadmin/trading/live-order-approvals/${encodeURIComponent(id)}/approve`, body),
+  rejectLiveOrder:          (id: string, note: string) =>
+    api.post(`/superadmin/trading/live-order-approvals/${encodeURIComponent(id)}/reject`, { note }),
   // Platform overview
   overview:          ()                        => api.get('/superadmin/overview'),
 

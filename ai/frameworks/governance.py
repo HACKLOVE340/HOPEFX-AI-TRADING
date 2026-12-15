@@ -120,3 +120,43 @@ class GovernedToolset:
         except (TypeError, ValueError) as exc:
             return self._refusal(tool, f"invalid_call:{type(exc).__name__}")
         return result.as_prompt_data()
+
+
+_TOOL_BRIDGE_MODULES: tuple[str, ...] = (
+    "ai.frameworks.autogen_bridge",
+    "ai.frameworks.crewai_bridge",
+    "ai.frameworks.dspy_bridge",
+    "ai.frameworks.haystack_bridge",
+    "ai.frameworks.langchain_bridge",
+    "ai.frameworks.langgraph_bridge",
+    "ai.frameworks.llamaindex_bridge",
+    "ai.frameworks.openai_agents_bridge",
+    "ai.frameworks.semantic_kernel_bridge",
+    "ai.frameworks.smolagents_bridge",
+)
+
+
+def audit_framework_bridges() -> dict[str, Any]:
+    """Verify every tool-exposing framework bridge routes through ``GovernedToolset``."""
+    import importlib
+    import inspect
+
+    checked: list[dict[str, Any]] = []
+    violations: list[str] = []
+    for mod_name in _TOOL_BRIDGE_MODULES:
+        try:
+            mod = importlib.import_module(mod_name)
+            src = inspect.getsource(mod)
+            uses_governed = "GovernedToolset" in src
+            checked.append({"module": mod_name, "uses_governed_toolset": uses_governed})
+            if not uses_governed:
+                violations.append(mod_name)
+        except Exception as exc:
+            checked.append({"module": mod_name, "uses_governed_toolset": False, "error": type(exc).__name__})
+            violations.append(mod_name)
+    return {
+        "ok": not violations,
+        "bridge_count": len(_TOOL_BRIDGE_MODULES),
+        "checked": checked,
+        "violations": violations,
+    }

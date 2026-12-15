@@ -12,6 +12,7 @@
 
 import { useTradingMode } from '../../hooks/useTradingMode';
 import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
+import { findApprovedRequestId } from '../../lib/liveApprovals';
 import { usePersistedDraft } from '../../lib/continuity';
 import { orderKeyFor, settleOrderKey, submitOutcomeUnknown } from '../../lib/orderIdempotency';
 import { useQueryClient } from '@tanstack/react-query';
@@ -38,6 +39,8 @@ interface OrderPayload {
   price?:     number;
   stop_loss?:   number;
   take_profit?: number;
+  /** An approved live-order request for exactly this order (src/lib/liveApprovals.ts). */
+  approval_request_id?: string;
 }
 
 // ── Field ─────────────────────────────────────────────────────────────────────
@@ -459,6 +462,12 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
     setShowRestored(false);
     setSubmitting(true);
     try {
+      // A live order needs a second person's approval for exactly this order; attach
+      // the approved request if the trader has one. Paper orders never need it.
+      if (tradingMode !== 'paper') {
+        const approvalId = await findApprovedRequestId({ symbol, side, quantity: qtyNum });
+        if (approvalId) payload.approval_request_id = approvalId;
+      }
       const res = await tradingApi.placeOrder(payload, idempotencyKey);
       settleOrderKey(ticket, false);
 

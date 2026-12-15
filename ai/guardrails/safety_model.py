@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -150,6 +151,37 @@ def active_classifier() -> SafetyClassifier | None:
         logger.warning("chat safety classifier unavailable (%s)", type(exc).__name__)
         _active = None
     return _active
+
+
+def enforce_enabled(env: Mapping[str, str] | None = None) -> bool:
+    """Whether ``CHAT_SAFETY_MODEL_ENFORCE`` enables blocking in ``screen_input``."""
+    environ = os.environ if env is None else env
+    return (environ.get("CHAT_SAFETY_MODEL_ENFORCE") or "false").strip().lower() == "true"
+
+
+def status(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """Non-blocking status snapshot (does not load weights)."""
+    environ = os.environ if env is None else env
+    enabled_raw = (environ.get("CHAT_SAFETY_MODEL_ENFORCE") or "false").strip() or "false"
+    safety_mode = (environ.get("CHAT_SAFETY_MODEL") or "auto").strip() or "auto"
+    verdict_adopt = False
+    strict = True
+    try:
+        verdict = json.loads(VERDICT_PATH.read_text(encoding="utf-8"))
+        if isinstance(verdict, dict):
+            verdict_adopt = verdict.get("adopt") is True
+            strict = bool(verdict.get("strict", True))
+    except (OSError, ValueError):
+        verdict_adopt = False
+    return {
+        "enabled_env": safety_mode,
+        "enforce": enforce_enabled(environ) and safety_mode.lower() not in {"0", "false", "no", "off"},
+        "enforce_env": enabled_raw,
+        "verdict_adopt": verdict_adopt,
+        "strict": strict,
+        "loaded": _loaded,
+        "active": _active is not None,
+    }
 
 
 def reset() -> None:

@@ -46,6 +46,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import os
 from datetime import datetime, timezone
@@ -71,7 +72,7 @@ _OZ_PER_TONNE = 32_150.7
 
 # Local cache
 _CACHE_DIR = Path(os.getenv("IMF_CACHE_DIR", "data/macro"))
-_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+_UNWRITABLE_ERRNOS = frozenset({errno.EROFS, errno.EACCES, errno.EPERM})
 
 # Years of history to fetch on first run
 _HISTORY_YEARS = int(os.getenv("IMF_HISTORY_YEARS", "10"))
@@ -88,6 +89,17 @@ class IMFGoldFeed:
     """
 
     def __init__(self) -> None:
+        try:
+            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if exc.errno not in _UNWRITABLE_ERRNOS:
+                raise
+            logger.warning(
+                "IMF: cache directory %s is not writable (%s); the feed runs without its local cache. "
+                "Set IMF_CACHE_DIR to a writable path to keep one.",
+                _CACHE_DIR,
+                exc.strerror or exc,
+            )
         self._session: aiohttp.ClientSession | None = None
         self._running = False
         self._last_fetch: datetime | None = None

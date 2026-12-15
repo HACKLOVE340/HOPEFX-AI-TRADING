@@ -1639,11 +1639,19 @@ class TestIBKRFIXBridge:
         bridge = IBKRFIXBridge(config=self._make_config())
         assert not bridge._started
 
-    def test_stop_not_started(self):
+    def test_stop_not_started(self, caplog):
+        import logging
+
         from brokers.ibkr_fix_bridge import IBKRFIXBridge
 
         bridge = IBKRFIXBridge(config=self._make_config())
-        bridge.stop()  # Should not raise when not started
+        with caplog.at_level(logging.INFO, logger="brokers.ibkr_fix_bridge"):
+            bridge.stop()  # Should not raise when not started
+        assert bridge._started is False
+        assert bridge._adapter is None
+        assert "IBKRFIXBridge stopped." in caplog.text
+        # Nothing to stop is not an error: no adapter-stop failure is logged.
+        assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
 
     def test_kill_switch_stored(self):
         from brokers.ibkr_fix_bridge import IBKRFIXBridge
@@ -1652,14 +1660,18 @@ class TestIBKRFIXBridge:
         bridge = IBKRFIXBridge(config=self._make_config(), kill_switch=ks)
         assert bridge._kill_switch is ks
 
-    def test_start_without_quickfix_raises_or_logs(self):
-        import contextlib
-
+    def test_start_without_quickfix_raises_or_logs(self, monkeypatch):
         from brokers.ibkr_fix_bridge import IBKRFIXBridge
 
+        # Startup is disabled unless the operator opts in explicitly; with the
+        # flag unset start() must refuse before it dials anything.
+        monkeypatch.delenv("IBKR_FIX_ALLOW_START", raising=False)
         bridge = IBKRFIXBridge(config=self._make_config())
-        with contextlib.suppress(RuntimeError, ImportError, OSError):
+        with pytest.raises(RuntimeError, match="IBKR FIX startup is disabled by default"):
             bridge.start()
+        assert bridge._started is False
+        assert bridge._adapter is None
+        assert bridge._cfg_file is None
 
     @pytest.mark.asyncio
     async def test_place_order_not_started_raises(self):
@@ -1884,7 +1896,18 @@ class TestEX5SignalExporter:
         exp = self._make_exporter(tmp_path)
         order = MT5Order(symbol="XAUUSD", side=OrderSide.BUY, volume=0.1, order_type=OrderType.MARKET, stop_loss=1900.0)
         path = exp.export(order)
-        assert path.exists()
+        assert path.parent == tmp_path / "signals"
+        assert path.name.startswith("XAUUSD_BUY_")
+        assert path.suffix == ".json"
+        # The atomic write leaves no half-written .tmp file behind for the EA.
+        assert not path.with_suffix(".tmp").exists()
+        import json
+
+        data = json.loads(path.read_text())
+        assert data["id"] == path.stem
+        assert data["volume"] == 0.1
+        assert data["order_type"] == "MARKET"
+        assert data["stop_loss"] == 1900.0
 
     def test_export_file_content(self, tmp_path):
         import json
@@ -1907,13 +1930,30 @@ class TestEX5SignalExporter:
 
     def test_export_modify(self, tmp_path):
         exp = self._make_exporter(tmp_path)
+        import json
+
         path = exp.export_modify(ticket=1001, symbol="XAUUSD", stop_loss=1910.0, take_profit=2010.0)
-        assert path.exists()
+        assert path.parent == tmp_path / "signals"
+        assert path.name.startswith("MODIFY_XAUUSD_1001_")
+        data = json.loads(path.read_text())
+        assert data["action"] == "MODIFY"
+        assert data["ticket"] == 1001
+        assert data["symbol"] == "XAUUSD"
+        assert data["stop_loss"] == 1910.0
+        assert data["take_profit"] == 2010.0
+        assert data["status"] == "PENDING"
 
     def test_export_cancel(self, tmp_path):
         exp = self._make_exporter(tmp_path)
+        import json
+
         path = exp.export_cancel(ticket=1001, symbol="XAUUSD")
-        assert path.exists()
+        assert path.parent == tmp_path / "signals"
+        data = json.loads(path.read_text())
+        assert data["action"] == "CANCEL"
+        assert data["ticket"] == 1001
+        assert data["symbol"] == "XAUUSD"
+        assert data["status"] == "PENDING"
 
     def test_poll_fill_timeout(self, tmp_path):
         from brokers.mt5_bridge import MT5Order, OrderSide, OrderType
@@ -1997,8 +2037,13 @@ class TestMT5ZmqBridge:
         assert b._status == BridgeStatus.DEGRADED
 
     def test_stop_when_not_started(self):
+        from brokers.mt5_zmq_bridge import BridgeStatus
+
         b = self._make_bridge()
         b.stop()  # Should not raise
+        assert b._status == BridgeStatus.STOPPED
+        assert b._stop_event.is_set()
+        assert (b._push, b._pull, b._pub, b._ctx) == (None, None, None, None)
 
     def test_context_manager(self):
         from brokers.mt5_zmq_bridge import BridgeStatus, _ZMQ_AVAILABLE
@@ -2116,7 +2161,10 @@ class TestMT5BrokerConnector:
     @pytest.mark.asyncio
     async def test_disconnect(self):
         b = self._make_broker()
-        await b.disconnect()  # Should not raise
+        result = await b.disconnect()  # Should not raise
+        assert result is True
+        assert b.connected is False
+        assert b.status()["connected"] is False
 
     def test_status(self):
         b = self._make_broker()

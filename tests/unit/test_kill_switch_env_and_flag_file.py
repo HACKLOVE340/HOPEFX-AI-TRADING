@@ -19,6 +19,33 @@ Targeted coverage for kill_switch.py uncovered branches:
 from __future__ import annotations
 
 import asyncio
+import logging
+import sys
+import types
+
+
+def _ks_logs(caplog, level: str | None = None) -> list[str]:
+    """Messages `kill_switch` logged, optionally at one level."""
+    return [
+        r.getMessage() for r in caplog.records if r.name == "kill_switch" and (level is None or r.levelname == level)
+    ]
+
+
+def _no_broker_anywhere(monkeypatch) -> None:
+    """Every step of `_resolve_active_broker` answers "no broker".
+
+    Without this the outcome depends on whatever `core.app_state` happens to
+    hold in the process, so a "no broker" test proves nothing deterministic.
+    """
+    eng = types.ModuleType("execution.engine")
+    eng.get_active_broker = lambda: None
+    router = types.ModuleType("execution.smart_router")
+    router.get_router = lambda: None
+    state = types.ModuleType("core.app_state")
+    state.app_state = types.SimpleNamespace(broker=None)
+    monkeypatch.setitem(sys.modules, "execution.engine", eng)
+    monkeypatch.setitem(sys.modules, "execution.smart_router", router)
+    monkeypatch.setitem(sys.modules, "core.app_state", state)
 
 
 def _fresh_ks(**kwargs):
@@ -81,6 +108,9 @@ class TestFlagFile:
         ks.reset_for_testing()
         ks.activate("flag test")
         assert flag.exists()
+        # Sibling processes read the reason and the time back from this file.
+        assert flag.read_text() == f"activated_at={ks.activated_at.isoformat()}\nreason=flag test\n"
+        assert ks._parse_flag_file()[0] == "flag test"
         ks.reset_for_testing()
 
     def test_flag_file_removed_on_deactivate(self, tmp_path):
@@ -149,6 +179,7 @@ class TestEventBus:
 
     def test_redis_stream_bus_uses_dedicated_listener_not_callback_subscribe(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class StreamBus:
             async def subscribe(self, *channels):
@@ -185,15 +216,23 @@ class TestEventBus:
         assert ks.is_active() is True
         ks.reset_for_testing()
 
-    def test_set_event_bus_subscribe_error(self):
+    def test_set_event_bus_subscribe_error(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class BrokenBus:
             def subscribe(self, *a, **kw):
                 raise RuntimeError("bus error")
 
+        bus = BrokenBus()
         # Should not raise
-        ks.set_event_bus(BrokenBus())
+        with caplog.at_level(logging.WARNING, logger="kill_switch"):
+            assert ks.set_event_bus(bus) is None
+        # The bus is still attached for publishing, the failed subscription is
+        # reported, and it is not recorded as subscribed.
+        assert ks._event_bus is bus
+        assert getattr(ks, "_legacy_subscribed_bus", None) is not bus
+        assert _ks_logs(caplog, "WARNING") == ["Could not subscribe kill switch to legacy event bus: bus error"]
 
 
 # ── stop() ───────────────────────────────────────────────────────────────────
@@ -243,22 +282,29 @@ class TestCreateRouter:
 
 
 class TestCheckBrokerCod:
-    def test_no_broker_available(self):
+    def test_no_broker_available(self, monkeypatch, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
+        _no_broker_anywhere(monkeypatch)
 
         async def _run():
             await ks._check_broker_cod()
 
-        asyncio.run(_run())  # should not raise
+        with caplog.at_level(logging.DEBUG, logger="kill_switch"):
+            asyncio.run(_run())  # should not raise
+        assert "KillSwitch.check_broker_cod: no active broker yet — CoD check deferred" in _ks_logs(caplog, "DEBUG")
+        assert not [m for m in _ks_logs(caplog) if "Cancel-on-Disconnect" in m or "CoD check completed" in m]
 
-    def test_broker_with_cod_check(self):
+    def test_broker_with_cod_check(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
+        checks = []
 
         class FakeBroker:
             name = "FakeBroker"
 
             def _check_cancel_on_disconnect(self):
-                pass
+                checks.append("cod")
 
         async def _run():
             import sys
@@ -274,10 +320,15 @@ class TestCheckBrokerCod:
             finally:
                 del sys.modules["execution.engine"]
 
-        asyncio.run(_run())
+        with caplog.at_level(logging.INFO, logger="kill_switch"):
+            asyncio.run(_run())
+        # The connector's own CoD check ran, and its completion is logged.
+        assert checks == ["cod"]
+        assert _ks_logs(caplog, "INFO") == ["KillSwitch: broker-level CoD check completed for FakeBroker"]
 
-    def test_broker_without_cod_check(self):
+    def test_broker_without_cod_check(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "OANDABroker"
@@ -294,16 +345,28 @@ class TestCheckBrokerCod:
             finally:
                 del sys.modules["execution.engine"]
 
-        asyncio.run(_run())
+        with caplog.at_level(logging.INFO, logger="kill_switch"):
+            asyncio.run(_run())
+        assert _ks_logs(caplog, "INFO") == [
+            "KillSwitch: broker OANDABroker has built-in Cancel-on-Disconnect (no explicit check needed)"
+        ]
 
 
 # ── _broker_cancel_all branches ───────────────────────────────────────────────
 
 
 class TestBrokerCancelAll:
-    def test_no_broker_skips(self):
+    def test_no_broker_skips(self, monkeypatch, caplog):
         ks = _fresh_ks()
-        ks._broker_cancel_all("test")  # should not raise
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
+        _no_broker_anywhere(monkeypatch)
+        with caplog.at_level(logging.WARNING, logger="kill_switch"):
+            ks._broker_cancel_all("test")  # should not raise
+        assert _ks_logs(caplog, "WARNING") == [
+            "KillSwitch._broker_cancel_all: no active broker found — skipping broker cancel"
+        ]
+        # Nothing was attempted, so no cancel outcome is claimed.
+        assert ks.last_broker_cancel_outcome is None
 
     def test_broker_sync_cancel(self):
         ks = _fresh_ks()
@@ -328,8 +391,9 @@ class TestBrokerCancelAll:
             del sys.modules["execution.engine"]
         assert FakeBroker.called
 
-    def test_broker_no_cancel_method(self):
+    def test_broker_no_cancel_method(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "NoCancelBroker"
@@ -341,17 +405,23 @@ class TestBrokerCancelAll:
         mod.get_active_broker = lambda: FakeBroker()
         sys.modules["execution.engine"] = mod
         try:
-            ks._broker_cancel_all("test")  # should not raise
+            with caplog.at_level(logging.WARNING, logger="kill_switch"):
+                ks._broker_cancel_all("test")  # should not raise
         finally:
             del sys.modules["execution.engine"]
+        assert "KillSwitch._broker_cancel_all: NoCancelBroker has no cancel_all_orders method" in _ks_logs(
+            caplog, "WARNING"
+        )
+        assert ks.last_broker_cancel_outcome is None
 
 
 # ── _check_broker_cod via smart_router fallback ───────────────────────────────
 
 
 class TestCheckBrokerCodFallbacks:
-    def test_via_smart_router(self):
+    def test_via_smart_router(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "RouterBroker"
@@ -376,10 +446,16 @@ class TestCheckBrokerCodFallbacks:
                 sys.modules.pop("execution.engine", None)
                 sys.modules.pop("execution.smart_router", None)
 
-        asyncio.run(_run())
+        with caplog.at_level(logging.INFO, logger="kill_switch"):
+            asyncio.run(_run())
+        # The engine failed, so the broker can only have come from the router.
+        assert _ks_logs(caplog, "INFO") == [
+            "KillSwitch: broker RouterBroker has built-in Cancel-on-Disconnect (no explicit check needed)"
+        ]
 
-    def test_broker_cod_raises_non_fatal(self):
+    def test_broker_cod_raises_non_fatal(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "ErrorBroker"
@@ -399,18 +475,25 @@ class TestCheckBrokerCodFallbacks:
             finally:
                 sys.modules.pop("execution.engine", None)
 
-        asyncio.run(_run())
+        with caplog.at_level(logging.INFO, logger="kill_switch"):
+            asyncio.run(_run())
+        assert _ks_logs(caplog, "WARNING") == [
+            "KillSwitch: broker CoD check raised on ErrorBroker (non-fatal): cod error"
+        ]
+        assert not [m for m in _ks_logs(caplog) if "CoD check completed" in m]
 
 
 # ── _broker_cancel_all async path ─────────────────────────────────────────────
 
 
 class TestBrokerCancelAllAsync:
-    def test_async_cancel_no_running_loop(self):
+    def test_async_cancel_no_running_loop(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
+        awaited = []
 
         async def _async_cancel():
-            pass
+            awaited.append(True)
 
         class FakeBroker:
             name = "AsyncBroker"
@@ -426,12 +509,19 @@ class TestBrokerCancelAllAsync:
         sys.modules["execution.engine"] = mod
         try:
             # Called outside event loop — triggers asyncio.run() path
-            ks._broker_cancel_all("async test")
+            with caplog.at_level(logging.WARNING, logger="kill_switch"):
+                ks._broker_cancel_all("async test")
         finally:
             sys.modules.pop("execution.engine", None)
+        # The coroutine was actually run, not created and dropped; its answer
+        # (None) is not a confirmation and is reported as such.
+        assert awaited == [True]
+        assert ks.last_broker_cancel_outcome == "unknown"
+        assert [m for m in _ks_logs(caplog, "CRITICAL") if "cancel_all_orders on AsyncBroker NOT confirmed" in m]
 
-    def test_broker_cancel_exception_swallowed(self):
+    def test_broker_cancel_exception_swallowed(self, caplog):
         ks = _fresh_ks()
+        caplog.clear()  # set-up logs (with a live Redis, "latch cleared") are not under test
 
         class FakeBroker:
             name = "ExcBroker"
@@ -446,9 +536,15 @@ class TestBrokerCancelAllAsync:
         mod.get_active_broker = lambda: FakeBroker()
         sys.modules["execution.engine"] = mod
         try:
-            ks._broker_cancel_all("exc test")  # should not raise
+            with caplog.at_level(logging.ERROR, logger="kill_switch"):
+                ks._broker_cancel_all("exc test")  # should not raise
         finally:
             sys.modules.pop("execution.engine", None)
+        # A raising cancel is an UNKNOWN outcome, never a confirmed one.
+        assert ks.last_broker_cancel_outcome == "unknown"
+        assert _ks_logs(caplog, "ERROR") == [
+            "KillSwitch._broker_cancel_all: broker cancellation outcome UNKNOWN: cancel failed"
+        ]
 
 
 # ── callbacks ─────────────────────────────────────────────────────────────────
@@ -461,6 +557,9 @@ class TestCallbacks:
         ks.register_callback(lambda r: called_with.append(r))
         ks.activate("callback test")
         assert called_with == ["callback test"]
+        # The callback saw the same activation the switch itself records.
+        assert ks.is_active() is True
+        assert ks.reason == "callback test"
         ks.reset_for_testing()
 
     def test_multiple_callbacks(self):

@@ -438,6 +438,24 @@ class OrderLifecycleManager:
             self.active_orders.add(order.id)
             return
 
+        # Standing limits (owner decision 2026-12-13): with live-order approvals on, a
+        # live order must fit the limits in force for the OMS, or nothing is sent. The
+        # OMS holds no risk manager, so today's loss is unmeasured and a live order is
+        # refused until one is wired. Paper and the switch off are unchanged.
+        from core.live_order_gate import engine_order_refusal
+
+        limit_refusal = await engine_order_refusal(
+            source="oms",
+            brokers=broker,
+            symbol=order.symbol,
+            side=order.side.value if hasattr(order.side, "value") else str(order.side),
+            quantity=order.quantity,
+            risk_manager=getattr(self, "_risk_manager", None),
+        )
+        if limit_refusal is not None:
+            self._transition(order, OrderStatus.REJECTED, reason=limit_refusal)
+            return
+
         try:
             result = await broker.place_order(
                 {
