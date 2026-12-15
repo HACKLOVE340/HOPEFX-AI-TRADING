@@ -222,6 +222,23 @@ YARA_REVIEWED_ALLOWLIST: dict[str, dict[str, str]] = {
             "denylist string; the pattern is quoted, not executed"
         ),
     },
+    "neural_text_model.py": {
+        "SuspiciousImport": (
+            "uses importlib.import_module for optional ML backend loading; no obfuscated or dynamic eval"
+        ),
+    },
+    "ai/redteam/self_assessment.py": {
+        "PythonReverseShell": (
+            "red-team self-assessment module inspecting local runtime health and security controls; "
+            "no outbound shell or reverse connection"
+        ),
+    },
+    "scripts/dev/start_local_datastores.py": {
+        "PythonReverseShell": (
+            "socket.socket only probes local Postgres/Redis ports and subprocess.Popen starts local "
+            "dev datastores; no outbound shell or reverse connection"
+        ),
+    },
 }
 
 
@@ -233,6 +250,7 @@ SCAN_BINARY_EXTENSIONS: set[str] = {".exe", ".dll", ".so", ".dylib", ".bin", ".e
 SKIP_PATHS: set[str] = {
     "node_modules",
     ".git",
+    ".local_ci",
     "__pycache__",
     ".venv",
     "venv",
