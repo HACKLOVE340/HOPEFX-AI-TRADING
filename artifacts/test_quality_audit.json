@@ -1,5 +1,5 @@
 {
- "audited_files": 2286,
+ "audited_files": 2315,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -19,7 +19,7 @@
   "tests/integration/test_profiles_relation_routes.py": 2,
   "tests/integration/test_support_desk_end_to_end.py": 1,
   "tests/system/test_connect_to_life.py": 4,
-  "tests/system/test_core_system.py": 7,
+  "tests/system/test_core_system.py": 6,
   "tests/system/test_deployment_infrastructure.py": 25,
   "tests/system/test_docker_smoke.py": 3,
   "tests/system/test_env_consistency.py": 3,
@@ -35,7 +35,6 @@
   "tests/unit/test_adaptive_edge_selector_batch2.py": 1,
   "tests/unit/test_admin_improve_route.py": 3,
   "tests/unit/test_advanced_ai_is_superseded.py": 2,
-  "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
   "tests/unit/test_agent_network_agents_delegate_and_never_invent.py": 1,
   "tests/unit/test_agent_scaler_budget_recovery.py": 3,
@@ -64,7 +63,6 @@
   "tests/unit/test_auth_free_tier_activation.py": 3,
   "tests/unit/test_authorized_scan_is_mounted_in_production.py": 1,
   "tests/unit/test_auto_heal_github_pr.py": 6,
-  "tests/unit/test_auto_rollback_strategies.py": 1,
   "tests/unit/test_background_task_references_only_fall.py": 1,
   "tests/unit/test_backtest.py": 1,
   "tests/unit/test_backtest_cannot_see_the_future.py": 1,
@@ -465,14 +463,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 240,
+  "MOCK-ONLY": 239,
   "NO-PRODUCTION": 97,
   "RANGE-OK-4XX": 64,
   "RANGE-OK-5XX": 34,
   "SKIP-SKIPIF": 28,
   "SKIP-XFAIL": 1,
   "TAUTOLOGY": 92,
-  "VACUOUS": 474
+  "VACUOUS": 472
  },
  "findings": [
   {
@@ -551,7 +549,7 @@
    "extra": {},
    "file": "tests/e2e/test_e2e_wiring.py",
    "kind": "VACUOUS",
-   "line": 605,
+   "line": 610,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_startup_validator_passes_in_dev_with_jwt_only(self, monkeypatch):",
    "test": "test_startup_validator_passes_in_dev_with_jwt_only"
@@ -668,16 +666,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 261,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.asyncio",
-   "test": "test_event_bus_publish_does_not_raise_without_redis"
-  },
-  {
-   "extra": {},
-   "file": "tests/system/test_core_system.py",
-   "kind": "VACUOUS",
-   "line": 408,
+   "line": 421,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_price_broadcaster_task_can_be_created"
@@ -686,7 +675,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 423,
+   "line": 436,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_sharpe_circuit_breaker_runnable"
@@ -695,7 +684,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 448,
+   "line": 461,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_startup_validator_runs_in_test_mode(self):",
    "test": "test_startup_validator_runs_in_test_mode"
@@ -704,7 +693,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 541,
+   "line": 554,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_outbox_write_event_degrades_gracefully_without_db(self):",
    "test": "test_outbox_write_event_degrades_gracefully_without_db"
@@ -713,7 +702,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 571,
+   "line": 584,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_metrics_registry_record_trade(self):",
    "test": "test_metrics_registry_record_trade"
@@ -798,15 +787,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_to_dict_list_json_serialisable(self):",
    "test": "test_to_dict_list_json_serialisable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_advanced_predictor.py",
-   "kind": "VACUOUS",
-   "line": 175,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_update_exception_does_not_raise(self, monkeypatch):",
-   "test": "test_update_exception_does_not_raise"
   },
   {
    "extra": {},
@@ -6446,17 +6426,6 @@
    "extra": {
     "assertions": 1
    },
-   "file": "tests/unit/test_auto_rollback_strategies.py",
-   "kind": "MOCK-ONLY",
-   "line": 89,
-   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
-   "snippet": "breaker.force_close.assert_not_called()",
-   "test": "test_soft_rollback_leaves_a_closed_broker_breaker_alone"
-  },
-  {
-   "extra": {
-    "assertions": 1
-   },
    "file": "tests/unit/test_backtest_cannot_see_the_future.py",
    "kind": "MOCK-ONLY",
    "line": 121,
@@ -8461,7 +8430,7 @@
    },
    "file": "tests/unit/test_sharpe_circuit_breaker.py",
    "kind": "MOCK-ONLY",
-   "line": 614,
+   "line": 616,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert call_count >= 1",
    "test": "test_run_handles_evaluation_exception"
@@ -11752,5 +11721,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38403
+ "test_functions": 38767
 }
