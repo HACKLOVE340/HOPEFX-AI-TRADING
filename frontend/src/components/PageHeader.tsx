@@ -31,8 +31,23 @@ interface PageHeaderProps {
   onTabChange?: (key: string) => void;
   /** Lucide component preferred; a string is legacy emoji (F170). */
   icon?: LucideIcon | string;
+  /** Optional last-updated timestamp shown with timezone (§C, Checklist #8). */
+  lastUpdated?: string | Date | null;
+  /** Optional refresh handler rendering a named Refresh button (§C). */
+  onRefresh?: () => void;
+  /** Disables the Refresh button while a refresh is in flight. */
+  refreshing?: boolean;
+  /** Optional export handler rendering a named Export button (§C). */
+  onExport?: () => void;
   className?: string;
   style?: React.CSSProperties;
+}
+
+function formatLastUpdated(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  const dt = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(dt.getTime())) return typeof value === 'string' ? value : null;
+  return dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
 }
 
 export const PageHeader: React.FC<PageHeaderProps> = ({
@@ -45,9 +60,17 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   activeTab,
   onTabChange,
   icon,
+  lastUpdated,
+  onRefresh,
+  refreshing = false,
+  onExport,
   className = '',
   style,
-}) => (
+}) => {
+  const formattedUpdated = formatLastUpdated(lastUpdated);
+  const hasRightControls = Boolean(actions || onRefresh || onExport || formattedUpdated);
+
+  return (
   <div
     className={`border-b border-terminal-border ${tabs ? 'mb-0 pb-0' : 'mb-6 pb-4'} ${className}`}
     style={style}
@@ -82,9 +105,38 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         </div>
       </div>
 
-      {/* Right: actions — full-width on mobile, auto on sm+ */}
-      {actions && (
+      {/* Right: last-updated + refresh/export + custom actions */}
+      {hasRightControls && (
         <div className="flex items-center gap-2 flex-wrap sm:flex-shrink-0">
+          {formattedUpdated && (
+            <span
+              data-testid="page-header-last-updated"
+              className="text-xs text-[var(--text-faint)]"
+            >
+              Updated {formattedUpdated}
+            </span>
+          )}
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              aria-label={`Refresh ${title}`}
+              className="inline-flex items-center justify-center min-h-[36px] px-3 rounded border border-terminal-border bg-[var(--raised)] text-[var(--text)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {refreshing ? 'Refreshing…' : 'Refresh'}
+            </button>
+          )}
+          {onExport && (
+            <button
+              type="button"
+              onClick={onExport}
+              aria-label={`Export ${title}`}
+              className="inline-flex items-center justify-center min-h-[36px] px-3 rounded border border-terminal-border bg-[var(--raised)] text-[var(--text)] text-xs font-semibold cursor-pointer"
+            >
+              Export
+            </button>
+          )}
           {actions}
         </div>
       )}
@@ -162,4 +214,5 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       </div>
     )}
   </div>
-);
+  );
+};
