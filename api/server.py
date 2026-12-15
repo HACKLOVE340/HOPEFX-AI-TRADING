@@ -9,6 +9,7 @@ FastAPI application with logging, health checks, and metrics
 """
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -22,7 +23,7 @@ from api.error_details import safe_error
 logger = get_logger(__name__)
 
 try:
-    from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
+    from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import JSONResponse, PlainTextResponse
     from pydantic import BaseModel
@@ -435,13 +436,34 @@ def _register_probe_routes(app: Any, trading_app: Any, health_checker: Any) -> A
     async def live() -> Any:
         return {"alive": True}
 
+    def _check_service_token(request: Request) -> JSONResponse | None:
+        expected = os.getenv("SERVICE_METRICS_TOKEN", "").strip()
+        if not expected:
+            return None
+        offered = (request.headers.get("x-service-token") or "").strip()
+        if not offered:
+            auth = (request.headers.get("authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                offered = auth[7:].strip()
+        import hmac as _hmac
+
+        if not offered or not _hmac.compare_digest(offered, expected):
+            return JSONResponse(
+                content={"detail": "valid service token required (X-Service-Token or Authorization: Bearer)"},
+                status_code=401,
+            )
+        return None
+
     @app.get("/metrics")
-    async def metrics() -> Any:
+    async def metrics(request: Request) -> Any:
+        denied = _check_service_token(request)
+        if denied is not None:
+            return denied
         registry = get_metrics_registry()
         return PlainTextResponse(content=registry.export_prometheus(), media_type="text/plain")
 
     @app.get("/health/invariants")
-    async def invariants_health() -> Any:
+    async def invariants_health(request: Request) -> Any:
         """Live constitutional-invariant enforcement status for the control center.
 
         Surfaces the enforcement mode (off/monitor/enforce), engine self-check,
@@ -449,6 +471,9 @@ def _register_probe_routes(app: Any, trading_app: Any, health_checker: Any) -> A
         engine itself is unhealthy (monitor the monitors) — not on detected
         violations, which are reported in the body.
         """
+        denied = _check_service_token(request)
+        if denied is not None:
+            return denied
         try:
             from invariants.enforcement import status as _inv_status
 
