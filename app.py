@@ -227,8 +227,8 @@ app = FastAPI(
         "`RegimeResponse`, `SystemStatusResponse`, `SignalOut`, and `BrokerStatusResponse`."
     ),
     version="11.0.0",
-    docs_url=None if os.getenv("APP_ENV") == "production" else "/docs",
-    redoc_url=None if os.getenv("APP_ENV") == "production" else "/redoc",
+    docs_url=None if os.getenv("APP_ENV") == "production" else "/api/docs",
+    redoc_url=None if os.getenv("APP_ENV") == "production" else "/api/redoc",
     # Disable /openapi.json in production — prevents endpoint enumeration
     # even when /docs and /redoc are already gated.
     openapi_url=None if os.getenv("APP_ENV") == "production" else "/openapi.json",
