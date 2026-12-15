@@ -39,6 +39,7 @@ import { PresenceAnywhereMount } from './hub/PresenceAnywhereMount';
 import { ThemeToggle } from './components/ThemeToggle';
 import { ToastProvider } from './components/Toast';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
+import { WorkspaceProvider } from './contexts/WorkspaceContext';
 import { KillSwitchHotkey } from './components/KillSwitchHotkey';
 import { CommandPalette } from './components/CommandPalette';
 import { WebVitalsCollector } from './hub/WebVitalsCollector';
@@ -821,6 +822,7 @@ const App: React.FC = () => (
   <QueryClientProvider client={queryClient}>
     <ToastProvider>
       <ConfirmDialogProvider>
+        <WorkspaceProvider>
         {/* S10-04: Shift+K halts trading from anywhere. Every other kill-switch
             trigger lives in Settings or the superadmin panel, so a trader
             watching a position run against them had to navigate away from the
@@ -859,6 +861,7 @@ const App: React.FC = () => (
             </Suspense>
           </ErrorBoundary>
         </BrowserRouter>
+        </WorkspaceProvider>
       </ConfirmDialogProvider>
     </ToastProvider>
   </QueryClientProvider>
