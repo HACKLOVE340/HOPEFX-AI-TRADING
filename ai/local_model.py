@@ -86,6 +86,15 @@ MODELS_ENV: Final = "LOCAL_MODEL_NAMES"
 AUTO_INSTALL_ENV: Final = "LOCAL_MODEL_AUTO_INSTALL"
 
 DEFAULT_LOCAL_MODEL: Final = "llama3"
+#: Names the owner builds on this machine from a GGUF (``ollama create``), never pulled.
+#:
+#: ``scripts/export_assistant_gguf.py`` makes ``hopefx-assistant``; the operator loads it
+#: with ``ollama create`` (``docs/ai/ASSISTANT_LOCAL_MODEL.md``). Startup must not ask the
+#: Ollama registry for a name only this machine can have: that is a download nobody asked
+#: for, of whatever a registry might one day serve under that name. A missing local build
+#: is reported in ``models_failed`` with what to run, and the next model in
+#: ``LOCAL_MODEL_NAMES`` (for example ``llama3``) still answers.
+LOCAL_BUILD_PREFIX: Final = "hopefx-"
 DEFAULT_TIER: Final = "1B-4B"
 
 #: (tier, minimum RAM GiB, minimum VRAM GiB) from AI_CORE_SPEC §8.
@@ -113,6 +122,11 @@ INSTALL_TIMEOUT_S: Final = 900.0
 
 def _truthy(value: str | None) -> bool:
     return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def is_local_build(model: str) -> bool:
+    """Whether ``model`` is one the owner builds here and the runtime must never pull."""
+    return model.strip().lower().startswith(LOCAL_BUILD_PREFIX)
 
 
 def autostart_enabled() -> bool:
@@ -423,6 +437,24 @@ def _default_pull(model: str) -> None:
         raise RuntimeError(f"ollama pull {model} exited {result.returncode}: {result.stderr.strip()[:200]}")
 
 
+def _default_has_model(model: str) -> bool:
+    """Whether Ollama on this machine already has ``model``. Any failure reads as no."""
+    binary = shutil.which("ollama")
+    if not binary:
+        return False
+    try:
+        result = subprocess.run(  # nosec B603 - fixed argv from shutil.which, no shell
+            [binary, "show", model],
+            capture_output=True,
+            text=True,
+            timeout=PROBE_TIMEOUT_S * 10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
 # ── status ───────────────────────────────────────────────────────────────────
 
 
@@ -469,6 +501,7 @@ class LocalModelRuntime:
         probe: Callable[[], bool] = _default_probe,
         launch: Callable[[], None] = _default_launch,
         pull: Callable[[str], None] = _default_pull,
+        has_model: Callable[[str], bool] = _default_has_model,
         present: Callable[[], bool] = ollama_present,
         install_run: Callable[[list[str]], None] = _default_install_run,
         readiness_timeout_s: float = READINESS_TIMEOUT_S,
@@ -480,6 +513,7 @@ class LocalModelRuntime:
         self._probe = probe
         self._launch = launch
         self._pull = pull
+        self._has_model = has_model
         self._present = present
         self._install_run = install_run
         self._readiness_timeout_s = readiness_timeout_s
@@ -602,6 +636,20 @@ class LocalModelRuntime:
         ready: list[str] = []
         failed: list[str] = []
         for model in self.models:
+            if is_local_build(model):
+                # Built here from the owner's GGUF; never pulled (LOCAL_BUILD_PREFIX).
+                if await asyncio.to_thread(self._present_locally, model):
+                    ready.append(model)
+                else:
+                    logger.error(
+                        "local model: %r is built on this machine and is not loaded yet; it is never "
+                        "downloaded. Load it with `ollama create %s -f Modelfile` "
+                        "(docs/ai/ASSISTANT_LOCAL_MODEL.md); continuing with the rest",
+                        model,
+                        model,
+                    )
+                    failed.append(model)
+                continue
             try:
                 await asyncio.to_thread(self._pull, model)
             except Exception as exc:
@@ -624,6 +672,13 @@ class LocalModelRuntime:
         )
         logger.info("local model: %s", status.as_dict())
         return status
+
+    def _present_locally(self, model: str) -> bool:
+        try:
+            return bool(self._has_model(model))
+        except Exception as exc:
+            logger.warning("local model: could not check whether %r is loaded (%s); treating as absent", model, exc)
+            return False
 
     async def _await_ready(self) -> bool:
         deadline = asyncio.get_running_loop().time() + self._readiness_timeout_s
@@ -656,6 +711,7 @@ __all__ = [
     "AUTOSTART_ENV",
     "AUTO_INSTALL_ENV",
     "DEFAULT_LOCAL_MODEL",
+    "LOCAL_BUILD_PREFIX",
     "DEFAULT_TIER",
     "MODELS_ENV",
     "TIERS",
@@ -666,6 +722,7 @@ __all__ = [
     "autostart_enabled",
     "ensure_installed",
     "install_command",
+    "is_local_build",
     "ollama_present",
     "best_tier",
     "configured_models",

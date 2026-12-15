@@ -101,16 +101,31 @@ def classify(name: str) -> Command | None:
     return COMMANDS.get((name or "").strip().lower())
 
 
-def gate(command: Command) -> Gate:
+#: Who put a command forward: the owner typing it, or a model's reply suggesting it.
+Origin = Literal["owner", "model"]
+
+
+def gate(command: Command, *, origin: Origin = "owner") -> Gate:
     """Whether this command runs, asks, or is refused.
 
     Unknown tiers are refused rather than guessed, which is the same rule the
     frontend applies (`actionPolicy.ts` `gateFor` default branch): a tier nobody
     classified is not safe to treat as a read.
+
+    The answer never depends on WHICH model answered. There is deliberately no
+    model, provider or "local mode" argument: the owner's fine-tuned local model
+    (`hopefx-assistant`, `docs/ai/ASSISTANT_LOCAL_MODEL.md`), llama3 and a hosted
+    vendor get the same gate, so swapping the model that answers cannot change
+    what runs. And when a model's reply is the thing proposing a command
+    (`origin="model"`), anything above a read asks the owner, even `pause`: the
+    one-tap exemption exists for the owner's own emergency lever, and a model's
+    suggestion is not the owner pulling it.
     """
     if command.tier == VIEW:
         return "run"
     if command.tier in {PROPOSE, APPROVE, EXECUTE}:
+        if origin != "owner":
+            return "ask"
         return "run" if command.reduces_exposure else "ask"
     return "refuse"
 
@@ -179,6 +194,7 @@ __all__ = [
     "ChatDenied",
     "ChatIdentity",
     "Command",
+    "Origin",
     "authorise",
     "classify",
     "gate",

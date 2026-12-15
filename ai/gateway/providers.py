@@ -28,7 +28,8 @@ from ai.gateway.vendors import OPENAI_COMPATIBLE as _VENDORS
 logger = logging.getLogger(__name__)
 
 #: credentialed by a base URL rather than a key: local inference has no vendor
-#: account, which is precisely why it is optional and never a primary leg.
+#: account. It leads the chain only when no hosted leg is credentialed
+#: (`ai/gateway/chain.py`, "Local as primary") or when `llm_local_first` is set.
 CREDENTIAL_ENV: Final[dict[str, tuple[str, ...]]] = {
     "anthropic": ("ANTHROPIC_API_KEY",),
     "openai": ("OPENAI_API_KEY",),

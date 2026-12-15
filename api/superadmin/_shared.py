@@ -527,7 +527,8 @@ class PlatformConfigBody(BaseModel):
     # The two flat fields above stay supported for `reasoning`; this one is the
     # more specific of the two and wins where both are set.
     llm_chain: dict[str, list[dict[str, str]]] | None = None
-    # Local inference: optional, OFF by default, and never a primary leg.
+    # Local inference: optional, OFF by default; it leads the chain only when no
+    # hosted leg is credentialed or `llm_local_first` is set (ai/gateway/chain.py).
     # `llm_local_only` is the privacy mode for a deployment that must not
     # egress prompts -- it overrides a configured hosted chain.
     llm_local_enabled: bool | None = None
