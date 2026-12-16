@@ -506,6 +506,19 @@ class TestOverviewEndpoint:
         resp = sa_client.get("/api/superadmin/overview")
         assert resp.json()["system_health"] in ("unknown", "degraded", "critical")
 
+    def test_every_null_figure_is_named_with_a_reason(self, sa_client):
+        """F-225: a null figure carries its reason in `unmeasured`; a measured one does not."""
+        body = sa_client.get("/api/superadmin/overview").json()
+        reasons = body["unmeasured"]
+        assert isinstance(reasons, dict)
+        # Nothing on the test app measures uptime, so it is always named.
+        assert body["uptime_pct"] is None and reasons["uptime_pct"]
+        for field, reason in reasons.items():
+            assert body[field] is None, field
+            assert isinstance(reason, str) and reason, field
+        for field in ("db_connections", "redis_memory_mb", "error_rate_pct", "avg_response_ms", "cpu_pct"):
+            assert (body[field] is None) == (field in reasons), field
+
     def test_get_overview_unauthenticated_returns_403(self):
         """Without auth bypass, unauthenticated requests should be rejected."""
         from api.superadmin import router

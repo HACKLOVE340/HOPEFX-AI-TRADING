@@ -59,13 +59,15 @@ interface InfraData {
   queues: QueueEntry[];
 }
 
-const fmt = (n: number) =>
-  !Number.isFinite(n) ? '—'
+// `null` is not zero: every formatter renders an em dash for a figure no source answered
+// for, and the caller shows the server's reason underneath (F-225).
+const fmt = (n: number | null | undefined) =>
+  n == null || !Number.isFinite(n) ? '—'
   : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M`
   : n >= 1_000 ? `${(n / 1_000).toFixed(1)}K` : String(n);
 
-const fmtMoney = (n: number, cur = 'USD') => {
-  if (!Number.isFinite(n)) return '—';
+const fmtMoney = (n: number | null | undefined, cur = 'USD') => {
+  if (n == null || !Number.isFinite(n)) return '—';
   try {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur || 'USD', maximumFractionDigits: 0 }).format(n);
   } catch {
@@ -73,10 +75,27 @@ const fmtMoney = (n: number, cur = 'USD') => {
   }
 };
 
-const fmtPct = (n: number) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
+const fmtPct = (n: number | null | undefined) =>
+  n != null && Number.isFinite(n) ? `${n.toFixed(1)}%` : '—';
 
-interface GaugeBarProps { label: string; value: number; max?: number; color?: string; unit?: string }
-const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = 'var(--link)', unit = '%' }) => {
+interface GaugeBarProps {
+  label: string; value: number | null; max?: number; color?: string; unit?: string;
+  /** Why there is no value. The bar stays empty and the reason is shown under the dash. */
+  reason?: string;
+}
+const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = 'var(--link)', unit = '%', reason }) => {
+  if (value == null) {
+    // No bar, no zero, no colour that reads as "fine": an empty track and the reason.
+    return (
+      <div style={{ marginBottom: 'var(--space-12)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{label}</span>
+          <span title={reason ?? 'not measured'} style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-faint)' }}>—</span>
+        </div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{reason ?? 'not measured'}</div>
+      </div>
+    );
+  }
   const pct = Math.min((value / max) * 100, 100);
   const barColor = pct > 85 ? 'var(--loss)' : pct > 65 ? 'var(--warn)' : color;
   return (
@@ -242,9 +261,10 @@ const OverviewSection: React.FC = () => {
   const alerts: { level: 'info' | 'warn' | 'critical'; message: string }[] = [];
   if (data.kill_switch_active) alerts.push({ level: 'warn', message: 'Kill switch is ACTIVE — all trading halted (operator control)' });
   if (data.maintenance_mode)   alerts.push({ level: 'warn',     message: 'Platform is in maintenance mode — users see downtime page' });
-  if ((data.error_rate_pct ?? 0) > 5) alerts.push({ level: 'critical', message: `Error rate elevated: ${fmtPct(data.error_rate_pct ?? 0)} (threshold: 5%)` });
-  if ((data.cpu_pct ?? 0) > 85)       alerts.push({ level: 'warn',     message: `CPU usage high: ${fmtPct(data.cpu_pct ?? 0)}` });
-  if ((data.memory_pct ?? 0) > 85)    alerts.push({ level: 'warn',     message: `Memory usage high: ${fmtPct(data.memory_pct ?? 0)}` });
+  // A threshold needs a measurement: an unmeasured reading raises no alert and is not read as 0.
+  if (data.error_rate_pct != null && data.error_rate_pct > 5) alerts.push({ level: 'critical', message: `Error rate elevated: ${fmtPct(data.error_rate_pct)} (threshold: 5%)` });
+  if (data.cpu_pct != null && data.cpu_pct > 85)       alerts.push({ level: 'warn',     message: `CPU usage high: ${fmtPct(data.cpu_pct)}` });
+  if (data.memory_pct != null && data.memory_pct > 85) alerts.push({ level: 'warn',     message: `Memory usage high: ${fmtPct(data.memory_pct)}` });
   if (data.system_health === 'degraded')  alerts.push({ level: 'warn',     message: 'System health is degraded — check service logs' });
   if (data.system_health === 'critical')  alerts.push({ level: 'critical', message: 'System health is CRITICAL — immediate action required' });
 
@@ -257,7 +277,7 @@ const OverviewSection: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
           <StatusBadge status={data.system_health} />
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
-            Uptime {fmtPct(data.uptime_pct ?? 0)} · Engine: <span style={{ color: data.engine_status === 'running' ? 'var(--gain)' : 'var(--loss)' }}>{data.engine_status}</span>
+            Uptime {fmtPct(data.uptime_pct)} · Engine: <span style={{ color: data.engine_status === 'running' ? 'var(--gain)' : 'var(--loss)' }}>{data.engine_status}</span>
           </span>
         </div>
         <ActionBtn
@@ -281,38 +301,58 @@ const OverviewSection: React.FC = () => {
         <KpiTile label="Total Users" onClick={() => navigateTo('users')} title="Open Users"        value={fmt(data.total_users)}          icon={<Users size={18} aria-hidden />} accent='var(--link)' sub="all time" />
         {/* trend was hardcoded "up", so a week with no signups still rendered an
             upward arrow next to "+0 this week". */}
-        <KpiTile label="Active (24h)" onClick={() => navigateTo('users')} title="Open Users"       value={fmt(data.active_users_24h)}     icon={<CircleDot size={18} aria-hidden />} accent="var(--gain)" trend={data.new_users_7d > 0 ? "up" : data.new_users_7d < 0 ? "down" : undefined} trendValue={`${data.new_users_7d >= 0 ? "+" : ""}${data.new_users_7d} this week`} />
+        <KpiTile label="Active (24h)" onClick={() => navigateTo('users')} title="Open Users"       value={fmt(data.active_users_24h)}     icon={<CircleDot size={18} aria-hidden />} accent="var(--gain)" trend={data.new_users_7d == null ? undefined : data.new_users_7d > 0 ? "up" : data.new_users_7d < 0 ? "down" : undefined} trendValue={data.new_users_7d == null ? "not measured this week" : `${data.new_users_7d >= 0 ? "+" : ""}${data.new_users_7d} this week`} />
         <KpiTile label="Revenue MTD" onClick={() => navigateTo('financial')} title="Open Financial"        value={fmtMoney(data.revenue_mtd, data.revenue_currency)} icon={<Banknote size={18} aria-hidden />} accent="var(--warn)" />
         <KpiTile label="Trades Today" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"       value={fmt(data.total_trades_today)}   icon={<BarChart3 size={18} aria-hidden />} accent='var(--accent)' />
-        <KpiTile label="Open Positions" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"     value={data.open_positions}            icon={<TrendingUp size={18} aria-hidden />} accent='var(--link)' />
-        <KpiTile label="Active Sessions" onClick={() => navigateTo('security')} title="Open Security"    value={data.active_sessions}           icon={<Link2 size={18} aria-hidden />} accent="var(--warn)" />
-        <KpiTile label="ML Accuracy" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"        value={fmtPct((data.ml_model_accuracy ?? 0) * 100)} icon={<Brain size={18} aria-hidden />} accent="var(--ai-model)" />
+        <KpiTile label="Open Positions" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"     value={fmt(data.open_positions)}          icon={<TrendingUp size={18} aria-hidden />} accent='var(--link)' />
+        <KpiTile label="Active Sessions" onClick={() => navigateTo('security')} title="Open Security"    value={fmt(data.active_sessions)}          icon={<Link2 size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="ML Accuracy" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"        value={fmtPct(data.ml_model_accuracy == null ? null : data.ml_model_accuracy * 100)} icon={<Brain size={18} aria-hidden />} accent="var(--ai-model)" sub={data.ml_model_accuracy == null ? data.unmeasured?.ml_model_accuracy : undefined} />
         <KpiTile label="Signals Today" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"      value={fmt(data.signals_generated_today)} icon={<Radio size={18} aria-hidden />} accent="var(--gain)" />
       </div>
 
       {/* Infrastructure + Response */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)', marginBottom: 'var(--space-20)' }}>
         <SectionCard title="Infrastructure" icon={<Monitor size={18} aria-hidden />} accent='var(--link)'>
-          <GaugeBar label="CPU Usage"    value={data.cpu_pct}    color='var(--link)' />
-          <GaugeBar label="Memory"       value={data.memory_pct} color='var(--accent)' />
-          <GaugeBar label="DB Connections" value={data.db_connections} max={200} color='var(--link)' unit="" />
-          <GaugeBar label="Redis Memory" value={data.redis_memory_mb} max={2048} color="var(--warn)" unit=" MB" />
+          <GaugeBar label="CPU Usage"    value={data.cpu_pct}    color='var(--link)' reason={data.unmeasured?.cpu_pct} />
+          <GaugeBar label="Memory"       value={data.memory_pct} color='var(--accent)' reason={data.unmeasured?.memory_pct} />
+          <GaugeBar label="DB Connections" value={data.db_connections} max={200} color='var(--link)' unit="" reason={data.unmeasured?.db_connections} />
+          <GaugeBar label="Redis Memory" value={data.redis_memory_mb} max={2048} color="var(--warn)" unit=" MB" reason={data.unmeasured?.redis_memory_mb} />
         </SectionCard>
 
         <SectionCard title="API Performance" icon={<Zap size={18} aria-hidden />} accent="var(--warn)">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)' }}>
             {[
-              { label: 'Avg Response', value: `${data.avg_response_ms ?? 0}ms`, ok: (data.avg_response_ms ?? 0) < 200 },
-              { label: 'Error Rate',   value: fmtPct(data.error_rate_pct ?? 0), ok: (data.error_rate_pct ?? 0) < 1 },
-              { label: 'Uptime',       value: fmtPct(data.uptime_pct ?? 0),     ok: (data.uptime_pct ?? 0) > 99 },
-              { label: 'Engine',       value: data.engine_status,          ok: data.engine_status === 'running' },
+              {
+                label: 'Avg Response',
+                value: data.avg_response_ms == null ? '—' : `${data.avg_response_ms}ms`,
+                ok: data.avg_response_ms == null ? null : data.avg_response_ms < 200,
+                reason: data.unmeasured?.avg_response_ms,
+              },
+              {
+                label: 'Error Rate',
+                value: fmtPct(data.error_rate_pct),
+                ok: data.error_rate_pct == null ? null : data.error_rate_pct < 1,
+                reason: data.unmeasured?.error_rate_pct,
+              },
+              {
+                label: 'Uptime',
+                value: fmtPct(data.uptime_pct),
+                ok: data.uptime_pct == null ? null : data.uptime_pct > 99,
+                reason: data.unmeasured?.uptime_pct,
+              },
+              { label: 'Engine', value: data.engine_status, ok: data.engine_status === 'running', reason: undefined },
             ].map(m => (
+              // `ok: null` is an absence, not a failure: a neutral border and the reason,
+              // where `false` keeps the loss colour a real bad reading earns.
               <div key={m.label} style={{
                 background: 'var(--raised)', borderRadius: 8, padding: '12px 14px',
-                border: `1px solid ${m.ok ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
-              }}>
+                border: `1px solid ${m.ok == null ? 'rgb(var(--border-rgb) / 0.6)' : m.ok ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
+              }} title={m.reason}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{m.label}</div>
-                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: m.ok ? 'var(--gain)' : 'var(--loss)' }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: m.ok == null ? 'var(--text-faint)' : m.ok ? 'var(--gain)' : 'var(--loss)' }}>{m.value}</div>
+                {m.ok == null && (
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-4)' }}>{m.reason ?? 'not measured'}</div>
+                )}
               </div>
             ))}
           </div>
