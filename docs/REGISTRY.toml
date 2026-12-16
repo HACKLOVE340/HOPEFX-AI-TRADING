@@ -5411,6 +5411,13 @@ state = "draft"
 note = "Owner request 2026-12-14: with no vendor key set, the presence and assistant answer with HOPEFX's own fine-tuned local model; records what existed and what was added."
 
 [[document]]
+path = "docs/frontend/HANDOVER_2026-12-16.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Handover for the frontend-completion branch (PR #544): state, next items in order, the per-item method, binding rules, open problems and setup."
+
+[[document]]
 path = "docs/frontend/BRANCH_TRIAGE_2026-12.md"
 tier = "T3"
 owner = "hacklove340"
