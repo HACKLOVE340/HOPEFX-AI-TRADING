@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "79f294f1",
+  "head": "f1c18ce5",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8493,7 +8493,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50904,
+      "assertions_in_citing_files": 50905,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8502,7 +8502,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 2009,
+      "test_count": 2010,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -17960,7 +17960,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50904,
+      "assertions_in_citing_files": 50905,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17969,7 +17969,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 2010,
+      "test_count": 2011,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -24339,7 +24339,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 761,
+      "test_count": 762,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
