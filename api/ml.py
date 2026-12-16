@@ -1605,6 +1605,8 @@ async def get_model_card(
     import json
     import pathlib
 
+    from ml.model_card_evidence import edge_evidence, known_limitations
+
     saved_dir = pathlib.Path(__file__).parent.parent / "ml" / "saved_models"
     registry_path = saved_dir / "registry.json"
     report_path = saved_dir / "advanced_training_report.json"
@@ -1743,7 +1745,7 @@ async def get_model_card(
             "oos_auc": active_meta.get("oos_auc"),
             "oos_f1": active_meta.get("oos_f1"),
             "oos_p_value": active_meta.get("oos_p_value"),
-            "oos_significant": active_meta.get("oos_significant", True),
+            "oos_significant": active_meta.get("oos_significant"),
             "sharpe": active_meta.get("sharpe"),
             "sharpe_se": active_meta.get("sharpe_se"),
             "sharpe_gate_passed": active_meta.get("sharpe_gate_passed"),
@@ -1776,14 +1778,7 @@ async def get_model_card(
         },
         "drift_monitoring": drift_status,
         "caveats_and_recommendations": {
-            "known_limitations": [
-                "Walk-forward Fold-2 (gold parabolic bubble ~2011-2012) showed 44.4% accuracy. "
-                "Regime filter mitigates this but extreme market regimes may still degrade performance.",
-                "CV accuracy (99%) is inflated by CalibratedClassifierCV in-sample leakage. "
-                "OOS accuracy (59.9%) is the reliable performance estimate.",
-                "Model is trained on daily bars only. Intraday volatility is not captured.",
-                "Macro features (WGC data, DXY) are fetched at startup and may lag by 1–2 days.",
-            ],
+            "known_limitations": known_limitations(registry),
             "risk_warnings": [
                 "PAST PERFORMANCE IS NOT INDICATIVE OF FUTURE RESULTS.",
                 "This model produces signals, not guarantees. All trades carry risk of loss.",
@@ -1798,6 +1793,7 @@ async def get_model_card(
             ],
         },
         "notes": active_meta.get("notes", ""),
+        "edge_evidence": edge_evidence(registry),
     }
 
     return card
