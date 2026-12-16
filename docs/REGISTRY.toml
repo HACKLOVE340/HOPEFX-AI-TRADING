@@ -5397,6 +5397,27 @@ state = "active"
 note = "Snapshot inventory of unfinished front-end work, measured against the code on 2026-12-14; scripts/frontend_capability_map.py is current for capability counts."
 
 [[document]]
+path = "docs/decisions/0081-owner-decisions-d1-d7.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-12-15: owner-approved recommended defaults D1-D7 from master_todo_plan.md Part 2; the live-trading safety floor is unchanged."
+
+[[document]]
+path = "docs/ai/ASSISTANT_LOCAL_MODEL.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Owner request 2026-12-14: with no vendor key set, the presence and assistant answer with HOPEFX's own fine-tuned local model; records what existed and what was added."
+
+[[document]]
+path = "docs/frontend/BRANCH_TRIAGE_2026-12.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Every remote branch with frontend work not on main, its disposition, and the port status of each behaviour test on arena/340fc2bc; updated in the same commit as each port."
+
+[[document]]
 path = "docs/audit/FRONTEND_HANDOVER.md"
 tier = "T3"
 owner = "hacklove340"
