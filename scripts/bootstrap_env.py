@@ -173,10 +173,16 @@ _GENERATORS: dict[str, object] = {
     "HOPEFX_MASTER_KEY": _aes256_key,
     "HOPEFX_ENCRYPTION_KEY": _aes256_key,
     "CONFIG_SALT": lambda: _hex(16),  # config/config_manager.py requires hex
+    "SERVICE_METRICS_TOKEN": lambda: _hex(32),  # protects /metrics and /health/invariants
 }
 
 # Variables whose template value is empty and must be filled, not passed through.
-_FILL_IF_EMPTY: frozenset[str] = frozenset({"HOPEFX_MASTER_KEY", "HOPEFX_ENCRYPTION_KEY", "CONFIG_SALT"})
+_FILL_IF_EMPTY: frozenset[str] = frozenset({
+    "HOPEFX_MASTER_KEY",
+    "HOPEFX_ENCRYPTION_KEY",
+    "CONFIG_SALT",
+    "SERVICE_METRICS_TOKEN",
+})
 
 # Variables that must hold the identical value as another. DB_PASSWORD and
 # POSTGRES_PASSWORD are the same Postgres account credential; compose passes
@@ -249,6 +255,7 @@ _MINIMAL: tuple[str, ...] = (
     "CONFIG_ENCRYPTION_KEY",
     "DB_ENCRYPTION_KEY",
     "HOPEFX_KILL_SWITCH_TOKEN",
+    "SERVICE_METRICS_TOKEN",
     "CRYPTO_WEBHOOK_SECRET",
     "DATABASE_URL",
     "POSTGRES_USER",
