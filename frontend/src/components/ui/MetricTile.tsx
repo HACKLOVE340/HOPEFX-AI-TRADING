@@ -8,6 +8,13 @@
  * curve behind a drawdown. Without `to` it stays an inert `<div>`, so tiles
  * that genuinely lead nowhere do not become empty tab stops for keyboard
  * users. See audit F187.
+ *
+ * A tile may instead act IN PLACE. Pass `onActivate` and the tile becomes a
+ * button that opens the records behind the number on the same page — the
+ * standard every workspace answers to (F-35: a number that can only be
+ * understood by leaving the page is a redirect dressed as a metric). The
+ * button reports `aria-expanded`/`aria-controls` so the panel it opens is
+ * announced, not merely drawn.
  */
 
 import React from 'react';
@@ -29,6 +36,13 @@ interface MetricTileProps {
    *  the accessible name and the hover tooltip so the link says what it does
    *  rather than just where it goes. */
   toHint?:    string;
+  /** Act on this page. Renders a `<button>` that opens the records in place;
+   *  takes precedence over `to`. */
+  onActivate?: () => void;
+  /** Whether the in-place panel is currently open (drives aria-expanded). */
+  expanded?:  boolean;
+  /** id of the panel this tile opens (aria-controls). */
+  controls?:  string;
 }
 
 export function MetricTile({
@@ -41,6 +55,9 @@ export function MetricTile({
   compact = false,
   to,
   toHint,
+  onActivate,
+  expanded,
+  controls,
 }: MetricTileProps) {
   const valueText =
     typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
@@ -52,7 +69,7 @@ export function MetricTile({
         <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] truncate">
           {label}
         </span>
-        {to && (
+        {(to || onActivate) && (
           // Persistent-but-quiet affordance: without it there is no indication
           // the tile is interactive at all. It brightens on hover/focus rather
           // than appearing, so nothing shifts.
@@ -76,7 +93,7 @@ export function MetricTile({
         // A monetary value that cannot fit must fail VISIBLY. `truncate` gives
         // an ellipsis ("$100,0…") instead of a mid-glyph cut, and the title
         // carries the full figure for hover and screen readers.
-        title={to ? undefined : valueText}
+        title={to || onActivate ? undefined : valueText}
       >
         {value}
       </span>
@@ -99,7 +116,31 @@ export function MetricTile({
   );
 
   if (!to) {
-    return <div className={shared}>{body}</div>;
+    if (!onActivate) {
+      return <div className={shared}>{body}</div>;
+    }
+    return (
+      <button
+        type="button"
+        onClick={onActivate}
+        aria-expanded={expanded}
+        aria-controls={controls}
+        aria-label={
+          `${label}${valueText ? `: ${valueText}` : ''}` +
+          (toHint ? ` — ${toHint}` : '')
+        }
+        title={toHint}
+        className={cn(
+          shared,
+          'group cursor-pointer rounded-md -mx-1.5 px-1.5 py-1 text-left',
+          'min-h-[44px] justify-center',
+          'transition-colors duration-150 hover:bg-[var(--raised)]/60',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950',
+        )}
+      >
+        {body}
+      </button>
+    );
   }
 
   return (
