@@ -16,40 +16,40 @@ import { AlertTriangle, Banknote, BarChart3, Brain, CheckCircle2, CircleDot, Cli
 
 // ── Infra detail types ────────────────────────────────────────────────────────
 interface InfraHealth {
-  cpu_pct: number;
-  mem_pct: number;
-  disk_pct: number;
-  network_in_mbps: number;
-  network_out_mbps: number;
-  load_avg_1m: number;
-  load_avg_5m: number;
-  load_avg_15m: number;
+  cpu_pct?: number | null;
+  mem_pct?: number | null;
+  disk_pct?: number | null;
+  network_in_mbps?: number | null;
+  network_out_mbps?: number | null;
+  load_avg_1m?: number | null;
+  load_avg_5m?: number | null;
+  load_avg_15m?: number | null;
 }
 
 interface CacheStats {
-  hit_rate_pct: number;
-  total_keys: number;
-  memory_used_mb: number;
-  evictions: number;
-  connected_clients: number;
-  ops_per_sec: number;
+  hit_rate_pct?: number | null;
+  total_keys?: number | null;
+  memory_used_mb?: number | null;
+  evictions?: number | null;
+  connected_clients?: number | null;
+  ops_per_sec?: number | null;
 }
 
 interface DbStats {
-  active_connections: number;
-  max_connections: number;
-  query_time_avg_ms: number;
-  size_mb: number;
-  slow_queries: number;
-  deadlocks: number;
+  active_connections?: number | null;
+  max_connections?: number | null;
+  query_time_avg_ms?: number | null;
+  size_mb?: number | null;
+  slow_queries?: number | null;
+  deadlocks?: number | null;
 }
 
 interface QueueEntry {
   name: string;
-  pending: number;
-  processing: number;
-  failed: number;
-  workers: number;
+  pending?: number | null;
+  processing?: number | null;
+  failed?: number | null;
+  workers?: number | null;
 }
 
 interface InfraData {
@@ -65,6 +65,12 @@ const fmt = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? '—'
   : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M`
   : n >= 1_000 ? `${(n / 1_000).toFixed(1)}K` : String(n);
+
+// Infrastructure Details: a reading the server did not send is a dash in a
+// neutral ink, never 0 in the success colour.
+const read = (n: number | null | undefined): n is number => n != null && Number.isFinite(n);
+const shown = (n: number | null | undefined, f: (v: number) => string = String) => (read(n) ? f(n) : '—');
+const UNREAD = 'var(--text-faint)';
 
 const fmtMoney = (n: number | null | undefined, cur = 'USD') => {
   if (n == null || !Number.isFinite(n)) return '—';
@@ -398,16 +404,16 @@ const OverviewSection: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)', marginBottom: 'var(--space-20)' }}>
                 <div>
                   <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-10)' }}>Server Resources</div>
-                  <GaugeBar label="CPU"          value={infra.health.cpu_pct}         color='var(--link)' />
-                  <GaugeBar label="Memory"       value={infra.health.mem_pct}         color='var(--accent)' />
-                  <GaugeBar label="Disk"         value={infra.health.disk_pct}        color="var(--warn)" />
-                  <GaugeBar label="Network In"   value={infra.health.network_in_mbps}  max={1000} color="var(--gain)" unit=" Mbps" />
-                  <GaugeBar label="Network Out"  value={infra.health.network_out_mbps} max={1000} color='var(--link)' unit=" Mbps" />
+                  <GaugeBar label="CPU"          value={infra.health.cpu_pct ?? null}         color='var(--link)' />
+                  <GaugeBar label="Memory"       value={infra.health.mem_pct ?? null}         color='var(--accent)' />
+                  <GaugeBar label="Disk"         value={infra.health.disk_pct ?? null}        color="var(--warn)" />
+                  <GaugeBar label="Network In"   value={infra.health.network_in_mbps ?? null}  max={1000} color="var(--gain)" unit=" Mbps" />
+                  <GaugeBar label="Network Out"  value={infra.health.network_out_mbps ?? null} max={1000} color='var(--link)' unit=" Mbps" />
                   <div style={{ marginTop: 'var(--space-8)', display: 'flex', gap: 'var(--space-16)' }}>
                     {[
-                      { label: 'Load 1m',  v: (infra.health.load_avg_1m  ?? 0).toFixed(2) },
-                      { label: 'Load 5m',  v: (infra.health.load_avg_5m  ?? 0).toFixed(2) },
-                      { label: 'Load 15m', v: (infra.health.load_avg_15m ?? 0).toFixed(2) },
+                      { label: 'Load 1m',  v: shown(infra.health.load_avg_1m, (v) => v.toFixed(2)) },
+                      { label: 'Load 5m',  v: shown(infra.health.load_avg_5m, (v) => v.toFixed(2)) },
+                      { label: 'Load 15m', v: shown(infra.health.load_avg_15m, (v) => v.toFixed(2)) },
                     ].map(l => (
                       <div key={l.label} style={{ background: 'var(--raised)', borderRadius: 6, padding: '6px 10px', flex: 1 }}>
                         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{l.label}</div>
@@ -424,12 +430,12 @@ const OverviewSection: React.FC = () => {
                       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-10)' }}>Redis Cache</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-8)', marginBottom: 'var(--space-16)' }}>
                         {[
-                          { label: 'Hit Rate',     value: `${(infra.cache.hit_rate_pct ?? 0).toFixed(1)}%`, color: (infra.cache.hit_rate_pct ?? 0) > 80 ? 'var(--gain)' : 'var(--warn)' },
-                          { label: 'Total Keys',   value: (infra.cache.total_keys   ?? 0).toLocaleString(), color: 'var(--text-muted)' },
-                          { label: 'Memory',       value: `${infra.cache.memory_used_mb ?? 0} MB`,          color: 'var(--focus)' },
-                          { label: 'Evictions',    value: (infra.cache.evictions    ?? 0).toLocaleString(), color: (infra.cache.evictions ?? 0) > 100 ? 'var(--loss)' : 'var(--gain)' },
-                          { label: 'Clients',      value: infra.cache.connected_clients ?? 0,               color: 'var(--text-muted)' },
-                          { label: 'Ops/sec',      value: (infra.cache.ops_per_sec  ?? 0).toLocaleString(), color: 'var(--ai-model)' },
+                          { label: 'Hit Rate',     value: shown(infra.cache.hit_rate_pct, (v) => `${v.toFixed(1)}%`), color: !read(infra.cache.hit_rate_pct) ? UNREAD : infra.cache.hit_rate_pct > 80 ? 'var(--gain)' : 'var(--warn)' },
+                          { label: 'Total Keys',   value: shown(infra.cache.total_keys, (v) => v.toLocaleString()), color: 'var(--text-muted)' },
+                          { label: 'Memory',       value: shown(infra.cache.memory_used_mb, (v) => `${v} MB`),          color: 'var(--focus)' },
+                          { label: 'Evictions',    value: shown(infra.cache.evictions, (v) => v.toLocaleString()), color: !read(infra.cache.evictions) ? UNREAD : infra.cache.evictions > 100 ? 'var(--loss)' : 'var(--gain)' },
+                          { label: 'Clients',      value: shown(infra.cache.connected_clients),               color: 'var(--text-muted)' },
+                          { label: 'Ops/sec',      value: shown(infra.cache.ops_per_sec, (v) => v.toLocaleString()), color: 'var(--ai-model)' },
                         ].map(m => (
                           <div key={m.label} style={{ background: 'var(--surface)', borderRadius: 6, padding: '8px 10px' }}>
                             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{m.label}</div>
@@ -444,11 +450,11 @@ const OverviewSection: React.FC = () => {
                       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-10)' }}>Database</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-8)' }}>
                         {[
-                          { label: 'Connections',  value: `${infra.db.active_connections ?? 0}/${infra.db.max_connections ?? 0}`, color: ((infra.db.active_connections ?? 0) / (infra.db.max_connections || 1)) > 0.8 ? 'var(--loss)' : 'var(--gain)' },
-                          { label: 'Avg Query',    value: `${(infra.db.query_time_avg_ms ?? 0).toFixed(1)}ms`,               color: (infra.db.query_time_avg_ms ?? 0) > 100 ? 'var(--warn)' : 'var(--gain)' },
-                          { label: 'DB Size',      value: `${(infra.db.size_mb ?? 0).toFixed(0)} MB`,                        color: 'var(--focus)' },
-                          { label: 'Slow Queries', value: infra.db.slow_queries ?? 0,                                        color: (infra.db.slow_queries ?? 0) > 0 ? 'var(--loss)' : 'var(--gain)' },
-                          { label: 'Deadlocks',    value: infra.db.deadlocks ?? 0,                                           color: (infra.db.deadlocks ?? 0) > 0 ? 'var(--loss)' : 'var(--gain)' },
+                          { label: 'Connections',  value: `${shown(infra.db.active_connections)}/${shown(infra.db.max_connections)}`, color: !(read(infra.db.active_connections) && read(infra.db.max_connections) && infra.db.max_connections > 0) ? UNREAD : infra.db.active_connections / infra.db.max_connections > 0.8 ? 'var(--loss)' : 'var(--gain)' },
+                          { label: 'Avg Query',    value: shown(infra.db.query_time_avg_ms, (v) => `${v.toFixed(1)}ms`), color: !read(infra.db.query_time_avg_ms) ? UNREAD : infra.db.query_time_avg_ms > 100 ? 'var(--warn)' : 'var(--gain)' },
+                          { label: 'DB Size',      value: shown(infra.db.size_mb, (v) => `${v.toFixed(0)} MB`),                        color: 'var(--focus)' },
+                          { label: 'Slow Queries', value: shown(infra.db.slow_queries), color: !read(infra.db.slow_queries) ? UNREAD : infra.db.slow_queries > 0 ? 'var(--loss)' : 'var(--gain)' },
+                          { label: 'Deadlocks',    value: shown(infra.db.deadlocks), color: !read(infra.db.deadlocks) ? UNREAD : infra.db.deadlocks > 0 ? 'var(--loss)' : 'var(--gain)' },
                         ].map(m => (
                           <div key={m.label} style={{ background: 'var(--surface)', borderRadius: 6, padding: '8px 10px' }}>
                             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{m.label}</div>
@@ -479,10 +485,10 @@ const OverviewSection: React.FC = () => {
                       {infra.queues.map((q) => (
                         <tr key={q.name} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                           <td style={{ padding: '8px 12px', fontWeight: 600, color: 'var(--text-strong)' }}>{q.name}</td>
-                          <td style={{ padding: '8px 12px', color: (q.pending ?? 0) > 100 ? 'var(--warn)' : 'var(--text-dim)', fontWeight: (q.pending ?? 0) > 100 ? 700 : 400 }}>{(q.pending ?? 0).toLocaleString()}</td>
-                          <td style={{ padding: '8px 12px', color: 'var(--link)' }}>{(q.processing ?? 0).toLocaleString()}</td>
-                          <td style={{ padding: '8px 12px', color: (q.failed ?? 0) > 0 ? 'var(--loss)' : 'var(--gain)', fontWeight: (q.failed ?? 0) > 0 ? 700 : 400 }}>{(q.failed ?? 0).toLocaleString()}</td>
-                          <td style={{ padding: '8px 12px', color: 'var(--text-dim)' }}>{q.workers}</td>
+                          <td style={{ padding: '8px 12px', color: !read(q.pending) ? UNREAD : q.pending > 100 ? 'var(--warn)' : 'var(--text-dim)', fontWeight: read(q.pending) && q.pending > 100 ? 700 : 400 }}>{shown(q.pending, (v) => v.toLocaleString())}</td>
+                          <td style={{ padding: '8px 12px', color: read(q.processing) ? 'var(--link)' : UNREAD }}>{shown(q.processing, (v) => v.toLocaleString())}</td>
+                          <td style={{ padding: '8px 12px', color: !read(q.failed) ? UNREAD : q.failed > 0 ? 'var(--loss)' : 'var(--gain)', fontWeight: read(q.failed) && q.failed > 0 ? 700 : 400 }}>{shown(q.failed, (v) => v.toLocaleString())}</td>
+                          <td style={{ padding: '8px 12px', color: 'var(--text-dim)' }}>{shown(q.workers)}</td>
                         </tr>
                       ))}
                     </tbody>
