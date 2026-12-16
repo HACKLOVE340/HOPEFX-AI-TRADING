@@ -18,11 +18,19 @@
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowDownRight, ArrowUpRight, Clock, Gauge } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, Clock, Gauge } from 'lucide-react';
+import { FigureAnswerPanel, type AnswerRow } from '../FigureAnswerPanel';
+import {
+  bookAnswerRows,
+  dayPnlAnswerRows,
+  drawdownAnswerRows,
+  equityAnswerRows,
+} from '../figureAnswerRows';
 import type { EquityPoint, Position } from '../../types';
 import { useStore, selectAccount } from '../../store';
 import {
   STRIP_DESTINATIONS,
+  STRIP_FIGURE_LABELS,
   STRIP_FIGURE_TIERS,
   STRIP_TIER_STYLE,
   type StripFigure,
@@ -41,7 +49,12 @@ const pct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 
 const dash = '—';
 
-/** A dated figure: value, unit, where it came from, its tier, and — F187 — where it is explained. */
+/**
+ * A headline figure: value, unit, where it came from, its tier, and — since the operating-page
+ * test measured 7 of 8 dashboard clicks leaving the page — the answer itself, one click away
+ * **on this page**. The control is a disclosure button, not a link: it opens the panel under the
+ * strip, and the panel ends with the same door the cell used to be (F-35).
+ */
 const Cell: React.FC<{
   /**
    * The figure's key in `STRIP_FIGURE_TIERS`. Typed as that key rather than `string` so a
@@ -55,7 +68,11 @@ const Cell: React.FC<{
   tone?: 'gain' | 'loss' | 'neutral';
   note?: string;
   title?: string;
-}> = ({ figure, label, value, unit, tone, note, title }) => {
+  /** What the figure can say for itself, measured from the page's own data. */
+  answer?: { readonly rows: readonly AnswerRow[]; readonly note?: string };
+  open?: boolean;
+  onToggle?: () => void;
+}> = ({ figure, label, value, unit, tone, note, title, answer, open = false, onToggle }) => {
   const tier = STRIP_FIGURE_TIERS[figure];
   const tierStyle = STRIP_TIER_STYLE[tier];
   const color =
@@ -105,6 +122,15 @@ const Cell: React.FC<{
           {note}
         </span>
       ) : null}
+      {answer ? (
+        <span className="strip-cell-door" aria-hidden>
+          <ChevronDown
+            size={11}
+            strokeWidth={2.5}
+            style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 120ms ease' }}
+          />
+        </span>
+      ) : null}
     </>
   );
 
@@ -117,9 +143,9 @@ const Cell: React.FC<{
     padding: '6px 14px',
   };
 
-  if (!destination) {
-    // No destination is a decision, not an oversight: a figure nothing explains stays
-    // readable and unclickable rather than opening a page that does not answer it.
+  if (!answer) {
+    // A figure with nothing to say for itself stays readable and unclickable rather than
+    // opening a panel that would answer nothing.
     return (
       <div title={tooltip} data-tier={tier} style={shell}>
         {body}
@@ -127,22 +153,38 @@ const Cell: React.FC<{
     );
   }
 
+  const panelId = `strip-answer-${figure}`;
+  // Two affordances, one figure. The body is a disclosure that answers **on this page** — which
+  // is what the operating-page test measures — and the door the figure used to be stays in the
+  // corner as the same real link, with the same accessible name and href it always had, so a
+  // reader who wants the whole page still gets there in one click (F187) and a screen-reader
+  // user is not asked to open a panel to find out where the figure is explained in full.
   return (
-    <Link
-      to={destination.href}
-      // The accessible name carries the label, the reading and what opening it answers,
-      // so a screen-reader user knows the question the link settles before following it.
-      aria-label={`${label}: ${value}${unit ? ' ' + unit : ''} — open ${destination.answers}`}
-      title={`${tooltip} — open ${destination.answers}`}
-      data-tier={tier}
-      className="strip-cell-link min-h-[44px]"
-      style={{ ...shell, color: 'inherit', textDecoration: 'none' }}
-    >
-      {body}
-      <span className="strip-cell-door" aria-hidden>
-        <ArrowUpRight size={11} strokeWidth={2.5} />
-      </span>
-    </Link>
+    <div style={{ display: 'flex', minWidth: 0, position: 'relative' }}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={`${label}: ${value}${unit ? ' ' + unit : ''} — explain this figure here`}
+        title={`${tooltip} — explain this figure on this page`}
+        data-tier={tier}
+        className="strip-cell-link strip-cell-disclosure min-h-[44px]"
+        style={{ ...shell, background: 'transparent', color: 'inherit', cursor: 'pointer', flex: 1, textAlign: 'left' }}
+      >
+        {body}
+      </button>
+      {destination ? (
+        <Link
+          to={destination.href}
+          aria-label={`${label}: ${value}${unit ? ' ' + unit : ''} — open ${destination.answers}`}
+          title={`open ${destination.answers}`}
+          className="figure-door-link"
+        >
+          <ArrowUpRight size={11} strokeWidth={2.5} aria-hidden />
+        </Link>
+      ) : null}
+    </div>
   );
 };
 
@@ -186,6 +228,11 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
   const account = useStore(selectAccount);
   const stats: PeriodStats | null = periodStats(windowed);
 
+  // One figure is explained at a time: a second click on the same figure closes it, and
+  // opening one closes the other, so the strip never stacks panels and pushes the page down.
+  const [openFigure, setOpenFigure] = React.useState<StripFigure | null>(null);
+  const toggle = (figure: StripFigure) => setOpenFigure((current) => (current === figure ? null : figure));
+
   const unrealised = measuredTotal(positions.map((p) => p.unrealized_pnl));
   const gross = grossExposure(positions);
   const net = netExposure(positions);
@@ -219,6 +266,30 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
       ? `no equity samples in ${activeLabel} (${heldCount} held in total)`
       : `${stats.points} sample${stats.points === 1 ? '' : 's'} · from ${stats.from.replace('T', ' ').slice(0, 16)}`;
 
+  /**
+   * What each figure can say for itself, from the data this page already loaded — the account
+   * object, the equity series in the selected window, and the open positions. Nothing here is
+   * fetched a second time and nothing is estimated: a reading the page does not hold is `—`.
+   */
+  const answers: Record<StripFigure, { rows: AnswerRow[]; note?: string }> = {
+    equity: equityAnswerRows({
+      reading: equity,
+      windowLabel: activeLabel,
+      pointsInWindow: stats ? stats.points : 0,
+      samplesHeld: heldCount,
+      from: stats ? stats.from.replace('T', ' ').slice(0, 19) : null,
+      to: stats ? stats.to.replace('T', ' ').slice(0, 19) : null,
+    }),
+    dayPnl: dayPnlAnswerRows({ dayPnl, positions }),
+    maxDrawdown: {
+      rows: drawdownAnswerRows(account, stats ? stats.maxDrawdownPct : null),
+      note: windowNote,
+    },
+    openPositions: bookAnswerRows(positions),
+    netExposure: bookAnswerRows(positions),
+    unrealised: bookAnswerRows(positions),
+  };
+
   return (
     <section
       data-testid="command-strip"
@@ -245,6 +316,9 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
         note={stats ? `${pct(stats.pct)} over ${activeLabel}` : 'window has no history'}
         tone={stats ? (stats.pct >= 0 ? 'gain' : 'loss') : 'neutral'}
         title="Account equity now, and its change across the selected window"
+        answer={answers.equity}
+        open={openFigure === 'equity'}
+        onToggle={() => toggle('equity')}
       />
       <Cell
         figure="dayPnl"
@@ -256,6 +330,9 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
             ? `${pct(dailyPnlPctValue)} of balance`
             : 'not measured yet'
         }
+        answer={answers.dayPnl}
+        open={openFigure === 'dayPnl'}
+        onToggle={() => toggle('dayPnl')}
       />
       <Cell
         figure="maxDrawdown"
@@ -265,6 +342,9 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
         tone={stats ? 'neutral' : 'neutral'}
         note={windowNote}
         title="Deepest peak-to-trough fall of equity inside the selected window"
+        answer={answers.maxDrawdown}
+        open={openFigure === 'maxDrawdown'}
+        onToggle={() => toggle('maxDrawdown')}
       />
       <Cell
         figure="openPositions"
@@ -275,6 +355,9 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
             ? 'exposure unmeasured'
             : `${usd(gross.sum)} gross${gross.complete ? '' : ` · ${partial(gross)}`}`
         }
+        answer={answers.openPositions}
+        open={openFigure === 'openPositions'}
+        onToggle={() => toggle('openPositions')}
       />
       <Cell
         figure="netExposure"
@@ -282,6 +365,9 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
         value={net.sum === null ? dash : usd(net.sum, true)}
         tone={net.sum === null ? 'neutral' : net.sum >= 0 ? 'gain' : 'loss'}
         note={net.sum === null ? 'no marked positions' : 'long minus short notional'}
+        answer={answers.netExposure}
+        open={openFigure === 'netExposure'}
+        onToggle={() => toggle('netExposure')}
       />
       <Cell
         figure="unrealised"
@@ -289,7 +375,24 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
         value={unrealised.sum === null ? dash : usd(unrealised.sum, true)}
         tone={unrealised.sum === null ? 'neutral' : unrealised.sum >= 0 ? 'gain' : 'loss'}
         note={partial(unrealised) ?? (unrealised.total === 0 ? 'flat' : 'all positions measured')}
+        answer={answers.unrealised}
+        open={openFigure === 'unrealised'}
+        onToggle={() => toggle('unrealised')}
       />
+
+      {/* The answer, in the page that asked the question. Full width so it wraps onto its own
+          line under the six figures rather than squeezing between them. */}
+      {openFigure && answers[openFigure] ? (
+        <div style={{ borderTop: '1px solid var(--border)', flexBasis: '100%', padding: '8px 14px' }}>
+          <FigureAnswerPanel
+            id={`strip-answer-${openFigure}`}
+            title={STRIP_FIGURE_LABELS[openFigure]}
+            rows={answers[openFigure].rows}
+            note={answers[openFigure].note}
+            door={STRIP_DESTINATIONS[openFigure]}
+          />
+        </div>
+      ) : null}
 
       {/* The operation. A window the reader can change without leaving the page. */}
       <div
