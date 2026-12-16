@@ -9,6 +9,7 @@ import {
 } from './ui';
 import { extractApiError } from '../../lib/utils';
 import AdminJobsPanel from './AdminJobsPanel';
+import LocalModelPicker from './LocalModelPicker';
 import { useStore, selectUser } from '../../store';
 import { ActionBanner } from '../../components/ActionBanner';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -2103,18 +2104,17 @@ const LocalInferenceCard: React.FC<{
 }> = ({ cfg, set }) => (
   <Card>
     <SectionHeader icon={<Monitor size={18} aria-hidden />} title="Local inference (optional)"
-      desc="Off by default. Never a primary leg — the server appends it last whatever is configured." />
+      desc="Leads the chain when no hosted model is set up, or when Local first or Local only is on; otherwise it joins last." />
     <ErrorBanner
       level={cfg.llm_local_only ? 'warning' : 'info'}
       message={cfg.llm_local_only
         ? 'Local-only is a privacy mode, not a preference: no prompt leaves this deployment, and no hosted model answers — not even as a fallback. Capability drops sharply against every hosted model, and it overrides the chain above.'
-        : 'Local inference runs on your own hardware, so prompts do not leave the deployment. Capability drops sharply against a hosted model, which is why it joins last and never answers first.'}
+        : 'Local inference runs on your own hardware, so prompts do not leave the deployment. Capability drops sharply against a hosted model.'}
     />
     <Tog id="llm-local-enabled" label="Enable local inference as a last resort"
       desc="LLM_LOCAL_ENABLED — appends the local leg to the end of every chain."
       checked={cfg.llm_local_enabled} onChange={(v) => set({ llm_local_enabled: v })} />
-    <Txt label="Local Model" desc="LLM_LOCAL_MODEL — the identifier your local runtime serves"
-      value={cfg.llm_local_model} placeholder="llama3" onChange={(v) => set({ llm_local_model: v })} />
+    <LocalModelPicker value={cfg.llm_local_model} onChange={(v) => set({ llm_local_model: v })} />
     <Divider />
     <Tog id="llm-local-only" label="Local only — never send a prompt to a hosted model"
       desc="LLM_LOCAL_ONLY — overrides the chain above for every role."

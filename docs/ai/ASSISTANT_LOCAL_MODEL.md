@@ -40,8 +40,29 @@ assistant should answer with HOPEFX's own fine-tuned model rather than a generic
 2. Export it (notebook cells 13 and 14). Copy the Drive folder to the VPS.
 3. `sha256sum` the GGUF against `export.json`, then in that folder:
    `ollama create hopefx-assistant -f Modelfile`.
-4. In the VPS `.env`: `LOCAL_MODEL_NAMES=hopefx-assistant,llama3`, then restart the
-   API. To go back, set `LOCAL_MODEL_NAMES=llama3`.
+4. Pick it. Either in the app (added 2026-12-16): Platform Configuration -> LLM ->
+   Local inference -> **Presence model**, choose "HOPEFX assistant", Save. No restart;
+   Llama 3 stays behind it as the fallback while `LOCAL_MODEL_NAMES` still lists it.
+   Or in the VPS `.env`: `LOCAL_MODEL_NAMES=hopefx-assistant,llama3`, then restart the
+   API. To go back, choose "Llama 3" in the app or set `LOCAL_MODEL_NAMES=llama3`.
+
+## The in-app switch (2026-12-16)
+
+* The value is `llm_local_model` (superadmin + 2FA, saved with the platform config).
+  A value that is not an Ollama model name is refused 422 before anything is saved;
+  each change is written to the superadmin audit chain as `local_model_changed` with
+  the old and new name.
+* `GET /api/superadmin/platform/local-models` (superadmin + 2FA, read-only) asks the
+  Ollama server for its model list and reports the local legs in order, which are
+  installed, which one answers first now, and a warning when the chosen model is
+  missing (it is then tried, fails with a 404 and the next leg answers).
+* Choosing a model does not install it; step 3 still runs on the VPS.
+* Known quirk, unchanged: the saved default `llama3` cannot be told apart from an
+  untouched default, so if `LOCAL_MODEL_NAMES` on the VPS starts with another model,
+  that model leads even when "Llama 3" is picked. The report shows the real order.
+* Logic: `ai/gateway/local_model_choice.py`. UI: `frontend/src/pages/settings/LocalModelPicker.tsx`.
+  Tests: `pytest --noconftest tests/unit/test_presence_local_model_switch.py` and
+  `npx vitest run src/test/presence_local_model_picker.test.tsx`.
 
 The default stays `llama3`. Nothing in the repository switches to the adapter.
 

@@ -27,6 +27,7 @@ vi.mock('../hooks/useApi', () => ({
     platformConfig: () => platformConfigMock(),
     savePlatformConfigFull: (p: object) => updatePlatformConfigMock(p),
     validatePlatformConfig: vi.fn().mockResolvedValue({ data: { ok: true, errors: [] } }),
+    localModels: vi.fn().mockResolvedValue({ data: { saved: '', source: 'default', first: 'llama3', candidates: [], answering: null, options: [], server_reachable: false, installed_known: false, warnings: [], assistant_model: 'hopefx-assistant', default_model: 'llama3' } }),
     autoHealConfig: vi.fn().mockResolvedValue({ data: {} }),
     autoHealSaveConfig: vi.fn().mockResolvedValue({ data: {} }),
     autoHealStatus: vi.fn().mockResolvedValue({ data: {} }),
@@ -144,7 +145,7 @@ describe('the chain editor', () => {
 });
 
 describe('local inference', () => {
-  it('is off by default and says why it is never the primary', async () => {
+  it('is off by default and says when it leads and when it joins last', async () => {
     const user = userEvent.setup();
     await openLlmTab(user);
 
@@ -153,7 +154,8 @@ describe('local inference', () => {
     // `<label for>` on a non-labellable element is silently dropped.
     const toggle = screen.getByRole('switch', { name: /Enable local inference as a last resort/i });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText(/joins last and never answers first/i)).toBeTruthy();
+    // The old copy said it was never primary, which stopped being true on 2026-09-10.
+    expect(screen.getByText(/Leads the chain when no hosted model is set up/i)).toBeTruthy();
   });
 
   it('states that local-only is a ceiling over the chain, not a preference', async () => {
