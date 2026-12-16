@@ -24,6 +24,7 @@ import { createChart, AreaSeries } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import { pnlApi } from '../hooks/useApi';
 import { useStore, useHasHydrated, selectIsAuth } from '../store';
+import { equityReading, readingProvenance, type ReadingTone } from '../lib/pnlFreshness';
 import { fmtPrice, fmtPctRaw, fmtDateTime, extractApiError, positionSide } from '../lib/utils';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -95,15 +96,15 @@ const PAGE_SIZE = 25;
 
 // A summary field can arrive absent (an older server, a partial payload).
 // A missing figure renders as a dash rather than throwing the page away.
-function fmtUSD(n: number): string {
-  if (!Number.isFinite(n)) return '—';
+function fmtUSD(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     style: 'currency', currency: 'USD', minimumFractionDigits: 2,
   });
 }
 
-function fmtNum(n: number, decimals = 2): string {
-  if (!Number.isFinite(n)) return '—';
+function fmtNum(n: number | null | undefined, decimals = 2): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -132,7 +133,7 @@ function StatCard({
 }: {
   label: string;
   value: string;
-  sub?: string;
+  sub?: React.ReactNode;
   icon: React.ElementType;
   color?: CardColor;
   warn?: boolean;
@@ -312,23 +313,72 @@ function DrawdownChart({ data }: { data: { ts: string; dd: number }[] }) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-// ── Live equity flash indicator ───────────────────────────────────────────────
+// ── Equity reading badge (F-222) ──────────────────────────────────────────────
+//
+// This badge used to print a literal liveness label beside the equity figure.
+// react-query keeps the last good payload when a poll fails, so the claim
+// survived outages and presented an old reading as the current one. It now
+// states which read the figure came from and how old it is
+// (lib/pnlFreshness.ts, unit-tested); the flash fires only on a fresh reading.
+// Tints use rgb(var(--x-rgb) / a), not color-mix(), which older WebKit
+// mis-renders (FRONTEND_AUDIT_2026-10-09 FA-12).
 
-const LiveEquityBadge: React.FC<{ equity: number | undefined }> = ({ equity }) => {
+const SUMMARY_POLL_MS = 30_000;
+
+const TONE_COLOR: Record<ReadingTone, string> = {
+  ok:     'var(--bull)',
+  warn:   'var(--warn)',
+  danger: 'var(--loss)',
+  muted:  'var(--text-dim)',
+};
+const TONE_RGB: Record<ReadingTone, string> = {
+  ok:     'var(--bull-rgb)',
+  warn:   'var(--warn-rgb)',
+  danger: 'var(--loss-rgb)',
+  muted:  'var(--border-rgb)',
+};
+
+/** Ages a reading in the one element that states it; the page is not re-rendered by a clock. */
+function useReadingNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(t);
+  }, []);
+  return now;
+}
+
+const EquityReadingBadge: React.FC<{
+  equity: number | undefined;
+  readAt: number;
+  failed: boolean;
+}> = ({ equity, readAt, failed }) => {
   const flash = useFlashHighlight(equity);
+  const now = useReadingNow();
+  const reading = equityReading({ value: equity, readAt, now, failed, pollMs: SUMMARY_POLL_MS });
   return (
     <span
+      role="status"
+      title={reading.title}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
         padding: '2px 8px', borderRadius: 6, fontSize: 'var(--fs-label)', fontWeight: 700,
-        background: flash !== 'transparent' ? flash : 'rgba(0,230,118,0.08)',
-        color: 'var(--bull)', border: '1px solid rgba(0,230,118,0.2)',
+        background: reading.state === 'live' && flash !== 'transparent'
+          ? flash
+          : `rgb(${TONE_RGB[reading.tone]} / 0.08)`,
+        color: TONE_COLOR[reading.tone], border: `1px solid rgb(${TONE_RGB[reading.tone]} / 0.2)`,
         transition: 'background 0.4s ease',
       }}
     >
-      ● LIVE {equity != null ? `$${equity.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+      {reading.label}
     </span>
   );
+};
+
+/** The same poll feeds the position count, so its sub-label is that read's age, not the word `Live`. */
+const ReadingProvenance: React.FC<{ readAt: number; failed: boolean }> = ({ readAt, failed }) => {
+  const now = useReadingNow();
+  return <>{readingProvenance({ readAt, now, failed, pollMs: SUMMARY_POLL_MS })}</>;
 };
 
 // ── Trade distribution histogram (SVG) ────────────────────────────────────────
@@ -455,7 +505,7 @@ const PnLDashboard: React.FC = () => {
     queryKey:        ['pnl', 'summary'],
     queryFn:         async () => (await pnlApi.summary()).data as PnLSummary,
     enabled,
-    refetchInterval: 30_000,
+    refetchInterval: SUMMARY_POLL_MS,
     staleTime:       15_000,
   });
 
@@ -590,7 +640,7 @@ const PnLDashboard: React.FC = () => {
         ]}
       actions={
           <div className="flex items-center gap-2 flex-wrap">
-            <LiveEquityBadge equity={summary?.equity} />
+            <EquityReadingBadge equity={summary?.equity} readAt={summaryQ.dataUpdatedAt} failed={summaryQ.isError} />
             {/* /pnl/export is served by the backend and had no caller
                 anywhere in the SPA (audit F185). */}
             <button
@@ -707,21 +757,21 @@ const PnLDashboard: React.FC = () => {
           to="/portfolio"
           toHint="your positions"
           value={summary ? String(summary.open_positions) : '—'}
-          sub="Live"
+          sub={<ReadingProvenance readAt={summaryQ.dataUpdatedAt} failed={summaryQ.isError} />}
           icon={Activity}
           color="blue"
         />
         <StatCard
           label="Avg Slippage"
-          value={summary ? `${fmtNum(summary.avg_slippage_bps, 2)} bps` : '—'}
-          sub="Per fill"
+          value={summary && summary.total_fills > 0 ? `${fmtNum(summary.avg_slippage_bps, 2)} bps` : '—'}
+          sub={summary && summary.total_fills > 0 ? 'Per fill' : 'No fills yet'}
           icon={TrendingDown}
-          color={summary && summary.avg_slippage_bps > 5 ? 'red' : 'green'}
+          color={summary && summary.total_fills > 0 && summary.avg_slippage_bps > 5 ? 'red' : 'green'}
         />
         <StatCard
           label="Avg Latency"
-          value={summary ? `${fmtNum(summary.avg_latency_ms, 1)} ms` : '—'}
-          sub="Order → fill"
+          value={summary && summary.total_fills > 0 ? `${fmtNum(summary.avg_latency_ms, 1)} ms` : '—'}
+          sub={summary && summary.total_fills > 0 ? 'Order → fill' : 'No fills yet'}
           icon={Clock}
           color="purple"
         />
