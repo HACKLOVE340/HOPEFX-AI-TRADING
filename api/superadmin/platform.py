@@ -687,6 +687,54 @@ async def get_local_models(user: TokenPayload = Depends(_require_superadmin)) ->
     return local_model_report(cfg, listed=listed, reachable=reachable, unreachable_reason=reason)
 
 
+#: Background install tasks, held so they are not collected mid-run.
+_INSTALL_TASKS: set = set()
+
+
+@router.get("/platform/local-models/install")
+async def get_local_model_install(user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    """Progress of the current or last in-app model install. Read-only."""
+    from ai.local_model_install import get_installer
+
+    return get_installer().status()
+
+
+@router.post("/platform/local-models/install")
+async def install_local_model(request: Request, user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    """Install `hopefx-assistant` (from the export folder) or `llama3` into Ollama.
+
+    Runs in the background; poll GET for progress. Never changes which model answers.
+    """
+    import asyncio
+
+    from ai.local_model_install import InstallRefused, get_installer
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    model = str((body or {}).get("model", "") if isinstance(body, dict) else "").strip()
+    installer = get_installer()
+    try:
+        installer.begin(model, str(getattr(user, "sub", "") or ""))
+    except InstallRefused as exc:
+        raise HTTPException(status_code=409 if "already running" in str(exc) else 422, detail=str(exc)) from exc
+    _log_superadmin_action(user, "local_model_install_started", json.dumps({"model": model}))
+
+    async def _run() -> None:
+        result = await asyncio.to_thread(installer.run, model)
+        _log_superadmin_action(
+            user,
+            "local_model_install_finished",
+            json.dumps({"model": model, "state": result.get("state"), "error": result.get("error", "")}),
+        )
+
+    task = asyncio.get_running_loop().create_task(_run())
+    _INSTALL_TASKS.add(task)  # keep a reference until it finishes
+    task.add_done_callback(_INSTALL_TASKS.discard)
+    return installer.status()
+
+
 @router.post("/platform/maintenance")
 async def set_maintenance_mode(body: MaintenanceBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
     cfg = _load_platform_config()

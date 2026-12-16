@@ -64,3 +64,20 @@ describe('presence local model picker', () => {
     expect(await screen.findByText(/boom|Could not read/i)).toBeTruthy();
   });
 });
+
+describe('installing a model from the page', () => {
+  it('offers Install for a missing model and shows progress', async () => {
+    const installMock = vi.fn().mockResolvedValue({
+      data: { model: 'hopefx-assistant', state: 'running', step: 'uploading the model file to Ollama', completed: 1, total: 4, error: '' },
+    });
+    localModelsMock.mockResolvedValue(report());
+    const mod = await import('../hooks/useApi');
+    (mod.superadminApi as Record<string, unknown>).installLocalModel = installMock;
+    (mod.superadminApi as Record<string, unknown>).localModelInstall = vi.fn().mockResolvedValue({ data: { model: null, state: 'idle', step: '', completed: null, total: null, error: '' } });
+    const user = userEvent.setup();
+    render(<Harness initial="hopefx-assistant" onChange={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: /Install HOPEFX assistant/i }));
+    expect(installMock).toHaveBeenCalledWith('hopefx-assistant');
+    expect(await screen.findByText(/Installing hopefx-assistant: uploading/i)).toBeTruthy();
+  });
+});
