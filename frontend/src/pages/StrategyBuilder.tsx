@@ -126,7 +126,7 @@ const StrategyBuilder: React.FC = () => {
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 'var(--space-20)' }}>Loading templates…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: 'rgb(var(--loss-rgb) / 0.09)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>
+        <div style={{ padding: '12px 16px', background: 'rgb(var(--loss-rgb) / 0.05)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>
           <div>{err}</div>
           <button onClick={() => void load()} style={{ ...inputStyle, width: 'auto', marginTop: 10, cursor: 'pointer' }}>↻ Retry loading templates</button>
         </div>
@@ -199,7 +199,7 @@ const StrategyBuilder: React.FC = () => {
           </div>
 
           {deployOutcome && (
-            <div style={{ padding: '10px 14px', background: deployOutcome.kind === 'success' ? 'rgb(var(--gain-rgb) / 0.10)' : 'rgb(var(--loss-rgb) / 0.10)', border: `1px solid ${deployOutcome.kind === 'success' ? 'var(--gain)' : 'var(--loss)'}`, borderRadius: 8, color: deployOutcome.kind === 'success' ? 'var(--gain)' : 'var(--loss)', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)' }}>
+            <div style={{ padding: '10px 14px', background: deployOutcome.kind === 'success' ? 'rgb(var(--gain-rgb) / 0.05)' : 'rgb(var(--loss-rgb) / 0.05)', border: `1px solid ${deployOutcome.kind === 'success' ? 'var(--gain)' : 'var(--loss)'}`, borderRadius: 8, color: deployOutcome.kind === 'success' ? 'var(--gain)' : 'var(--loss)', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)' }}>
               <strong>{deployOutcome.kind === 'success' ? 'Deployment succeeded' : deployOutcome.kind === 'refusal' ? 'Deployment refused' : 'Deployment failed'}</strong>
               <div>{deployOutcome.message}</div>
               {deployOutcome.code && <div style={{ fontSize: 'var(--fs-micro)', marginTop: 4 }}>Code: {deployOutcome.code}</div>}

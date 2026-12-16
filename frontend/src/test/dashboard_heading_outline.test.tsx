@@ -188,9 +188,11 @@ describe('Dashboard metrics drill through — F187', () => {
 
   it('renders the lead, money and statistical weights on the actual figures', () => {
     renderDashboard();
-    const equity = screen.getByRole('link', { name: /^equity:/i });
-    const daily = screen.getByRole('link', { name: /^daily p&l:/i });
-    const count = screen.getByRole('link', { name: /^open trades:/i });
+    // Since the figure-answers port each figure is a disclosure button that explains
+    // itself on /dashboard; the weight is on that button. The door link is beside it.
+    const equity = screen.getByRole('button', { name: /^equity:/i });
+    const daily = screen.getByRole('button', { name: /^daily p&l:/i });
+    const count = screen.getByRole('button', { name: /^open trades:/i });
     expect(equity).toHaveAttribute('data-tier', '1');
     expect(daily).toHaveAttribute('data-tier', '2');
     expect(count).toHaveAttribute('data-tier', '3');

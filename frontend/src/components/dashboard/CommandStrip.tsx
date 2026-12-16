@@ -179,7 +179,7 @@ const Cell: React.FC<{
           to={destination.href}
           aria-label={`${label}: ${value}${unit ? ' ' + unit : ''} — open ${destination.answers}`}
           title={`open ${destination.answers}`}
-          className="figure-door-link"
+          className="figure-door-link min-h-[44px]"
         >
           <ArrowUpRight size={11} strokeWidth={2.5} aria-hidden />
         </Link>
