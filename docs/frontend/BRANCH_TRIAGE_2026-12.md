@@ -31,7 +31,7 @@ disagree, the command is right.
 | `a_correlation_board_states_what_is_missing.test.tsx` | `hub/spatial/correlationScene`, `hub/spatial/drill` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `a_drilldown_reaches_the_floor_and_the_floor_has_a_reason.test.tsx` | `hub/spatial/DrilldownInspector`, `hub/spatial/drill`, `hub/spatial/registryScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `a_figure_answers_where_it_is_asked.test.tsx` | `components/figureAnswerRows` | open — to port |
-| `a_live_label_must_come_from_a_source.test.tsx` | `lib/feedClaims` | open — to port |
+| `a_live_label_must_come_from_a_source.test.tsx` | `lib/feedClaims` | **ported** — news ticker, superadmin engine pill |
 | `a_missing_quote_is_a_stated_absence.test.tsx` | `hub/spatial/drill`, `hub/spatial/watchScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `a_money_figure_may_not_call_itself_live.test.ts` | `lib/pnlFreshness` | **ported** `a13a3bc6e` — `/pnl` |
 | `a_nuclear_board_separates_two_risks.test.tsx` | `hub/spatial/drill`, `hub/spatial/nuclearScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
