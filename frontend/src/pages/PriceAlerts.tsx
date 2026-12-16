@@ -19,7 +19,7 @@ import { api } from '../hooks/useApi';
 import { useStore, selectTriggeredAlerts, selectFeedLive } from '../store';
 import { LiveFeedNotice } from '../components/ui/LiveFeedNotice';
 import { extractApiError, toSlashSymbol } from '../lib/utils';
-import { AlertTriangle, Bell, Eye, Pause, Trash2, X, Zap } from 'lucide-react';
+import { AlertTriangle, Bell, Eye, Pause, Play, Trash2, X, Zap } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface AlertCondition {
@@ -325,15 +325,22 @@ const PriceAlerts: React.FC = () => {
             <button
               onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(alert.symbol) } } })}
               style={{ background: 'color-mix(in srgb, var(--link) 12%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 'var(--space-6)' }}
+              aria-label={`Trade ${alert.name} — opens the Trade page`}
               title={`Trade ${alert.symbol}`}
             >
               <Zap size="1em" aria-hidden /> Trade
             </button>
+            {/* These two named themselves only through `title`, with the icon
+                aria-hidden, so a screen reader announced two unnamed buttons. */}
             <button onClick={() => handleToggle(alert)} style={s.iconBtn}
+              aria-label={`${alert.status === 'paused' ? 'Resume' : 'Pause'} ${alert.name}`}
               title={alert.status === 'paused' ? 'Resume' : 'Pause'}>
-              {alert.status === 'paused' ? '▶' : <Pause size="1em" aria-hidden="true" />}
+              {alert.status === 'paused'
+                ? <Play size="1em" aria-hidden="true" />
+                : <Pause size="1em" aria-hidden="true" />}
             </button>
             <button onClick={() => handleDelete(alert.id)}
+              aria-label={`Delete ${alert.name}`}
               style={{ ...s.iconBtn, color: 'var(--loss)' }} title="Delete">
               <Trash2 size="1em" aria-hidden />
             </button>
