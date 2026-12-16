@@ -34,12 +34,13 @@ Design notes that are decisions, not defaults:
 from __future__ import annotations
 
 import json
+import math
 import os
 import secrets
 import sqlite3
 import threading
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -60,13 +61,46 @@ RESOURCE_FILTERS: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-#: Filter keys whose value is free text rather than an enum.
+#: Filter keys whose value is free text rather than an enum. `type` and
+#: `created` apply to orders only (see RESOURCE_TYPED_FILTERS); `symbol` to all.
 FREE_TEXT_FILTERS: frozenset[str] = frozenset({"symbol"})
+
+#: Typed filters per resource, under the key `GET /api/trading/orders` applies
+#: (its merge is `{**view_filters, **explicit}`, so the keys must line up).
+#: "number": finite and >= 0, stored canonically; "date": ISO YYYY-MM-DD;
+#: "text": bounded free text (`type` lower-cased, `created` a substring match).
+RESOURCE_TYPED_FILTERS: dict[str, dict[str, str]] = {
+    "orders": {
+        "type": "text",
+        "created": "text",
+        "quantity": "number",
+        "price": "number",
+        "filled": "number",
+        "quantity_min": "number",
+        "quantity_max": "number",
+        "price_min": "number",
+        "price_max": "number",
+        "filled_min": "number",
+        "filled_max": "number",
+        "created_from": "date",
+        "created_to": "date",
+    },
+}
+
+#: Range pairs that must not be reversed — the route refuses them with a 400,
+#: so a stored view holding one would be a query the route rejects.
+_RANGE_PAIRS: tuple[tuple[str, str], ...] = (
+    ("quantity_min", "quantity_max"),
+    ("price_min", "price_max"),
+    ("filled_min", "filled_max"),
+    ("created_from", "created_to"),
+)
 
 #: Columns each resource can show, in a canonical order. A view stores a
 #: *selection* of these; anything else is refused rather than rendered blank.
 RESOURCE_COLUMNS: dict[str, tuple[str, ...]] = {
-    "orders": ("order_id", "symbol", "side", "quantity", "price", "status", "created_at"),
+    # A superset of the first contract, so a view saved before still loads.
+    "orders": ("order_id", "created_at", "symbol", "side", "type", "quantity", "price", "filled", "status"),
     "positions": ("position_id", "symbol", "side", "quantity", "entry_price", "current_price", "unrealized_pnl"),
 }
 
@@ -125,8 +159,13 @@ def validate_filters(resource: str, filters: Mapping[str, Any] | None) -> dict[s
         raise SavedViewInvalid("filters must be a mapping of filter name to value")
 
     allowed = RESOURCE_FILTERS[resource]
+    typed = RESOURCE_TYPED_FILTERS.get(resource, {})
     out: dict[str, Any] = {}
     for key, value in supplied.items():
+        kind = typed.get(key)
+        if kind is not None:
+            out[key] = _typed_filter_value(key, kind, value)
+            continue
         if key in FREE_TEXT_FILTERS:
             text = str(value).strip()
             if not text:
@@ -137,14 +176,50 @@ def validate_filters(resource: str, filters: Mapping[str, Any] | None) -> dict[s
             continue
         if key not in allowed:
             raise SavedViewInvalid(
-                f"{resource!r} has no filter named {key!r}; it accepts {sorted([*allowed, *FREE_TEXT_FILTERS])}"
+                f"{resource!r} has no filter named {key!r}; it accepts {sorted([*allowed, *FREE_TEXT_FILTERS, *typed])}"
             )
         accepted = allowed[key]
         text = str(value).strip().lower()
         if text not in accepted:
             raise SavedViewInvalid(f"filter {key!r} must be one of {list(accepted)}, got {value!r}")
         out[key] = text
+    for low, high in _RANGE_PAIRS:
+        if low in out and high in out:
+            lower, upper = out[low], out[high]
+            reversed_ = (
+                date.fromisoformat(lower) > date.fromisoformat(upper)
+                if low == "created_from"
+                else float(lower) > float(upper)
+            )
+            if reversed_:
+                raise SavedViewInvalid(f"filter {low!r} ({lower}) must not exceed {high!r} ({upper})")
     return out
+
+
+def _typed_filter_value(key: str, kind: str, value: Any) -> str:
+    """Canonical text for one typed filter, or raise naming the filter."""
+    text = str(value).strip()
+    if not text:
+        raise SavedViewInvalid(f"filter {key!r} was given as empty text")
+    if kind == "number":
+        try:
+            number = float(text)
+        except ValueError as exc:
+            raise SavedViewInvalid(f"filter {key!r} must be a number, got {value!r}") from exc
+        if not math.isfinite(number) or number < 0:
+            raise SavedViewInvalid(f"filter {key!r} must be a finite number >= 0, got {value!r}")
+        # repr of a float is the shortest exact text; drop a trailing ".0" so
+        # "2" and "2.0" store the same view.
+        canonical = repr(number)
+        return canonical[:-2] if canonical.endswith(".0") else canonical
+    if kind == "date":
+        try:
+            return date.fromisoformat(text).isoformat()
+        except ValueError as exc:
+            raise SavedViewInvalid(f"filter {key!r} must be an ISO date (YYYY-MM-DD), got {value!r}") from exc
+    if len(text) > _FREE_TEXT_MAX:
+        raise SavedViewInvalid(f"filter {key!r} is longer than {_FREE_TEXT_MAX} characters")
+    return text.lower() if key == "type" else text
 
 
 def validate_columns(resource: str, columns: Iterable[str] | None) -> list[str]:
