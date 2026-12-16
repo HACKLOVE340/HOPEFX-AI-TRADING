@@ -349,7 +349,7 @@ const Profile: React.FC = () => {
                 href={`/profile/${profile.trader_id}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ ...s.editBtn, textDecoration: 'none', background: 'color-mix(in srgb, var(--link) 10%, var(--surface))', border: '1px solid #1e3a5f', color: 'var(--link)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-body)'}}
+                style={{ ...s.editBtn, textDecoration: 'none', background: 'color-mix(in srgb, var(--link) 10%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.35)', color: 'var(--link)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-body)'}}
                 title="See how your profile looks to other traders"
               >
                 <Eye size="1em" aria-hidden /> View Public Profile

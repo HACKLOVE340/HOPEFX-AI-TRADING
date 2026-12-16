@@ -183,7 +183,7 @@ const MLDashboard: React.FC = () => {
         </div>
       )}
     >
-      {msg && <div style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--info) 5%, var(--bg))', border: '1px solid #1e3a5f', borderRadius: 8, color: 'var(--link)', marginBottom: 'var(--space-16)' }}>{msg}</div>}
+      {msg && <div style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--info) 5%, var(--bg))', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 8, color: 'var(--link)', marginBottom: 'var(--space-16)' }}>{msg}</div>}
       {loading && <div style={{ color: 'var(--text-muted)', padding: 'var(--space-20)' }}>Loading pipeline…</div>}
       {!loading && err && (
         <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 9%, var(--bg))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>

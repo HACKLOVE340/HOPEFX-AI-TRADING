@@ -220,7 +220,7 @@ const SocialFeed: React.FC = () => {
             style={{
               padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
               background: symbolFilter === sym ? 'var(--link)' : 'var(--raised)',
-              color: symbolFilter === sym ? '#fff' : 'var(--text-dim)',
+              color: symbolFilter === sym ? 'var(--on-accent)' : 'var(--text-dim)',
             }}
           >
             {sym}

@@ -334,7 +334,7 @@ const DocsPage: React.FC = () => {
                         padding: '5px 0',
                         transition: 'color 0.15s',
                       }}
-                      onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#e2e8f0'; }}
+                      onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text)'; }}
                       onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
                     >
                       <ChevronRight size={12} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />

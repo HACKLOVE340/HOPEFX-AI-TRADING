@@ -186,7 +186,7 @@ const QuickAction: React.FC<{
     }}
     onMouseLeave={e => {
       (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)';
-      (e.currentTarget as HTMLButtonElement).style.background = '#0f172a';
+      (e.currentTarget as HTMLButtonElement).style.background = 'var(--raised)';
     }}
   >
     <div style={{ fontSize: 'var(--fs-head)', marginBottom: 'var(--space-6)' }}>{icon}</div>

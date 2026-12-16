@@ -41,7 +41,7 @@ disagree, the command is right.
 | `a_replay_session_opens_to_its_bars.test.tsx` | `hub/spatial/drill`, `hub/spatial/replayScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `a_rule_that_never_fired_says_so.test.tsx` | `hub/spatial/alertsScene`, `hub/spatial/drill`, `hub/spatial/watchScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `a_settings_board_states_what_is_off.test.tsx` | `hub/spatial/DrilldownInspector`, `hub/spatial/drill`, `hub/spatial/settingsScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
-| `a_timeframe_button_may_not_lie_about_its_data.test.ts` | `features/chart-bot/lib/timeframeState` | open — to port |
+| `a_timeframe_button_may_not_lie_about_its_data.test.ts` | `features/chart-bot/lib/timeframeState` | **ported** — /nuclear candle chart |
 | `a_wallet_never_claims_an_unreconciled_balance.test.tsx` | `hub/spatial/DrilldownInspector`, `hub/spatial/drill`, `hub/spatial/walletScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `a_world_monitor_embed_may_not_call_itself_live.test.ts` | — | open — to port |
 | `account_route_matrix_contract.test.ts` | — | open — to port |
@@ -61,7 +61,7 @@ disagree, the command is right.
 | `internal_links_navigate_client_side.test.ts` | — | open — to port |
 | `master_control_operates_live.test.tsx` | — | open — to port |
 | `page_sweep_live.test.tsx` | — | open — to port |
-| `resolve_paint_resolves_canvas_values.test.ts` | — | open — to port |
+| `resolve_paint_resolves_canvas_values.test.ts` | — | **ported** — lib/tokenColor resolvePaint |
 | `route_metadata.test.ts` | `components/RouteMetadata` | open — to port |
 | `settings_null_fields_do_not_poison_forms.test.tsx` | — | open — to port |
 | `symbol_universe_on_every_page.test.tsx` | `hooks/useTradeableSymbols` | open — to port |
@@ -71,7 +71,7 @@ disagree, the command is right.
 | `the_board_opens_the_body_the_page_already_received.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/lastBodies`, `hub/spatial/liveBoard`, `hub/spatial/provenance` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_book_drills_to_the_gate_that_stopped_it.test.tsx` | `hub/spatial/drill`, `hub/spatial/ordersScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_book_is_a_record_tree_too.test.tsx` | `hub/spatial/drill`, `hub/spatial/positionsScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
-| `the_chart_says_why_it_has_no_data.test.ts` | `features/chart-bot/utils/noDataReason` | open — to port |
+| `the_chart_says_why_it_has_no_data.test.ts` | `features/chart-bot/utils/noDataReason` | **ported** — chart dashboard (CoreChart) |
 | `the_checkout_board_will_not_quote_a_fallback_price.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/provenance` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_console_shows_the_runners_own_history.test.tsx` | — | AI surface — port into AI Core only (directive 1), in the AI batch |
 | `the_desk_ends_in_the_payload_it_was_drawn_from.test.tsx` | `hub/spatial/deskScene`, `hub/spatial/drill` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
@@ -79,7 +79,7 @@ disagree, the command is right.
 | `the_docs_open_where_the_reader_is.test.tsx` | — | open — to port |
 | `the_exchange_ledger_gives_every_board_depth.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/provenance` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_mobile_board_separates_no_devices_from_a_failed_read.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
-| `the_nuclear_feed_is_read_not_assumed.test.ts` | `features/chart-bot/lib/nuclearProtocol` | open — to port |
+| `the_nuclear_feed_is_read_not_assumed.test.ts` | `features/chart-bot/lib/nuclearProtocol` | **ported** — /nuclear feed reader, transport label, page badge |
 | `the_order_page_names_the_gate_that_decided_it.test.tsx` | — | open — to port |
 | `the_page_answers_in_place.test.tsx` | — | open — to port |
 | `the_page_reads_table_is_derived_and_current.test.ts` | `components/system/PageReads`, `generated/pageReads` | open — to port |
@@ -92,6 +92,11 @@ disagree, the command is right.
 | `voice_speech_ownership.test.ts` | — | open — to port |
 | `walk_forward_strategy_ab_states.test.tsx` | — | open — to port |
 | `wp10_saved_views_on_the_orders_blotter.test.tsx` | — | open — to port |
+
+## Port notes
+
+- Chart batch: `NuclearWorkspace` (the board above /nuclear) was not ported, because it renders a retired `hub/spatial` scene. `CoreChart` keeps main's `canvasColor` and `chartCoverage` (newer than the branch's `useTradeableSymbols`); it gains the theme dependency (charts repaint when light/dark flips) and the classified no-data reason.
+- Colour ratchet: the `resolvePaint` test carries 13 fixture literals (16 colour tests already do). Twelve UI literals were tokenised in the same commit so the total still fell, 612 -> 607.
 
 ## Measure
 

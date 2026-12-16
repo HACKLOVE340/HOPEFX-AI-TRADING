@@ -16,25 +16,38 @@ const FALLBACKS: Record<string, string> = {
   '--accent': '#c9a96a',
   '--ai-model': 'var(--ai-model)',
   '--bear': 'var(--loss)',
+  '--bear-rgb': '245 73 102',
   '--bg': '#0e1013',
+  '--bg-rgb': '14 16 19',
   '--border': '#23272e',
+  '--border-rgb': '35 39 46',
   '--border-strong': '#343a43',
+  '--border-strong-rgb': '52 58 67',
   '--bull': 'var(--gain)',
+  '--bull-rgb': '34 197 94',
   '--degraded': '#f5b84b',
   '--failed': '#f36d78',
   '--focus': '#e3c584',
   '--gain': '#2fbf71',
+  '--gain-rgb': '47 191 113',
+  '--info-rgb': '125 211 252',
   '--link': '#d9be8c',
+  '--link-rgb': '217 190 140',
   '--loss': '#e7595d',
+  '--loss-rgb': '231 89 93',
   '--ok': '#42d392',
   '--raised': '#1a1e24',
+  '--raised-rgb': '26 30 36',
   '--sunken': '#0a0c0f',
   '--surface': '#14171b',
+  '--surface-hover-rgb': '29 33 39',
+  '--surface-rgb': '20 23 27',
   '--text': '#e9eaec',
   '--text-dim': '#a8adb5',
   '--text-muted': '#8d9399',
   '--text-strong': '#f7f8f9',
   '--warn': '#f5a524',
+  '--warn-rgb': '245 165 36',
 };
 
 /**
@@ -122,6 +135,39 @@ export function tokenColor(token: string, fallback?: string, scope?: Element | n
 /** Drop the cache (theme switch) so the next read picks up new values. */
 export function invalidateTokenColorCache(): void {
   cache.clear();
+}
+
+/** `var(--x)` — a whole-value token reference. */
+const VAR_RE = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i;
+/** `rgb(var(--x-rgb) / A)` — the triplet-with-alpha form the theme declares. */
+const TRIPLET_RE = /^rgba?\(\s*var\(\s*(--[a-z0-9-]+-rgb)\s*\)\s*\/\s*([0-9.]+)\s*\)$/i;
+
+/**
+ * resolvePaint — resolve a palette VALUE (not a token name) for canvas and
+ * chart-library contexts.
+ *
+ * The palette tables hold strings like `var(--gain)` and alpha triplets over
+ * the `-rgb` tokens. The CSS cascade resolves those in `style`
+ * attributes and SVG presentation attributes, but a chart-library option
+ * object handed to a canvas paints them as transparent black — which is how
+ * the chart-bot module's mid-conversion state left its candle series: the
+ * roles had been tokenised while the call sites still passed the raw strings
+ * (F-111). Call sites that paint a canvas run their palette values through
+ * this function instead; anything already concrete passes through untouched.
+ *
+ * Degradation follows tokenColor's contract: with no computed style (jsdom,
+ * SSR) the historical dark-theme value answers, so nothing renders
+ * differently by accident.
+ */
+export function resolvePaint(value: string, scope?: Element | null): string {
+  const trimmed = value.trim();
+  const single = VAR_RE.exec(trimmed);
+  if (single?.[1]) return tokenColor(single[1], undefined, scope);
+  const triplet = TRIPLET_RE.exec(trimmed);
+  if (triplet?.[1] && triplet[2]) {
+    return `rgb(${tokenColor(triplet[1], undefined, scope)} / ${triplet[2]})`;
+  }
+  return value;
 }
 
 /**

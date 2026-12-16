@@ -158,7 +158,7 @@ const StrategyBuilder: React.FC = () => {
           </div>
 
           {deployMsg && (
-            <div style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--info) 5%, var(--bg))', border: '1px solid #1e3a5f', borderRadius: 8, color: 'var(--link)', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)'}}>{deployMsg}</div>
+            <div style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--info) 5%, var(--bg))', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 8, color: 'var(--link)', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)'}}>{deployMsg}</div>
           )}
 
           <button onClick={deploy} disabled={deploying} style={{ padding: '10px 20px', background: deploying ? 'var(--accent-soft)' : 'var(--accent)', border: 'none', borderRadius: 8, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: deploying ? 'default' : 'pointer' }}>

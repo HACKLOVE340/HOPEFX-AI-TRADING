@@ -512,7 +512,7 @@ const TradeHistory: React.FC = () => {
 
 // ── Allocation pie chart (SVG) ────────────────────────────────────────────────
 
-const PIE_COLORS = ['var(--link)','var(--gain)','var(--warn)','var(--ai-model)','var(--loss)','#38bdf8','var(--degraded)'];
+const PIE_COLORS = ['var(--link)','var(--gain)','var(--warn)','var(--ai-model)','var(--loss)','var(--info)','var(--degraded)'];
 
 const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: number }[] }> = ({ slices }) => {
   const R = 60; const CX = 80; const CY = 80;

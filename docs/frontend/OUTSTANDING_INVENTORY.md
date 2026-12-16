@@ -63,7 +63,7 @@ standard), **disconnected** (built, not reachable or not wired to its route),
 | Live news in Community, AI-tagged with attribution | missing |
 | Motion, elevation and rounded transparency | missing |
 | Density reaching every size (DENSITY-CANNOT-REACH) | done: `frontend_size_ratchet.py --check` reads 0 |
-| Colour literals outside the token layer | partial: 612 literals in 97 files (`frontend_colour_ratchet.py --check`) |
+| Colour literals outside the token layer | partial: 607 literals in 83 files on `claude/frontend-completion` (`frontend_colour_ratchet.py --check`; 612 in 97 on `main`) |
 | Generative UI: card bodies for the other 3 chat tools | partial |
 | Camera consent stored and revocable (hard-coded `consented: true`) | missing; waits on the owner's consent design |
 
