@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "d6b85335",
+  "head": "cbb2ec3f",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6792,7 +6792,7 @@
       "real_boundary": true,
       "source": "api/pnl_dashboard.py:544",
       "status": "COVERED",
-      "test_count": 21,
+      "test_count": 22,
       "test_files": [
         "tests/system/test_connect_to_life.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
@@ -9602,7 +9602,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 1035,
+      "test_count": 1036,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -23315,7 +23315,7 @@
       "name": "POST /tick",
       "priority": "P1",
       "real_boundary": true,
-      "source": "app.py:397",
+      "source": "app.py:400",
       "status": "COVERED",
       "test_count": 17,
       "test_files": [
