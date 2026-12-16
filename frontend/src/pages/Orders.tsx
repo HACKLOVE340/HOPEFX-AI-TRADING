@@ -17,6 +17,16 @@ import { EmptyState } from '../components/EmptyState';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { useStore } from '../store';
+import { SavedViewsBar } from '../components/SavedViewsBar';
+import type { SavedView } from '../lib/savedViews';
+import {
+  VIEW_PARAM,
+  filtersFromParams,
+  hasExplicitFilters,
+  pageColumnsFromView,
+  paramsWithView,
+  viewColumnsFromPage,
+} from '../lib/orderViews';
 
 interface OrderRow {
   id?: string;
@@ -51,6 +61,8 @@ const ORDER_COLUMNS: Array<{ key: string; label: string }> = [
   { key: 'filled', label: 'Filled' }, { key: 'status', label: 'Status' }, { key: 'actions', label: 'Actions' },
 ];
 
+const DEFAULT_COLUMNS: readonly string[] = ORDER_COLUMNS.map((column) => column.key);
+
 type Status = 'open' | 'filled' | 'cancelled';
 const TABS: Array<{ id: Status | 'all'; label: string }> = [
   { id: 'all', label: 'All' },
@@ -74,6 +86,8 @@ const Orders: React.FC = () => {
       if (next === 'all') updated.delete('status');
       else updated.set('status', next);
       updated.delete('page');
+      // The page no longer shows exactly the saved view, so it stops naming one.
+      updated.delete(VIEW_PARAM);
       return updated;
     }, { replace: true });
   }, [setSearchParams]);
@@ -90,7 +104,7 @@ const Orders: React.FC = () => {
   }, [searchParams, setSearchParams]);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const userId = useStore((state) => state.user?.id ?? 'anonymous');
-  const [visibleColumns, setVisibleColumns] = useState<string[]>(['time', 'symbol', 'side', 'type', 'quantity', 'limit', 'filled', 'status', 'actions']);
+  const [visibleColumns, setVisibleColumns] = useState<string[]>([...DEFAULT_COLUMNS]);
   const [columnChooserOpen, setColumnChooserOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderRow | null>(null);
   const closeDetailsRef = useRef<HTMLButtonElement | null>(null);
@@ -124,6 +138,7 @@ const Orders: React.FC = () => {
       if (value) updated.set(key, value);
       else updated.delete(key);
       updated.delete('page');
+      updated.delete(VIEW_PARAM);
       return updated;
     }, { replace: true });
   }, [setSearchParams]);
@@ -174,6 +189,24 @@ const Orders: React.FC = () => {
   }, [userId, visibleColumns]);
   const confirm = useConfirm();
   const toast = useToast();
+
+  // Saved views (WP-10): the view's filters become the URL's, so the server
+  // scope stays one explicit query and the link can be shared. The default
+  // view is applied only when the page was opened without filters of its own.
+  const appliedViewId = searchParams.get(VIEW_PARAM);
+  const [openedWithFilters] = useState(() => hasExplicitFilters(searchParams));
+  const applyView = useCallback((view: SavedView | null) => {
+    const next = paramsWithView(searchParams, view);
+    const status = next.get('status');
+    if (status && !TABS.some((t) => t.id === status)) {
+      // The store accepts statuses this page has no tab for; showing "All"
+      // while the URL says otherwise would be two scopes on one screen.
+      next.delete('status');
+      toast.error(`This view filters by status “${status}”, which this page has no tab for; showing all statuses.`);
+    }
+    setSearchParams(next, { replace: true });
+    if (view) setVisibleColumns(pageColumnsFromView(view.columns, DEFAULT_COLUMNS));
+  }, [searchParams, setSearchParams, toast]);
 
   const load = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -319,6 +352,17 @@ const Orders: React.FC = () => {
         </div>
       }
     >
+      <SavedViewsBar
+        resource="orders"
+        filtersToSave={filtersFromParams(searchParams)}
+        columns={viewColumnsFromPage(visibleColumns)}
+        onColumnsChange={(next) => setVisibleColumns(pageColumnsFromView(next, DEFAULT_COLUMNS))}
+        appliedViewId={appliedViewId}
+        onApplyView={applyView}
+        showColumnsControl={false}
+        applyDefaultOnLoad={!openedWithFilters}
+      />
+
       <div className="flex items-center gap-s1 mb-grid" role="tablist" aria-label="Order status">
         {TABS.map((t, index) => (
           <button

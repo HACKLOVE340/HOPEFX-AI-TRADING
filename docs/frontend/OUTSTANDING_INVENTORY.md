@@ -48,7 +48,7 @@ standard), **disconnected** (built, not reachable or not wired to its route),
 ### Pages and capabilities (batches 5 to 11)
 | Item | Status | Note |
 |---|---|---|
-| Backend routes no page calls | **783 of 1,462** unowned | largest: `/api/superadmin` 76, `/api/monetization` 38, `/api/admin` 34, `/api/chat` 29, `/api/portfolio` 25, `/api/trading` 25, `/api/ml` 23 |
+| Backend routes no page calls | **783 of 1,475** unowned (`frontend_capability_map.py`, 2026-12-16; `/api/saved-views` now owned by `/orders`) | largest: `/api/superadmin` 76, `/api/monetization` 38, `/api/admin` 34, `/api/chat` 29, `/api/portfolio` 25, `/api/trading` 25, `/api/ml` 23 |
 | GraphQL operations with no client | 15 | |
 | Drill-down from every summary figure (P6) | partial | |
 | Loading, empty, error, stale and unavailable states on every page (P8) | partial | |

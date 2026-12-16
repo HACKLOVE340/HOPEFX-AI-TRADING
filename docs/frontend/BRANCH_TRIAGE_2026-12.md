@@ -91,7 +91,7 @@ disagree, the command is right.
 | `the_wallet_attaches_a_card_where_it_stands.test.tsx` | — | open — to port |
 | `voice_speech_ownership.test.ts` | — | open — to port |
 | `walk_forward_strategy_ab_states.test.tsx` | — | open — to port |
-| `wp10_saved_views_on_the_orders_blotter.test.tsx` | — | open — to port |
+| `wp10_saved_views_on_the_orders_blotter.test.tsx` | — | **ported, adapted** — /orders; branch test targets the old page, rewritten as `saved_views_on_the_orders_blotter.test.tsx`; store widened to the blotter's filters |
 
 ## Port notes
 
