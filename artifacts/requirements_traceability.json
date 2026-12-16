@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "368399c6",
+  "head": "d6b85335",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8492,7 +8492,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50859,
+      "assertions_in_citing_files": 50899,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8501,7 +8501,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 2006,
+      "test_count": 2008,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -9602,7 +9602,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 1034,
+      "test_count": 1035,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -11358,7 +11358,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 525,
+      "assertions_in_citing_files": 561,
       "cited_via": "path",
       "key": "route:GET /export",
       "kind": "route",
@@ -11367,14 +11367,14 @@
       "real_boundary": true,
       "source": "api/journal.py:669",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 11,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_assistant_local_model.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_frontend_capability_map.py",
-        "tests/unit/test_market_data_freshness_is_measured.py",
-        "tests/unit/test_paper_trading_lifecycle.py"
+        "tests/unit/test_market_data_freshness_is_measured.py"
       ]
     },
     {
@@ -17959,7 +17959,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50859,
+      "assertions_in_citing_files": 50899,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17968,7 +17968,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 2007,
+      "test_count": 2009,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -19048,7 +19048,7 @@
       "real_boundary": true,
       "source": "api/brain.py:731",
       "status": "COVERED",
-      "test_count": 109,
+      "test_count": 110,
       "test_files": [
         "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py",
         "tests/system/test_connect_to_life.py",
@@ -23260,7 +23260,7 @@
       "real_boundary": true,
       "source": "api/notifications.py:338",
       "status": "COVERED",
-      "test_count": 572,
+      "test_count": 573,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -24337,7 +24337,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 759,
+      "test_count": 760,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
