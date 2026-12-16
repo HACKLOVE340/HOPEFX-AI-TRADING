@@ -360,7 +360,7 @@ jsonschema-specifications==2025.9.1
     # via jsonschema
 jupyter-core==5.9.1
     # via nbformat
-kernels==0.19.1
+kernels==0.19.3
     # via transformers
 keyring==25.7.0
     # via -r requirements.txt
@@ -392,7 +392,7 @@ mako==1.4.3
     #   alembic
 markdown==3.11.4
     # via tensorboard
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via rich
 markupsafe==3.0.4
     # via
@@ -527,7 +527,7 @@ onnxruntime==1.32.0
     # via
     #   -r requirements.txt
     #   chromadb
-openai==3.69.1
+openai==3.71.0
     # via -r requirements.txt
 opentelemetry-api==1.46.1
     # via
@@ -665,7 +665,7 @@ plotly==7.2.0
     # via -r requirements.txt
 pluggy==1.7.0
     # via pytest
-prometheus-client==0.26.0
+prometheus-client==0.27.0
     # via -r requirements.txt
 prompt-toolkit==3.0.53
     # via
@@ -730,7 +730,7 @@ pynacl==1.6.2 ; sys_platform != "win32"
     # via hdwallet
 pyotp==2.12.5
     # via -r requirements.txt
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via matplotlib
 pypika==0.51.1
     # via chromadb
@@ -925,7 +925,7 @@ torch==2.15.0
     # via
     #   sentence-transformers
     #   stable-baselines3
-tqdm==4.70.1
+tqdm==4.70.2
     # via
     #   -r requirements.txt
     #   chromadb
@@ -1007,7 +1007,7 @@ urllib3==2.8.1
     #   locust
     #   requests
     #   sentry-sdk
-uvicorn==0.57.0
+uvicorn==0.58.0
     # via
     #   -r requirements.txt
     #   chromadb
