@@ -29,6 +29,7 @@ import AdminGuard from './components/AdminGuard';
 import SuperAdminGuard from './components/SuperAdminGuard';
 import NotFound from './pages/NotFound';
 import CanonicalRedirect from './components/CanonicalRedirect';
+import RouteMetadata from './components/RouteMetadata';
 import SubscriptionGate from './components/SubscriptionGate';
 import TrialBanner from './components/TrialBanner';
 import MobileDrawer from './components/sidebar/MobileDrawer';
@@ -836,6 +837,7 @@ const App: React.FC = () => (
             observes LCP, INP, CLS, TTFB, FCP and reports to the backend. */}
         <WebVitalsCollector />
         <BrowserRouter>
+          <RouteMetadata />
           <ErrorBoundary>
             <Suspense fallback={<PageFallback />}>
               <Routes>
