@@ -119,11 +119,20 @@ def _sha256(path: Path) -> str:
 
 
 def _inside(base: Path, rel: str) -> Path:
-    base = base.resolve()
-    target = (base / rel).resolve()
-    if not target.is_relative_to(base):
+    """The file `rel` names under `base`, refused if it leaves `base`.
+
+    Checked twice: lexically (normpath + prefix, which touches no file) and then
+    after symlinks are resolved, so neither `..` nor a link can escape.
+    """
+    root = os.path.normpath(os.path.abspath(base))
+    candidate = os.path.normpath(os.path.join(root, rel))
+    if candidate != root and not candidate.startswith(root + os.sep):
         raise ManifestError(f"path escapes the base directory: {rel!r}")
-    return target
+    resolved_root = os.path.realpath(root)
+    resolved = os.path.realpath(candidate)
+    if resolved != resolved_root and not resolved.startswith(resolved_root + os.sep):
+        raise ManifestError(f"path escapes the base directory: {rel!r}")
+    return Path(resolved)
 
 
 def build_manifest(
