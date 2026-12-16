@@ -305,7 +305,7 @@ def _verify_optional_supply_chain_manifest(path: _Path) -> bool:
         _ml_logger.critical("MODEL MANIFEST KEY MISSING: MODEL_MANIFEST_KEY is required to verify %s.", manifest_file)
         return False
     try:
-        from ai.supply_chain.manifest import Manifest, verify_manifest
+        from core.artifact_manifest import Manifest, verify_manifest
 
         manifest = Manifest.from_json(manifest_file.read_text(encoding="utf-8"))
         report = verify_manifest(manifest, path.parent, key=key.encode("utf-8"))

@@ -1431,7 +1431,7 @@
    "key": "load_artifact",
    "source": {
     "path": "ml/__init__.py",
-    "line": 462,
+    "line": 498,
     "text": "def load_artifact(path: _Path) -> ArtifactLoad:"
    }
   },

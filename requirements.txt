@@ -110,7 +110,7 @@ tensorboard>=2.14.0
 tqdm>=4.67.0  # CVE-2024-34062 fixed in 4.66.4+
 rich>=13.0.0
 httpx>=0.26.0
-yfinance>=0.2.40
+yfinance>=1.8.0
 curl-cffi>=0.15.0  # CVE-2026-33752: SSRF via redirect — transitive dep of yfinance; pin to patched version
 
 # ── Machine learning ──────────────────────────────────────────────────────────
@@ -297,7 +297,7 @@ opentelemetry-exporter-otlp-proto-http>=1.24.0,<2.0.0
 # Auto-instrumentation
 opentelemetry-instrumentation-fastapi>=0.45b0,<1.0.0
 opentelemetry-instrumentation-sqlalchemy>=0.45b0,<1.0.0
-opentelemetry-instrumentation-redis>=0.45b0,<1.0.0
+opentelemetry-instrumentation-redis>=0.67b1,<1.0.0
 opentelemetry-instrumentation-aiohttp-client>=0.45b0,<1.0.0
 # W3C trace context propagation
 opentelemetry-propagator-b3>=1.24.0,<2.0.0
