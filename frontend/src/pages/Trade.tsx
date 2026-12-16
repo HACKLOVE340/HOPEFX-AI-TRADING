@@ -169,7 +169,7 @@ const BrokerStatusBanner: React.FC = () => {
   if (account || feedLive) return null;
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-warn border border-warn text-[11px]">
+    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[color-mix(in_srgb,var(--warn)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--warn)_40%,transparent)] text-[11px]">
       <span className="text-warn font-bold"><AlertTriangle size="1em" aria-hidden /></span>
       <span className="text-warn font-semibold">
         Paper trading broker is initialising — orders will be accepted once ready.
@@ -630,7 +630,7 @@ const Trade: React.FC = () => {
           server had answered. When the catalogue could not be read, say so
           beside the cards it affects. */}
       {failed && (
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded bg-warn border border-warn text-[10px]">
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded bg-[color-mix(in_srgb,var(--warn)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--warn)_40%,transparent)] text-[10px]">
           <span className="text-warn font-bold"><AlertTriangle size="1em" aria-hidden /></span>
           <span className="text-warn font-semibold">
             Instrument catalogue unreachable — showing the built-in list; the live set may differ.

@@ -288,6 +288,42 @@ def _verify_checksum(path: _Path) -> bool:
             actual[:16] + "...",
         )
         return False
+    return _verify_optional_supply_chain_manifest(path)
+
+
+def _verify_optional_supply_chain_manifest(path: _Path) -> bool:
+    """Verify signed ``ai.supply_chain`` HMAC manifest when enforced or present with a key."""
+    enforce = _os.getenv("MODEL_MANIFEST_VERIFY", "false").strip().lower() in {"1", "true", "yes", "on"}
+    manifest_file = path.parent / "manifest.json"
+    key = _os.getenv("MODEL_MANIFEST_KEY", "").strip()
+    if not enforce and not (manifest_file.is_file() and key):
+        return True
+    if not manifest_file.is_file():
+        _ml_logger.critical("MODEL MANIFEST MISSING: MODEL_MANIFEST_VERIFY is enabled but %s is absent.", manifest_file)
+        return False
+    if not key:
+        _ml_logger.critical("MODEL MANIFEST KEY MISSING: MODEL_MANIFEST_KEY is required to verify %s.", manifest_file)
+        return False
+    try:
+        from ai.supply_chain.manifest import Manifest, verify_manifest
+
+        manifest = Manifest.from_json(manifest_file.read_text(encoding="utf-8"))
+        report = verify_manifest(manifest, path.parent, key=key.encode("utf-8"))
+    except Exception as exc:
+        _ml_logger.critical("MODEL MANIFEST VERIFICATION FAILED for %s (%s).", path.name, type(exc).__name__)
+        return False
+    if not report.ok:
+        _ml_logger.critical(
+            "MODEL MANIFEST REJECTED for %s (signature_valid=%s, tampered=%s, missing=%s).",
+            path.name,
+            report.signature_valid,
+            report.tampered,
+            report.missing,
+        )
+        return False
+    if path.name not in {e.path for e in manifest.entries}:
+        _ml_logger.critical("MODEL NOT LISTED IN SIGNED MANIFEST: %s is absent from %s.", path.name, manifest_file)
+        return False
     return True
 
 

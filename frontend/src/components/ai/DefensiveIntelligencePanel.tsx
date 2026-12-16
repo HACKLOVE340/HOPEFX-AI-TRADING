@@ -115,7 +115,7 @@ const label: React.CSSProperties = { color: 'var(--text-faint)', fontSize: 'var(
 
 export const DefensiveIntelligencePanel: React.FC<Props> = ({ data, isLoading, isError, onRetry }) => {
   if (isLoading) return <PanelSkeleton />;
-  if (isError) return <><ErrorBanner level="error" message="Could not load defensive intelligence. This panel is showing no assumed health." /><button type="button" onClick={onRetry} style={{ marginTop: 'var(--space-10)', minHeight: 44 }}>Retry</button></>;
+  if (isError) return <><ErrorBanner level="error" message="Could not load defensive intelligence. This panel is showing no assumed health." /><button type="button" onClick={onRetry} style={{ marginTop: 'var(--space-10)', minHeight: 44, padding: '8px 14px', borderRadius: 'var(--r-control)', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-strong)', fontWeight: 600, cursor: 'pointer' }}>Retry</button></>;
   if (!data) return <EmptyState icon={Database} title="No defensive evidence returned" description="The AI Core has no measured defensive intelligence to display." />;
 
   return (

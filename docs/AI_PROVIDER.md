@@ -126,6 +126,12 @@ ollama list
 ollama run hopefx-assistant:trial "Explain the difference between paper and live trading."
 ```
 
+The HOPEFX assistant adapter from the Colab notebook has its own export,
+`scripts/export_assistant_gguf.py`, which also writes the Qwen3 chat template into
+a `Modelfile`; load it with `ollama create hopefx-assistant -f Modelfile` and see
+[`docs/ai/ASSISTANT_LOCAL_MODEL.md`](ai/ASSISTANT_LOCAL_MODEL.md). Names starting
+with `hopefx-` are never pulled at startup.
+
 To import several exports at once, repeat `--model NAME=GGUF`:
 
 ```bash
