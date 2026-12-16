@@ -309,8 +309,6 @@ _BUILD_REQUIRED_HTML = """<!DOCTYPE html>
     <p style="color:#94a3b8">Or use the quick-start script:</p>
     <pre>./start.sh</pre>
     <p style="margin-top:24px">
-      <a href="/docs">API Documentation →</a>
-      &nbsp;&nbsp;
       <a href="/health">Health Check →</a>
     </p>
   </div>
@@ -379,7 +377,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             <body style="background:#0a0f1c;color:#ffffff;font-family:sans-serif;padding:40px;text-align:center;">
                 <h1>Pricing</h1>
                 <p>Pricing page template not found. Please ensure templates/pricing.html exists.</p>
-                <a href="/docs" style="color:#00d4aa;">Go to API Docs</a>
+                <a href="/api/docs" style="color:#00d4aa;">Go to API Docs</a>
             </body></html>""",
         )
 
@@ -393,7 +391,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             <body style="background:#131722;color:#d1d4dc;font-family:sans-serif;padding:40px;text-align:center;">
                 <h1>Paper Trading Dashboard</h1>
                 <p>Template not found. Please ensure templates/paper_trading.html exists.</p>
-                <a href="/docs" style="color:#26a69a;">Go to API Docs</a>
+                <a href="/api/docs" style="color:#26a69a;">Go to API Docs</a>
             </body></html>""",
         )
 
@@ -414,7 +412,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             <body style="background:#131722;color:#d1d4dc;font-family:sans-serif;padding:40px;text-align:center;">
                 <h1>Live Stream</h1>
                 <p>Template not found. Please ensure templates/stream_dashboard.html exists.</p>
-                <a href="/docs" style="color:#26a69a;">Go to API Docs</a>
+                <a href="/api/docs" style="color:#26a69a;">Go to API Docs</a>
             </body></html>""",
         )
 

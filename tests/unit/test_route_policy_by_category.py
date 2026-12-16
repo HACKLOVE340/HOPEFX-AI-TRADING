@@ -11,9 +11,9 @@
 Routes a real caller needs unauthenticated stay as they are and are recorded as
 needing an owner decision: ``/metrics`` (Prometheus scrapes it, ``prometheus.yml``),
 ``/health/invariants`` (``scripts/invariant_soak.py`` polls it with no token)
-and the API docs (``/docs``, ``/docs/oauth2-redirect``, ``/openapi.json``,
-``/redoc``), which ``app.py`` already disables when ``APP_ENV=production`` and whose
-``/docs`` path is a pinned collision with the React ``DocsPage`` (T2-13, undecided).
+and the API docs (``/api/docs``, ``/api/docs/oauth2-redirect``, ``/openapi.json``,
+``/api/redoc``), which ``app.py`` already disables when ``APP_ENV=production``. They
+moved from ``/docs`` on 2026-12-15, so the React ``DocsPage`` owns ``/docs``.
 
 The requirement is MEASURED by running each route's own dependency tree as each
 persona (``scripts/route_auth_matrix.py::measure``), not read from the matrix file,

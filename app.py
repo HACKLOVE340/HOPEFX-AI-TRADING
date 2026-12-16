@@ -229,6 +229,9 @@ app = FastAPI(
     version="11.0.0",
     docs_url=None if os.getenv("APP_ENV") == "production" else "/api/docs",
     redoc_url=None if os.getenv("APP_ENV") == "production" else "/api/redoc",
+    # Keep Swagger's OAuth2 redirect beside it; FastAPI's default is
+    # /docs/oauth2-redirect, which the React DocsPage owns.
+    swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
     # Disable /openapi.json in production — prevents endpoint enumeration
     # even when /docs and /redoc are already gated.
     openapi_url=None if os.getenv("APP_ENV") == "production" else "/openapi.json",
