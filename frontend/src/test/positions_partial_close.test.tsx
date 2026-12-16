@@ -27,6 +27,7 @@ vi.mock('@tanstack/react-query', () => ({
 
 import { useStore } from '../store';
 import { PositionsTable } from '../components/panels/PositionsTable';
+import { MemoryRouter } from 'react-router-dom';
 
 describe('PositionsTable partial close', () => {
   beforeEach(() => {
@@ -50,7 +51,7 @@ describe('PositionsTable partial close', () => {
   });
 
   it('sends half the current size then refreshes the authoritative position', async () => {
-    render(<PositionsTable />);
+    render(<PositionsTable />, { wrapper: MemoryRouter });
     fireEvent.click(screen.getByRole('button', { name: 'Close 50%' }));
 
     await waitFor(() => expect(partialClosePosition).toHaveBeenCalledWith('p1', 0.5));
