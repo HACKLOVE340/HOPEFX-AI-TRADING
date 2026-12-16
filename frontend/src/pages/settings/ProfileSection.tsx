@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import type { ProfileSettings } from './types';
-import { TIMEZONES, LANGUAGES } from './types';
+import { TIMEZONES, LANGUAGES, mergeOverDefaults } from './types';
 import { Field, Input, Select, Toggle, Card, SectionHeader, SaveBar, Button } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -15,15 +15,7 @@ const DEFAULT: ProfileSettings = {
 };
 
 export function withProfileDefaults(raw: unknown): ProfileSettings {
-  const src = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {};
-  const out: ProfileSettings = { ...DEFAULT };
-  for (const key of Object.keys(DEFAULT) as (keyof ProfileSettings)[]) {
-    const v = src[key];
-    if (v !== null && v !== undefined && typeof v === typeof DEFAULT[key]) {
-      (out as unknown as Record<string, unknown>)[key] = v;
-    }
-  }
-  return out;
+  return mergeOverDefaults(DEFAULT, raw);
 }
 
 const ProfileSection: React.FC = () => {

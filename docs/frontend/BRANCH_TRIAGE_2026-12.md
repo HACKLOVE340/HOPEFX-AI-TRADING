@@ -63,7 +63,7 @@ disagree, the command is right.
 | `page_sweep_live.test.tsx` | — | open — to port |
 | `resolve_paint_resolves_canvas_values.test.ts` | — | **ported** — lib/tokenColor resolvePaint |
 | `route_metadata.test.ts` | `components/RouteMetadata` | open — to port |
-| `settings_null_fields_do_not_poison_forms.test.tsx` | — | open — to port |
+| `settings_null_fields_do_not_poison_forms.test.tsx` | — | **ported, adapted** — Profile crash already fixed on main (`withProfileDefaults`); `mergeOverDefaults` in `settings/types.ts` now serves 5 low-risk sections; admin `ip_whitelist: null` crash fixed narrowly; Trading, System and Admin keep their spread by name (risk fields: a default must not stand in for an unread value) |
 | `symbol_universe_on_every_page.test.tsx` | `hooks/useTradeableSymbols` | open — to port |
 | `the_ai_hub_shows_only_authority_it_can_derive.test.tsx` | `components/ai/TaskActivityScene`, `lib/taskActivity` | AI surface — port into AI Core only (directive 1), in the AI batch |
 | `the_ai_identity_banner_cannot_be_squeezed.test.tsx` | `components/ai/AISurfaceBanner` | AI surface — port into AI Core only (directive 1), in the AI batch |

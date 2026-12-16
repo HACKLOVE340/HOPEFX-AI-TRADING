@@ -41,7 +41,13 @@ const AdminSettingsSection: React.FC = () => {
     setLoading(true);
     setLoadFailed(false);
     api.get<AdminSettings>('/admin/settings')
-      .then((r) => setForm({ ...DEFAULT, ...r.data }))
+      .then((r) => {
+        // Risk keys keep the plain spread (no default substituted for an unread
+        // value). The whitelist is a list the page iterates; a null there threw
+        // on `.length` and took the section to the error boundary.
+        const ipList = (r.data as Partial<AdminSettings> | undefined)?.ip_whitelist;
+        setForm({ ...DEFAULT, ...r.data, ip_whitelist: Array.isArray(ipList) ? ipList : [] });
+      })
       .catch((err: unknown) => {
         console.warn('[Settings/Admin] load:', err);
         // Never leave DEFAULT on screen looking like saved configuration. This

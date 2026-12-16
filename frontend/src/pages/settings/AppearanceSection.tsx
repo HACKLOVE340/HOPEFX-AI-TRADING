@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { AppearanceSettings } from './types';
-import { ACCENT_COLORS } from './types';
+import { ACCENT_COLORS, mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Select, Toggle, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -50,7 +50,7 @@ const AppearanceSection: React.FC = () => {
   const [form, setForm] = useState<AppearanceSettings>(() => {
     try {
       const cached = localStorage.getItem(STORAGE_KEY);
-      if (cached) return { ...DEFAULT, ...JSON.parse(cached) };
+      if (cached) return mergeOverDefaults(DEFAULT, JSON.parse(cached));
     } catch { /* ignore */ }
     return DEFAULT;
   });
@@ -62,7 +62,7 @@ const AppearanceSection: React.FC = () => {
   useEffect(() => {
     api.get<AppearanceSettings>('/settings/appearance')
       .then((r) => {
-        const merged = { ...DEFAULT, ...r.data };
+        const merged = mergeOverDefaults(DEFAULT, r.data);
         setForm(merged);
         applyTheme(merged.theme, merged.accent_color);
       })

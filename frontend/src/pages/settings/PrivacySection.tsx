@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { PrivacySettings } from './types';
+import { mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Input, Toggle, Button, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { useFetch } from '../../hooks/useFetch';
@@ -38,7 +39,7 @@ const PrivacySection: React.FC = () => {
   const loadFailed = privacy.error !== null;
   const load = privacy.run;
   useEffect(() => {
-    if (privacy.data) setForm({ ...DEFAULT, ...privacy.data });
+    if (privacy.data) setForm(mergeOverDefaults(DEFAULT, privacy.data));
   }, [privacy.data]);
 
   const update = useCallback((patch: Partial<PrivacySettings>) =>
