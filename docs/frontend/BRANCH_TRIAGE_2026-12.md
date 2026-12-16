@@ -80,7 +80,7 @@ disagree, the command is right.
 | `the_exchange_ledger_gives_every_board_depth.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/provenance` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_mobile_board_separates_no_devices_from_a_failed_read.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_nuclear_feed_is_read_not_assumed.test.ts` | `features/chart-bot/lib/nuclearProtocol` | **ported** — /nuclear feed reader, transport label, page badge |
-| `the_order_page_names_the_gate_that_decided_it.test.tsx` | — | open — to port |
+| `the_order_page_names_the_gate_that_decided_it.test.tsx` | — | **ported** — /orders/:id |
 | `the_page_answers_in_place.test.tsx` | — | open — to port |
 | `the_page_reads_table_is_derived_and_current.test.ts` | `components/system/PageReads`, `generated/pageReads` | open — to port |
 | `the_pricing_board_reads_the_catalogue_the_visitor_sees.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/provenance` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |

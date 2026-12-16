@@ -178,7 +178,7 @@ describe('saved views on the orders page', () => {
     await user.type(screen.getByTestId('save-view-name'), 'Gold opens');
     await user.click(screen.getByTestId('save-view-submit'));
     await waitFor(() => expect(postMock).toHaveBeenCalled());
-    const [url, body] = postMock.mock.calls[0];
+    const [url, body] = postMock.mock.calls[0] as [string, unknown];
     expect(url).toBe('/saved-views');
     expect(body).toMatchObject({
       resource: 'orders',
