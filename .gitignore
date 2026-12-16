@@ -41,6 +41,9 @@ lib64/
 # Source lib directories inside frontend packages are not Python venvs
 !frontend/src/lib/
 !dashboard/src/lib/
+# ...and at any depth: features/*/lib/ was silently ignored until 2026-12-16
+!frontend/src/**/lib/
+!dashboard/src/**/lib/
 parts/
 sdist/
 var/
