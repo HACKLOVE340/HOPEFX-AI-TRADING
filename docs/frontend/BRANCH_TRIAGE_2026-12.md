@@ -50,8 +50,8 @@ disagree, the command is right.
 | `ai_jobs_show_the_kit_identity.test.tsx` | — | **already satisfied** — AI Core GovernedActionPanel pins kit id and digests and refuses a mismatch |
 | `ai_surfaces_identify_themselves.test.tsx` | — | **owner decision** — needs a new AISurfaceBanner on 7 AI pages (new UI, directive 5): approve the October banner, rely on PageSurface + ModelRouteBadge, or AI Core only |
 | `an_unmeasured_figure_is_a_dash_and_a_reason.test.tsx` | — | **ported** — superadmin Overview: null figures are a dash with the server reason (backend sends unmeasured); Infrastructure Details follow-up cdc95081d |
-| `appearance_section_one_theme_authority.test.tsx` | — | open — to port |
-| `backtest_all_symbols.test.tsx` | — | open — to port |
+| `appearance_section_one_theme_authority.test.tsx` | — | **ported** — Settings > Appearance drives ThemeContext; a visitor with nothing stored still gets dark (main decision c7682c205) |
+| `backtest_all_symbols.test.tsx` | — | **owner decision** — needs a backend feature port (api/backtesting.py, backtesting/symbol_history.py, multi_symbol_backtest.py); options: port backend + page, frontend-only against the current endpoint, or leave open |
 | `canonical_redirect.test.tsx` | `components/CanonicalRedirect` | open — to port |
 | `drilldown_opens_the_record.test.tsx` | `pages/intelligence/workspaces/CapabilitiesWorkspace` | **not ported** — targets workspaces main does not have; AI Core has no such surface |
 | `every_board_names_the_read_that_produced_it.test.tsx` | `hub/spatial/autoScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
@@ -67,7 +67,7 @@ disagree, the command is right.
 | `symbol_universe_on_every_page.test.tsx` | `hooks/useTradeableSymbols` | open — to port |
 | `the_ai_hub_shows_only_authority_it_can_derive.test.tsx` | `components/ai/TaskActivityScene`, `lib/taskActivity` | **owner decision** — AI Core BoundedAgentTrace draws a fixed 5-stage strip from literals; main test asserts it. Options: port the derived scene and its endpoints, drop the strip, or keep it |
 | `the_ai_identity_banner_cannot_be_squeezed.test.tsx` | `components/ai/AISurfaceBanner` | **owner decision** — same missing banner as ai_surfaces_identify_themselves |
-| `the_alerts_page_names_every_control.test.tsx` | — | open — to port |
+| `the_alerts_page_names_every_control.test.tsx` | — | **ported** — /alerts pause, delete and trade controls carry the alert name; AlertsWorkspace board not taken |
 | `the_board_opens_the_body_the_page_already_received.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/lastBodies`, `hub/spatial/liveBoard`, `hub/spatial/provenance` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_book_drills_to_the_gate_that_stopped_it.test.tsx` | `hub/spatial/drill`, `hub/spatial/ordersScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_book_is_a_record_tree_too.test.tsx` | `hub/spatial/drill`, `hub/spatial/positionsScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
@@ -89,8 +89,8 @@ disagree, the command is right.
 | `the_scene_states_its_own_view.test.tsx` | `hub/spatial/SpatialScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_two_halts_are_never_one_light.test.tsx` | `hub/spatial/drill`, `hub/spatial/operationsScene` | **behaviour ported** to superadmin > Trading Engine (`lib/engineHalts.ts`): the banner said a green "Engine RUNNING" while paused or with the kill switch active. Scene-only pins not carried: module "not ready" drawing (this page shows no modules) and disabled-with-reason controls for non-admins (page is superadmin-only) |
 | `the_wallet_attaches_a_card_where_it_stands.test.tsx` | — | **ported** — /wallet attaches a card in place (Stripe config read; pm_ token to the existing endpoint; no card data handled) |
-| `voice_speech_ownership.test.ts` | — | open — to port |
-| `walk_forward_strategy_ab_states.test.tsx` | — | open — to port |
+| `voice_speech_ownership.test.ts` | — | **already satisfied** — main playback lease enforces it; test ported with stubs that fire onstart/onplaying (R-45) |
+| `walk_forward_strategy_ab_states.test.tsx` | — | **ported** — /walk-forward runs in place; deploy and A/B refusals stated; PayloadWorkspace boards and useTradeableSymbols not taken |
 | `wp10_saved_views_on_the_orders_blotter.test.tsx` | — | **ported, adapted** — /orders; branch test targets the old page, rewritten as `saved_views_on_the_orders_blotter.test.tsx`; store widened to the blotter's filters |
 
 ## Port notes
