@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "0aa0acab",
+  "head": "368399c6",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -12608,7 +12608,7 @@
       "real_boundary": true,
       "source": "api/data_layer.py:261",
       "status": "COVERED",
-      "test_count": 32,
+      "test_count": 33,
       "test_files": [
         "tests/e2e/test_e2e_wiring.py",
         "tests/integration/test_compliance_risk.py",
