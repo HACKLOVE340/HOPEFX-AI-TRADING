@@ -87,7 +87,7 @@ disagree, the command is right.
 | `the_privacy_page_states_whose_policy_it_is.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/sessionBoard` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_public_pages_keep_their_own_provenance.test.tsx` | `hub/spatial/autoScene`, `hub/spatial/drill`, `hub/spatial/provenance` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
 | `the_scene_states_its_own_view.test.tsx` | `hub/spatial/SpatialScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
-| `the_two_halts_are_never_one_light.test.tsx` | `hub/spatial/drill`, `hub/spatial/operationsScene` | excluded as a scene — directive 1 retired the AI Hub's spatial scenes; the *behaviour* is re-checked against the page it describes when that page's batch runs |
+| `the_two_halts_are_never_one_light.test.tsx` | `hub/spatial/drill`, `hub/spatial/operationsScene` | **behaviour ported** to superadmin > Trading Engine (`lib/engineHalts.ts`): the banner said a green "Engine RUNNING" while paused or with the kill switch active. Scene-only pins not carried: module "not ready" drawing (this page shows no modules) and disabled-with-reason controls for non-admins (page is superadmin-only) |
 | `the_wallet_attaches_a_card_where_it_stands.test.tsx` | — | open — to port |
 | `voice_speech_ownership.test.ts` | — | open — to port |
 | `walk_forward_strategy_ab_states.test.tsx` | — | open — to port |
