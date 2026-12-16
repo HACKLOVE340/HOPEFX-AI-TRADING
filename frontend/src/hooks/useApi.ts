@@ -1044,6 +1044,9 @@ export const superadminApi = {
   validatePlatformConfig: ()                   => api.get('/superadmin/platform/config/validate'),
   /** Which local model answers the presence first, and which ones Ollama has. Read-only. */
   localModels:          ()                     => api.get('/superadmin/platform/local-models'),
+  /** Install hopefx-assistant (from the export folder) or llama3 into Ollama; never switches the model. */
+  installLocalModel:    (model: string)        => api.post('/superadmin/platform/local-models/install', { model }),
+  localModelInstall:    ()                     => api.get('/superadmin/platform/local-models/install'),
   testSmtpConfig:    (p?: object)              => api.post('/superadmin/platform/test-smtp', p ?? {}),
   maintenanceMode:   (enabled: boolean, msg?: string) =>
     api.post('/superadmin/platform/maintenance', { enabled, message: msg }),

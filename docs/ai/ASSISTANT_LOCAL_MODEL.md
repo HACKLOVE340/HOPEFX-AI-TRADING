@@ -77,3 +77,21 @@ The default stays `llama3`. Nothing in the repository switches to the adapter.
 * The export path ran only in tests with fakes here: no GPU, Drive or Ollama was used.
 
 Tests: `pytest --noconftest tests/unit/test_assistant_local_model.py`.
+
+## Installing from the app (2026-12-16)
+
+Owner request: no `ollama create` on the VPS. Next to the picker, **Install** creates
+the model through Ollama's HTTP API (`ai/local_model_install.py`, superadmin + 2FA,
+`POST`/`GET /api/superadmin/platform/local-models/install`, audited as
+`local_model_install_started` / `_finished`):
+
+* `hopefx-assistant`: reads the export folder (`HOPEFX_ASSISTANT_EXPORT_DIR`, default
+  `/app/state/models/hopefx-assistant`), checks the GGUF and `Modelfile` against the
+  sha256 in `export.json`, uploads the GGUF as a blob, then `POST /api/create`. Needs
+  Ollama 0.5.5 or later.
+* `llama3`: `POST /api/pull`.
+
+Any other name is refused; one install runs at a time; installing never switches the
+model. **Still needed:** the export folder (about 4.3 GB at `q8_0`) has to be on the
+API server's disk; this does not download it from Drive. Tests use a fake Ollama only:
+`pytest --noconftest tests/unit/test_local_model_install_in_app.py`.

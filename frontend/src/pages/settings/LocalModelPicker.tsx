@@ -29,6 +29,14 @@ export interface LocalModelReport {
 
 const OTHER = '__other__';
 
+/** Names the server can install itself (ai/local_model_install.py). */
+const INSTALLABLE = new Set(['hopefx-assistant', 'llama3']);
+
+interface InstallStatus {
+  model: string | null; state: 'idle' | 'running' | 'succeeded' | 'failed';
+  step: string; completed: number | null; total: number | null; error: string;
+}
+
 const LABELS: Record<string, string> = {
   'hopefx-assistant': 'HOPEFX assistant (fine-tuned Qwen)',
   llama3: 'Llama 3 (default)',
@@ -59,6 +67,42 @@ export const LocalModelPicker: React.FC<{ value: string; onChange: (v: string) =
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const [install, setInstall] = useState<InstallStatus | null>(null);
+  const [installError, setInstallError] = useState('');
+
+  const readInstall = useCallback(async () => {
+    try {
+      const res = await superadminApi.localModelInstall();
+      setInstall(res.data as InstallStatus);
+    } catch {
+      /* the picker still works without install status */
+    }
+  }, []);
+
+  useEffect(() => { void readInstall(); }, [readInstall]);
+
+  useEffect(() => {
+    if (install?.state !== 'running') return undefined;
+    const timer = window.setInterval(() => { void readInstall(); }, 2000);
+    return () => window.clearInterval(timer);
+  }, [install?.state, readInstall]);
+
+  const prevState = React.useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (prevState.current === 'running' && install && install.state !== 'running') void load();
+    prevState.current = install?.state;
+  }, [install, load]);
+
+  const startInstall = async (model: string) => {
+    setInstallError('');
+    try {
+      const res = await superadminApi.installLocalModel(model);
+      setInstall(res.data as InstallStatus);
+    } catch (e) {
+      setInstallError(extractApiError(e) || 'Could not start the install');
+    }
+  };
 
   const options = report?.options ?? [
     { model: 'hopefx-assistant', installed: null },
@@ -107,6 +151,32 @@ export const LocalModelPicker: React.FC<{ value: string; onChange: (v: string) =
         </div>
       )}
       {report?.warnings.map((w) => <ErrorBanner key={w} level="warning" message={w} />)}
+      {report && (
+        <div className="flex flex-wrap items-center gap-2">
+          {options.filter((o) => INSTALLABLE.has(o.model) && o.installed === false).map((o) => (
+            <Button
+              key={o.model} variant="secondary" size="sm"
+              disabled={install?.state === 'running'}
+              onClick={() => void startInstall(o.model)}
+            >
+              Install {LABELS[o.model] ?? o.model}
+            </Button>
+          ))}
+        </div>
+      )}
+      {install && install.state === 'running' && (
+        <ErrorBanner
+          level="info"
+          message={`Installing ${install.model}: ${install.step}${install.total ? ` (${Math.round(((install.completed ?? 0) / install.total) * 100)}%)` : ''}. Installing does not switch the model.`}
+        />
+      )}
+      {install && install.state === 'succeeded' && (
+        <ErrorBanner level="success" message={`${install.model} is installed. Pick it above and save to use it.`} />
+      )}
+      {install && install.state === 'failed' && (
+        <ErrorBanner level="error" message={`Install of ${install.model} failed: ${install.error}`} />
+      )}
+      {installError && <ErrorBanner level="error" message={installError} />}
       {report && report.saved !== value && (
         <ErrorBanner level="info" message="Save the configuration, then check again to see the new order." />
       )}
