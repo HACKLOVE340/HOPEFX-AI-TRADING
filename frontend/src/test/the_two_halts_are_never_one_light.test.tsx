@@ -57,6 +57,20 @@ describe('the engine banner reads four states, not one light', () => {
     expect(engineBannerState({ ...base, kill_switch_active: true }).tone).toBe('loss');
   });
 
+  it('an unreadable kill switch (null) is never a green RUNNING', () => {
+    const s = engineBannerState({ ...base, kill_switch_active: null as unknown as boolean });
+    expect(s.state).toBe('unknown');
+    expect(s.tone).not.toBe('gain');
+    expect(s.reason).toMatch(/kill switch.*could not be read/i);
+  });
+
+  it('the kill-switch strip follows the live switch, not only the saved config', async () => {
+    status.current = { ...base, kill_switch_active: true };
+    const Section = (await import('../pages/superadmin/TradingEngineSection')).default;
+    render(<Section />);
+    expect(await screen.findByText('KILL SWITCH ACTIVE')).toBeInTheDocument();
+  });
+
   it.each([
     ['paused', { ...base, status: 'paused' }, /Engine PAUSED/],
     ['killed', { ...base, kill_switch_active: true }, /Engine HALTED/],

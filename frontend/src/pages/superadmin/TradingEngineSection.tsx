@@ -51,8 +51,8 @@ interface EngineStatus {
   positions_open: number;
   heartbeat_ok: boolean;
   mode: string;
-  // The live kill switch (not the persisted config copy).
-  kill_switch_active?: boolean;
+  // The live kill switch (not the persisted config copy); null when unreadable.
+  kill_switch_active?: boolean | null;
   // Optional live fields from HopeFXEngine._get_status()
   last_signal_direction?: string;
   last_signal_confidence?: number;
@@ -250,8 +250,9 @@ const TradingEngineSection: React.FC = () => {
         />
       )}
 
-      {/* Kill switch banner */}
-      {cfg.kill_switch_active && (
+      {/* Kill switch banner: the live switch (status) or the saved copy (cfg).
+          The saved copy misses activations made outside this page. */}
+      {(cfg.kill_switch_active || status?.kill_switch_active === true) && (
         <div style={{
           background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 10,
           padding: '14px 18px', marginBottom: 'var(--space-20)',

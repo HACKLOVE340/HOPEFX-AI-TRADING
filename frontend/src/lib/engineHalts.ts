@@ -14,7 +14,8 @@ export type EngineBannerTone = 'loss' | 'warn' | 'gain' | 'neutral';
 export interface EngineStatusRead {
   running?: boolean;
   status?: string;
-  kill_switch_active?: boolean;
+  // null: the server could not read the switch (platform.py _live_kill_switch_active)
+  kill_switch_active?: boolean | null;
 }
 
 export interface EngineBanner {
@@ -27,6 +28,10 @@ export interface EngineBanner {
 export function engineBannerState(s: EngineStatusRead | null | undefined): EngineBanner {
   if (!s) {
     return { state: 'unknown', label: 'UNKNOWN', tone: 'neutral', reason: 'Engine status was not read.' };
+  }
+  if (s.kill_switch_active === null) {
+    return { state: 'unknown', label: 'KILL SWITCH UNKNOWN', tone: 'warn',
+      reason: 'The kill switch could not be read; do not assume trading is allowed.' };
   }
   if (s.kill_switch_active === true) {
     return { state: 'halted', label: 'HALTED', tone: 'loss',
