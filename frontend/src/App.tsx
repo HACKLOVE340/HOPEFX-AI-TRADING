@@ -28,6 +28,7 @@ import AppBackground from './components/AppBackground';
 import AdminGuard from './components/AdminGuard';
 import SuperAdminGuard from './components/SuperAdminGuard';
 import NotFound from './pages/NotFound';
+import CanonicalRedirect from './components/CanonicalRedirect';
 import SubscriptionGate from './components/SubscriptionGate';
 import TrialBanner from './components/TrialBanner';
 import MobileDrawer from './components/sidebar/MobileDrawer';
@@ -623,7 +624,7 @@ const AppShell: React.FC = () => {
             <Route path="/dashboard"    element={wrap(gated('dashboard',    <Dashboard />))} />
             <Route path="/trading-terminal" element={wrap(gated('trade', <TraderTerminal />))} />
             {_IS_DEV && <Route path="/workspace-prototype" element={wrap(<WorkspacePrototype />)} />}
-            <Route path="/home"         element={<Navigate to="/dashboard" replace />} />
+            <Route path="/home"         element={<CanonicalRedirect to="/dashboard" />} />
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
             <Route path="/orders"       element={wrap(gated('trade',        <Orders />))} />
@@ -642,11 +643,11 @@ const AppShell: React.FC = () => {
                 one sidebar entry is one real page. The paths redirect to the
                 first page of the group they stood for, so bookmarks land
                 somewhere real. See docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md. */}
-            <Route path="/ai"          element={<Navigate to="/ai-core" replace />} />
-            <Route path="/analytics"   element={<Navigate to="/performance" replace />} />
-            <Route path="/community"   element={<Navigate to="/leaderboard" replace />} />
-            <Route path="/account"     element={<Navigate to="/profile" replace />} />
-            <Route path="/operations"  element={<Navigate to="/admin" replace />} />
+            <Route path="/ai"          element={<CanonicalRedirect to="/ai-core" />} />
+            <Route path="/analytics"   element={<CanonicalRedirect to="/performance" />} />
+            <Route path="/community"   element={<CanonicalRedirect to="/leaderboard" />} />
+            <Route path="/account"     element={<CanonicalRedirect to="/profile" />} />
+            <Route path="/operations"  element={<CanonicalRedirect to="/admin" />} />
             <Route path="/watchlist"    element={wrap(gated('watchlist',    <WatchlistPage />))} />
             <Route path="/calendar"     element={wrap(gated('calendar',     <EconomicCalendar />))} />
             <Route path="/alerts"       element={wrap(gated('alerts',       <PriceAlerts />))} />
@@ -660,7 +661,7 @@ const AppShell: React.FC = () => {
             <Route path="/alerting/rules/:ruleId/incidents"   element={wrap(superAdminOnly(<AlertRuleIncidents />))} />
             {/* /system-status is the canonical route; /status kept as backward-compat alias */}
             <Route path="/system-status" element={wrap(<StatusPage />)} />
-            <Route path="/status"        element={<Navigate to="/system-status" replace />} />
+            <Route path="/status"        element={<CanonicalRedirect to="/system-status" />} />
 
             {/* Trading */}
             {/* AI Chart Bot, AI Chart Dashboard, AI Strategy and the Assistant are tabs on one page.
@@ -673,12 +674,12 @@ const AppShell: React.FC = () => {
               ]} />
             )} />
             <Route path="/ai-chart"           element={<LegacyTab tab="chart" />} />
-            <Route path="/ai-charts"          element={<Navigate to="/ai-chart" replace />} />
+            <Route path="/ai-charts"          element={<CanonicalRedirect to="/ai-chart" />} />
             <Route path="/ai-chart-dashboard" element={<LegacyTab tab="dashboard" />} />
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
             {/* /trading is the trade surface; the charting alias keeps its own name. */}
-            <Route path="/trading"            element={<Navigate to="/trade" replace />} />
+            <Route path="/trading"            element={<CanonicalRedirect to="/trade" />} />
             <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
@@ -693,7 +694,7 @@ const AppShell: React.FC = () => {
             <Route path="/copy-trading"      element={wrap(gated('copy-trading',    <CopyTrading />))} />
             {/* /risk-calculator = canonical; /risk-calc kept as alias */}
             <Route path="/risk-calculator"   element={wrap(gated('risk-calculator', <RiskCalculator />))} />
-            <Route path="/risk-calc"         element={<Navigate to="/risk-calculator" replace />} />
+            <Route path="/risk-calc"         element={<CanonicalRedirect to="/risk-calculator" />} />
 
             {/* Analytics */}
             <Route path="/intelligence" element={wrap(gated('ai-strategy',  <AIIntelligence />))} />
@@ -715,9 +716,9 @@ const AppShell: React.FC = () => {
             <Route path="/leaderboard"  element={wrap(<Leaderboard />)} />
             {/* /signals = canonical Signal Feed; /feed and /social kept as aliases */}
             <Route path="/signals"      element={wrap(gated('signals',      <SocialFeed />))} />
-            <Route path="/feed"         element={<Navigate to="/signals" replace />} />
-            <Route path="/social"       element={<Navigate to="/signals" replace />} />
-            <Route path="/social-feed"  element={<Navigate to="/signals" replace />} />
+            <Route path="/feed"         element={<CanonicalRedirect to="/signals" />} />
+            <Route path="/social"       element={<CanonicalRedirect to="/signals" />} />
+            <Route path="/social-feed"  element={<CanonicalRedirect to="/signals" />} />
             <Route path="/marketplace"  element={wrap(<Marketplace />)} />
             <Route path="/affiliate"    element={wrap(gated('affiliate',    <Affiliate />))} />
 
@@ -761,7 +762,7 @@ const AppShell: React.FC = () => {
             {/* Admin */}
             <Route path="/admin"        element={wrap(adminOnly(<AdminPanel />))} />
             <Route path="/audit"        element={wrap(adminOnly(<AuditLog />))} />
-            <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
+            <Route path="/audit-log"    element={<CanonicalRedirect to="/audit" />} />
             <Route path="/backtest"     element={wrap(gated('backtest', <Backtest />))} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />
             <Route path="/auto-heal"    element={wrap(adminOnly(<AutoHealDashboard />))} />
@@ -783,10 +784,10 @@ const AppShell: React.FC = () => {
 
             {/* Superadmin-only — /master-control canonical; /superadmin kept as alias */}
             <Route path="/master-control"      element={wrap(superAdminOnly(<SuperAdminDashboard />))} />
-            <Route path="/superadmin"          element={<Navigate to="/master-control" replace />} />
+            <Route path="/superadmin"          element={<CanonicalRedirect to="/master-control" />} />
             {/* /reliability canonical; /system-reliability kept as alias */}
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
-            <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
+            <Route path="/system-reliability"  element={<CanonicalRedirect to="/reliability" />} />
 
             {/* UNI-001: dashboard pages migrated into frontend shell */}
             <Route path="/positioning"         element={wrap(<Positioning />)} />

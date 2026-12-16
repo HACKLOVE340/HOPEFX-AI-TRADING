@@ -277,7 +277,7 @@ def _routed_pages() -> list[tuple[str, Path]]:
 
     for m in route_pattern.finditer(app):
         path, element = m.group(1), m.group(2)
-        if re.match(r"\s*<(Navigate|LegacyTab|AssistantRedirect)\b", element):
+        if re.match(r"\s*<(Navigate|CanonicalRedirect|LegacyTab|AssistantRedirect)\b", element):
             continue
         for comp in re.findall(r"<([A-Z]\w*)", element):
             target = target_for(comp)

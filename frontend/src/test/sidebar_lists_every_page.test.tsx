@@ -43,7 +43,7 @@ const APP = readFileSync(join(ROOT, 'App.tsx'), 'utf8');
 /** Every <Route path="..."> in App.tsx, with whether it only redirects. */
 const ROUTES = [...APP.matchAll(/<Route\s+path="(\/[^"]*)"\s+element=\{([^\n]*)/g)].map((m) => ({
   path: m[1]!,
-  redirect: /^<Navigate\b|^<LegacyTab\b|^<AssistantRedirect\b/.test(m[2]!.trim()),
+  redirect: /^<Navigate\b|^<CanonicalRedirect\b|^<LegacyTab\b|^<AssistantRedirect\b/.test(m[2]!.trim()),
 }));
 
 /**
@@ -200,7 +200,7 @@ describe('no page is only links to other pages', () => {
   it.each(['/analytics', '/community', '/account', '/operations'])('%s redirects to a real page', (path) => {
     const route = ROUTES.find((r) => r.path === path);
     expect(route?.redirect, `${path} must redirect, not render`).toBe(true);
-    const target = APP.match(new RegExp(`path="${path}"\\s+element=\\{<Navigate to="([^"]+)"`))?.[1];
+    const target = APP.match(new RegExp(`path="${path}"\\s+element=\\{<(?:Navigate|CanonicalRedirect) to="([^"]+)"`))?.[1];
     expect(NAV_ITEMS.map((i) => i.path)).toContain(target);
   });
 

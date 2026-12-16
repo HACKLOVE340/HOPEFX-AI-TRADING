@@ -5321,7 +5321,7 @@ def _p_f150() -> tuple[str, str]:
 def _p_f209() -> tuple[str, str]:
     """Two dashboards, with the nav pointing at the weaker one."""
     app = _code("frontend/src/App.tsx")
-    redirected = bool(re.search(r'path="/home"[^>]*Navigate to="/dashboard"', app))
+    redirected = bool(re.search(r'path="/home"[^>]*(?:Navigate|CanonicalRedirect) to="/dashboard"', app))
     return _named(
         FIXED if redirected else OPEN,
         "/home redirects to /dashboard — one canonical dashboard"
