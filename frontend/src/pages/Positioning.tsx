@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../store'
 import { tradingApi, performanceApi } from '../hooks/useApi'
+import { formatInstrumentPrice, BUILTIN_SPECS } from '../hooks/useInstrumentSpecs'
 import { PositionCard } from '../components/PositionCard'
 import { RiskBar } from '../components/RiskGauge'
 import { PageShell } from '../components/system/PageShell'
@@ -184,7 +185,7 @@ function RiskCalculatorPanel() {
               step="0.00001"
               value={entryPrice}
               onChange={(e) => setEntryPrice(e.target.value)}
-              placeholder={tick?.mid.toFixed(2) ?? ''}
+              placeholder={tick?.mid != null ? formatInstrumentPrice(tick.mid, symbol, BUILTIN_SPECS) : ''}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
             />
           </div>
@@ -492,8 +493,8 @@ function ClosedTradesTable() {
                     </span>
                   </td>
                   <td className="px-4 py-2.5 text-xs font-mono">{t.quantity}</td>
-                  <td className="px-4 py-2.5 text-xs font-mono">{t.entry_price.toFixed(2)}</td>
-                  <td className="px-4 py-2.5 text-xs font-mono">{t.exit_price?.toFixed(2) ?? '—'}</td>
+                  <td className="px-4 py-2.5 text-xs font-mono">{formatInstrumentPrice(t.entry_price, t.symbol, BUILTIN_SPECS)}</td>
+                  <td className="px-4 py-2.5 text-xs font-mono">{formatInstrumentPrice(t.exit_price, t.symbol, BUILTIN_SPECS)}</td>
                   <td className="px-4 py-2.5 text-xs text-slate-400">
                     <div className="flex items-center gap-1">
                       <Clock className="w-3 h-3" />
