@@ -3,7 +3,7 @@
  * Features: edit form, avatar upload, follow/unfollow, stats, signals, strategies.
  */
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useNavigate, Navigate } from 'react-router-dom';
+import { useParams, useNavigate, Navigate, Link } from 'react-router-dom';
 import { Camera, Eye, Star, Trophy, User, UserRound, Zap } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
 import { profileApi } from '../hooks/useApi';
@@ -345,15 +345,15 @@ const Profile: React.FC = () => {
           </button>
           {isOwn ? (
             <>
-              <a
-                href={`/profile/${profile.trader_id}`}
+              <Link
+                to={`/profile/${profile.trader_id}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ ...s.editBtn, textDecoration: 'none', background: 'color-mix(in srgb, var(--link) 10%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.35)', color: 'var(--link)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-body)'}}
                 title="See how your profile looks to other traders"
               >
                 <Eye size="1em" aria-hidden /> View Public Profile
-              </a>
+              </Link>
               <button onClick={()=>setEditing(!editing)} style={s.editBtn}>{editing ? 'Cancel' : 'Edit Profile'}</button>
             </>
           ) : (

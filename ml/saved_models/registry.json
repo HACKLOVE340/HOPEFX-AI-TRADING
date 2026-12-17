@@ -10,7 +10,7 @@
       "metrics_caveat": "Recorded oos_accuracy 0.5734 is base rate plus leakage, not skill (docs/audit/2026-09-24-a0-no-edge-investigation.md Q4, measured 2026-09-24 from these bytes): on the same 2016-row window always-predict-up scores 0.5516, and 37% of that window's XAUUSD_50Y.csv bars are synthetic flat bars priced at the month's mean close. On clean XAUUSD_40Y.csv features the same artifact scores 0.534 against always-up 0.5578 (AUC 0.520): below the base rate. No AUC confidence bound was measured, so the base-rate promotion gate refuses these bytes. Do not use 0.5734 as a bar to beat.",
       "n_trades": 1260,
       "name": "advanced_oos_v1",
-      "notes": "Promoted to production 2026-04-01. OOS accuracy=66.35% (p=0.0, N=1260). Sharpe gate PASSED: N=1260 >= 600, SE=0.041 <= 0.10, Sharpe=1.52. Multi-symbol backtest (7 symbols): N=952 trades, gate PASSED. Horizon=1 model — retrain_horizon5.py pending for horizon alignment. Superseded by advanced_oos_v2 (horizon=5).",
+      "notes": "Promoted to production 2026-04-01. OOS accuracy=66.35% (p=0.0, N=1260). Sharpe gate PASSED: N=1260 >= 600, SE=0.041 <= 0.10, Sharpe=1.52. Multi-symbol backtest (7 symbols): N=952 trades, gate PASSED. Horizon=1 model \u2014 retrain_horizon5.py pending for horizon alignment. Superseded by advanced_oos_v2 (horizon=5).",
       "oos_accuracy": 0.5734,
       "oos_auc": 0.582,
       "oos_base_rate": 0.5516,
@@ -35,7 +35,7 @@
       "authoritative": false,
       "previous_state": "staging",
       "retired_at": "2026-11-05T00:00:00+00:00",
-      "retired_reason": "Retired 2026-11-05: this row points at the same bytes as xgb_horizon5_v3 (sha256 dc7454d8b0ca…). The artifact was overwritten in place, which the registry forbids (refresh_digest refuses it for exactly this reason), so these names never held a distinct model — they held v3's bytes and v3's contaminated metrics. 'staging' means 'a real candidate awaiting evidence'; an alias of the quarantined model is not one."
+      "retired_reason": "Retired 2026-11-05: this row points at the same bytes as xgb_horizon5_v3 (sha256 dc7454d8b0ca\u2026). The artifact was overwritten in place, which the registry forbids (refresh_digest refuses it for exactly this reason), so these names never held a distinct model \u2014 they held v3's bytes and v3's contaminated metrics. 'staging' means 'a real candidate awaiting evidence'; an alias of the quarantined model is not one."
     },
     "advanced_oos_v2": {
       "feature_count": 193,
@@ -71,7 +71,7 @@
       "authoritative": false,
       "previous_state": "staging",
       "retired_at": "2026-11-05T00:00:00+00:00",
-      "retired_reason": "Retired 2026-11-05: this row points at the same bytes as xgb_horizon5_v3 (sha256 dc7454d8b0ca…). The artifact was overwritten in place, which the registry forbids (refresh_digest refuses it for exactly this reason), so these names never held a distinct model — they held v3's bytes and v3's contaminated metrics. 'staging' means 'a real candidate awaiting evidence'; an alias of the quarantined model is not one."
+      "retired_reason": "Retired 2026-11-05: this row points at the same bytes as xgb_horizon5_v3 (sha256 dc7454d8b0ca\u2026). The artifact was overwritten in place, which the registry forbids (refresh_digest refuses it for exactly this reason), so these names never held a distinct model \u2014 they held v3's bytes and v3's contaminated metrics. 'staging' means 'a real candidate awaiting evidence'; an alias of the quarantined model is not one."
     },
     "rf_gcf_v1": {
       "feature_count": 0,
@@ -151,7 +151,7 @@
         "trade_evidence"
       ],
       "sha256_updated_at": "2026-11-18T00:00:00+00:00",
-      "sha256_updated_note": "Re-recorded from the committed bytes. It declared dc33b5a14a32… which matched no file in the tree, so the promotion gate's tamper check ('model artifact checksum has changed') failed against a file nobody had altered. This records the digest of WHAT IS COMMITTED, which is the only defensible choice when the declared value cannot be reproduced from any artifact: inventing a provenance for bytes we do not have would be worse than admitting the recorded one was lost. The version stays `staging` with `evidence: none` and no OOS metrics — a correct checksum is a tamper check, not a measurement, and every promotion gate still refuses it."
+      "sha256_updated_note": "Re-recorded from the committed bytes. It declared dc33b5a14a32\u2026 which matched no file in the tree, so the promotion gate's tamper check ('model artifact checksum has changed') failed against a file nobody had altered. This records the digest of WHAT IS COMMITTED, which is the only defensible choice when the declared value cannot be reproduced from any artifact: inventing a provenance for bytes we do not have would be worse than admitting the recorded one was lost. The version stays `staging` with `evidence: none` and no OOS metrics \u2014 a correct checksum is a tamper check, not a measurement, and every promotion gate still refuses it."
     },
     "xgb_horizon5_v1": {
       "cv_accuracy": 0.5626,
@@ -177,7 +177,7 @@
       "oos_majority_baseline_accuracy": 0.5516,
       "oos_n": 2016,
       "oos_p_value": 0.0,
-      "oos_period": "2018-04-12 → 2026-03-18",
+      "oos_period": "2018-04-12 \u2192 2026-03-18",
       "oos_significant": true,
       "oos_years": 8.0,
       "promoted_at": "2026-05-12T15:40:12.375897+00:00",
@@ -219,7 +219,7 @@
       "metrics_caveat": "Recorded oos_accuracy 0.5734 is base rate plus leakage, not skill (docs/audit/2026-09-24-a0-no-edge-investigation.md Q4, measured 2026-09-24 from these bytes): on the same 2016-row window always-predict-up scores 0.5516, and 37% of that window's XAUUSD_50Y.csv bars are synthetic flat bars priced at the month's mean close. On clean XAUUSD_40Y.csv features the same artifact scores 0.534 against always-up 0.5578 (AUC 0.520): below the base rate. No AUC confidence bound was measured, so the base-rate promotion gate refuses these bytes. Do not use 0.5734 as a bar to beat.\n\nSharpe corrected 2026-11-17: the recorded 1.52 came from the leakage-contaminated window. The verified clean-OOS figure is 0.6841 (SE 0.0404, n=756), which does NOT meet the 1.0 gate. See ml/saved_models/trade_evidence.json.\n\n---\nSharpe correction:\nCorrected 2026-11-17: the verified clean-OOS figure is 0.6822 (SE 0.0405, n=752), which does NOT meet the 1.0 gate. Reason: horizon corrected to the model declared 5 bars (LEDGER-HORIZON-MISLABELLED). Superseded figures are preserved under `superseded_metrics` and must not be quoted as current.",
       "n_trades": 752,
       "name": "xgb_horizon5_v3",
-      "notes": "Retrained 2026-06-26, OANDA-free on bundled 50yr CSV (XAUUSD_50Y.csv). horizon=5 aligned to the 5-bar execution hold. OOS acc=57.34% (p=0.0, N=2016, SE=0.011), Sharpe-gate PASSED (SE=0.033). 193 features, macro=False (deployment is network-restricted). Below the 68% production bar — do NOT commit live capital until 30+ days paper trading. Supersedes xgb_horizon5_v1.",
+      "notes": "Retrained 2026-06-26, OANDA-free on bundled 50yr CSV (XAUUSD_50Y.csv). horizon=5 aligned to the 5-bar execution hold. OOS acc=57.34% (p=0.0, N=2016, SE=0.011), Sharpe-gate PASSED (SE=0.033). 193 features, macro=False (deployment is network-restricted). Below the 68% production bar \u2014 do NOT commit live capital until 30+ days paper trading. Supersedes xgb_horizon5_v1.",
       "oos_accuracy": 0.5734,
       "oos_auc": 0.582,
       "oos_base_rate": 0.5516,
@@ -231,7 +231,7 @@
       "oos_majority_baseline_accuracy": 0.5516,
       "oos_n": 2016,
       "oos_p_value": 0.0,
-      "oos_period": "2016-08-17 → 2026-03-25",
+      "oos_period": "2016-08-17 \u2192 2026-03-25",
       "oos_significant": true,
       "oos_years": 8.0,
       "promoted_at": "2026-06-26T22:30:44.299422+00:00",
@@ -315,19 +315,19 @@
       "oos_majority_baseline_accuracy": 0.6508,
       "oos_base_rate": 0.6508,
       "oos_n": 461,
-      "oos_period": "2024-03-19 → 2026-03-18",
+      "oos_period": "2024-03-19 \u2192 2026-03-18",
       "target_horizon_bars": 5
     }
   },
   "authoritative_version": "xgb_horizon5_v3",
   "serving": {
     "promoted": null,
-    "reason": "No version passes the promotion gate. A distinct feature-set-2 candidate is available for local/mock paper diagnostics only; it underperforms baseline and is not promotable.",
+    "reason": "No version passes the promotion gate. The base-rate gate requires strictly beating the same-window always-majority baseline AND an AUC lower bound above 0.5; 62 configurations have been scored and 0 pass (eight-symbol panel: 0.5081 and 0.4994 against a 0.5214 baseline, AUC lower bounds 0.4932 and 0.4963).",
     "assessed_at": "2026-11-05T00:00:00+00:00",
     "paper": {
-      "version": "xgb_horizon5_fs2_clean_candidate",
-      "label": "paper-only: feature-set-compatible diagnostic candidate; below-baseline OOS performance",
-      "caveat": "This distinct candidate is feature set 2 and hash-verified. OOS accuracy 0.5206 is below its 0.6508 majority baseline, AUC 0.481, and realized-trade Sharpe is unmeasured. It is allowed only for local/mock paper diagnostics; not a promotion, not evidence of edge, and never for live risk sizing.",
+      "version": "xgb_horizon5_v3",
+      "label": "paper-only: evaluation is leakage-contaminated; not evidence of edge",
+      "caveat": "xgb_horizon5_v3 has state=quarantined: its recorded OOS accuracy 0.5734 comes from a window containing synthetic flat bars, its clean-data accuracy 0.534 sits below the 0.5578 baseline of that window, and no AUC confidence bound exists. It is served to paper inference only so the platform runs with a labelled model rather than none. It must not be treated as promotable, must not size live risk, and must not be quoted as evidence of edge.",
       "modes": [
         "paper"
       ]

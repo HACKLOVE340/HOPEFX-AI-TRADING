@@ -496,7 +496,7 @@ class _ASTAnalyzer(ast.NodeVisitor):
             ):
                 # Check for suppression comment on the same line
                 line_text = self.lines[node.lineno - 1] if 1 <= node.lineno <= len(self.lines) else ""
-                if "lookahead-ok" not in line_text and "# noqa" not in line_text:
+                if not _is_suppressed(line_text):
                     self._add(
                         node.lineno,
                         "lookahead_bias",
@@ -670,14 +670,7 @@ def _analyze_file_regex(path: Path) -> list[CodeIssue]:
         # Lines annotated with "lookahead-ok", "nosec", or "intentional" are suppressed.
         # shift(-N) inside label/target-creation functions is intentional — those
         # functions compute future returns as training labels, not as input features.
-        if (
-            not in_doc
-            and _LOOKAHEAD_RE.search(line)
-            and "# noqa" not in line
-            and "nosec" not in line
-            and "lookahead-ok" not in line
-            and "intentional" not in line
-        ):
+        if not in_doc and _LOOKAHEAD_RE.search(line) and not _is_suppressed(line):
             # Check a window of preceding lines for a label/target function definition.
             # Functions named build_*target*, create_label*, *_target*, *_label*, etc.
             # are label-creation contexts where shift(-N) is expected and correct.

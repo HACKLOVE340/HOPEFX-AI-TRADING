@@ -539,6 +539,7 @@ def _make_executor():
             realized_pnl=100.0, symbol="XAUUSD", side="long", entry_price=1950.0, signal_confidence=0.7
         )
     )
+    pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
     return TradeExecutor(broker, rm, pt)
 
 
@@ -677,3 +678,13 @@ class TestTradeExecutor:
     async def test_cancel_all_pending(self):
         ex = _make_executor()
         await ex.cancel_all_pending()  # must not raise
+
+
+import pytest as _pytest_unreconciled
+
+
+@_pytest_unreconciled.fixture(autouse=True)
+def _no_durable_unreconciled_fills(monkeypatch):
+    # The durable unreconciled-fill barrier (#544) fails closed when its store is
+    # unreadable; these tests have no store, so they state "none" explicitly.
+    monkeypatch.setattr("execution.unreconciled_fills.unreconciled_fill_ids", lambda symbol: [])

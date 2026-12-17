@@ -45,6 +45,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 
 import { useStore } from '../store';
 import { PositionsTable } from '../components/panels/PositionsTable';
@@ -55,6 +56,7 @@ const renderPanel = () => {
     <QueryClientProvider client={qc}>
       <PositionsTable />
     </QueryClientProvider>,
+    { wrapper: MemoryRouter },
   );
 };
 

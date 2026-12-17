@@ -99,6 +99,36 @@ interface PositionRow {
   stop_loss?: number | null; take_profit?: number | null;
 }
 
+type ReadPhase = 'idle' | 'loading' | 'loaded' | 'error' | 'denied' | 'not-found';
+type ReadKey = 'engine' | 'gate' | 'kill' | 'prices' | 'superStatus' | 'account' | 'positions' | 'orders' | 'trades' | 'signals';
+interface ReadState { phase: ReadPhase; error?: unknown }
+
+const INITIAL_READ_STATES: Record<ReadKey, ReadState> = {
+  engine: { phase: 'idle' }, gate: { phase: 'idle' }, kill: { phase: 'idle' }, prices: { phase: 'idle' },
+  superStatus: { phase: 'idle' }, account: { phase: 'idle' }, positions: { phase: 'idle' }, orders: { phase: 'idle' },
+  trades: { phase: 'idle' }, signals: { phase: 'idle' },
+};
+
+function readPhaseForError(error: unknown): ReadPhase {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (status === 401 || status === 403) return 'denied';
+  if (status === 404) return 'not-found';
+  return 'error';
+}
+
+function ReadNotice({ label, state, retry }: { label: string; state: ReadState; retry: () => void }) {
+  if (state.phase === 'idle' || state.phase === 'loaded') return null;
+  if (state.phase === 'loading') return <div role="status" style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', padding: '8px 0' }}>Loading {label}…</div>;
+  const message = state.phase === 'denied'
+    ? `${label} access was denied.`
+    : state.phase === 'not-found'
+      ? `${label} was not found.`
+      : `${label} unavailable — ${extractApiError(state.error, 'check your connection')}`;
+  return <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', color: state.phase === 'error' ? 'var(--loss)' : 'var(--warn)', fontSize: 'var(--fs-label)', padding: '8px 0' }}>
+    <span>{message}</span>
+    <button type="button" onClick={retry} style={{ padding: '5px 9px', borderRadius: 7, border: '1px solid var(--border)', background: 'transparent', color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-label)' }}>Retry {label}</button>
+  </div>;
+}
 // ── Small helpers ────────────────────────────────────────────────────────────
 
 const GATE_STAGE_LABELS: Record<string, string> = {
@@ -237,47 +267,66 @@ export default function BotOperations() {
   const [orders, setOrders] = useState<TradeRow[]>([]);
   const [trades, setTrades] = useState<TradeRow[]>([]);
   const [signals, setSignals] = useState<LiveSignal[]>([]);
+  const [readStates, setReadStates] = useState<Record<ReadKey, ReadState>>(INITIAL_READ_STATES);
   const [error, setError] = useState<string | null>(null);
   const confirm = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [actionState, setActionState] = useState<{ kind: 'success' | 'refusal' | 'error'; message: string } | null>(null);
   const [pauseReason, setPauseReason] = useState('');
+  // F-35: the trades count is answered here, from the same rows the book panel
+  // reads. Turning it into a link made understanding a number a navigation.
+  const [tradesOpen, setTradesOpen] = useState(false);
+  // A Refresh that leaves the page byte-identical reads as a dead control. The
+  // read time makes the action visible without inventing a result.
+  const [lastReadAt, setLastReadAt] = useState<string | null>(null);
+
+  const markRead = useCallback((key: ReadKey, state: ReadState) => {
+    setReadStates((current) => ({ ...current, [key]: state }));
+  }, []);
+
+  const loadRead = useCallback(async (key: ReadKey) => {
+    markRead(key, { phase: 'loading' });
+    try {
+      const response = key === 'engine' ? await signalsApi.engine()
+        : key === 'gate' ? await botApi.gate()
+        : key === 'kill' ? await botApi.killSwitchStatus()
+        : key === 'prices' ? await tradingApi.prices()
+        : key === 'superStatus' ? await botApi.engineStatus()
+        : key === 'account' ? await tradingApi.account()
+        : key === 'positions' ? await tradingApi.positions()
+        : key === 'orders' ? await tradingApi.orders({ limit: 20 })
+        : key === 'trades' ? await tradingApi.trades({ limit: 20 })
+        : await signalsApi.latest();
+      const data = response?.data;
+      if (key === 'engine') setEngine((data?.engine ?? data ?? null) as EngineState);
+      if (key === 'gate') setGate(data as GateReport);
+      if (key === 'kill') setKill(data as KillSwitchStatus);
+      if (key === 'prices') setPrices((data ?? {}) as Record<string, PriceTick>);
+      if (key === 'superStatus') setSuperStatus(data as EngineStatus);
+      if (key === 'account') setAccount(data as PaperAccount);
+      if (key === 'positions') setPositions((data?.positions ?? data ?? []) as PositionRow[]);
+      if (key === 'orders') setOrders((data?.orders ?? []) as TradeRow[]);
+      if (key === 'trades') setTrades((data?.trades ?? []) as TradeRow[]);
+      if (key === 'signals') setSignals((data?.signals ?? data ?? []) as LiveSignal[]);
+      markRead(key, { phase: 'loaded' });
+    } catch (err) {
+      // Do not clear a successful panel when its refresh fails. The notice names
+      // the stale read and gives it an endpoint-local retry.
+      markRead(key, { phase: readPhaseForError(err), error: err });
+    }
+  }, [markRead]);
 
   const loadStatus = useCallback(async () => {
-    const results = await Promise.allSettled([
-      signalsApi.engine(),
-      botApi.gate(),
-      botApi.killSwitchStatus(),
-      tradingApi.prices(),
-      canControlEngine ? botApi.engineStatus() : Promise.resolve(null),
-    ]);
-    const [eng, gt, ks, px, ss] = results;
-    if (eng.status === 'fulfilled') setEngine((eng.value?.data?.engine ?? eng.value?.data ?? null) as EngineState);
-    if (gt.status === 'fulfilled')  setGate(gt.value?.data as GateReport);
-    if (ks.status === 'fulfilled')  setKill(ks.value?.data as KillSwitchStatus);
-    if (px.status === 'fulfilled')  setPrices((px.value?.data ?? {}) as Record<string, PriceTick>);
-    if (ss.status === 'fulfilled' && ss.value) setSuperStatus(ss.value.data as EngineStatus);
-    // Only surface an error when everything failed — a single degraded call is
-    // reported by its own panel's empty state instead.
-    const failed = results.filter((r) => r.status === 'rejected').length;
-    setError(failed === results.length ? 'The API is not answering — status unavailable.' : null);
-  }, [canControlEngine]);
+    const keys: ReadKey[] = canControlEngine ? ['engine', 'gate', 'kill', 'prices', 'superStatus'] : ['engine', 'gate', 'kill', 'prices'];
+    if (!canControlEngine) markRead('superStatus', { phase: 'denied' });
+    await Promise.all(keys.map((key) => loadRead(key)));
+    setError(null);
+  }, [canControlEngine, loadRead, markRead]);
 
   const loadBook = useCallback(async () => {
-    const results = await Promise.allSettled([
-      tradingApi.account(),
-      tradingApi.positions(),
-      tradingApi.orders({ limit: 20 }),
-      tradingApi.trades({ limit: 20 }),
-      signalsApi.latest(),
-    ]);
-    const [acc, pos, ord, trd, sig] = results;
-    if (acc.status === 'fulfilled') setAccount(acc.value?.data as PaperAccount);
-    if (pos.status === 'fulfilled') setPositions((pos.value?.data ?? []) as PositionRow[]);
-    if (ord.status === 'fulfilled') setOrders((ord.value?.data?.orders ?? []) as TradeRow[]);
-    if (trd.status === 'fulfilled') setTrades((trd.value?.data?.trades ?? []) as TradeRow[]);
-    if (sig.status === 'fulfilled') setSignals((sig.value?.data?.signals ?? []) as LiveSignal[]);
-  }, []);
+    await Promise.all((['account', 'positions', 'orders', 'trades', 'signals'] as ReadKey[]).map((key) => loadRead(key)));
+  }, [loadRead]);
 
   useEffect(() => { void loadStatus(); void loadBook(); }, [loadStatus, loadBook]);
   usePoll(() => { void loadStatus(); }, 5_000);
@@ -321,24 +370,32 @@ export default function BotOperations() {
   const run = useCallback(async (label: string, fn: () => Promise<unknown>) => {
     setBusy(label);
     setNote(null);
+    setActionState(null);
     try {
       await fn();
+      setActionState({ kind: 'success', message: `${label} succeeded.` });
       setNote(`${label} — done.`);
       await loadStatus();
       await loadBook();
     } catch (err) {
-      setNote(`${label} — ${extractApiError(err, 'the server refused the request')}`);
+      const message = extractApiError(err, 'the server refused the request');
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const kind = status === 401 || status === 403 || status === 409 ? 'refusal' : 'error';
+      setActionState({ kind, message: `${label} ${kind === 'refusal' ? 'refused' : 'failed'} — ${message}` });
+      setNote(`${label} — ${message}`);
     } finally {
       setBusy(null);
     }
   }, [loadStatus, loadBook]);
 
+  const retryRead = useCallback((key: ReadKey) => { void loadRead(key); }, [loadRead]);
+
   const row: React.CSSProperties = {
     display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', gap: 'var(--space-8)',
-    padding: '8px 4px', borderBottom: '1px solid color-mix(in srgb, var(--border) 45%, transparent)',
+    padding: '8px 4px', borderBottom: '1px solid rgb(var(--border-rgb) / 0.45)',
     fontSize: 'var(--fs-body)', alignItems: 'center',
   };
-  const dim: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 'var(--fs-caption)' };
+  const dim: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 'var(--fs-label)' };
 
   return (
     <PageShell
@@ -347,18 +404,26 @@ export default function BotOperations() {
       subtitle="The trading pipeline end to end — feed, signals, risk gate, broker, execution, book."
       actions={
         <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* F-35: say where it goes. "Manual ticket" named the activity, not the
+              destination, so the door had no sign on it. */}
           <Link to="/terminal" style={{ textDecoration: 'none' }}>
-            <span style={{ ...dim, color: 'var(--link)' }}>Manual ticket →</span>
+            <span style={{ ...dim, color: 'var(--link)' }}>Terminal — manual ticket →</span>
           </Link>
           <Link to="/signals" style={{ textDecoration: 'none' }}>
             <span style={{ ...dim, color: 'var(--link)' }}>Signal feed →</span>
           </Link>
+          {lastReadAt && (
+            <span style={{ ...dim, fontVariantNumeric: 'tabular-nums' }} role="status">read {lastReadAt}</span>
+          )}
           <button
-            onClick={() => { void loadStatus(); void loadBook(); }}
+            onClick={() => {
+              void Promise.all([loadStatus(), loadBook()])
+                .then(() => setLastReadAt(new Date().toLocaleTimeString()));
+            }}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', padding: '6px 10px',
               borderRadius: 8, border: '1px solid var(--border)', background: 'transparent',
-              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-caption)',
+              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-label)',
             }}
           >
             <RefreshCw size="1em" aria-hidden /> Refresh
@@ -378,6 +443,23 @@ export default function BotOperations() {
       {note && (
         <div style={{ ...dim, marginBottom: 'var(--space-12)' }} role="status">{note}</div>
       )}
+      {actionState && (
+        <div role={actionState.kind === 'error' ? 'alert' : 'status'} style={{ marginBottom: 12, color: actionState.kind === 'success' ? 'var(--bull)' : actionState.kind === 'refusal' ? 'var(--warn)' : 'var(--loss)', fontSize: 'var(--fs-body)' }}>
+          {actionState.message}
+        </div>
+      )}
+      <div style={{ display: 'grid', gap: 4, marginBottom: 12 }} aria-label="Bot read status">
+        <ReadNotice label="signal engine" state={readStates.engine} retry={() => retryRead('engine')} />
+        <ReadNotice label="price feed" state={readStates.prices} retry={() => retryRead('prices')} />
+        <ReadNotice label="risk gate" state={readStates.gate} retry={() => retryRead('gate')} />
+        <ReadNotice label="kill-switch status" state={readStates.kill} retry={() => retryRead('kill')} />
+        <ReadNotice label="engine control status" state={readStates.superStatus} retry={() => retryRead('superStatus')} />
+        <ReadNotice label="paper account" state={readStates.account} retry={() => retryRead('account')} />
+        <ReadNotice label="positions" state={readStates.positions} retry={() => retryRead('positions')} />
+        <ReadNotice label="orders" state={readStates.orders} retry={() => retryRead('orders')} />
+        <ReadNotice label="trades" state={readStates.trades} retry={() => retryRead('trades')} />
+        <ReadNotice label="signals" state={readStates.signals} retry={() => retryRead('signals')} />
+      </div>
 
       {/* ── Headline numbers ─────────────────────────────────────────────── */}
       <div style={{ display: 'grid', gap: 'var(--space-12)', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 'var(--space-20)' }}>
@@ -410,11 +492,25 @@ export default function BotOperations() {
           sub={account ? `equity $${money(account.equity)}` : '—'}
         />
         <MetricTile
-          label="Trades recorded" value={account ? '—' : String(trades.length)} to="/pnl"
+          label="Trades recorded" value={String(trades.length)}
+          onActivate={() => setTradesOpen(o => !o)}
+          expanded={tradesOpen}
+          controls="bot-trade-drill"
+          toHint={tradesOpen ? 'hide the trades behind it' : 'show the trades behind it in place'}
           icon={<Bot size="1em" aria-hidden />}
           sub={`${orders.length} order${orders.length === 1 ? '' : 's'} · ${signals.length} signal${signals.length === 1 ? '' : 's'} in view`}
         />
       </div>
+
+      {tradesOpen && (
+        <section id="bot-trade-drill" aria-label="Trades recorded — drill" style={{ marginBottom: 'var(--space-20)' }}>
+          <Panel title="Trades recorded" subtitle="The rows behind the count — open one to see its fill" headerRight={
+            <span style={dim}>{trades.length} in view · {account ? `paper account · ${account.open_trades ?? 0} open` : 'no paper account'}</span>
+          }>
+            <TradeDrill trades={trades} orders={orders} />
+          </Panel>
+        </section>
+      )}
 
       <div style={{ display: 'grid', gap: 'var(--space-16)', gridTemplateColumns: 'minmax(300px, 1.05fr) minmax(300px, 1fr)' }}>
         {/* ── The pipeline ───────────────────────────────────────────────── */}
@@ -562,11 +658,12 @@ export default function BotOperations() {
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)' }}>
                     {GATE_STAGE_LABELS[name] ?? name}
                   </div>
-                  <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', lineHeight: 1.55 }}>{check.message}</div>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.55 }}>{check.message}</div>
                 </div>
               </div>
             ))}
-            {!gate?.checks && <div style={dim}>Gate status unavailable — the endpoint did not answer.</div>}
+            {!gate?.checks && readStates.gate.phase === 'loaded' && <div style={dim}>The gate returned no individual checks.</div>}
+            {!gate && readStates.gate.phase === 'loaded' && <div style={dim}>No gate result was returned.</div>}
             {gate && !gate.allowed && (
               <div style={{ ...dim, marginTop: 'var(--space-8)' }}>
                 A blocked gate stops <strong>live</strong> auto-execution. Paper trading and manual orders are unaffected.
@@ -599,7 +696,7 @@ export default function BotOperations() {
         <Panel title="Signals" subtitle="What the model is publishing" headerRight={
           <Link to="/signals" style={{ ...dim, color: 'var(--link)', textDecoration: 'none' }}>Signal feed →</Link>
         }>
-          {signals.length === 0 && (
+          {readStates.signals.phase === 'loaded' && signals.length === 0 && (
             <Empty
               icon={<Clock size="1em" aria-hidden />}
               text="No signals published yet. The engine publishes every interval once the model and feed are ready."
@@ -622,7 +719,7 @@ export default function BotOperations() {
         <Panel title="Orders & fills" subtitle="What the broker has been asked to do" headerRight={
           <Link to="/pnl" style={{ ...dim, color: 'var(--link)', textDecoration: 'none' }}>P&L →</Link>
         }>
-          {orders.length === 0 && (
+          {readStates.orders.phase === 'loaded' && orders.length === 0 && (
             <Empty
               icon={<CircleSlash size="1em" aria-hidden />}
               text="No orders. With auto-trade off, the bot analyses and publishes; execution waits for a decision."
@@ -639,7 +736,7 @@ export default function BotOperations() {
         </Panel>
 
         <Panel title="Open positions" subtitle="Live exposure">
-          {positions.length === 0 && (
+          {readStates.positions.phase === 'loaded' && positions.length === 0 && (
             <Empty icon={<CircleSlash size="1em" aria-hidden />} text="Flat. No open positions on this account." />
           )}
           {positions.map((p, i) => (
@@ -660,7 +757,7 @@ export default function BotOperations() {
         <Panel title="Trade history" subtitle="Settled trades" headerRight={
           <Link to="/journal" style={{ ...dim, color: 'var(--link)', textDecoration: 'none' }}>Journal →</Link>
         }>
-          {trades.length === 0 && (
+          {readStates.trades.phase === 'loaded' && trades.length === 0 && (
             <Empty
               icon={<Clock size="1em" aria-hidden />}
               text="Nothing settled yet. This is the same table the landing page counts — when it fills, that number moves."
@@ -695,6 +792,135 @@ function controlStyle(busy: boolean, tint = 'var(--link)'): React.CSSProperties 
     cursor: busy ? 'progress' : 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
     opacity: busy ? 0.7 : 1,
   };
+}
+
+/**
+ * The rows behind "Trades recorded" — the drill the tile used to answer with a
+ * navigation to /pnl.
+ *
+ * Three levels, all from the payload already on the page:
+ *   1. the trade (symbol, side, status, P&L)
+ *   2. its fill facts (entry → exit, quantity, opened/closed, price move)
+ *   3. the broker order that carried it, or an explicit refusal when the
+ *      order feed (last 20) no longer holds it.
+ *
+ * Nothing here recomputes a number the API did not send: the price move is a
+ * subtraction of two prices on the row, and it is labelled as such.
+ */
+function TradeDrill({ trades, orders }: { trades: TradeRow[]; orders: TradeRow[] }) {
+  const [openTrade, setOpenTrade] = useState<string | null>(null);
+  const [openOrder, setOpenOrder] = useState<string | null>(null);
+
+  if (trades.length === 0) {
+    return (
+      <Empty
+        icon={<Clock size="1em" aria-hidden />}
+        text="No trades in the last 20 the broker returned. The count above is that same zero — nothing is hidden behind it."
+      />
+    );
+  }
+
+  return (
+    <div>
+      {trades.map((t, i) => {
+        const key = t.id ?? `trade-${i}`;
+        const open = openTrade === key;
+        const order = orders.find(o => o.id === t.id);
+        const orderKey = order?.id ?? `order-${i}`;
+        const orderOpen = openOrder === orderKey;
+        const move = t.exit_price != null && t.entry_price != null
+          ? (t.direction === 'SELL' ? t.entry_price - t.exit_price : t.exit_price - t.entry_price)
+          : null;
+
+        return (
+          <div key={key} style={{ borderBottom: '1px solid rgb(var(--border-rgb) / 0.45)' }}>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={`bot-trade-${key}`}
+              onClick={() => setOpenTrade(open ? null : key)}
+              style={{
+                display: 'grid', gridTemplateColumns: '1.4fr 0.8fr 0.9fr 1fr auto',
+                gap: 8, width: '100%', alignItems: 'center', padding: '9px 4px',
+                background: 'transparent', border: 'none', cursor: 'pointer',
+                color: 'var(--text-strong)', fontSize: 'var(--fs-body)', textAlign: 'left',
+              }}
+            >
+              <span>{t.symbol ?? '—'}</span>
+              <span style={{ color: t.direction === 'BUY' ? 'var(--bull)' : 'var(--loss)' }}>{t.direction ?? '—'}</span>
+              <span style={{ color: 'var(--text-dim)' }}>{t.status ?? (t.closed_at ? 'closed' : 'open')}</span>
+              <span style={{
+                textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+                color: (t.pnl ?? 0) >= 0 ? 'var(--bull)' : 'var(--loss)',
+              }}>
+                {money(t.pnl)}
+              </span>
+              <span aria-hidden style={{ color: 'var(--text-faint)' }}>{open ? '▾' : '▸'}</span>
+            </button>
+
+            {open && (
+              <div id={`bot-trade-${key}`} style={{ padding: '2px 4px 12px 4px' }}>
+                <div style={{
+                  display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                  gap: 8, marginBottom: 8,
+                }}>
+                  {([
+                    ['Entry', money(t.entry_price)],
+                    ['Exit', t.exit_price != null ? money(t.exit_price) : 'still open'],
+                    ['Quantity', t.quantity != null ? String(t.quantity) : '—'],
+                    ['Price move', move != null ? `${move >= 0 ? '+' : ''}${money(move)}` : 'no exit price'],
+                    ['Opened', t.opened_at ? new Date(t.opened_at).toLocaleString() : '—'],
+                    ['Closed', t.closed_at ? new Date(t.closed_at).toLocaleString() : 'still open'],
+                  ] as Array<[string, string]>).map(([label, value]) => (
+                    <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text-strong)' }}>{value}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {order ? (
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={orderOpen}
+                      aria-controls={`bot-order-${orderKey}`}
+                      onClick={() => setOpenOrder(orderOpen ? null : orderKey)}
+                      style={{
+                        display: 'inline-flex', gap: 8, alignItems: 'center', padding: '5px 8px',
+                        borderRadius: 7, border: '1px solid var(--border)', background: 'transparent',
+                        color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-label)',
+                      }}
+                    >
+                      Broker order {order.id ?? '—'} · {order.status ?? 'status not given'}
+                      <span aria-hidden>{orderOpen ? '▾' : '▸'}</span>
+                    </button>
+                    {orderOpen && (
+                      <div id={`bot-order-${orderKey}`} style={{
+                        marginTop: 6, padding: '8px 10px', borderRadius: 8,
+                        border: '1px solid var(--border)', fontSize: 'var(--fs-label)',
+                        color: 'var(--text-dim)', display: 'flex', gap: 18, flexWrap: 'wrap',
+                      }}>
+                        <span>symbol <strong style={{ color: 'var(--text-strong)' }}>{order.symbol ?? '—'}</strong></span>
+                        <span>side <strong style={{ color: 'var(--text-strong)' }}>{order.direction ?? '—'}</strong></span>
+                        <span>quantity <strong style={{ color: 'var(--text-strong)' }}>{order.quantity != null ? String(order.quantity) : '—'}</strong></span>
+                        <span>status <strong style={{ color: 'var(--text-strong)' }}>{order.status ?? '—'}</strong></span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    No order with this id in the last {orders.length} the broker returned — the order feed is
+                    truncated, so the fill may predate it. Nothing is invented to fill the gap.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function Empty({ icon, text }: { icon: React.ReactNode; text: string }) {

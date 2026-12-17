@@ -148,7 +148,7 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
   },
   {
     q: 'What ML models power the signals?',
-    a: 'XGBoost stacking ensemble with 176 features (66.4% OOS accuracy). Online learning via SGD + EWC updates the model hourly. LSTM and Random Forest are also available.',
+    a: 'An XGBoost stacking ensemble exists, but the clean out-of-sample investigation found no demonstrated edge (OOS AUC 0.499), so it is quarantined and not promoted for serving, and live strategy signals are off. Hourly online learning is off by default (ML_HOURLY_ENABLED). Paper execution is available.',
   },
   {
     q: 'Can I self-host HOPEFX?',
@@ -251,12 +251,12 @@ const DocsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-28)' }}>
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
-                background: 'color-mix(in srgb, var(--gain) 6%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.19)',
-                color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600,
+                background: 'var(--raised)', border: '1px solid var(--border)',
+                color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600,
                 padding: '4px 12px', borderRadius: 20,
               }}>
                 <Activity size={11} />
-                ML model: 66.4% OOS accuracy · 108 API endpoints · 2,560+ tests
+                Paper trading only · no demonstrated model edge
               </span>
             </div>
 

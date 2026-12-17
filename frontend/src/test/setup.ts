@@ -13,7 +13,11 @@ configure({ asyncUtilTimeout: 3000 });
 // Mock lightweight-charts (canvas not available in jsdom)
 vi.mock('lightweight-charts', () => ({
   createChart: vi.fn(() => ({
-    addSeries: vi.fn(() => ({ setData: vi.fn(), update: vi.fn() })),
+    addSeries: vi.fn(() => ({
+      setData: vi.fn(),
+      update: vi.fn(),
+      createPriceLine: vi.fn(() => ({ applyOptions: vi.fn() })),
+    })),
     timeScale: vi.fn(() => ({ fitContent: vi.fn(), scrollToRealTime: vi.fn() })),
     applyOptions: vi.fn(),
     remove: vi.fn(),

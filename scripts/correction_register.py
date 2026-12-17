@@ -4773,7 +4773,9 @@ def _p_no_servable_model() -> tuple[str, str]:
                 "committed and hash-verified; live is not enabled. Its quality remains independently "
                 "gated and its promotion state is staging."
             )
-    except (OSError, TypeError, ValueError, AttributeError):
+    # An unreadable candidate falls through to the checks below, which then report
+    # the finding open; nothing is hidden.
+    except (OSError, TypeError, ValueError, AttributeError):  # healer: ignore
         pass
 
     if not stamped:
@@ -5321,7 +5323,7 @@ def _p_f150() -> tuple[str, str]:
 def _p_f209() -> tuple[str, str]:
     """Two dashboards, with the nav pointing at the weaker one."""
     app = _code("frontend/src/App.tsx")
-    redirected = bool(re.search(r'path="/home"[^>]*Navigate to="/dashboard"', app))
+    redirected = bool(re.search(r'path="/home"[^>]*(?:Navigate|CanonicalRedirect) to="/dashboard"', app))
     return _named(
         FIXED if redirected else OPEN,
         "/home redirects to /dashboard — one canonical dashboard"

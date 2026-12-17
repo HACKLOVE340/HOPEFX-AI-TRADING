@@ -12,6 +12,7 @@
  * remains non-blocking and works correctly in sandboxed iframes.
  */
 
+import { Link } from 'react-router-dom';
 import React, { useState, useCallback, useMemo, useEffect, useRef, useId } from 'react';
 import { usePersistedDraft } from '../../lib/continuity';
 import { useQueryClient } from '@tanstack/react-query';
@@ -526,13 +527,13 @@ function PositionRow({
       </td>
       <td className="px-3 py-2.5">
         <div className="flex items-center gap-1.5">
-          <a
-            href={`/positions/${encodeURIComponent(pos.id)}`}
+          <Link
+            to={`/positions/${encodeURIComponent(pos.id)}`}
             aria-label={`Inspect position ${pos.symbol} ${pos.id}`}
             className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-s2 py-s1 text-label font-semibold text-[var(--link)] hover:border-[var(--focus)] hover:text-[var(--focus)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
           >
             Inspect
-          </a>
+          </Link>
           <CloseBtn
             label="Close 50%"
             onClick={onPartialClose}

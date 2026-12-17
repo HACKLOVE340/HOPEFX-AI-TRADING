@@ -42,6 +42,27 @@ def _live_kill_switch_active() -> bool | None:
     return value if isinstance(value, bool) else None
 
 
+_DB_REASON = "the platform database did not answer this query"
+_UNMEASURED_REASONS: dict[str, str] = {
+    "total_users": _DB_REASON,
+    "active_users_24h": _DB_REASON,
+    "new_users_7d": _DB_REASON,
+    "total_trades_today": _DB_REASON,
+    "open_positions": _DB_REASON,
+    "signals_generated_today": _DB_REASON,
+    "active_sessions": _DB_REASON,
+    "revenue_mtd": "neither the wallet ledger nor revenue analytics answered",
+    "db_connections": "pg_stat_activity is not readable on this database",
+    "error_rate_pct": "the request-timing record is unavailable",
+    "avg_response_ms": "the request-timing record is unavailable",
+    "redis_memory_mb": "the Redis client did not answer INFO",
+    "cpu_pct": "host resource counters are unavailable",
+    "memory_pct": "host resource counters are unavailable",
+    "ml_model_accuracy": "no model evaluation record was found",
+    "uptime_pct": "nothing on this deployment measures uptime",
+}
+
+
 @router.get("/overview")
 async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dict[str, Any]:
     """Platform-wide health snapshot — all KPI fields populated from real data."""
@@ -269,6 +290,12 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
         overview["memory_pct"] = round(_mem, 1)
     except Exception:
         logger.debug("Suppressed exception (no detail) in %s", __name__)
+
+    # ── Name every figure no source answered for, with the reason (F-225) ─────
+    # `None` is not zero; the overview screen shows `—` and this reason under it.
+    overview["unmeasured"] = {
+        field: reason for field, reason in _UNMEASURED_REASONS.items() if overview.get(field) is None
+    }
 
     # ── Derive system_health only from measured signals ───────────────────────
     # Missing metrics stay unknown instead of becoming a healthy 0%. An active

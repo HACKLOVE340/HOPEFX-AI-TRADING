@@ -83,7 +83,7 @@ describe('wiring: the route, the mount and the nav flag agree', () => {
   it('/ai redirects to AI Core, which is the only Super Admin AI surface', () => {
     const app = read('App.tsx');
     // The separate Hub page is retired: its capabilities live in AI Core.
-    expect(app).toMatch(/<Route path="\/ai"\s+element=\{<Navigate to="\/ai-core" replace \/>\} \/>/);
+    expect(app).toMatch(/<Route path="\/ai"\s+element=\{<CanonicalRedirect to="\/ai-core" \/>\} \/>/);
     expect(app).toMatch(/<Route path="\/ai-core"\s+element=\{wrap\(superAdminOnly\(<AICore \/>\)\)\} \/>/);
     expect(app).not.toMatch(/<Route path="\/ai"\s+element=\{wrap\(/);
   });

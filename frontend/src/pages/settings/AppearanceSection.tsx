@@ -1,14 +1,21 @@
 // settings/AppearanceSection.tsx — Theme, accent color, chart style, display prefs
+//
+// THEME RULE: this section drives ThemeContext — the app's single theme
+// authority. It must never write `data-theme` or the themed colour tokens
+// itself. It used to run a parallel system (own storage key + inline root
+// styles), which left every chart on the stale theme and reverted the page on
+// reload: the "light mode doesn't change colours" defect.
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { AppearanceSettings } from './types';
-import { ACCENT_COLORS } from './types';
+import { ACCENT_COLORS, mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Select, Toggle, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Laptop, Moon, Palette, Sun } from 'lucide-react';
 import { useDensityPref } from '../../lib/densityPref';
 import type { Density } from '../../components/system/PageSurface';
+import { useTheme, isThemePreference } from '../../components/ThemeContext';
 
 const DEFAULT: AppearanceSettings = {
   theme: 'dark',
@@ -22,14 +29,14 @@ const DEFAULT: AppearanceSettings = {
 
 const STORAGE_KEY = 'hopefx_appearance';
 
-function applyTheme(theme: AppearanceSettings['theme'], accent: string) {
-  const root = document.documentElement;
-  const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  root.style.setProperty('--bg', isDark ? '#0f172a' : '#f8fafc');
-  root.style.setProperty('--surface', isDark ? '#1e293b' : '#ffffff');
-  root.style.setProperty('--text', isDark ? '#f1f5f9' : '#0f172a');
-  root.style.setProperty('--accent', accent);
-  root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+/**
+ * The accent colour is a per-user override layered ON TOP of the themed token
+ * palette, so it is the one appearance value legitimately written as an inline
+ * custom property. Everything else comes from the theme stylesheet via
+ * ThemeContext's `data-theme` attribute.
+ */
+function applyAccent(accent: string) {
+  if (accent) document.documentElement.style.setProperty('--accent', accent);
 }
 
 /**
@@ -47,10 +54,11 @@ const DENSITIES: readonly { value: Density | null; label: string; hint: string }
 
 const AppearanceSection: React.FC = () => {
   const [density, setDensity] = useDensityPref();
+  const { setPreference } = useTheme();
   const [form, setForm] = useState<AppearanceSettings>(() => {
     try {
       const cached = localStorage.getItem(STORAGE_KEY);
-      if (cached) return { ...DEFAULT, ...JSON.parse(cached) };
+      if (cached) return mergeOverDefaults(DEFAULT, JSON.parse(cached));
     } catch { /* ignore */ }
     return DEFAULT;
   });
@@ -59,29 +67,37 @@ const AppearanceSection: React.FC = () => {
   const [error, setError] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
 
+  /** Push one appearance payload into the single theme authority. */
+  const apply = useCallback((settings: AppearanceSettings) => {
+    if (isThemePreference(settings.theme)) setPreference(settings.theme);
+    applyAccent(settings.accent_color);
+  }, [setPreference]);
+
   useEffect(() => {
     api.get<AppearanceSettings>('/settings/appearance')
       .then((r) => {
-        const merged = { ...DEFAULT, ...r.data };
+        const merged = mergeOverDefaults(DEFAULT, r.data);
         setForm(merged);
-        applyTheme(merged.theme, merged.accent_color);
+        apply(merged);
       })
       .catch(() => {
         // Non-fatal: keep the cached/default look, but say so — a silent
         // fallback let a save push those defaults over the stored settings.
         setLoadFailed(true);
-        applyTheme(form.theme, form.accent_color);
+        // Still through ThemeContext so charts and tokens stay in sync.
+        apply(form);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const update = useCallback((patch: Partial<AppearanceSettings>) => {
-    setForm((prev) => {
-      const next = { ...prev, ...patch };
-      applyTheme(next.theme, next.accent_color);
-      return next;
-    });
-  }, []);
+    // Computed OUTSIDE the setForm updater: apply() drives ThemeContext, and a
+    // setState of another component inside a render-phase updater is a React
+    // error ("Cannot update a component while rendering a different one").
+    const next = { ...form, ...patch };
+    setForm(next);
+    apply(next);
+  }, [form, apply]);
 
   const handleSave = async () => {
     setSaving(true);

@@ -65,6 +65,9 @@ export function toSlashSymbol(symbol: string): string {
   // yields a nonsense pair (NAS/100) that no price key or order gate matches.
   // This is the same rule the trade strip's derivation uses (ADR 0048), and
   // the one rule for the whole client.
+  // The underscore form (XAU_USD) is a real spelling here too: the settings,
+  // data-layer and ML layers use it, and api/ws_live.py::_to_slash folds it.
+  if (/^[a-zA-Z]{3}_[a-zA-Z]{3}$/.test(symbol)) return symbol.replace('_', '/');
   if (!/^[a-zA-Z]{6}$/.test(symbol)) return symbol;
   return `${symbol.slice(0, 3)}/${symbol.slice(3)}`;
 }

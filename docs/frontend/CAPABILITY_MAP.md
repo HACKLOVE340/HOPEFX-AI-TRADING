@@ -4,7 +4,7 @@
 
 Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_MATRIX.json`) and every GraphQL resolver (`api/graphql_schema.py`), against the routed page whose code calls it. Static: a call that exists is not proof that it runs or renders. Standard: `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md`, Appendix A.
 
-**1475 capabilities: 395 owned by one page, 289 called by several pages with no single owner, 8 reached only by the app shell, 783 UNOWNED.** 88 routed pages scanned; 6 call sites in files the pages reach build their whole path at runtime and could not be resolved.
+**1475 capabilities: 399 owned by one page, 290 called by several pages with no single owner, 8 reached only by the app shell, 778 UNOWNED.** 88 routed pages scanned; 6 call sites in files the pages reach build their whole path at runtime and could not be resolved.
 
 ## By area
 
@@ -23,8 +23,8 @@ Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_
 | `/api/alerts` | 6 | 1 | 0 | 1 |
 | `/api/analysis` | 1 | 0 | 0 | 1 |
 | `/api/auth` | 10 | 1 | 1 | 8 |
-| `/api/backtesting` | 3 | 1 | 0 | 17 |
-| `/api/billing` | 12 | 1 | 0 | 19 |
+| `/api/backtesting` | 4 | 2 | 0 | 15 |
+| `/api/billing` | 14 | 1 | 0 | 17 |
 | `/api/brain` | 3 | 1 | 4 | 9 |
 | `/api/broker` | 1 | 0 | 0 | 3 |
 | `/api/calendar` | 4 | 0 | 0 | 6 |
@@ -103,7 +103,7 @@ Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_
 | `/api/timesales` | 0 | 0 | 0 | 7 |
 | `/api/tracing` | 0 | 0 | 0 | 3 |
 | `/api/trades` | 0 | 0 | 0 | 1 |
-| `/api/trading` | 14 | 16 | 0 | 24 |
+| `/api/trading` | 15 | 16 | 0 | 23 |
 | `/api/transparency` | 3 | 0 | 0 | 12 |
 | `/api/tutorials` | 2 | 0 | 0 | 0 |
 | `/api/voice` | 0 | 3 | 0 | 0 |
@@ -141,7 +141,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `*` | public |  | 0 | 0 |
 | `/` | public |  | 0 | 5 |
 | `/2fa-setup` | signed-in |  | 5 | 0 |
-| `/ab-testing` | signed-in | Two strategies, the same market, side by side. | 2 | 0 |
+| `/ab-testing` | signed-in | Two strategies, the same market, side by side. | 2 | 1 |
 | `/academy` | signed-in | Learn the platform and the strategy behind it. | 2 | 3 |
 | `/admin` | admin | User, plan and platform administration. | 5 | 1 |
 | `/admin/assistant` | superadmin | The superadmin assistant: ask, look things up, and propose controls that run only after you confirm their card. | 41 | 27 |
@@ -155,7 +155,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/assistant` | signed-in | Ask the platform assistant about your account, risk and the market; it can look things up, not trade. | 0 | 19 |
 | `/audit` | admin | Every privileged action, who took it and when. | 2 | 1 |
 | `/auto-heal` | admin | What the platform repaired without being asked. | 9 | 3 |
-| `/backtest` | signed-in | Run one strategy over a range on this deployment\'s own history. | 2 | 1 |
+| `/backtest` | signed-in | Run one strategy over a range on this deployment\'s own history. | 1 | 2 |
 | `/bot` | signed-in | The trading bot at a glance: running state, uptime, and the controls to start, pause, or stop it. | 6 | 8 |
 | `/calendar` | signed-in | Scheduled releases that move the market, with prior impact. | 4 | 17 |
 | `/chat` | signed-in | Community rooms: talk with other traders. The assistant has its own page. | 6 | 3 |
@@ -186,7 +186,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/observability` | admin | Metrics, traces and the health of every component. | 3 | 12 |
 | `/onboarding` | public |  | 2 | 2 |
 | `/orders` | signed-in | Every order you have sent — working, filled, cancelled — with the cancel control still live on the working ones. | 5 | 4 |
-| `/orders/:id` | signed-in |  | 1 | 0 |
+| `/orders/:id` | signed-in |  | 2 | 0 |
 | `/pattern-detector` | signed-in | Recurring formations the model has found in this instrument. | 1 | 0 |
 | `/performance` | signed-in | Win rate, drawdown and risk-adjusted return over time. | 4 | 1 |
 | `/pnl` | signed-in | Realised and unrealised profit, by day, instrument and strategy. | 6 | 0 |
@@ -222,8 +222,8 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/trading-terminal` | signed-in | Chart, ticket, order book and the working position in one workspace. Mode, feed age and risk headroom are shown first. | 0 | 17 |
 | `/transparency` | public | Every claim this platform makes, with the measurement behind it. | 3 | 0 |
 | `/upgrade` | public | Compare plans and change yours. | 0 | 3 |
-| `/walk-forward` | signed-in | Does the strategy survive out of sample, or only in it? | 0 | 0 |
-| `/wallet` | signed-in | Balance, deposits, withdrawals and payout history. | 6 | 0 |
+| `/walk-forward` | signed-in | Does the strategy survive out of sample, or only in it? | 2 | 2 |
+| `/wallet` | signed-in | Balance, deposits, withdrawals and payout history. | 8 | 0 |
 | `/watchlist` | signed-in | The instruments you are tracking, with the levels you said mattered. | 4 | 0 |
 | `/whitelabel` | admin | Tenant branding and per-tenant configuration. | 6 | 0 |
 
@@ -319,8 +319,6 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | UNOWNED | GET | `/api/backtesting/results/{run_id}` | starter |  |  |
 | UNOWNED | GET | `/api/backtesting/shared/{slug}` |  |  |  |
 | UNOWNED | GET | `/api/backtesting/walk-forward/latest` | starter |  |  |
-| UNOWNED | POST | `/api/backtesting/walk-forward/run` | starter |  |  |
-| UNOWNED | GET | `/api/backtesting/walk-forward/{run_id}` | starter |  |  |
 | UNOWNED | GET | `/api/backtesting/{run_id}/monte-carlo` | starter |  |  |
 | UNOWNED | POST | `/api/backtesting/{run_id}/monte-carlo` | starter |  |  |
 | UNOWNED | GET | `/api/backtesting/{run_id}/report.pdf` | starter |  |  |
@@ -334,11 +332,9 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | UNOWNED | GET | `/api/billing/elite/support/tickets/{ticket_id}/timeline` | starter |  |  |
 | UNOWNED | GET | `/api/billing/invoices` | starter |  |  |
 | UNOWNED | GET | `/api/billing/invoices/{invoice_id}` | starter |  |  |
-| UNOWNED | POST | `/api/billing/payment-methods` | starter |  |  |
 | UNOWNED | DELETE | `/api/billing/payment-methods/{payment_method_id}` | starter |  |  |
 | UNOWNED | POST | `/api/billing/payment-methods/{payment_method_id}/default` | starter |  |  |
 | UNOWNED | POST | `/api/billing/payments/flutterwave/verify` | starter |  |  |
-| UNOWNED | GET | `/api/billing/stripe/config` |  |  |  |
 | UNOWNED | POST | `/api/billing/stripe/payment-intent` | starter |  |  |
 | UNOWNED | POST | `/api/billing/subscription/change` | starter |  |  |
 | UNOWNED | POST | `/api/billing/subscription/resume` | starter |  |  |
@@ -900,7 +896,6 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | UNOWNED | GET | `/api/trading/history` | starter |  |  |
 | UNOWNED | POST | `/api/trading/order` | trader |  |  |
 | UNOWNED | PATCH | `/api/trading/orders/{order_id}` | trader |  |  |
-| UNOWNED | GET | `/api/trading/orders/{order_id}/risk-decision` | starter |  |  |
 | UNOWNED | POST | `/api/trading/paper/stop` | starter |  |  |
 | UNOWNED | GET | `/api/trading/performance/{strategy_id}` | starter |  |  |
 | UNOWNED | POST | `/api/trading/position-size` | starter |  |  |
@@ -1030,6 +1025,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | GET | `/api/alerts/history/triggers` | starter |  | `/alerts`, `/alerts/:id` |
 | SHARED | POST | `/api/auth/login` |  |  | `/login`, `/register` |
 | SHARED | POST | `/api/backtesting/run` | starter |  | `/backtest`, `/onboarding` |
+| SHARED | GET | `/api/backtesting/strategies` | starter |  | `/ab-testing`, `/backtest`, `/walk-forward` |
 | SHARED | GET | `/api/billing/plans` |  |  | `/checkout`, `/pricing`, `/upgrade` |
 | SHARED | GET | `/api/brain/health` | starter |  | `/admin/assistant`, `/calendar`, `/portfolio`, `/terminal`, `/trade` |
 | SHARED | POST | `/api/chat` | starter |  | `/admin/assistant`, `/ai-core`, `/assistant` |
@@ -1302,7 +1298,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | POST | `/api/trading/positions/{position_id}/partial-close` | trader |  | `/observability`, `/portfolio`, `/positioning`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/trading/regime` | starter |  | `/calendar`, `/dashboard`, `/portfolio`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/trading/risk` | starter |  | `/calendar`, `/geopolitical`, `/intelligence`, `/master-control`, `/nuclear`, `/portfolio`, `/terminal`, `/trade`, `/trading-terminal` |
-| SHARED | GET | `/api/trading/symbols` | starter |  | `/intelligence`, `/observability`, `/positioning`, `/risk-calculator`, `/terminal`, `/trade`, `/trading-terminal` |
+| SHARED | GET | `/api/trading/symbols` | starter |  | `/intelligence`, `/observability`, `/positioning`, `/risk-calculator`, `/terminal`, `/trade`, `/trading-terminal`, `/walk-forward` |
 | SHARED | GET | `/api/trading/trades` | starter |  | `/bot`, `/performance`, `/portfolio`, `/positioning`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/trading/trendlines` | starter |  | `/geopolitical`, `/nuclear`, `/terminal`, `/trading-terminal` |
 | SHARED | GET | `/api/voice/status` | starter |  | `/academy`, `/ai-core`, `/assistant`, `/chat`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
@@ -1402,8 +1398,9 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | GET | `/api/auth/sessions` | starter | `/settings` |  |
 | OWNED | DELETE | `/api/auth/sessions/{session_id}` | starter | `/settings` |  |
 | OWNED | GET | `/api/backtesting/list` | starter | `/backtest` | `/intelligence` |
-| OWNED | GET | `/api/backtesting/strategies` | starter | `/backtest` |  |
 | OWNED | GET | `/api/backtesting/walk-forward` | starter | `/intelligence` |  |
+| OWNED | POST | `/api/backtesting/walk-forward/run` | starter | `/walk-forward` |  |
+| OWNED | GET | `/api/backtesting/walk-forward/{run_id}` | starter | `/walk-forward` |  |
 | OWNED | GET | `/api/billing/balance` | starter | `/wallet` |  |
 | OWNED | GET | `/api/billing/elite/account-manager` | starter | `/elite` |  |
 | OWNED | POST | `/api/billing/elite/custom-dev/request` | starter | `/elite` |  |
@@ -1411,8 +1408,10 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | POST | `/api/billing/elite/support/ticket` | starter | `/elite` |  |
 | OWNED | GET | `/api/billing/elite/support/tickets` | starter | `/elite` |  |
 | OWNED | GET | `/api/billing/payment-methods` | starter | `/wallet` |  |
+| OWNED | POST | `/api/billing/payment-methods` | starter | `/wallet` |  |
 | OWNED | POST | `/api/billing/payments/flutterwave/init` | starter | `/checkout` |  |
 | OWNED | GET | `/api/billing/payments/flutterwave/status` |  | `/checkout` |  |
+| OWNED | GET | `/api/billing/stripe/config` |  | `/wallet` |  |
 | OWNED | GET | `/api/billing/subscription` | starter | `/wallet` | `/checkout`, `/settings` |
 | OWNED | POST | `/api/billing/subscription/cancel` | starter | `/wallet` |  |
 | OWNED | GET | `/api/billing/transactions` | starter | `/wallet` | `/settings` |
@@ -1681,6 +1680,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | GET | `/api/trading/ohlcv/{symbol:path}` | starter | `/terminal` | `/admin/assistant`, `/ai-core`, `/assistant`, `/geopolitical`, `/nuclear`, `/trading-terminal` |
 | OWNED | DELETE | `/api/trading/orders/{order_id}` | trader | `/orders` |  |
 | OWNED | GET | `/api/trading/orders/{order_id}` | starter | `/orders/:id` |  |
+| OWNED | GET | `/api/trading/orders/{order_id}/risk-decision` | starter | `/orders/:id` |  |
 | OWNED | GET | `/api/trading/patterns` | starter | `/pattern-detector` | `/geopolitical`, `/nuclear`, `/terminal`, `/trading-terminal` |
 | OWNED | DELETE | `/api/trading/positions` | trader | `/trade` |  |
 | OWNED | PATCH | `/api/trading/positions/{position_id}` | trader | `/positioning` |  |
