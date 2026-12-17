@@ -2998,6 +2998,14 @@ state = "active"
 note = "Backend contract for the trader and superadmin assistant pages: send/stream frames, saved conversations, errors, deprecated routes, measured latency and the CPU local-model runbook."
 
 [[document]]
+path = "docs/ai/ASSISTANT_LOCAL_MODEL.md"
+tier = "T2"
+subject = "assistant_local_model_export"
+owner = "hacklove340"
+state = "active"
+note = "How a fine-tuned HOPEFX assistant adapter becomes the local Ollama model: GGUF export, Modelfile, VPS install steps and the LOCAL_MODEL_NAMES switch that stays the owner's step."
+
+[[document]]
 path = "docs/ai/SHARED_ML_RL_TRAINING.md"
 tier = "T1"
 subject = "shared_ml_rl_training_lifecycle"
@@ -7753,6 +7761,13 @@ state = "active"
 note = "Accepted 2026-12-13 (drafted as 0076): the owner's voice approval of ADR 0079. Accepting it turns no switch on."
 
 [[document]]
+path = "docs/decisions/0081-owner-decisions-d1-d7.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Recorded 2026-12-15: the recommended defaults for owner decisions D1-D7. None enables live trading or lets an agent act on orders, risk or the kill switch."
+
+[[document]]
 path = "docs/decisions/outcomes/0077.md"
 tier = "T2"
 subject = "0077"
@@ -7801,6 +7816,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0080.md"
 tier = "T2"
 subject = "0080"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0081.md"
+tier = "T2"
+subject = "0081"
 owner = "hacklove340"
 state = "draft"
 
