@@ -921,7 +921,7 @@ class HopeFXEngine:
                     brokers=getattr(execution_engine, "broker", None) or getattr(self, "_broker", None),
                     symbol=symbol,
                     side=side,
-                    quantity=sized.lots,
+                    quantity=sized.quantity,
                     risk_manager=getattr(self, "_risk_manager", None),
                 )
                 if _limit_refusal is not None:
