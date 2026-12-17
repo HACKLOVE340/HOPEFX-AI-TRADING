@@ -230,7 +230,10 @@ def test_the_builder_drops_sealed_window_trades_secrets_and_personal_data(tmp_pa
     assert m["dropped"]["sealed_window"] >= 3  # two trades and one doc section
     assert m["dropped"]["secret_shaped"] == 1 and m["dropped"]["personal_data_shaped"] == 1
     assert any(r["kind"] == "policy" for r in rows)
-    assert all(r["messages"][0]["content"] == sft.SYSTEM_PROMPT for r in rows)
+    assert all(r["messages"][0]["content"] == sft.SYSTEM_PROMPT for r in rows if not r["kind"].startswith("tool_"))
+    # Tool-calling rows add the presence's live tool instruction after the same system prompt.
+    tool_rows = [r for r in rows if r["kind"].startswith("tool_")]
+    assert tool_rows and all(r["messages"][0]["content"].startswith(sft.SYSTEM_PROMPT + "\n\n") for r in tool_rows)
 
 
 def test_a_source_file_is_wholly_train_or_wholly_eval(tmp_path):

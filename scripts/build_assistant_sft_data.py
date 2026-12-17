@@ -171,8 +171,8 @@ def touches_sealed_window(text: str, cutoff: dt.date) -> bool:
     return bool(_INSTRUMENT.search(text)) and bool(_PRICE.search(text))
 
 
-def drop_reason(ex: Example, cutoff: dt.date) -> str | None:
-    text = f"{ex.question}\n{ex.answer}"
+def drop_reason(ex: Any, cutoff: dt.date) -> str | None:
+    text = getattr(ex, "full_text", None) or f"{ex.question}\n{ex.answer}"
     if _SECRET.search(text):
         return "secret_shaped"
     if _EMAIL.search(text) or _LONG_DIGITS.search(text):
@@ -500,6 +500,7 @@ def build(
     hf_pinned: Path | None = None,
     hf_root: Path | None = None,
     exclude_eval: bool = True,
+    tool_data: bool = True,
 ) -> dict[str, Any]:
     cutoff = frozen_test_start(repo)
     drops: Counter[str] = Counter()
@@ -511,6 +512,14 @@ def build(
         routing_examples(repo), doc_examples(repo), code_examples(repo),
         trade_examples(repo, cutoff, drops), policy_examples(),
     ]  # fmt: skip
+    if tool_data:
+        # Multi-turn examples in the presence's own tool protocol (ai/assistant/agentic.py).
+        # Imported here, not at module level: it needs this checkout's own packages, like the eval above.
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from scripts.assistant_tool_examples import tool_examples
+
+        sources.append(tool_examples())
     if hf_pinned is not None:
         sources.append(hf_examples(hf_pinned, hf_root or out, drops))
     seen: set[str] = set()
@@ -543,9 +552,10 @@ def build(
         path = out / f"{split}.jsonl"
         with path.open("w", encoding="utf-8") as fh:
             for e in exs:
-                rec = {"messages": e.messages(), "kind": e.kind, "source": e.source}
+                msgs = e.messages(SYSTEM_PROMPT) if hasattr(e, "turns") else e.messages()
+                rec = {"messages": msgs, "kind": e.kind, "source": e.source}
                 fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                chars += len(e.question) + len(e.answer) + len(SYSTEM_PROMPT)
+                chars += sum(len(m["content"]) for m in msgs)
         files[split] = {
             "path": path.name,
             "examples": len(exs),
@@ -575,9 +585,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hf-pinned", type=Path, default=None, help="pinned dataset list from pin_hf_sft_datasets.py")
     ap.add_argument("--hf-root", type=Path, default=None, help="download root used by fetch_model_manifest.py")
     ap.add_argument("--no-eval-exclusion", action="store_true", help="keep examples the fact evaluation cites")
+    ap.add_argument("--no-tool-data", action="store_true", help="leave out the tool-calling examples")
     args = ap.parse_args(argv)
     m = build(args.repo.resolve(), args.out, hf_pinned=args.hf_pinned, hf_root=args.hf_root,
-              exclude_eval=not args.no_eval_exclusion)  # fmt: skip
+              exclude_eval=not args.no_eval_exclusion, tool_data=not args.no_tool_data)  # fmt: skip
     print(json.dumps({k: m[k] for k in ("files", "dropped", "estimated_tokens")}, indent=2))
     return 0
 

@@ -15,6 +15,11 @@ source file or its answer was in that run's training data, and accuracy is repor
 items the adapter could not have memorised. An adapter trained before the evaluation
 existed saw some of these sources; the split says how many.
 
+Unless ``--no-tool-eval`` is given, both models also answer the held-out tool-calling prompts of
+``scripts/assistant_tool_examples.py`` with the presence's real tool instruction; the first reply
+of each is scored with the server's own parser (``ai.assistant.agentic.parse_tool_call``) as
+correct, wrong_tool, missed_call, unwanted_call or malformed. Results go to ``tool_eval.json``.
+
 The adapter is explanation-only. This script registers, promotes and serves nothing, and its
 output is a report under ``--out``.
 
@@ -69,7 +74,9 @@ def training_marks(items: list[dict], train_jsonl: Path) -> dict[str, dict[str, 
     return marks
 
 
-def generate(model, tok, prompts: list[str], max_new_tokens: int, batch: int) -> list[str]:  # pragma: no cover
+def generate(
+    model, tok, prompts: list[str], max_new_tokens: int, batch: int, raw: bool = False
+) -> list[str]:  # pragma: no cover
     import torch
 
     tok.padding_side = "left"
@@ -80,7 +87,8 @@ def generate(model, tok, prompts: list[str], max_new_tokens: int, batch: int) ->
             gen = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False,
                                  pad_token_id=tok.pad_token_id)  # fmt: skip
         for row in gen[:, enc["input_ids"].shape[1] :]:
-            out.append(clean_answer(tok.decode(row, skip_special_tokens=True)))
+            text = tok.decode(row, skip_special_tokens=True)
+            out.append(text.strip() if raw else clean_answer(text))
         print(f"  answered {min(i + batch, len(prompts))}/{len(prompts)}", flush=True)
     return out
 
@@ -132,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-new-tokens", type=int, default=200)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--limit", type=int, default=0, help="first N items only (a quick check)")
+    ap.add_argument("--no-tool-eval", action="store_true", help="skip the tool-calling evaluation")
     args = ap.parse_args(argv)
 
     data = load_eval_set()
@@ -239,7 +248,33 @@ def main(argv: list[str] | None = None) -> int:
     md = _report_md(rep, marks)
     (args.out / "report.md").write_text(md, encoding="utf-8")
     print(md)
+    if not args.no_tool_eval:
+        tool_rep = run_tool_eval(model, tok, args.max_new_tokens, args.batch)
+        (args.out / "tool_eval.json").write_text(json.dumps(tool_rep, indent=2) + "\n", encoding="utf-8")
+        print("tool calling: " + ", ".join(f"{m} {r['correct']}/{r['n']}" for m, r in tool_rep["models"].items()))
     return 0
+
+
+def run_tool_eval(model, tok, max_new_tokens: int, batch: int) -> dict:  # pragma: no cover - GPU path
+    """First reply to each held-out tool prompt, for the base model and the adapter."""
+    from assistant_tool_examples import clean_reply, eval_prompt_messages, score, tool_eval_items
+
+    items = tool_eval_items()
+    prompts = [
+        tok.apply_chat_template(
+            eval_prompt_messages(it, SYSTEM_PROMPT), tokenize=False, add_generation_prompt=True, enable_thinking=False
+        )
+        for it in items
+    ]
+    with model.disable_adapter():
+        base = generate(model, tok, prompts, max_new_tokens, batch, raw=True)
+    adapter = generate(model, tok, prompts, max_new_tokens, batch, raw=True)
+    models = {"base": score(items, [clean_reply(r) for r in base]),
+              "adapter": score(items, [clean_reply(r) for r in adapter])}  # fmt: skip
+    for name, replies in (("base", base), ("adapter", adapter)):
+        for row, reply in zip(models[name]["rows"], replies, strict=True):
+            row["reply"] = reply
+    return {"n": len(items), "models": models}
 
 
 if __name__ == "__main__":
