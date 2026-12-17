@@ -64,11 +64,26 @@ def _documented_rows() -> list[tuple[str, str, str]]:
 @pytest.mark.unit
 class TestTheDocMatchesTheRouters:
     def test_the_committed_file_is_what_the_generator_produces(self):
-        assert _DOC.read_text(encoding="utf-8") == _generator().render(), (
+        import difflib
+
+        committed = _DOC.read_text(encoding="utf-8")
+        generated = _generator().render()
+        # The generator needs the assembled app, which a workstation without the
+        # web stack cannot build, so the difference is printed whole: what the
+        # generator would have written can then be applied from the CI log.
+        diff = "".join(
+            difflib.unified_diff(
+                committed.splitlines(keepends=True),
+                generated.splitlines(keepends=True),
+                "docs/API_ENDPOINTS.md",
+                "generated",
+            )
+        )
+        assert committed == generated, (
             "docs/API_ENDPOINTS.md is out of date — run "
             "`python scripts/api_documentation_generator.py`. It is generated "
             "from the registered routers; hand-editing it is how 148 fictional "
-            "rows accumulated (S-33)."
+            "rows accumulated (S-33).\nBEGIN-API-ENDPOINTS-DIFF\n" + diff + "END-API-ENDPOINTS-DIFF"
         )
 
     def test_check_mode_agrees(self):

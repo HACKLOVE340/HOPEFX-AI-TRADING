@@ -79,6 +79,13 @@ KNOWN_UNWIRED: dict[str, str] = {
         "those objects are built to."
     ),
     # ── Built, not yet wired. Each needs a decision, not deletion ─────────────
+    "risk/har_shadow_monitor.py": (
+        "Built 2026-12-15 (commit 5d0aface) for the HAR volatility shadow of "
+        "ADR 0072 (D6), which is not wired yet: it records forecasts beside "
+        "realized volatility and never touches sizing. Only "
+        "tests/unit/test_phase6_hardening_metrics_har_idempotency.py imports it. "
+        "Wiring it into a live feed is the D6 decision, not a tidy-up."
+    ),
     "core/event_bus_legacy.py": (
         "Superseded prototype: a zero-copy mmap/struct event bus with optional "
         "lz4 compression. core/event_bus.py is the wired bus (Redis pub/sub with "

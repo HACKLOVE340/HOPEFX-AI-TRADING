@@ -61,19 +61,18 @@ START_SH = ROOT / "start.sh"
 #: a convenience exemption, and each needs an owner decision rather than a
 #: unilateral fix, because resolving it changes which page a user sees.
 #:
-#:   /docs     - FastAPI's own Swagger UI. `App.tsx` declares a DocsPage, which
-#:               is therefore dead. Resolving it means moving Swagger (it is a
-#:               published API surface, so moving it is not free) or renaming
-#:               the page.
 #:   /pricing  - `core/page_routes.py::pricing_page` renders templates/pricing.html
 #:               (22,572 bytes). The React PricingPage is built and dead. This
 #:               is a billing surface, so which one is authoritative is a
 #:               product call.
 #:   /status   - same shape as /pricing, via templates/status.html.
 #:
+#: `/docs` was here until 2026-12-15: Swagger moved to /api/docs (owner
+#: decision 2026-12-06, React wins /docs), so the DocsPage is now served.
+#:
 #: `test_a_pinned_collision_is_still_a_collision` fails if any of these starts
 #: serving the shell, so a resolved one cannot sit here unnoticed.
-_SERVER_OWNED: frozenset[str] = frozenset({"/docs", "/pricing", "/status"})
+_SERVER_OWNED: frozenset[str] = frozenset({"/pricing", "/status"})
 
 
 def _declared_routes() -> list[str]:
@@ -93,7 +92,13 @@ def _built_app() -> TestClient:
     from core.page_routes import register_page_routes
     from core.router_registry import register_routers
 
-    app = FastAPI()
+    # The same docs URLs app.py sets. A bare FastAPI() puts Swagger at /docs,
+    # which production stopped doing on 2026-12-15 (the React DocsPage owns
+    # /docs), so the harness would report its own Swagger page as a collision.
+    app = FastAPI(
+        docs_url="/api/docs",
+        redoc_url="/api/redoc",
+    )
     register_routers(app, feature_flags)
     register_page_routes(app)
     return TestClient(app)

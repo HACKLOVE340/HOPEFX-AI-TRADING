@@ -225,7 +225,10 @@ def test_service_converse_and_stream_emit_content_free_chat_turn_spans(
     monkeypatch.setattr(
         user_memory,
         "assemble_user_memory_block",
-        lambda _sub, _msg: ("[USER MEMORY]\n- Risk limit 2%", {"included": 2, "omitted": 0, "total": 2}),
+        lambda _sub, _msg, workspace_id=None: (
+            "[USER MEMORY]\n- Risk limit 2%",
+            {"included": 2, "omitted": 0, "total": 2},
+        ),
     )
     monkeypatch.setattr(
         enhanced_inference,

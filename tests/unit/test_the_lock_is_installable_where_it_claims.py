@@ -58,7 +58,7 @@ THREE_TWELVE_ONLY = {
     "contourpy": "1.4.0",
     "deprecated": "3.0.1",
     "networkx": "3.7",
-    "numpy": "2.5.4",
+    "numpy": "2.5.5",
     "scipy": "1.18.1",
     "shap": "0.54.1",
     "xgboost": "3.4.1",

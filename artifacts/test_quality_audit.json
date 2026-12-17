@@ -1,5 +1,5 @@
 {
- "audited_files": 2323,
+ "audited_files": 2332,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -467,7 +467,7 @@
   "NO-PRODUCTION": 97,
   "RANGE-OK-4XX": 64,
   "RANGE-OK-5XX": 34,
-  "SKIP-SKIPIF": 28,
+  "SKIP-SKIPIF": 29,
   "SKIP-XFAIL": 1,
   "TAUTOLOGY": 92,
   "VACUOUS": 472
@@ -666,7 +666,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 421,
+   "line": 431,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_price_broadcaster_task_can_be_created"
@@ -675,7 +675,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 436,
+   "line": 446,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_sharpe_circuit_breaker_runnable"
@@ -684,7 +684,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 461,
+   "line": 471,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_startup_validator_runs_in_test_mode(self):",
    "test": "test_startup_validator_runs_in_test_mode"
@@ -693,7 +693,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 554,
+   "line": 564,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_outbox_write_event_degrades_gracefully_without_db(self):",
    "test": "test_outbox_write_event_degrades_gracefully_without_db"
@@ -702,7 +702,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 584,
+   "line": 594,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_metrics_registry_record_trade(self):",
    "test": "test_metrics_registry_record_trade"
@@ -1134,7 +1134,7 @@
    "extra": {},
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "VACUOUS",
-   "line": 164,
+   "line": 168,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_reduce_exposure_does_nothing_without_a_broker"
@@ -2511,7 +2511,7 @@
    "extra": {},
    "file": "tests/unit/test_gateway_genai_semconv.py",
    "kind": "VACUOUS",
-   "line": 115,
+   "line": 138,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_a_broken_tracer_never_breaks_a_model_call() -> None:",
    "test": "test_a_broken_tracer_never_breaks_a_model_call"
@@ -6538,7 +6538,7 @@
    },
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "MOCK-ONLY",
-   "line": 185,
+   "line": 189,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "brain.broker.close_position.assert_awaited_once_with('only')",
    "test": "test_reduce_exposure_closes_one_position_from_a_single_position_book"
@@ -6549,7 +6549,7 @@
    },
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "MOCK-ONLY",
-   "line": 193,
+   "line": 197,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert broker.close_position.await_count == 2",
    "test": "test_reduce_exposure_keeps_going_when_one_close_fails"
@@ -6560,7 +6560,7 @@
    },
    "file": "tests/unit/test_brain_decisions_and_regimes.py",
    "kind": "MOCK-ONLY",
-   "line": 208,
+   "line": 212,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "brain.broker.close_position.assert_not_awaited()",
    "test": "test_reduce_exposure_with_no_positions_closes_nothing"
@@ -7242,7 +7242,7 @@
    },
    "file": "tests/unit/test_gateway_sampling_controls.py",
    "kind": "MOCK-ONLY",
-   "line": 418,
+   "line": 427,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert len(provider.calls) == 2 and second.cached is False",
    "test": "test_two_sample_indexes_never_share_a_cached_answer"
@@ -7253,7 +7253,7 @@
    },
    "file": "tests/unit/test_gateway_sampling_controls.py",
    "kind": "MOCK-ONLY",
-   "line": 426,
+   "line": 435,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert len(provider.calls) == 1 and again.cached is True",
    "test": "test_an_identical_sampled_request_is_still_cacheable"
@@ -7264,7 +7264,7 @@
    },
    "file": "tests/unit/test_gateway_sampling_controls.py",
    "kind": "MOCK-ONLY",
-   "line": 576,
+   "line": 585,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert provider.calls == []",
    "test": "test_an_input_guardrail_rejection_stops_before_any_sample"
@@ -11479,6 +11479,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_artifact_manifest_paths_stay_inside_base.py",
+   "kind": "SKIP-SKIPIF",
+   "line": 40,
+   "note": "no symlinks on this platform",
+   "snippet": "pytest.mark.skipif(not hasattr(os, 'symlink'), reason='no symlinks on this platform')",
+   "test": "test_a_symlink_out_of_the_base_is_refused"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_cached_series.py",
    "kind": "SKIP-XFAIL",
    "line": 257,
@@ -11697,7 +11706,7 @@
    "extra": {},
    "file": "tests/unit/test_the_server_serves_the_app_it_claims.py",
    "kind": "SKIP-SKIPIF",
-   "line": 119,
+   "line": 124,
    "note": "frontend build (static/) absent",
    "snippet": "pytest.mark.skipif(not SPA_INDEX.is_file(), reason='frontend build (static/) absent')",
    "test": "test_declared_routes_return_the_shell_itself_not_just_some_html"
@@ -11706,7 +11715,7 @@
    "extra": {},
    "file": "tests/unit/test_the_server_serves_the_app_it_claims.py",
    "kind": "SKIP-SKIPIF",
-   "line": 255,
+   "line": 260,
    "note": "frontend build (static/) absent",
    "snippet": "pytest.mark.skipif(not SPA_INDEX.is_file(), reason='frontend build (static/) absent')",
    "test": "test_a_pinned_collision_is_still_a_collision"
@@ -11721,5 +11730,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38808
+ "test_functions": 38879
 }

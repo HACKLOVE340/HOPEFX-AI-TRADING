@@ -142,7 +142,11 @@ async def test_each_signal_is_published_then_executed_up_to_five(brain):
 @pytest.mark.asyncio
 async def test_a_strategy_timeout_is_logged_at_info_once_per_interval(brain, monkeypatch, caplog):
     brain.strategy_manager = MagicMock(generate_signals=AsyncMock(side_effect=TimeoutError))
-    monkeypatch.setattr(brain_mod, "_decision_timeout_last_logged", 0.0)
+    # -inf, not 0.0: the brain compares against time.monotonic(), which on a
+    # freshly booted CI runner can be smaller than the log interval, so a 0.0
+    # start would read as "logged recently" and the first timeout would be
+    # DEBUG.
+    monkeypatch.setattr(brain_mod, "_decision_timeout_last_logged", float("-inf"))
     with caplog.at_level("DEBUG"):
         await brain._make_strategy_decisions()  # first: logged at INFO
         await brain._make_strategy_decisions()  # second, inside the interval: DEBUG only

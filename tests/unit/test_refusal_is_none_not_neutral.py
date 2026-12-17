@@ -149,6 +149,13 @@ def _predict_with(predictor):
         patch.object(ie.InferenceEngine, "_check_model_staleness", return_value=False),
         patch("resilience.service_circuit_breakers.ml_breaker", MagicMock()),
         patch.object(engine, "_get_predictor", return_value=predictor),
+        # Isolate the predictor path from the process-wide macro and MTF stores:
+        # another test in the same shard can leave the shared MacroStore holding a
+        # series with no publication rule, which is NaN on every bar by design and
+        # empties the feature frame, so this test then read "feature_build_failed"
+        # instead of the predictor refusal it exists to check (hosted CI, 2026-12-15).
+        patch.object(engine, "_get_macro_df", return_value=None),
+        patch.object(engine, "_get_mtf_df", return_value=None),
     ):
         return engine.predict(_daily_frame(), symbol="XAUUSD")
 

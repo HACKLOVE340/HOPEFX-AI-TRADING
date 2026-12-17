@@ -309,8 +309,6 @@ _BUILD_REQUIRED_HTML = """<!DOCTYPE html>
     <p style="color:#94a3b8">Or use the quick-start script:</p>
     <pre>./start.sh</pre>
     <p style="margin-top:24px">
-      <a href="/docs">API Documentation →</a>
-      &nbsp;&nbsp;
       <a href="/health">Health Check →</a>
     </p>
   </div>
@@ -337,15 +335,11 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
     branches shipped a redirect to a two-week-old bundle for that reason.
     """
 
-    @app.get("/docs/", include_in_schema=False)
-    async def docs_trailing_slash() -> RedirectResponse:
-        """Redirect /docs/ → /docs so the Swagger UI loads correctly."""
-        return RedirectResponse(url="/docs", status_code=301)
-
-    @app.get("/redoc/", include_in_schema=False)
-    async def redoc_trailing_slash() -> RedirectResponse:
-        """Redirect /redoc/ → /redoc so the ReDoc UI loads correctly."""
-        return RedirectResponse(url="/redoc", status_code=301)
+    # The /docs/ and /redoc/ trailing-slash redirects to Swagger lived here.
+    # Swagger moved to /api/docs and /api/redoc (owner decision 2026-12-06:
+    # the React DocsPage owns /docs), and with nothing registered at /docs the
+    # redirect turned into a loop: the catch-all saw /docs/ registered and sent
+    # /docs to /docs/, which sent it back to /docs.
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon() -> Response:
@@ -383,7 +377,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             <body style="background:#0a0f1c;color:#ffffff;font-family:sans-serif;padding:40px;text-align:center;">
                 <h1>Pricing</h1>
                 <p>Pricing page template not found. Please ensure templates/pricing.html exists.</p>
-                <a href="/docs" style="color:#00d4aa;">Go to API Docs</a>
+                <a href="/api/docs" style="color:#00d4aa;">Go to API Docs</a>
             </body></html>""",
         )
 
@@ -397,7 +391,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             <body style="background:#131722;color:#d1d4dc;font-family:sans-serif;padding:40px;text-align:center;">
                 <h1>Paper Trading Dashboard</h1>
                 <p>Template not found. Please ensure templates/paper_trading.html exists.</p>
-                <a href="/docs" style="color:#26a69a;">Go to API Docs</a>
+                <a href="/api/docs" style="color:#26a69a;">Go to API Docs</a>
             </body></html>""",
         )
 
@@ -418,7 +412,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             <body style="background:#131722;color:#d1d4dc;font-family:sans-serif;padding:40px;text-align:center;">
                 <h1>Live Stream</h1>
                 <p>Template not found. Please ensure templates/stream_dashboard.html exists.</p>
-                <a href="/docs" style="color:#26a69a;">Go to API Docs</a>
+                <a href="/api/docs" style="color:#26a69a;">Go to API Docs</a>
             </body></html>""",
         )
 

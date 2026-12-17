@@ -484,7 +484,7 @@ class TestFrontendAssets:
         assert "paths" in schema
 
     def test_docs_ui_served(self, client):
-        r = client.get("/docs")
+        r = client.get("/api/docs")
         assert r.status_code == 200
 
 
