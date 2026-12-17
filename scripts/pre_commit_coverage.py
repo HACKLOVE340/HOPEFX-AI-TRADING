@@ -104,8 +104,13 @@ _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600")
 #: files because every superadmin route test imports it; timed out at 180 s in the
 #: hosted pre-commit job on 2026-12-14 (PR #448 adds two routers to it). Added at
 #: the coordinator's request; the 80% floor is unchanged.
+#: app.py: 308 paired test files; timed out at 180 s in the hosted pre-commit job
+#: twice on PR #529 (2026-12-17) and on main's d52f00b1, so any commit touching
+#: it could never get a number. Added under the owner's standing "just fix it"
+#: (2026-12-13); the 80% floor is unchanged.
 LARGE_MODULES: frozenset[str] = frozenset(
     {
+        "app.py",
         "api/community_chat.py",
         "api/superadmin/__init__.py",
         "auth/jwt.py",
