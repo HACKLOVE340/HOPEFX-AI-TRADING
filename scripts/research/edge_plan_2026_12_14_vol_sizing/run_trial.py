@@ -87,7 +87,8 @@ def sleeves(c: pd.Series) -> tuple[pd.Series, pd.Series, pd.Series, int, int]:
     out = t10_series(frame)
     active = np.isfinite(out["target"]) & np.isfinite(out["sigma"]) & (out["sigma"] > 0)
     f = pd.Series(np.where(active, out["factor"], np.nan), index=c1.index).reindex(c.index)
-    r_next = c.pct_change().shift(-1)  # return from t to t+1, decided at t
+    # The scored outcome (return t -> t+1, decided at t), not a feature.
+    r_next = c.pct_change().shift(-1)  # healer: ignore
     keep = f.notna() & r_next.notna()
     f, r = f[keep], r_next[keep]
     dprev = f.shift(1).fillna(0.0)
@@ -109,7 +110,7 @@ def sharpe_ann(r: pd.Series) -> float:
 
 
 def max_dd(r: pd.Series) -> float:
-    eq = (1 + r).cumprod()
+    eq = (1 + r.dropna()).cumprod()  # a missing return must not poison every later equity value
     return float((eq / eq.cummax() - 1).min())
 
 

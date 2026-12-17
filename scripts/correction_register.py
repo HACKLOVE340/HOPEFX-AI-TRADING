@@ -4773,7 +4773,9 @@ def _p_no_servable_model() -> tuple[str, str]:
                 "committed and hash-verified; live is not enabled. Its quality remains independently "
                 "gated and its promotion state is staging."
             )
-    except (OSError, TypeError, ValueError, AttributeError):
+    # An unreadable candidate falls through to the checks below, which then report
+    # the finding open; nothing is hidden.
+    except (OSError, TypeError, ValueError, AttributeError):  # healer: ignore
         pass
 
     if not stamped:
