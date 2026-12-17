@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-13T12:10:53.911239+00:00",
-  "git_head": "1e7a67c96dad76eb20e0250f441f2a8801ac1dc3",
+  "generated_at": "2026-12-17T14:25:15.620906+00:00",
+  "git_head": "b09ef7fce94deb37c2f50f59291c3d0772ce67aa",
   "dirty": true,
   "dirty_paths": [
     "docs/audit/evidence/gate_m_trials.jsonl"
   ],
-  "gates_digest": "289e9508b9560ecdf007cfd7366733f78e32290c87fdfe28dd1a6912c3dba64b",
+  "gates_digest": "5b98902c7245457477b12de6e6bc665f971e752541673a31c3ab1929f0f70224",
   "total": 23,
   "passed": 19,
   "failed": [
@@ -21,19 +21,19 @@
       "gate": "gate_a_auth_coverage",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate A PASSED \u2014 164 files scanned, all mutating endpoints have auth."
+      "output_tail": "Gate A PASSED \u2014 169 files scanned, all mutating endpoints have auth."
     },
     {
       "gate": "gate_b_env_consistency",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (1007 total in .env.example)."
+      "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (1034 total in .env.example)."
     },
     {
       "gate": "gate_background_task_handles",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-background-task-handles] scanned 4173 files \u00b7 290 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
+      "output_tail": "[gate-background-task-handles] scanned 4303 files \u00b7 294 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
     },
     {
       "gate": "gate_broken_imports",
@@ -51,7 +51,7 @@
       "gate": "gate_candidate_model",
       "status": "needs_args",
       "exit_code": 2,
-      "output_tail": "PyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nusage: gate_candidate_model.py [-h] (--candidate-dir CANDIDATE_DIR |\n                               --bundle-dir BUNDLE_DIR) [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
+      "output_tail": "usage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
     },
     {
       "gate": "gate_capability_execution_boundary",
@@ -63,13 +63,13 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4270 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4401 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -81,7 +81,7 @@
       "gate": "gate_e_dead_files",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "vent_bus_legacy.py imports this file, which also keeps it in the mypy target list in .github/workflows/ci.yml. Recorded rather than deleted because the standing instruction is that nothing is deleted and because adopting its zero-copy path over the current bus is a throughput decision with a live blast radius, not a tidy-up.\n  \u00b7 core/tenancy.py\n      Superseded. Written because /api/trading/orders, /balance and portfolio did not filter rows by owner. Verified 2026-09-09: all three now resolve per-user broker accounts via _resolve_account(user.sub) and _user_broker_call(user.sub, ...), so the leak it targeted is closed by a different mechanism. Not a live security gap.\n  \u00b7 execution/execution.py\n      Alternative startup wiring, like trader_full.py. The container runs app.py and run.py uses HopeFXEngine, so nothing imports this \u2014 it is invoked directly when someone wants the standalone execution system.\n  \u00b7 risk/analytics.py\n      Quantitative risk analytics engine; risk/advanced_analytics.py is the wired one.\n  \u00b7 risk/compliance/prop_engine.py\n      Prop-firm compliance engine; prop_firm_mode.json config is read elsewhere.\n  \u00b7 risk/position_sizing.py\n      ATR/fixed-risk/Kelly sizing; risk/manager.py carries the sizing that runs.\n  \u00b7 risk/risk_manager.py\n      Backwards-compatibility shim re-exporting risk.manager. 63 lines, kept so external or older imports keep resolving.\n\nGate E PASSED \u2014 no dead files found in guarded packages (brokers, core, execution, kill_switch, risk)."
+      "output_tail": " a throughput decision with a live blast radius, not a tidy-up.\n  \u00b7 core/tenancy.py\n      Superseded. Written because /api/trading/orders, /balance and portfolio did not filter rows by owner. Verified 2026-09-09: all three now resolve per-user broker accounts via _resolve_account(user.sub) and _user_broker_call(user.sub, ...), so the leak it targeted is closed by a different mechanism. Not a live security gap.\n  \u00b7 execution/execution.py\n      Alternative startup wiring, like trader_full.py. The container runs app.py and run.py uses HopeFXEngine, so nothing imports this \u2014 it is invoked directly when someone wants the standalone execution system.\n  \u00b7 risk/analytics.py\n      Quantitative risk analytics engine; risk/advanced_analytics.py is the wired one.\n  \u00b7 risk/compliance/prop_engine.py\n      Prop-firm compliance engine; prop_firm_mode.json config is read elsewhere.\n  \u00b7 risk/har_shadow_monitor.py\n      HAR volatility shadow monitor (Phase 6.1 / ADR 0072). Kept intentionally unwired (RISK_VOL_TARGETING_ENABLED=false) until validated on a fresh live feed; covered by tests/unit/test_phase6_hardening_metrics_har_idempotency.py.\n  \u00b7 risk/position_sizing.py\n      ATR/fixed-risk/Kelly sizing; risk/manager.py carries the sizing that runs.\n  \u00b7 risk/risk_manager.py\n      Backwards-compatibility shim re-exporting risk.manager. 63 lines, kept so external or older imports keep resolving.\n\nGate E PASSED \u2014 no dead files found in guarded packages (brokers, core, execution, kill_switch, risk)."
     },
     {
       "gate": "gate_f_doc_consistency",
@@ -99,7 +99,7 @@
       "gate": "gate_frontend_initial_payload",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-frontend-initial-payload] payload UNMEASURED \u2014 no build at /home/user/hopefx-ai-trading/static (shape check still ran)\n[gate-frontend-initial-payload] PASS \u2014 no route-named chunk groups; payload not measurable here"
+      "output_tail": "[gate-frontend-initial-payload] eager payload measured: 9 files \u00b7 1,120 kB raw \u00b7 333 kB gzipped\n[gate-frontend-initial-payload] PASS \u2014 no route-named chunk groups; payload within budget"
     },
     {
       "gate": "gate_g_import_discipline",
@@ -123,13 +123,13 @@
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 562 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 595 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate K PASSED \u2014 requirements.txt (116 pkgs), requirements.lock (299 pkgs), requirements-ci.txt (111 pkgs) are consistent."
+      "output_tail": "Gate K PASSED \u2014 requirements.txt (116 pkgs), requirements.lock (300 pkgs), requirements-ci.txt (111 pkgs) are consistent."
     },
     {
       "gate": "gate_l_safety_invariants",
@@ -141,7 +141,7 @@
       "gate": "gate_m_ml_edge",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "ng built-in XML RSS parser\n2026-12-13 12:09:52,060 WARNING VADER not available. Install with: pip install vaderSentiment\n2026-12-13 12:09:52,060 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-13 12:09:52,184 INFO Loading /home/user/hopefx-ai-trading/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-13 12:10:03,772 INFO Advanced features: 5246 bars \u00d7 100 features (filtered from 5984, horizon=5)\n2026-12-13 12:10:07,263 INFO Trial ledger /home/user/hopefx-ai-trading/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-13 12:10:07,264 INFO \n================================================================\n2026-12-13 12:10:07,264 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-13 12:10:07,264 INFO ================================================================\n2026-12-13 12:10:07,264 INFO   baseline   acc=0.508  sharpe=0.38  (n=756)\n2026-12-13 12:10:07,264 INFO   ml         acc=0.495  sharpe=-0.17  (n=756)\n2026-12-13 12:10:07,265 INFO   ml_filter  acc=0.503  sharpe=0.65  (n=334, agree=44%)\n2026-12-13 12:10:07,265 INFO   ML lift    -1.3pp\n2026-12-13 12:10:07,265 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.3pp) \u2014 investigate before trusting Phase 2.\n2026-12-13 12:10:07,265 INFO ================================================================\n2026-12-13 12:10:07,265 INFO Report \u2192 /home/user/hopefx-ai-trading/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-17 14:23:42,637 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-17 14:23:42,654 INFO A/B data: dropped 813 synthetic bar(s) from /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (flat_bar=813); AB_INCLUDE_SYNTHETIC=1 keeps them\n2026-12-17 14:24:02,715 INFO Advanced features: 4499 bars \u00d7 100 features (filtered from 5188, horizon=5)\n2026-12-17 14:24:06,981 INFO Trial ledger /home/user/HOPEFX-AI-TRADING/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-17 14:24:06,983 INFO \n================================================================\n2026-12-17 14:24:06,983 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-17 14:24:06,984 INFO ================================================================\n2026-12-17 14:24:06,984 INFO   baseline   acc=0.499  sharpe=0.23  (n=756)\n2026-12-17 14:24:06,984 INFO   ml         acc=0.526  sharpe=-0.37  (n=756)\n2026-12-17 14:24:06,984 INFO   ml_filter  acc=0.524  sharpe=0.14  (n=391, agree=52%)\n2026-12-17 14:24:06,984 INFO   ML lift    +2.8pp\n2026-12-17 14:24:06,984 INFO   VERDICT: ML edges out the baseline (+2.8pp) \u2014 marginal; verify on more OOS bars.\n2026-12-17 14:24:06,984 INFO ================================================================\n2026-12-17 14:24:06,984 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
@@ -153,7 +153,7 @@
       "gate": "gate_requirements_traceability",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1530 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 423 \u00b7 matrix current at HEAD ad3e172a"
+      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1548 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 425 \u00b7 matrix current at HEAD fd7b9da6+dirty"
     }
   ]
 }
