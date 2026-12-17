@@ -26,7 +26,7 @@ from api.error_details import unavailable_read
 import math
 import os
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
@@ -1716,6 +1716,28 @@ async def _run_standard_risk_check(
         account_info = await _user_broker_call(user_id, "get_account_info")
         positions = await _user_broker_call(user_id, "get_positions")
         resolution = await _resolve_account(user_id)
+        if not resolution.isolated:
+            try:
+                from execution.unreconciled_fills import (
+                    UnreconciledFillBlocked,
+                    UnreconciledFillStoreUnavailable,
+                    ensure_symbol_unblocked,
+                )
+
+                ensure_symbol_unblocked(order.symbol)
+            except UnreconciledFillBlocked as exc:
+                gates.append({"gate": "unreconciled_fill", "decision": "refuse", "reason": str(exc)})
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+            except UnreconciledFillStoreUnavailable as exc:
+                gates.append({"gate": "unreconciled_fill", "decision": "refuse", "reason": str(exc)})
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+            gates.append(
+                {
+                    "gate": "unreconciled_fill",
+                    "decision": "permit",
+                    "reason": "shared store reports no unresolved fill for symbol",
+                }
+            )
         # The halt check and the isolated-account swap live in `_risk_authority_for`, shared with
         # the modify gate, so the two cannot consult different managers for one account.
         risk_manager = await _risk_authority_for(resolution, gates)
@@ -3452,6 +3474,18 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
                 order_status = str(getattr(raw_status, "value", raw_status)).lower()
                 if status_filter and order_status != status_filter.lower():
                     continue
+                raw_price = next(
+                    (
+                        o_dict.get(key)
+                        for key in ("average_price", "price", "limit_price")
+                        if o_dict.get(key) is not None
+                    ),
+                    None,
+                )
+                raw_filled = next(
+                    (o_dict.get(key) for key in ("filled_quantity", "filled") if o_dict.get(key) is not None),
+                    None,
+                )
                 orders.append(
                     {
                         "order_id": str(o_dict.get("order_id") or o_dict.get("id", "")),
@@ -3466,13 +3500,8 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
                         # one without. The list's job is the row; the record's job is
                         # this, and a partial fill is the first thing a trader needs
                         # from an order they clicked on.
-                        "filled_quantity": float(
-                            o_dict.get("filled_quantity")  # type: ignore[arg-type]
-                            or (o_dict.get("filled") if o_dict.get("filled") is not None else 0)
-                        ),
-                        "price": float(
-                            o_dict.get("average_price") or o_dict.get("price") or o_dict.get("limit_price") or 0
-                        ),
+                        "filled_quantity": float(raw_filled) if raw_filled is not None else None,
+                        "price": float(raw_price) if raw_price is not None else None,
                         "stop_price": (float(o_dict["stop_price"]) if o_dict.get("stop_price") is not None else None),
                         "status": order_status,
                         "created_at": str(
@@ -3613,6 +3642,31 @@ async def get_orders(
     ] = None,
     symbol: Annotated[str | None, Query(max_length=20, description="Filter to one symbol")] = None,
     side: Annotated[str | None, Query(max_length=8, description="Filter by side: buy | sell")] = None,
+    order_type: Annotated[str | None, Query(alias="type", max_length=20, description="Filter by order type")] = None,
+    quantity_filter: Annotated[
+        float | None, Query(alias="quantity", ge=0, allow_inf_nan=False, description="Exact quantity filter")
+    ] = None,
+    price_filter: Annotated[
+        float | None, Query(alias="price", allow_inf_nan=False, description="Exact limit/price filter")
+    ] = None,
+    filled_filter: Annotated[
+        float | None, Query(alias="filled", ge=0, allow_inf_nan=False, description="Exact filled quantity filter")
+    ] = None,
+    created_filter: Annotated[
+        str | None, Query(alias="created", max_length=64, description="Created timestamp substring filter")
+    ] = None,
+    quantity_min: Annotated[float | None, Query(alias="quantityMin", ge=0, allow_inf_nan=False)] = None,
+    quantity_max: Annotated[float | None, Query(alias="quantityMax", ge=0, allow_inf_nan=False)] = None,
+    price_min: Annotated[float | None, Query(alias="priceMin", allow_inf_nan=False)] = None,
+    price_max: Annotated[float | None, Query(alias="priceMax", allow_inf_nan=False)] = None,
+    filled_min: Annotated[float | None, Query(alias="filledMin", ge=0, allow_inf_nan=False)] = None,
+    filled_max: Annotated[float | None, Query(alias="filledMax", ge=0, allow_inf_nan=False)] = None,
+    created_from: Annotated[str | None, Query(alias="createdFrom", max_length=10)] = None,
+    created_to: Annotated[str | None, Query(alias="createdTo", max_length=10)] = None,
+    sort: Annotated[
+        str | None, Query(max_length=32, description="Sort the complete filtered result before pagination")
+    ] = None,
+    sort_dir: Annotated[str, Query(alias="sortDir", pattern="^(asc|desc)$")] = "asc",
     view: Annotated[
         str | None,
         Query(
@@ -3657,6 +3711,43 @@ async def get_orders(
                 detail=f"side must be 'buy' or 'sell', got {side!r}",
             )
         applied["side"] = normalised_side
+    if order_type:
+        applied["type"] = order_type.lower()
+    if quantity_filter is not None:
+        applied["quantity"] = quantity_filter
+    if price_filter is not None:
+        applied["price"] = price_filter
+    if filled_filter is not None:
+        applied["filled"] = filled_filter
+    if created_filter:
+        applied["created"] = created_filter
+
+    numeric_ranges = {
+        "quantity_min": quantity_min,
+        "quantity_max": quantity_max,
+        "price_min": price_min,
+        "price_max": price_max,
+        "filled_min": filled_min,
+        "filled_max": filled_max,
+    }
+    applied.update({key: value for key, value in numeric_ranges.items() if value is not None})
+    for key, value in (("created_from", created_from), ("created_to", created_to)):
+        if value:
+            try:
+                applied[key] = date.fromisoformat(value).isoformat()
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=f"{key} must be an ISO date (YYYY-MM-DD)"
+                ) from exc
+    if created_from and created_to and created_from > created_to:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="createdFrom must be on or before createdTo"
+        )
+    for lower, upper in ((quantity_min, quantity_max), (price_min, price_max), (filled_min, filled_max)):
+        if lower is not None and upper is not None and lower > upper:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="range minimum must not exceed its maximum"
+            )
 
     if view:
         from api.saved_views import saved_view_store
@@ -3701,13 +3792,70 @@ async def get_orders(
             if key == "symbol":
                 if str(order.get("symbol", "")).upper() != wanted:
                     return False
-            elif key == "quantity":
-                continue
+            elif key in {"quantity", "price", "filled"}:
+                field = {"quantity": "quantity", "price": "price", "filled": "filled_quantity"}[key]
+                actual = order.get(field)
+                try:
+                    if actual is None or not math.isclose(float(actual), float(wanted), rel_tol=1e-9, abs_tol=1e-9):
+                        return False
+                except (TypeError, ValueError):
+                    return False
+            elif key.endswith(("_min", "_max")) and key.rsplit("_", 1)[0] in {"quantity", "price", "filled"}:
+                base, bound = key.rsplit("_", 1)
+                field = {"quantity": "quantity", "price": "price", "filled": "filled_quantity"}[base]
+                try:
+                    actual = float(order.get(field))
+                    threshold = float(wanted)
+                    if bound == "min" and actual < threshold or bound == "max" and actual > threshold:
+                        return False
+                except (TypeError, ValueError):
+                    return False
+            elif key in {"created_from", "created_to"}:
+                raw_created = order.get("created_at", order.get("timestamp"))
+                try:
+                    created_at = datetime.fromisoformat(str(raw_created).replace("Z", "+00:00")).date()
+                    boundary = date.fromisoformat(str(wanted))
+                    if key == "created_from" and created_at < boundary or key == "created_to" and created_at > boundary:
+                        return False
+                except (TypeError, ValueError):
+                    return False
+            elif key == "created":
+                if str(wanted).casefold() not in str(order.get("created_at", "")).casefold():
+                    return False
+            elif key == "type":
+                if str(order.get("order_type", order.get("type", ""))).lower() != str(wanted).lower():
+                    return False
             elif str(order.get(key, "")).lower() != str(wanted).lower():
                 return False
         return True
 
     orders = [order for order in all_orders if _matches(order)]
+    if sort:
+        sort_fields = {
+            "created_at": "created_at",
+            "symbol": "symbol",
+            "side": "side",
+            "type": "order_type",
+            "quantity": "quantity",
+            "limit_price": "price",
+            "filled_quantity": "filled_quantity",
+            "status": "status",
+        }
+        field = sort_fields.get(sort)
+        if field is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unsupported order sort field: {sort}")
+
+        def _sort_value(order: dict) -> tuple[bool, object, str]:
+            value = order.get(field)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                key: object = float(value)
+            else:
+                key = str(value or "").casefold()
+            # The order ID breaks ties deterministically so pages do not move
+            # between requests that share a primary sort value.
+            return value is None, key, str(order.get("order_id") or "")
+
+        orders.sort(key=_sort_value, reverse=sort_dir == "desc")
     page = orders[offset : offset + limit]
     return {
         "orders": page,

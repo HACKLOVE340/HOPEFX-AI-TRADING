@@ -136,7 +136,58 @@ describe('the chart does not update a bar older than the series', () => {
   });
 });
 
-// ── 4. The terminal layout is responsive ─────────────────────────────────────
+// ── 4. AIChart OHLCV request lifecycle / freshness ────────────────────────────
+describe('AIChart does not let stale requests or refresh failures mislead', () => {
+  const load = async () => {
+    const fs = await import('node:fs/promises');
+    const url = await import('node:url');
+    const path = await import('node:path');
+    const here = path.dirname(url.fileURLToPath(import.meta.url));
+    const src = await fs.readFile(path.join(here, '../components/charts/AIChart.tsx'), 'utf-8');
+    return src;
+  };
+
+  it('ignores older responses and only lets the active request finish loading', async () => {
+    const code = await load();
+    expect(code).toContain('requestId !== ohlcvRequestRef.current');
+    expect(code).toContain('if (requestId === ohlcvRequestRef.current)');
+    expect(code).toContain('if (initial) setLoading(false)');
+    expect(code).toContain('ohlcvInFlightRef.current = false');
+  });
+
+  it('clears previous-instrument bars while a new initial request is loading', async () => {
+    const code = await load();
+    expect(code).toContain('setCandles([])');
+    expect(code).toContain('candleRef.current.setData([])');
+  });
+
+  it('clears stale bars on an empty response or a failed initial request', async () => {
+    const code = await load();
+    expect(code).toContain("if (!data.length)");
+    expect(code).toContain("setChartError('No OHLCV data returned for this symbol and timeframe.')");
+    expect(code).toContain("setChartError(extractApiError(err, 'Failed to load chart'))");
+    expect(code.split('candleRef.current?.setData([])').length - 1).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows empty-data state after refresh, and clears the error on recovered data', async () => {
+    const code = await load();
+    expect(code).toContain("setChartError('No OHLCV data returned for this symbol and timeframe.')");
+    expect(code).toContain('setChartError(null);');
+  });
+
+  it('warns when a periodic refresh fails while preserving the last successful series', async () => {
+    const code = await load();
+    expect(code).toContain('Chart refresh failed; showing the last successful bars, which may be stale.');
+  });
+
+  it('invalidates outstanding responses when the symbol/timeframe effect cleans up', async () => {
+    const code = await load();
+    expect(code).toContain('clearInterval(refreshTimer)');
+    expect(code).toContain('ohlcvRequestRef.current += 1');
+  });
+});
+
+// ── 5. The terminal layout is responsive ─────────────────────────────────────
 
 describe('the trading terminal does not overlap its panels on narrow viewports', () => {
   it('stacks below xl instead of forcing three fixed columns', async () => {

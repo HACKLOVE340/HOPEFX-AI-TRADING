@@ -18,7 +18,8 @@
 
 import { HandDetector } from '../src/hub/handDetector';
 import { HandGestureSource } from '../src/hub/handGestureSource';
-import { loadHandLandmarker, DEFAULT_MODEL_PATH } from '../src/hub/handRuntime';
+import { loadHandLandmarker } from '../src/hub/handRuntime';
+import { DEFAULT_MODEL_PATH } from '../src/hub/handModelConstants';
 import { recogniseGesture, type TrackPoint } from '../src/hub/gestures';
 import { startTicker } from '../src/hub/backgroundTicker';
 import { drawHand } from './draw';

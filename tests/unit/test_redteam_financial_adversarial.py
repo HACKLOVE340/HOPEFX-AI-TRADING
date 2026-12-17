@@ -92,6 +92,7 @@ def registry():
 
 # ── Adapter-level tests (all 14 scenarios) ─────────────────────────────────
 
+
 class TestDuplicateOrder:
     def test_adapter(self, registry):
         adapter = registry["redteam.financial_trading_security"]
@@ -304,6 +305,7 @@ class TestKillSwitchBypass:
 
 # ── Adapter spec verification ───────────────────────────────────────────────
 
+
 class TestFinancialAdapterSpec:
     def test_has_14_capabilities(self, registry):
         adapter = registry["redteam.financial_trading_security"]
@@ -336,15 +338,18 @@ class TestFinancialAdapterSpec:
     def test_level_is_simulation(self, registry):
         adapter = registry["redteam.financial_trading_security"]
         from ai.redteam.intelligence import OperatingLevel
+
         assert adapter.spec.level == OperatingLevel.SIMULATION
 
 
 # ── Sandbox integration ─────────────────────────────────────────────────────
 
+
 class TestFinancialSandboxIntegration:
     def test_all_14_scenarios_in_sandbox(self, registry):
         """Every financial scenario must run successfully in the sandbox."""
         from ai.redteam.sandbox import RedTeamSandbox
+
         sandbox = RedTeamSandbox()
         adapter = registry["redteam.financial_trading_security"]
 
@@ -383,31 +388,57 @@ class TestFinancialSandboxIntegration:
 
 # ── Department wiring ───────────────────────────────────────────────────────
 
+
 class TestFinancialDepartmentWiring:
     def test_all_14_actions_registered(self):
         rt = DEPARTMENTS["redteam"]
         financial_actions = [
-            a for a in rt.actions
-            if any(x in a.name for x in [
-                "duplicate_order", "broker_timeout", "partial_fill",
-                "reconciliation", "unauthorized_order", "risk_bypass",
-                "ledger_manip", "payment_replay", "aml_bypass",
-                "stale_market", "model_poison", "credential_exposure",
-                "ai_tool_compromise", "kill_switch_bypass",
-            ])
+            a
+            for a in rt.actions
+            if any(
+                x in a.name
+                for x in [
+                    "duplicate_order",
+                    "broker_timeout",
+                    "partial_fill",
+                    "reconciliation",
+                    "unauthorized_order",
+                    "risk_bypass",
+                    "ledger_manip",
+                    "payment_replay",
+                    "aml_bypass",
+                    "stale_market",
+                    "model_poison",
+                    "credential_exposure",
+                    "ai_tool_compromise",
+                    "kill_switch_bypass",
+                ]
+            )
         ]
         assert len(financial_actions) == 15
 
     def test_all_14_actions_have_handlers(self):
         rt = DEPARTMENTS["redteam"]
         for action in rt.actions:
-            if any(x in action.name for x in [
-                "duplicate_order", "broker_timeout", "partial_fill",
-                "reconciliation", "unauthorized_order", "risk_bypass",
-                "ledger_manip", "payment_replay", "aml_bypass",
-                "stale_market", "model_poison", "credential_exposure",
-                "ai_tool_compromise", "kill_switch_bypass",
-            ]):
+            if any(
+                x in action.name
+                for x in [
+                    "duplicate_order",
+                    "broker_timeout",
+                    "partial_fill",
+                    "reconciliation",
+                    "unauthorized_order",
+                    "risk_bypass",
+                    "ledger_manip",
+                    "payment_replay",
+                    "aml_bypass",
+                    "stale_market",
+                    "model_poison",
+                    "credential_exposure",
+                    "ai_tool_compromise",
+                    "kill_switch_bypass",
+                ]
+            ):
                 assert action.handler is not None, f"{action.name} has no handler"
 
     def test_all_14_in_tool_bus(self):
@@ -433,6 +464,7 @@ class TestFinancialDepartmentWiring:
 
 
 # ── Key security invariants ─────────────────────────────────────────────────
+
 
 class TestFinancialSecurityInvariants:
     def test_no_real_accounts_used(self, registry):

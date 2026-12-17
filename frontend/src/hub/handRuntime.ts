@@ -32,9 +32,6 @@ import type { HandLandmarkerLike } from './handDetector';
 /** Where the WASM lives on this origin. Same reasoning as the model URL. */
 export const WASM_BASE = '/vendor/tasks-vision/wasm';
 
-/** Where `scripts/fetch_hand_model.py` puts the model on this origin. */
-export const DEFAULT_MODEL_PATH = '/models/hand_landmarker.task';
-
 /**
  * One hand, because the console follows one pointer.
  *

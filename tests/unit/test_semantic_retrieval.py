@@ -1,4 +1,5 @@
 """Tests for semantic retrieval and intent classification."""
+
 import pytest
 
 from ai.assistant.semantic import (

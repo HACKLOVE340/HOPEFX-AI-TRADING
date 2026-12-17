@@ -33,6 +33,7 @@ def report(assessor: RedTeamSelfAssessment) -> SelfAssessmentReport:
 
 # ── Report structure ────────────────────────────────────────────────────
 
+
 class TestSelfAssessmentReport:
     def test_report_has_id(self, report: SelfAssessmentReport) -> None:
         assert report.assessment_id.startswith("RTSA-")
@@ -62,6 +63,7 @@ class TestSelfAssessmentReport:
 
 
 # ── Check coverage ──────────────────────────────────────────────────────
+
 
 class TestSelfAssessmentCategories:
     def test_permissions_checks(self, report: SelfAssessmentReport) -> None:
@@ -113,6 +115,7 @@ class TestSelfAssessmentCategories:
 
 # ── Check structure ──────────────────────────────────────────────────────
 
+
 class TestSelfAssessmentCheck:
     def test_check_to_dict(self) -> None:
         c = SelfAssessmentCheck(
@@ -144,6 +147,7 @@ class TestSelfAssessmentCheck:
 
 # ── Repeatability ───────────────────────────────────────────────────────
 
+
 class TestSelfAssessmentRepeatability:
     def test_two_runs_produce_consistent_check_counts(self, assessor: RedTeamSelfAssessment) -> None:
         r1 = assessor.run()
@@ -160,9 +164,11 @@ class TestSelfAssessmentRepeatability:
 
 # ── Department action integration ───────────────────────────────────────
 
+
 class TestSelfAssessmentDepartmentAction:
     def test_run_self_assessment_action(self) -> None:
         from ai.departments import redteam
+
         result = redteam.run_self_assessment()
         assert result["status"] == "completed"
         assert result["overall_passed"] is True

@@ -20,6 +20,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { useTheme } from './ThemeContext';
+import { assessBars } from '../lib/barQuality';
 
 export interface OHLCBar {
   time: number; // unix seconds
@@ -60,6 +61,7 @@ export const CandleChart: React.FC<CandleChartProps> = ({
   const { theme }    = useTheme();
 
   const isDark = theme === 'dark';
+  const quality = assessBars(data);
 
   // Create chart once
   useEffect(() => {
@@ -134,17 +136,21 @@ export const CandleChart: React.FC<CandleChartProps> = ({
 
   // Load historical data — always scroll to the most recent candle
   useEffect(() => {
-    if (!seriesRef.current || data.length === 0) return;
+    if (!seriesRef.current) return;
+    if (!quality.usable) {
+      seriesRef.current.setData([]);
+      return;
+    }
     seriesRef.current.setData(data.map(toChartBar));
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [data]);
+  }, [data, quality.usable]);
 
   // Real-time tick update — align to the current bar's open time so the tick
   // updates the existing candle rather than creating a phantom future candle.
   useEffect(() => {
     const last = data[data.length - 1];
-    if (!tick || !seriesRef.current || !last) return;
+    if (!tick || !seriesRef.current || !last || !quality.usable) return;
     const mid  = (tick.bid + tick.ask) / 2;
     seriesRef.current.update({
       time:  last.time as UTCTimestamp,
@@ -153,12 +159,16 @@ export const CandleChart: React.FC<CandleChartProps> = ({
       low:   Math.min(last.low,  tick.bid),
       close: mid,
     });
-  }, [tick, data]);
+  }, [tick, data, quality.usable]);
 
   return (
-    <div
-      ref={containerRef}
-      style={{ width: '100%', height, ...style }}
-    />
+    <div style={{ width: '100%', ...style }}>
+      <div ref={containerRef} style={{ width: '100%', height }} />
+      {!quality.usable && data.length > 0 && (
+        <div role="status" className="px-2 pb-1 text-[10px] leading-snug text-[var(--warn)]">
+          {quality.notice ?? 'Chart data is not usable.'}
+        </div>
+      )}
+    </div>
   );
 };

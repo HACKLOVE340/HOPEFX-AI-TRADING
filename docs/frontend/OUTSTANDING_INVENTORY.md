@@ -48,7 +48,7 @@ standard), **disconnected** (built, not reachable or not wired to its route),
 ### Pages and capabilities (batches 5 to 11)
 | Item | Status | Note |
 |---|---|---|
-| Backend routes no page calls | **783 of 1,462** unowned | largest: `/api/superadmin` 76, `/api/monetization` 38, `/api/admin` 34, `/api/chat` 29, `/api/portfolio` 25, `/api/trading` 25, `/api/ml` 23 |
+| Backend routes no page calls | **783 of 1,475** unowned (`frontend_capability_map.py`, 2026-12-16; `/api/saved-views` now owned by `/orders`) | largest: `/api/superadmin` 76, `/api/monetization` 38, `/api/admin` 34, `/api/chat` 29, `/api/portfolio` 25, `/api/trading` 25, `/api/ml` 23 |
 | GraphQL operations with no client | 15 | |
 | Drill-down from every summary figure (P6) | partial | |
 | Loading, empty, error, stale and unavailable states on every page (P8) | partial | |
@@ -63,7 +63,7 @@ standard), **disconnected** (built, not reachable or not wired to its route),
 | Live news in Community, AI-tagged with attribution | missing |
 | Motion, elevation and rounded transparency | missing |
 | Density reaching every size (DENSITY-CANNOT-REACH) | done: `frontend_size_ratchet.py --check` reads 0 |
-| Colour literals outside the token layer | partial: 612 literals in 97 files (`frontend_colour_ratchet.py --check`) |
+| Colour literals outside the token layer | partial: 599 literals on `claude/frontend-completion` (`frontend_colour_ratchet.py --check`; 612 in 97 on `main`) |
 | Generative UI: card bodies for the other 3 chat tools | partial |
 | Camera consent stored and revocable (hard-coded `consented: true`) | missing; waits on the owner's consent design |
 

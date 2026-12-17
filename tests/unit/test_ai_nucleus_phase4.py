@@ -16,13 +16,12 @@ Covers every defect found in code review:
 
 from __future__ import annotations
 
-import time
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ai.authority.ladder import AuthorityGate, AuthorityLevel, issue_approval
-from ai.instances.scaler import InstanceScaler, InstanceStatus
+from ai.authority.ladder import AuthorityError, AuthorityGate, AuthorityLevel, issue_approval
+from ai.instances.scaler import InstanceScaler
 from ai.nucleus.planner import (
     CentralNucleus,
     ComplexityLevel,
@@ -45,7 +44,12 @@ class TestComplexityClassification:
         assert classify_complexity("Analyze the model chain health and evaluate routing") == ComplexityLevel.COMPLEX
 
     def test_deep_request(self):
-        assert classify_complexity("Audit the full platform health, model chain, and capability readiness across all divisions") == ComplexityLevel.DEEP
+        assert (
+            classify_complexity(
+                "Audit the full platform health, model chain, and capability readiness across all divisions"
+            )
+            == ComplexityLevel.DEEP
+        )
 
 
 # ── 2. Nucleus Planning ─────────────────────────────────────────────────────
@@ -193,9 +197,7 @@ class TestNucleusExecution:
         mock_bus._tools = {"system_ops.host_resources": MagicMock()}
 
         with patch("ai.tools.bus.get_default_bus", return_value=mock_bus):
-            outcome, text = nucleus._run_agent_task(
-                assignment, "test request", "task-1", "operator-1"
-            )
+            outcome, text = nucleus._run_agent_task(assignment, "test request", "task-1", "operator-1")
 
         assert outcome == TaskOutcome.SUCCEEDED
         assert "Handler" in text
@@ -234,14 +236,14 @@ class TestAuthorityLadder:
         gate.set_operator("user-1")
 
         # Without a token, must be refused even at the right level
-        with pytest.raises(Exception):
+        with pytest.raises(AuthorityError):
             gate.check(AuthorityLevel.EXECUTE_APPROVED, "deploy_change")
 
     def test_restricted_requires_token(self):
         gate = AuthorityGate(max_level=AuthorityLevel.RESTRICTED)
         gate.set_operator("user-1")
 
-        with pytest.raises(Exception):
+        with pytest.raises(AuthorityError):
             gate.check(AuthorityLevel.RESTRICTED, "execute_trade")
 
     def test_token_operator_binding(self):
@@ -256,7 +258,7 @@ class TestAuthorityLadder:
         gate_b.set_operator("user-b")
 
         # Token belongs to user-a, not user-b
-        with pytest.raises(Exception):
+        with pytest.raises(AuthorityError):
             gate_b.grant_approval(token)
 
     def test_token_single_use(self):
@@ -269,15 +271,17 @@ class TestAuthorityLadder:
 
         # First use succeeds
         result = gate.check(
-            AuthorityLevel.EXECUTE_APPROVED, "deploy",
+            AuthorityLevel.EXECUTE_APPROVED,
+            "deploy",
             approval_token=token.token,
         )
         assert result is True
 
         # Second use fails (token consumed)
-        with pytest.raises(Exception):
+        with pytest.raises(AuthorityError):
             gate.check(
-                AuthorityLevel.EXECUTE_APPROVED, "deploy",
+                AuthorityLevel.EXECUTE_APPROVED,
+                "deploy",
                 approval_token=token.token,
             )
 
@@ -290,9 +294,10 @@ class TestAuthorityLadder:
         gate.grant_approval(token)
 
         # Without 2FA verification, must be refused
-        with pytest.raises(Exception):
+        with pytest.raises(AuthorityError):
             gate.check(
-                AuthorityLevel.EXECUTE_APPROVED, "deploy",
+                AuthorityLevel.EXECUTE_APPROVED,
+                "deploy",
                 approval_token=token.token,
                 _2fa_verified=False,
             )
@@ -433,7 +438,8 @@ class TestVerification:
 
         # Deposit a placeholder-style finding
         ws.deposit(
-            agent_id="agent-1", task_id="task-1",
+            agent_id="agent-1",
+            task_id="task-1",
             finding="Analysis complete. No blocking issues detected.",
             confidence=0.9,
         )
@@ -449,7 +455,8 @@ class TestVerification:
         checker = VerificationChecker(workspace=ws)
 
         ws.deposit(
-            agent_id="agent-1", task_id="task-1",
+            agent_id="agent-1",
+            task_id="task-1",
             finding="Measured CPU at 45% from system metrics. Source: /proc/stat.",
             confidence=0.7,
         )
@@ -464,12 +471,14 @@ class TestVerification:
         checker = VerificationChecker(workspace=ws)
 
         ws.deposit(
-            agent_id="agent-1", task_id="task-1",
+            agent_id="agent-1",
+            task_id="task-1",
             finding="The system health is ok and all metrics are normal.",
             confidence=0.8,
         )
         ws.deposit(
-            agent_id="agent-2", task_id="task-1",
+            agent_id="agent-2",
+            task_id="task-1",
             finding="The system health check failed and metrics are abnormal.",
             confidence=0.8,
         )
@@ -484,12 +493,14 @@ class TestVerification:
         checker = VerificationChecker(workspace=ws)
 
         ws.deposit(
-            agent_id="agent-1", task_id="task-1",
+            agent_id="agent-1",
+            task_id="task-1",
             finding="The CPU usage is at 45 percent based on system data.",
             confidence=0.8,
         )
         ws.deposit(
-            agent_id="agent-2", task_id="task-1",
+            agent_id="agent-2",
+            task_id="task-1",
             finding="The memory usage is at 60 percent based on system data.",
             confidence=0.8,
         )
@@ -502,22 +513,27 @@ class TestVerification:
 
 # ── Orchestration Pipeline Handlers ──────────────────────────────────────────
 
+
 class TestOrchestrationHandlers:
     """Tests for the real event handlers that process dispatcher events."""
 
     def _make_dispatcher(self):
         from ai.orchestration.dispatcher import EventDispatcher, EventType
+
         return EventDispatcher(), EventType
 
     def test_handlers_are_registered(self):
         from ai.orchestration.handlers import register_pipeline_handlers
         from ai.orchestration.dispatcher import EventDispatcher, EventType
+
         dispatcher = EventDispatcher()
         register_pipeline_handlers(dispatcher, workspace=None, verifier=None, nucleus=None)
         # All 5 pipeline event types must have at least one handler
         for et in [
-            EventType.TASK_COMPLETED, EventType.TASK_FAILED,
-            EventType.CANCELLATION, EventType.VERIFICATION_REQUESTED,
+            EventType.TASK_COMPLETED,
+            EventType.TASK_FAILED,
+            EventType.CANCELLATION,
+            EventType.VERIFICATION_REQUESTED,
             EventType.SYNTHESIS_REQUESTED,
         ]:
             assert len(dispatcher._handlers[et]) >= 1, f"No handler for {et}"
@@ -525,9 +541,13 @@ class TestOrchestrationHandlers:
     def test_task_completed_handler_marks_processed(self):
         from ai.orchestration.handlers import handle_task_completed
         from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+
         event = OrchestrationEvent(
-            event_id="e1", event_type=EventType.TASK_COMPLETED,
-            task_id="t1", payload={}, division="system",
+            event_id="e1",
+            event_type=EventType.TASK_COMPLETED,
+            task_id="t1",
+            payload={},
+            division="system",
         )
         result = handle_task_completed(event)
         assert result["status"] == "completed"
@@ -536,9 +556,13 @@ class TestOrchestrationHandlers:
     def test_verification_handler_without_verifier(self):
         from ai.orchestration.handlers import handle_verification_requested
         from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+
         event = OrchestrationEvent(
-            event_id="e1", event_type=EventType.VERIFICATION_REQUESTED,
-            task_id="t1", payload={"evidence": {}}, division="quality",
+            event_id="e1",
+            event_type=EventType.VERIFICATION_REQUESTED,
+            task_id="t1",
+            payload={"evidence": {}},
+            division="quality",
         )
         result = handle_verification_requested(event, workspace=None, verifier=None)
         assert result["status"] == "unmeasured"
@@ -554,13 +578,18 @@ class TestOrchestrationHandlers:
         verifier = VerificationChecker(workspace=ws)
         # Deposit a real finding
         ws.deposit(
-            agent_id="test-agent", task_id="t1", division="market",
+            agent_id="test-agent",
+            task_id="t1",
+            division="market",
             finding="Gold price is above the 200-day moving average.",
             confidence=0.85,
         )
         event = OrchestrationEvent(
-            event_id="e1", event_type=EventType.VERIFICATION_REQUESTED,
-            task_id="t1", payload={"evidence": {}}, division="quality",
+            event_id="e1",
+            event_type=EventType.VERIFICATION_REQUESTED,
+            task_id="t1",
+            payload={"evidence": {}},
+            division="quality",
         )
         result = handle_verification_requested(event, workspace=ws, verifier=verifier)
         assert event.processed is True
@@ -570,8 +599,10 @@ class TestOrchestrationHandlers:
     def test_synthesis_handler_withholds_on_unverified(self):
         from ai.orchestration.handlers import handle_synthesis_requested
         from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+
         event = OrchestrationEvent(
-            event_id="e1", event_type=EventType.SYNTHESIS_REQUESTED,
+            event_id="e1",
+            event_type=EventType.SYNTHESIS_REQUESTED,
             task_id="t1",
             payload={"verification_status": "pending", "verified": False},
             division="executive",
@@ -583,8 +614,10 @@ class TestOrchestrationHandlers:
     def test_synthesis_handler_unmeasured_without_nucleus(self):
         from ai.orchestration.handlers import handle_synthesis_requested
         from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+
         event = OrchestrationEvent(
-            event_id="e1", event_type=EventType.SYNTHESIS_REQUESTED,
+            event_id="e1",
+            event_type=EventType.SYNTHESIS_REQUESTED,
             task_id="t1",
             payload={"verification_status": "passed", "verified": True},
             division="executive",
@@ -595,11 +628,13 @@ class TestOrchestrationHandlers:
 
 # ── Authority Ladder Production Integration ───────────────────────────────────
 
+
 class TestAuthorityLadderProductionIntegration:
     """Tests that the AuthorityGate is connected to production execution."""
 
     def test_authority_gate_check_requires_token_for_execute_approved(self):
         from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError
+
         gate = AuthorityGate(
             max_level=AuthorityLevel.EXECUTE_APPROVED,
             operator_id="user1",
@@ -607,14 +642,17 @@ class TestAuthorityLadderProductionIntegration:
         # No token — must raise
         try:
             gate.check(AuthorityLevel.EXECUTE_APPROVED, "test_action")
-            assert False, "Should have raised AuthorityError"
+            pytest.fail("Should have raised AuthorityError")
         except AuthorityError:
             pass
 
     def test_authority_gate_check_accepts_valid_token(self):
         from ai.authority.ladder import (
-            AuthorityGate, AuthorityLevel, issue_approval,
+            AuthorityGate,
+            AuthorityLevel,
+            issue_approval,
         )
+
         gate = AuthorityGate(
             max_level=AuthorityLevel.EXECUTE_APPROVED,
             operator_id="user1",
@@ -635,6 +673,7 @@ class TestAuthorityLadderProductionIntegration:
 
     def test_authority_gate_2fa_required_for_production(self):
         from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError, issue_approval
+
         gate = AuthorityGate(
             max_level=AuthorityLevel.RESTRICTED,
             operator_id="user1",
@@ -655,14 +694,18 @@ class TestAuthorityLadderProductionIntegration:
                 approval_token=token.token,
                 _2fa_verified=False,
             )
-            assert False, "Should have raised AuthorityError for missing 2FA"
+            pytest.fail("Should have raised AuthorityError for missing 2FA")
         except AuthorityError as exc:
             assert "two-factor" in str(exc).lower() or "2fa" in str(exc).lower()
 
     def test_authority_gate_token_single_use(self):
         from ai.authority.ladder import (
-            AuthorityGate, AuthorityLevel, issue_approval, AuthorityError,
+            AuthorityGate,
+            AuthorityLevel,
+            issue_approval,
+            AuthorityError,
         )
+
         gate = AuthorityGate(
             max_level=AuthorityLevel.EXECUTE_APPROVED,
             operator_id="user1",
@@ -687,14 +730,18 @@ class TestAuthorityLadderProductionIntegration:
                 "place_order:XAUUSD",
                 approval_token=token.token,
             )
-            assert False, "Token should be consumed after first use"
+            pytest.fail("Token should be consumed after first use")
         except AuthorityError:
             pass
 
     def test_authority_gate_operator_binding(self):
         from ai.authority.ladder import (
-            AuthorityGate, AuthorityLevel, issue_approval, AuthorityError,
+            AuthorityGate,
+            AuthorityLevel,
+            issue_approval,
+            AuthorityError,
         )
+
         gate = AuthorityGate(
             max_level=AuthorityLevel.EXECUTE_APPROVED,
             operator_id="user1",
@@ -709,12 +756,13 @@ class TestAuthorityLadderProductionIntegration:
         # — this is the stricter, correct behavior.
         try:
             gate.grant_approval(token)
-            assert False, "Token for different operator should be refused at grant time"
+            pytest.fail("Token for different operator should be refused at grant time")
         except AuthorityError as exc:
             assert "user2" in str(exc) or "match" in str(exc).lower()
 
 
 # ── Division Action Resolver ────────────────────────────────────────────────
+
 
 class TestDivisionActionResolver:
     """Tests for the DivisionActionResolver that maps divisions to real
@@ -723,6 +771,7 @@ class TestDivisionActionResolver:
     def test_resolves_system_division(self):
         from ai.nucleus.resolver import DivisionActionResolver
         from ai.departments import build_tool_bus
+
         bus = build_tool_bus()
         resolver = DivisionActionResolver(bus=bus)
         match = resolver.resolve("system", "check system health")
@@ -734,6 +783,7 @@ class TestDivisionActionResolver:
     def test_resolves_market_division(self):
         from ai.nucleus.resolver import DivisionActionResolver
         from ai.departments import build_tool_bus
+
         bus = build_tool_bus()
         resolver = DivisionActionResolver(bus=bus)
         match = resolver.resolve("market", "analyze market regime")
@@ -743,6 +793,7 @@ class TestDivisionActionResolver:
     def test_resolves_risk_division(self):
         from ai.nucleus.resolver import DivisionActionResolver
         from ai.departments import build_tool_bus
+
         bus = build_tool_bus()
         resolver = DivisionActionResolver(bus=bus)
         match = resolver.resolve("risk", "check risk posture")
@@ -752,6 +803,7 @@ class TestDivisionActionResolver:
     def test_resolves_security_division(self):
         from ai.nucleus.resolver import DivisionActionResolver
         from ai.departments import build_tool_bus
+
         bus = build_tool_bus()
         resolver = DivisionActionResolver(bus=bus)
         match = resolver.resolve("security", "security audit")
@@ -761,6 +813,7 @@ class TestDivisionActionResolver:
     def test_unknown_division_returns_none(self):
         from ai.nucleus.resolver import DivisionActionResolver
         from ai.departments import build_tool_bus
+
         bus = build_tool_bus()
         resolver = DivisionActionResolver(bus=bus)
         match = resolver.resolve("nonexistent_division", "test")
@@ -769,6 +822,7 @@ class TestDivisionActionResolver:
     def test_list_actions_returns_registered_names(self):
         from ai.nucleus.resolver import DivisionActionResolver
         from ai.departments import build_tool_bus
+
         bus = build_tool_bus()
         resolver = DivisionActionResolver(bus=bus)
         actions = resolver._list_actions()
@@ -778,6 +832,7 @@ class TestDivisionActionResolver:
     def test_resolve_all_returns_dict(self):
         from ai.nucleus.resolver import DivisionActionResolver
         from ai.departments import build_tool_bus
+
         bus = build_tool_bus()
         resolver = DivisionActionResolver(bus=bus)
         results = resolver.resolve_all(["system", "market", "risk"])
@@ -788,6 +843,7 @@ class TestDivisionActionResolver:
 
 # ── Evidence Verifier ────────────────────────────────────────────────────────
 
+
 class TestEvidenceVerifier:
     """Tests for the EvidenceVerifier that adds source resolution,
     calculation checking, and cross-corroboration."""
@@ -795,12 +851,15 @@ class TestEvidenceVerifier:
     def test_resolves_existing_file_path(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
         verifier = EvidenceVerifier(workspace=ws)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="See docs/API.md for details.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0])
@@ -814,12 +873,15 @@ class TestEvidenceVerifier:
     def test_flags_nonexistent_file_path(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
         verifier = EvidenceVerifier(workspace=ws)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="See docs/nonexistent_file_xyz.md for details.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0])
@@ -830,12 +892,15 @@ class TestEvidenceVerifier:
     def test_flags_impossible_percentage(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
         verifier = EvidenceVerifier(workspace=ws)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="The model scored 150% accuracy which is impossible.",
-            confidence=0.9, division="data",
+            confidence=0.9,
+            division="data",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0])
@@ -846,17 +911,22 @@ class TestEvidenceVerifier:
     def test_corroboration_same_conclusion(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
         verifier = EvidenceVerifier(workspace=ws)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="System health is good and operational.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         ws.deposit(
-            agent_id="agent2", task_id="t1",
+            agent_id="agent2",
+            task_id="t1",
             finding="The system is healthy and running normally.",
-            confidence=0.75, division="system",
+            confidence=0.75,
+            division="system",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0], sibling_entries=entries[1:])
@@ -865,17 +935,22 @@ class TestEvidenceVerifier:
     def test_contradiction_opposing_conclusions(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
         verifier = EvidenceVerifier(workspace=ws)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="The system health is good and operational.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         ws.deposit(
-            agent_id="agent2", task_id="t1",
+            agent_id="agent2",
+            task_id="t1",
             finding="The system is degraded and has critical failures.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0], sibling_entries=entries[1:])
@@ -884,6 +959,7 @@ class TestEvidenceVerifier:
     def test_independent_reviewer_confirmed(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
 
         def reviewer(finding: str) -> dict:
@@ -891,9 +967,11 @@ class TestEvidenceVerifier:
 
         verifier = EvidenceVerifier(workspace=ws, reviewer=reviewer)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="System is operational.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0])
@@ -902,6 +980,7 @@ class TestEvidenceVerifier:
     def test_independent_reviewer_refuted(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
 
         def reviewer(finding: str) -> dict:
@@ -909,9 +988,11 @@ class TestEvidenceVerifier:
 
         verifier = EvidenceVerifier(workspace=ws, reviewer=reviewer)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="System is operational.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0])
@@ -921,12 +1002,15 @@ class TestEvidenceVerifier:
     def test_no_reviewer_returns_not_reviewed(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
         verifier = EvidenceVerifier(workspace=ws, reviewer=None)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="System is operational.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         entries = ws.read(task_id="t1")
         result = verifier.verify_entry(entries[0])
@@ -935,17 +1019,22 @@ class TestEvidenceVerifier:
     def test_verify_all_returns_overall_status(self):
         from ai.verification.evidence import EvidenceVerifier
         from ai.workspace.store import WorkspaceStore
+
         ws = WorkspaceStore()
         verifier = EvidenceVerifier(workspace=ws)
         ws.deposit(
-            agent_id="agent1", task_id="t1",
+            agent_id="agent1",
+            task_id="t1",
             finding="System is healthy.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         ws.deposit(
-            agent_id="agent2", task_id="t1",
+            agent_id="agent2",
+            task_id="t1",
             finding="System is degraded with failures.",
-            confidence=0.8, division="system",
+            confidence=0.8,
+            division="system",
         )
         result = verifier.verify_all(entries=ws.read(task_id="t1"))
         assert result["total_checked"] == 2
@@ -955,23 +1044,27 @@ class TestEvidenceVerifier:
 
 # ── Semantic Agent Selection ─────────────────────────────────────────────────
 
+
 class TestSemanticAgentSelection:
     """Tests for the weighted semantic scoring in select_agents."""
 
     def test_selects_system_division_for_system_request(self):
         from ai.nucleus.planner import select_agents
+
         assignments = select_agents("Check the system health and server status")
         divs = [a.division for a in assignments]
         assert "system" in divs
 
     def test_selects_security_division_for_security_request(self):
         from ai.nucleus.planner import select_agents
+
         assignments = select_agents("Run a security audit and check for vulnerabilities")
         divs = [a.division for a in assignments]
         assert "security" in divs
 
     def test_does_not_select_division_for_generic_only(self):
         from ai.nucleus.planner import select_agents
+
         # A request with no domain-specific keywords should not
         # trigger false-positive division selection
         assignments = select_agents("hello world")
@@ -980,9 +1073,8 @@ class TestSemanticAgentSelection:
 
     def test_weighted_scoring_ranks_by_relevance(self):
         from ai.nucleus.planner import select_agents
-        assignments = select_agents(
-            "Check system health and also analyze the risk trading positions"
-        )
+
+        assignments = select_agents("Check system health and also analyze the risk trading positions")
         # system should appear before risk (more weighted hits)
         divs = [a.division for a in assignments if a.division in ("system", "risk")]
         assert "system" in divs
@@ -990,6 +1082,7 @@ class TestSemanticAgentSelection:
 
     def test_simple_request_selects_no_agents(self):
         from ai.nucleus.planner import select_agents, classify_complexity
+
         request = "hello"
         complexity = classify_complexity(request)
         assert complexity == "simple"

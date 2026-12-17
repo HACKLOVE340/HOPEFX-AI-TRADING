@@ -127,10 +127,7 @@ class TestS111ComplianceAuditLogWarning:
         with caplog.at_level("WARNING"):
             asyncio.run(eng._phase5_post_trade(ctx, result))
 
-        warnings = [
-            r for r in caplog.records
-            if r.levelname == "WARNING" and "compliance" in r.message.lower()
-        ]
+        warnings = [r for r in caplog.records if r.levelname == "WARNING" and "compliance" in r.message.lower()]
         assert len(warnings) == 1
         assert "compliance audit log failed" in warnings[0].message.lower()
         assert "audit trail" in warnings[0].message.lower()

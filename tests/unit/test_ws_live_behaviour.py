@@ -629,7 +629,9 @@ class TestEveryEndpointRefusesAnUnauthenticatedCaller:
 
         ws = _Endpoint(incoming=[])
         with patch.object(ws_live, "_validate_ws_token", return_value=None):
-            await getattr(ws_live, name)(ws)  # must not raise
+            await getattr(ws_live, name)(ws)
+
+        assert ws.closed is None, f"{name} tried to close a client that had already disconnected"
 
     @pytest.mark.parametrize("name", ENDPOINTS)
     @pytest.mark.asyncio

@@ -2377,6 +2377,12 @@ class TestFetchMtfDf:
 
 
 class TestPlaceOrderAndNotify:
+    @pytest.fixture(autouse=True)
+    def _allow_clean_shared_store(self, monkeypatch):
+        from execution import unreconciled_fills
+
+        monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+
     def _order(self, fill_price=2001.0, order_id="ORD1"):
         # A confirmed fill: `_place_order_and_notify` records nothing for an
         # acknowledgement that is not `filled` with a numeric quantity.

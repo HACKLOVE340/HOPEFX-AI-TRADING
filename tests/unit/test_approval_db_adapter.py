@@ -104,7 +104,8 @@ class TestProductionStorageRules:
             BACKUP_DIR=str(tmp_path),
             APPROVAL_DB_BACKUP_VERIFIED=value,
         )
-        adb.validate_production_storage()  # no raise
+        result = adb.validate_production_storage()
+        assert result is None
 
     def test_from_canonical_applies_the_same_rules_first(self, monkeypatch):
         self._production(monkeypatch)

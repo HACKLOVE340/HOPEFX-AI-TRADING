@@ -259,7 +259,10 @@ class TestTheRecorderCanActuallyRun:
         root = Path(__file__).resolve().parents[2]
         result = subprocess.run(  # nosec B603 — fixed argument list
             [sys.executable, str(root / "scripts" / "record_venue_evidence.py"), "--list"],
-            capture_output=True, text=True, check=False, cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=str(root),
         )
         assert result.returncode == 0, result.stderr
         assert "oanda" in result.stdout
@@ -271,9 +274,11 @@ class TestTheRecorderCanActuallyRun:
 
         root = Path(__file__).resolve().parents[2]
         result = subprocess.run(  # nosec B603 — fixed argument list
-            [sys.executable, str(root / "scripts" / "record_venue_evidence.py"),
-             "--venue", "not_a_venue", "--apply"],
-            capture_output=True, text=True, check=False, cwd=str(root),
+            [sys.executable, str(root / "scripts" / "record_venue_evidence.py"), "--venue", "not_a_venue", "--apply"],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=str(root),
         )
         assert result.returncode != 0
         assert "REFUSED" in result.stderr

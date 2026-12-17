@@ -15,6 +15,7 @@ import { SAStyles, Spinner } from './superadmin/ui';
 import { Link, useSearchParams } from 'react-router-dom';
 import { superadminApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
+import { engineModeClaim, type ClaimTone } from '../lib/feedClaims';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { PageShell } from '../components/system/PageShell';
@@ -195,6 +196,14 @@ const SectionFallback: React.FC = () => (
     <span className="text-sm">Loading section…</span>
   </div>
 );
+/** One colour per claim tone, from the token layer (lib/feedClaims.ts decides the tone). */
+const MODE_TOKENS: Record<ClaimTone, string> = {
+  ok: 'var(--gain)',
+  warn: 'var(--warn)',
+  danger: 'var(--loss)',
+  muted: 'var(--text-faint)',
+};
+
 interface EngineHealth {
   running: boolean; kill_switch_active: boolean;
   mode: string; positions_open: number; heartbeat_ok: boolean;
@@ -275,6 +284,19 @@ const SuperAdminDashboard: React.FC = () => {
     okAt: engineHealthOkAt,
     refresh: refreshEngineHealth,
   } = useEngineHealth();
+  // One rule for the header's claim about the engine: its own reported mode, aged by the
+  // read that produced it. Unconfirmed is a state, not a shade of green.
+  const [claimNow, setClaimNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setClaimNow(Date.now()), 15_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const modeClaim = engineModeClaim({
+    mode: engineHealth?.mode ?? null,
+    readAt: engineHealthOkAt ?? 0,
+    now: claimNow,
+    failed: Boolean(engineHealthErr),
+  });
   // "Confirmed" means the most recent poll succeeded. Anything else is unknown,
   // not "off".
   const engineStatusConfirmed = engineHealth != null && !engineHealthErr;
@@ -509,9 +531,22 @@ const SuperAdminDashboard: React.FC = () => {
                       <Spinner size={10} /> engine…
                     </div>
                   )}
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-950/60 border border-green-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-                    <span className="text-green-400 text-2xs font-bold">LIVE</span>
+                  {/* The pill states the engine's own reported mode, from the same read as
+                      the badge beside it — it used to be a literal `LIVE` with a pulsing dot,
+                      which said "live" even while that badge said "never reached". */}
+                  <div
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--raised)] border"
+                    style={{ borderColor: MODE_TOKENS[modeClaim.tone] }}
+                    role="status"
+                    title={modeClaim.title}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ background: MODE_TOKENS[modeClaim.tone] }}
+                    />
+                    <span className="text-2xs font-bold" style={{ color: MODE_TOKENS[modeClaim.tone] }}>
+                      {modeClaim.label}
+                    </span>
                   </div>
                 </div>
               </div>

@@ -1,5 +1,21 @@
 // settings/types.ts — shared types for all Settings sections
 
+/**
+ * Merge a server or cached payload over a section's defaults. Only keys the
+ * defaults declare, and only non-null values of the same type, override: a
+ * plain spread let an explicit null replace a string default, which crashed
+ * Profile (`form.bio.length`) and posted the null back on Save.
+ */
+export function mergeOverDefaults<T extends object>(defaults: T, data: unknown): T {
+  const src = (data && typeof data === 'object') ? data as Record<string, unknown> : {};
+  const out = { ...defaults } as Record<string, unknown>;
+  for (const key of Object.keys(defaults)) {
+    const v = src[key];
+    if (v !== null && v !== undefined && typeof v === typeof out[key]) out[key] = v;
+  }
+  return out as T;
+}
+
 export type SettingsTab =
   // User-facing
   | 'profile'

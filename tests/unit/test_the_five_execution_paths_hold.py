@@ -56,7 +56,7 @@ def broker(monkeypatch):
     try:
         asyncio.run(b.close_all_positions())
         asyncio.run(b.disconnect())
-    except Exception:  # noqa: BLE001 - teardown must not mask the assertion
+    except Exception:
         pass
 
 

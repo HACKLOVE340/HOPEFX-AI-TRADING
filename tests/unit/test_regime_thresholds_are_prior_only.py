@@ -31,7 +31,7 @@ def test_future_distribution_cannot_change_an_earlier_fold_regime():
     baseline = dict(fold.regimes)
 
     changed = regimes.copy()
-    changed.loc[index[70]:, :] = 1_000_000.0
+    changed.loc[index[70] :, :] = 1_000_000.0
     changed_fold = Fold(index=1, train_end=50, eval_start=50, eval_end=70)
     _attach_regimes([changed_fold], changed, index)
 
@@ -98,7 +98,7 @@ def test_a_BIG_future_shift_downward_cannot_change_an_earlier_fold_regime():
     assert baseline["vol"] != "unknown"
 
     changed = regimes.copy()
-    changed.loc[index[70]:, :] = -1_000_000.0
+    changed.loc[index[70] :, :] = -1_000_000.0
 
     changed_fold = Fold(index=1, train_end=50, eval_start=50, eval_end=70)
     _attach_regimes([changed_fold], changed, index)
@@ -150,9 +150,11 @@ def test_attach_regimes_uses_a_reference_that_ends_at_train_end():
 
     index = pd.date_range("2020-01-01", periods=100, freq="D")
     regimes = pd.DataFrame(
-        {"prior_vol": np.arange(100, dtype=float),
-         "prior_efficiency": np.arange(100, dtype=float),
-         "prior_compression": np.arange(100, dtype=float)},
+        {
+            "prior_vol": np.arange(100, dtype=float),
+            "prior_efficiency": np.arange(100, dtype=float),
+            "prior_compression": np.arange(100, dtype=float),
+        },
         index=index,
     )
 
@@ -176,6 +178,5 @@ def test_attach_regimes_uses_a_reference_that_ends_at_train_end():
     for ref_index in captured:
         assert ref_index is not None, "a fold was labelled without a prior reference series"
         assert max(ref_index) < index[50], (
-            "the threshold reference reached past train_end (index[50]); "
-            f"its last entry was {max(ref_index)}"
+            f"the threshold reference reached past train_end (index[50]); its last entry was {max(ref_index)}"
         )

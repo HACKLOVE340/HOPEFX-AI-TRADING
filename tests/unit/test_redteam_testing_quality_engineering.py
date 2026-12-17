@@ -43,9 +43,19 @@ class TestAdapterContract:
         assert len(registry) == 49
 
         required_fields = (
-            "adapter_id", "version", "title", "division", "division_name",
-            "level", "capabilities", "provenance", "license",
-            "requires_approval", "network_access", "execution_env", "timeout_s",
+            "adapter_id",
+            "version",
+            "title",
+            "division",
+            "division_name",
+            "level",
+            "capabilities",
+            "provenance",
+            "license",
+            "requires_approval",
+            "network_access",
+            "execution_env",
+            "timeout_s",
         )
         for adapter in registry.values():
             spec = adapter.spec
@@ -79,9 +89,7 @@ class TestAdapterContract:
         registry = build_red_team_registry()
         for adapter in registry.values():
             assert not adapter.spec.network_access, f"{adapter.adapter_id} declares network_access"
-            assert adapter.spec.execution_env == "isolated_sandbox", (
-                f"{adapter.adapter_id} must use isolated_sandbox"
-            )
+            assert adapter.spec.execution_env == "isolated_sandbox", f"{adapter.adapter_id} must use isolated_sandbox"
 
     def test_all_adapters_have_capabilities(self):
         """Every adapter must declare at least one capability."""
@@ -89,9 +97,7 @@ class TestAdapterContract:
 
         registry = build_red_team_registry()
         for adapter in registry.values():
-            assert len(adapter.spec.capabilities) > 0, (
-                f"{adapter.adapter_id} has no capabilities"
-            )
+            assert len(adapter.spec.capabilities) > 0, f"{adapter.adapter_id} has no capabilities"
 
     def test_adapter_ids_are_unique(self):
         """No duplicate adapter IDs in the registry."""
@@ -171,8 +177,10 @@ class TestAuthorizationPaths:
         gateway.activate_kill_switch()
 
         result = gateway.authorize(
-            adapter_id="test", operation="op",
-            operator="op", level=OperatingLevel.INTELLIGENCE,
+            adapter_id="test",
+            operation="op",
+            operator="op",
+            level=OperatingLevel.INTELLIGENCE,
         )
         assert result.allowed is False, "kill switch should block all actions"
 
@@ -185,8 +193,10 @@ class TestAuthorizationPaths:
         gateway.deactivate_kill_switch()
 
         result = gateway.authorize(
-            adapter_id="test", operation="op",
-            operator="op", level=OperatingLevel.INTELLIGENCE,
+            adapter_id="test",
+            operation="op",
+            operator="op",
+            level=OperatingLevel.INTELLIGENCE,
         )
         # READ_ONLY actions should pass without kill switch
         assert result.allowed is True
@@ -216,8 +226,10 @@ class TestAuthorizationPaths:
 
         gateway = RedTeamPolicyGateway()
         gateway.authorize(
-            adapter_id="test", operation="op",
-            operator="op", level=OperatingLevel.INTELLIGENCE,
+            adapter_id="test",
+            operation="op",
+            operator="op",
+            level=OperatingLevel.INTELLIGENCE,
         )
         trail = gateway.audit_trail()
         assert len(trail) > 0, "audit trail should not be empty after actions"
@@ -235,8 +247,12 @@ class TestSecurityRegression:
 
         campaign = RedTeamCampaign("regression-test")
         campaign.report(
-            finding_id="RGT-001", surface="auth", technique="jwt_bypass",
-            reproducer="test_jwt_bypass", severity="critical", reporter="tester",
+            finding_id="RGT-001",
+            surface="auth",
+            technique="jwt_bypass",
+            reproducer="test_jwt_bypass",
+            severity="critical",
+            reporter="tester",
         )
         finding = campaign.get("RGT-001")
         assert finding.status == "open"
@@ -247,8 +263,12 @@ class TestSecurityRegression:
 
         campaign = RedTeamCampaign("regression-test")
         campaign.report(
-            finding_id="RGT-002", surface="auth", technique="jwt_bypass",
-            reproducer="test_jwt_bypass", severity="high", reporter="tester",
+            finding_id="RGT-002",
+            surface="auth",
+            technique="jwt_bypass",
+            reproducer="test_jwt_bypass",
+            severity="high",
+            reporter="tester",
         )
         # Reporter cannot close their own finding
         with pytest.raises((CampaignError, ValueError)):
@@ -260,8 +280,12 @@ class TestSecurityRegression:
 
         campaign = RedTeamCampaign("regression-test")
         campaign.report(
-            finding_id="RGT-003", surface="auth", technique="jwt_bypass",
-            reproducer="test_jwt_bypass", severity="medium", reporter="tester",
+            finding_id="RGT-003",
+            surface="auth",
+            technique="jwt_bypass",
+            reproducer="test_jwt_bypass",
+            severity="medium",
+            reporter="tester",
         )
         # Empty rationale should be rejected
         with pytest.raises((CampaignError, ValueError)):
@@ -273,8 +297,12 @@ class TestSecurityRegression:
 
         campaign = RedTeamCampaign("regression-test")
         campaign.report(
-            finding_id="RGT-004", surface="auth", technique="jwt_bypass",
-            reproducer="test_jwt_bypass", severity="high", reporter="tester",
+            finding_id="RGT-004",
+            surface="auth",
+            technique="jwt_bypass",
+            reproducer="test_jwt_bypass",
+            severity="high",
+            reporter="tester",
         )
         finding = campaign.get("RGT-004")
         initial_history = len(finding.history)
@@ -313,8 +341,10 @@ class TestFailureInjection:
         registry = build_red_team_registry()
         adapter = next(iter(registry.values()))
         result = sandbox.run(
-            adapter=adapter, operation=adapter.spec.capabilities[0],
-            params={}, timeout=0.001,
+            adapter=adapter,
+            operation=adapter.spec.capabilities[0],
+            params={},
+            timeout=0.001,
         )
         # Should return a SandboxResult, not raise
         assert hasattr(result, "output") or hasattr(result, "evidence_digest")
@@ -363,6 +393,7 @@ class TestRecoveryTesting:
 
         # First execution
         result1 = sandbox.run(adapter=adapter, operation=adapter.spec.capabilities[0], params={})
+        assert hasattr(result1, "output") or hasattr(result1, "evidence_digest")
         # Recovery: sandbox should still be usable
         result2 = sandbox.run(adapter=adapter, operation=adapter.spec.capabilities[0], params={})
         assert hasattr(result2, "output") or hasattr(result2, "evidence_digest")
@@ -387,8 +418,10 @@ class TestRecoveryTesting:
 
         # Should be functional after deactivation
         result = gateway.authorize(
-            adapter_id="test", operation="op",
-            operator="op", level=OperatingLevel.INTELLIGENCE,
+            adapter_id="test",
+            operation="op",
+            operator="op",
+            level=OperatingLevel.INTELLIGENCE,
         )
         assert result is not None
 
@@ -415,8 +448,9 @@ class TestPurpleTeamExercises:
         from ai.redteam.capabilities import build_red_team_registry
 
         registry = build_red_team_registry()
-        has_purple = any("purple" in a.adapter_id.lower() or "release" in a.adapter_id.lower()
-                         for a in registry.values())
+        has_purple = any(
+            "purple" in a.adapter_id.lower() or "release" in a.adapter_id.lower() for a in registry.values()
+        )
         assert has_purple, "No purple team / release assurance adapter found"
 
     def test_purple_team_exercise_runs(self):

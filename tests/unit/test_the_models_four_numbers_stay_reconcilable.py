@@ -149,9 +149,7 @@ def test_gate_m_charges_the_same_cost_the_ledger_does():
 def test_the_two_gates_charge_the_ledger_the_same_cost():
     """If these drift apart, 'comparable' stops being true."""
     ledger = json.loads(LEDGER.read_text())["summary"]["cost_bps_per_trade"]
-    ab = float(
-        re.search(r"DEFAULT_COST_BPS = ([0-9.]+)", (ROOT / "ml" / "ab_baseline.py").read_text()).group(1)
-    )
+    ab = float(re.search(r"DEFAULT_COST_BPS = ([0-9.]+)", (ROOT / "ml" / "ab_baseline.py").read_text()).group(1))
     assert ledger == ab, (
         f"Gate D charges {ledger} bps and Gate M charges {ab} bps; the "
         "reconciliation's comparability claim is no longer true"
@@ -188,8 +186,7 @@ def test_no_source_file_still_quotes_68_percent_as_a_quality_claim():
                 continue
             lowered = line.lower()
             if any(
-                marker in lowered
-                for marker in ("used to", "must not be quoted", "disowns", "no longer", "not the 68")
+                marker in lowered for marker in ("used to", "must not be quoted", "disowns", "no longer", "not the 68")
             ):
                 continue
             offenders.append(f"{path.relative_to(ROOT)}:{number}: {line.strip()}")

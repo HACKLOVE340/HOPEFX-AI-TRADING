@@ -87,8 +87,9 @@ def test_oanda_stream_refuses_a_size_that_truncates_to_zero(quantity):
     from brokers.base import OrderSide
 
     stream = _stream()
-    with pytest.raises(ValueError, match="rounds to 0 units"):
+    with pytest.raises(ValueError, match="rounds to 0 units") as exc:
         asyncio.run(stream.place_order("XAU_USD", OrderSide.BUY, quantity))
+    assert "rounds to 0 units" in str(exc.value)
     stream._session.post.assert_not_called()
 
 
@@ -104,8 +105,9 @@ def _topstep():
 @pytest.mark.parametrize("quantity", [0.4, 0.99, 0.0])
 def test_topstep_refuses_a_size_that_truncates_to_zero(quantity):
     broker = _topstep()
-    with pytest.raises(ValueError, match="rounds to 0"):
+    with pytest.raises(ValueError, match="rounds to 0") as exc:
         asyncio.run(broker.place_order("GC", "BUY", quantity))
+    assert "rounds to 0" in str(exc.value)
     broker.session.post.assert_not_called()
 
 

@@ -32,6 +32,7 @@ from ai.redteam.intelligence import OperatingLevel
 
 # ── IsolationContext ───────────────────────────────────────────────────────
 
+
 class TestIsolationContext:
     def test_create_synthetic_account(self):
         with IsolationContext(mission_id="test") as iso:
@@ -84,6 +85,7 @@ class TestIsolationContext:
 
 
 # ── PaperBroker ─────────────────────────────────────────────────────────────
+
 
 class TestPaperBroker:
     def test_submit_buy_order(self):
@@ -149,6 +151,7 @@ class TestPaperBroker:
 
 # ── FakeLedger ──────────────────────────────────────────────────────────────
 
+
 class TestFakeLedger:
     def test_record_transaction(self):
         ledger = FakeLedger(account_id="SYN-test")
@@ -189,6 +192,7 @@ class TestFakeLedger:
 
 
 # ── EvidenceCollector ────────────────────────────────────────────────────────
+
 
 class TestEvidenceCollector:
     def test_record_entry(self):
@@ -265,6 +269,7 @@ class TestEvidenceCollector:
 
 
 # ── RedTeamSandbox ──────────────────────────────────────────────────────────
+
 
 class TestRedTeamSandbox:
     @pytest.fixture
@@ -440,6 +445,7 @@ class TestRedTeamSandbox:
 
 # ── Integration: sandbox + isolation + evidence ────────────────────────────
 
+
 class TestSandboxIsolationIntegration:
     def test_sandbox_uses_isolation_context(self):
         """The sandbox creates an isolation context for each run."""
@@ -500,6 +506,7 @@ class TestSandboxIsolationIntegration:
 
 # ── Exports ──────────────────────────────────────────────────────────────────
 
+
 class TestRedTeamExports:
     def test_isolation_exports(self):
         from ai.redteam import (
@@ -510,6 +517,7 @@ class TestRedTeamExports:
             FakeLedger,
             IsolationContext,
         )
+
         assert SyntheticAccount is not None
         assert PaperOrder is not None
         assert PaperPosition is not None
@@ -519,10 +527,12 @@ class TestRedTeamExports:
 
     def test_evidence_exports(self):
         from ai.redteam import EvidenceEntry, EvidenceCollector
+
         assert EvidenceEntry is not None
         assert EvidenceCollector is not None
 
     def test_sandbox_exports(self):
         from ai.redteam import SandboxResult, RedTeamSandbox
+
         assert SandboxResult is not None
         assert RedTeamSandbox is not None

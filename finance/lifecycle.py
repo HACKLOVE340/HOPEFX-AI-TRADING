@@ -143,7 +143,9 @@ class LifecycleRecord:
         return {
             "component_id": self.component_id,
             "component_type": self.component_type,
-            "current_status": self.current_status.value if hasattr(self.current_status, "value") else str(self.current_status),
+            "current_status": self.current_status.value
+            if hasattr(self.current_status, "value")
+            else str(self.current_status),
             "transition_count": len(self.transitions),
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
@@ -198,9 +200,7 @@ class LifecycleManager:
             raise LifecycleError(f"Unknown component type: {component_type!r}")
         return self._STATUS_ENUMS[component_type]
 
-    def is_valid_transition(
-        self, component_type: str, current: Any, target: Any
-    ) -> bool:
+    def is_valid_transition(self, component_type: str, current: Any, target: Any) -> bool:
         """Check whether a transition from current to target is valid."""
         table = self._get_table(component_type)
         enum_cls = self._get_enum(component_type)
@@ -219,9 +219,7 @@ class LifecycleManager:
 
         return target in table.get(current, set())
 
-    def get_current_status(
-        self, component_type: str, component_id: str
-    ) -> Any | None:
+    def get_current_status(self, component_type: str, component_id: str) -> Any | None:
         """Load the authoritative persisted current status for a component.
 
         Returns the enum member, or None if no record exists yet.
@@ -245,9 +243,7 @@ class LifecycleManager:
         finally:
             session.close()
 
-    def _ensure_record(
-        self, session: Any, component_type: str, component_id: str, initial_status: Any
-    ) -> Any:
+    def _ensure_record(self, session: Any, component_type: str, component_id: str, initial_status: Any) -> Any:
         """Get or create the persistent lifecycle record.
 
         If no record exists, create one with the given initial status.
@@ -343,9 +339,7 @@ class LifecycleManager:
                 # No record yet — first transition. The caller-supplied
                 # current state IS the initial state. Persist it and
                 # use the returned record for the status update.
-                persisted = self._ensure_record(
-                    session, component_type, component_id, current
-                )
+                persisted = self._ensure_record(session, component_type, component_id, current)
 
             # Persist the new status
             persisted.current_status = target.value
@@ -382,9 +376,7 @@ class LifecycleManager:
             raise
         except Exception as exc:
             session.rollback()
-            raise LifecycleError(
-                f"Failed to persist lifecycle transition: {exc}"
-            ) from exc
+            raise LifecycleError(f"Failed to persist lifecycle transition: {exc}") from exc
         finally:
             session.close()
 

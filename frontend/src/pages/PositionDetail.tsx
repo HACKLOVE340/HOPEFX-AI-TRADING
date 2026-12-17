@@ -23,7 +23,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Coins } from 'lucide-react';
 
 import { PageShell } from '../components/system/PageShell';
@@ -93,6 +93,22 @@ const BracketLadder: React.FC<{
 const PositionDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const requestedReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
+  // Only accept a same-origin app path. The return target is navigation state,
+  // not a URL parameter, and must never become an open redirect.
+  const returnTo = typeof requestedReturnTo === 'string'
+    && /^\/(?!\/)/.test(requestedReturnTo)
+    && !requestedReturnTo.includes('\\')
+    ? requestedReturnTo
+    : '/portfolio';
+  const returnLabel = returnTo.startsWith('/terminal')
+    ? 'Back to terminal'
+    : returnTo.startsWith('/trade')
+      ? 'Back to trade'
+      : returnTo.startsWith('/dashboard')
+        ? 'Back to dashboard'
+        : 'All positions';
   const positions = useStore(selectPositions);
   const [remotePositions, setRemotePositions] = useState<Position[] | null>(null);
   const [lookupState, setLookupState] = useState<'loading' | 'loaded' | 'closed-not-found' | 'forbidden' | 'error'>('loading');
@@ -202,14 +218,14 @@ const PositionDetail: React.FC = () => {
         actions={
           <div className="flex flex-wrap gap-s2">
             <Link
-              to="/portfolio"
+              to={returnTo}
               className="inline-flex min-h-touch items-center gap-s2 rounded-sm2 border border-edge px-s4
                          text-label font-semibold text-ink no-underline transition-colors duration-fast
                          ease-out hover:border-accent focus-visible:outline-none focus-visible:ring-2
                          focus-visible:ring-focus"
             >
               <ArrowLeft size={13} strokeWidth={2} aria-hidden />
-              All positions
+              {returnLabel}
             </Link>
             <button
               type="button"

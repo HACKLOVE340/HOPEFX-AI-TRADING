@@ -310,6 +310,12 @@ async def test_a_gold_consensus_of_real_contributors_is_real(monkeypatch):
     assert mgr._consensus_tick.is_synthetic is False
 
 
+def test_local_preview_source_has_distinct_non_live_provenance() -> None:
+    assert FeedSource("synthetic_preview") is FeedSource.PREVIEW_SYNTHETIC
+    assert FeedSource.PREVIEW_SYNTHETIC is not FeedSource.AGGREGATED
+    assert FeedSource.PREVIEW_SYNTHETIC.value == "synthetic_preview"
+
+
 def test_the_gold_feed_publish_record_carries_provenance(monkeypatch):
     import asyncio
 

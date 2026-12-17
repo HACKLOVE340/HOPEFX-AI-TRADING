@@ -12,8 +12,9 @@
 import React, {
   useEffect, useRef, useMemo, memo,
 } from 'react'
-import { tokenColor } from '../../../lib/tokenColor';
+import { tokenColor, resolvePaint } from '../../../lib/tokenColor';
 import { canvasPx } from '../utils/design-tokens';
+import { useTheme } from '../../../components/ThemeContext';
 import {
   createChart,
   IChartApi,
@@ -30,12 +31,19 @@ import {
   SeriesMarker,
   Time,
 } from 'lightweight-charts';
-import { useNuclearStore, selectActiveBars } from '../store/nuclear-store';
+import {
+  useNuclearStore,
+  selectActiveBars,
+  selectBarCount1m,
+  selectBarCount5m,
+  selectBarCount1h,
+} from '../store/nuclear-store';
 import { fmtPrice, fmtPctRaw, fmtSpread } from '../../../lib/utils';
 import { severityColor, severityInk } from '../types/nuclear';
 import type { OHLCVBar } from '../types/nuclear';
 import { toUTCSeconds as toUTC } from '../../../lib/chartTime';
 import { assessBars } from '../../../lib/barQuality';
+import { countsFromLengths, timeframeState, type NuclearTimeframe } from '../lib/timeframeState';
 import { AlertTriangle } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -51,25 +59,52 @@ const TF_OPTIONS = ['1m', '5m', '1h'] as const;
 type TF = typeof TF_OPTIONS[number];
 
 const TimeframeSelector = memo(({
-  active, onChange,
-}: { active: TF; onChange: (tf: TF) => void }) => (
-  <div style={s.tfRow}>
-    {TF_OPTIONS.map((tf) => (
-      <button
-        key={tf}
-        style={{
-          ...s.tfBtn,
-          background: active === tf ? '#1e3a5f' : 'transparent',
-          color: active === tf ? 'var(--link)' : 'var(--text-muted)',
-          borderColor: active === tf ? tokenColor('--link') : 'var(--raised)',
-        }}
-        onClick={() => onChange(tf)}
-      >
-        {tf}
-      </button>
-    ))}
-  </div>
-));
+  active, onChange, options,
+}: {
+  active: TF;
+  onChange: (tf: TF) => void;
+  options: ReturnType<typeof timeframeState>['options'];
+}) => {
+  const availability = new Map(options.map((o) => [o.timeframe as TF, o]));
+  return (
+    <div style={s.tfRow}>
+      {TF_OPTIONS.map((tf) => {
+        const state = availability.get(tf);
+        const unavailable = state ? !state.available : false;
+        const isActive = tf === active;
+        return (
+          <button
+            key={tf}
+            // A timeframe this feed has never delivered cannot be chosen: the button says why instead of
+            // switching the label over candles that belong to another timeframe (the measured defect).
+            disabled={unavailable}
+            aria-disabled={unavailable}
+            // A control that cannot be toggled must not announce itself as pressed: a screen reader would
+            // hear a state the reader has no way to change. Measured by
+            // `audit-2026-10/browser/nuclear-timeframe-proof.mjs`, which caught this on the first run.
+            aria-pressed={isActive && !unavailable}
+            title={state?.reason}
+            style={{
+              ...s.tfBtn,
+              background: isActive ? 'var(--accent-edge)' : 'transparent',
+              color: unavailable
+                ? 'var(--text-faint)'
+                : isActive
+                  ? 'var(--link)'
+                  : 'var(--text-muted)',
+              borderColor: isActive ? tokenColor('--link') : 'var(--raised)',
+              cursor: unavailable ? 'not-allowed' : 'pointer',
+              opacity: unavailable ? 0.55 : 1,
+            }}
+            onClick={() => onChange(tf)}
+          >
+            {tf}
+          </button>
+        );
+      })}
+    </div>
+  );
+});
 
 // ─── Price header ─────────────────────────────────────────────────────────────
 
@@ -103,6 +138,10 @@ const PriceHeader = memo(() => {
 // ─── Main chart ───────────────────────────────────────────────────────────────
 
 const NuclearCandleChart = memo(() => {
+  // F-111: a canvas — palette values are resolved through tokenColor/
+  // resolvePaint at paint time and the chart is rebuilt when the theme
+  // flips (a chart created under one theme keeps that theme's values).
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const candleRef    = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -113,10 +152,21 @@ const NuclearCandleChart = memo(() => {
   const rafRef       = useRef<number>(0);
 
   const bars          = useNuclearStore(selectActiveBars);
+  // Primitive selections, not the object-returning selector: see `countsFromLengths`.
+  const bars1mCount   = useNuclearStore(selectBarCount1m);
+  const feedReceived  = useNuclearStore((st) => st.feedReceived);
+  const price         = useNuclearStore((st) => st.price);
+  const bars5mCount   = useNuclearStore(selectBarCount5m);
+  const bars1hCount   = useNuclearStore(selectBarCount1h);
   const predPath      = useNuclearStore((s) => s.predictionPath);
   const nuclear       = useNuclearStore((s) => s.nuclear);
   const nuclearEvents = useNuclearStore((s) => s.nuclearEvents);
   const activeTimeframe = useNuclearStore((s) => s.activeTimeframe);
+  // What the selector may claim and what the canvas may show, from one pure rule (lib/timeframeState.ts).
+  const tfState = useMemo(
+    () => timeframeState(countsFromLengths(bars1mCount, bars5mCount, bars1hCount), activeTimeframe as NuclearTimeframe),
+    [bars1mCount, bars5mCount, bars1hCount, activeTimeframe],
+  );
   const setActiveTimeframe = useNuclearStore((s) => s.setActiveTimeframe);
 
   const severity = nuclear?.severity ?? 0;
@@ -171,9 +221,9 @@ const NuclearCandleChart = memo(() => {
 
     // Prediction cone — upper bound
     const predHigh = chart.addSeries(AreaSeries, {
-      lineColor:    'rgba(59,130,246,0.4)',
-      topColor:     'rgba(59,130,246,0.08)',
-      bottomColor:  'rgba(59,130,246,0.0)',
+      lineColor:    resolvePaint('rgb(var(--info-rgb) / .4)'),
+      topColor:     resolvePaint('rgb(var(--info-rgb) / .08)'),
+      bottomColor:  'transparent',
       lineWidth:    1,
       priceLineVisible: false,
       lastValueVisible: false,
@@ -183,9 +233,9 @@ const NuclearCandleChart = memo(() => {
 
     // Prediction cone — lower bound
     const predLow = chart.addSeries(AreaSeries, {
-      lineColor:    'rgba(59,130,246,0.4)',
-      topColor:     'rgba(59,130,246,0.0)',
-      bottomColor:  'rgba(59,130,246,0.08)',
+      lineColor:    resolvePaint('rgb(var(--info-rgb) / .4)'),
+      topColor:     'transparent',
+      bottomColor:  resolvePaint('rgb(var(--info-rgb) / .08)'),
       lineWidth:    1,
       priceLineVisible: false,
       lastValueVisible: false,
@@ -229,7 +279,7 @@ const NuclearCandleChart = memo(() => {
       candleRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [theme]);
 
   // ── Update candles ──────────────────────────────────────────────────────────
 
@@ -237,16 +287,25 @@ const NuclearCandleChart = memo(() => {
    * What the bars are worth — see `lib/barQuality.ts`. Derived from `bars`
    * rather than set inside the effect below, so it cannot outlive them.
    */
-  const barNotice = useMemo(() => assessBars(bars ?? []).notice, [bars]);
+  const barQuality = useMemo(() => assessBars(bars ?? []), [bars]);
+  const barNotice = barQuality.notice;
 
   useEffect(() => {
-    if (!candleRef.current || !bars.length) return;
+    if (!candleRef.current) return;
+    // Switching to a timeframe with no bars used to return early and leave the previous
+    // timeframe's candles on the canvas under the new label. Empty means empty — clear it,
+    // and `tfState.chartNotice` says why. Bars that are not usable (lib/barQuality.ts)
+    // are cleared too, as before.
+    if (!bars.length || !barQuality.usable) {
+      if (!barQuality.usable || tfState.clearCandles) candleRef.current.setData([]);
+      return;
+    }
     const sorted = [...bars].sort((a, b) => a.time - b.time);
     candleRef.current.setData(sorted.map(barToCandle));
     // Always scroll to the most recent candle after loading historical data
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [bars]);
+  }, [bars, barQuality.usable, theme, tfState.clearCandles]);
 
   // ── Update prediction path ──────────────────────────────────────────────────
 
@@ -263,18 +322,18 @@ const NuclearCandleChart = memo(() => {
     }));
 
     // Widen cone color under nuclear conditions
-    const coneColor = isAlert ? 'rgba(255,0,51,0.3)' : 'rgba(59,130,246,0.08)';
-    const lineColor = isAlert ? 'rgba(255,0,51,0.6)' : 'rgba(59,130,246,0.4)';
+    const coneColor = resolvePaint(isAlert ? 'rgb(var(--loss-rgb) / .3)' : 'rgb(var(--info-rgb) / .08)');
+    const lineColor = resolvePaint(isAlert ? 'rgb(var(--bear-rgb) / .6)' : 'rgb(var(--info-rgb) / .4)');
     const midColor  = isAlert ? tokenColor('--bear') : tokenColor('--link');
 
-    predHighRef.current?.applyOptions({ lineColor, topColor: coneColor, bottomColor: 'rgba(0,0,0,0)' });
-    predLowRef.current?.applyOptions({ lineColor, topColor: 'rgba(0,0,0,0)', bottomColor: coneColor });
+    predHighRef.current?.applyOptions({ lineColor, topColor: coneColor, bottomColor: 'transparent' });
+    predLowRef.current?.applyOptions({ lineColor, topColor: 'transparent', bottomColor: coneColor });
     predMidRef.current?.applyOptions({ color: midColor });
 
     predHighRef.current?.setData(highData);
     predLowRef.current?.setData(lowData);
     predMidRef.current?.setData(midData);
-  }, [predPath, isAlert]);
+  }, [predPath, isAlert, theme]);
 
   // ── Update event markers ────────────────────────────────────────────────────
 
@@ -285,13 +344,13 @@ const NuclearCandleChart = memo(() => {
       .map((ev) => ({
         time: toUTC(Math.floor(ev.ts / 1000)) as Time,
         position: 'aboveBar' as const,
-        color: severityColor(ev.severity),
+        color: resolvePaint(severityColor(ev.severity)),
         shape: ev.severity >= 9 ? 'arrowDown' as const : 'circle' as const,
         text: `SEV${ev.severity}: ${ev.action.replace(/_/g, ' ').toUpperCase()}`,
         size: ev.severity >= 7 ? 2 : 1,
       }));
     markersRef.current.setMarkers(markers);
-  }, [nuclearEvents]);
+  }, [nuclearEvents, theme]);
 
   // ── Nuclear overlay color ───────────────────────────────────────────────────
 
@@ -300,11 +359,11 @@ const NuclearCandleChart = memo(() => {
     chartRef.current.applyOptions({
       layout: {
         background: {
-          color: isAlert ? '#0a0205' : tokenColor('--sunken'),
+          color: isAlert ? resolvePaint('rgb(var(--loss-rgb) / .18)') : tokenColor('--sunken'),
         },
       },
     });
-  }, [isAlert]);
+  }, [isAlert, theme]);
 
   return (
     <div style={s.wrapper}>
@@ -314,14 +373,47 @@ const NuclearCandleChart = memo(() => {
         <TimeframeSelector
           active={activeTimeframe}
           onChange={setActiveTimeframe}
+          options={tfState.options}
         />
       </div>
 
-      {/* Chart canvas */}
-      <div ref={containerRef} style={s.canvas} />
+      {/* Chart canvas. With no candles and no price there is nothing to draw, and a bare black
+          rectangle reads as a quiet market. The overlay below says which of the two is missing;
+          it is only rendered when there is nothing underneath for it to bury. */}
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+        <div ref={containerRef} style={{ ...s.canvas, flex: 1 }} />
+        {bars1mCount + bars5mCount + bars1hCount === 0 && price === null && (
+          <div style={s.emptyOverlay} data-testid="chart-empty-state">
+            <div style={s.emptyCard}>
+              <div style={s.emptyTitle}>No candles</div>
+              <p style={s.emptyBody}>
+                The socket is up and has sent {feedReceived} status snapshot{feedReceived === 1 ? '' : 's'}
+                {' '}— severity, level, action — and no price or OHLCV. The chart stays empty rather than
+                drawing another source&rsquo;s numbers.
+              </p>
+              <button
+                type="button"
+                style={s.emptyAction}
+                onClick={() => {
+                  const el = document.querySelector('[data-testid="nuclear-workspace"]');
+                  if (el instanceof HTMLElement) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                Open the socket record
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Beside the chart, not over it. The legend and the alert overlay both
           sit on the canvas already; a third thing over it would bury two. */}
+      {tfState.chartNotice && (
+        <div role="status" style={{ padding: '2px 12px 4px', fontSize: 'var(--fs-micro)', lineHeight: 1.4, color: 'var(--text-dim)' }}>
+          {tfState.chartNotice}
+        </div>
+      )}
+
       {barNotice && (
         <div role="status" style={{ padding: '2px 12px 4px', fontSize: 'var(--fs-micro)', lineHeight: 1.4, color: 'var(--warn)' }}>
           {barNotice}
@@ -332,7 +424,7 @@ const NuclearCandleChart = memo(() => {
       {isAlert && (
         <div style={{
           ...s.nuclearZone,
-          background: `rgba(255,0,51,${Math.min(0.12, severity * 0.012)})`,
+          background: `rgb(var(--loss-rgb) / ${Math.min(0.12, severity * 0.012)})`,
           borderColor: severityColor(severity),
         }} />
       )}
@@ -398,6 +490,30 @@ const s: Record<string, React.CSSProperties> = {
   },
   canvas: {
     flex: 1, minHeight: 0,
+  },
+  emptyOverlay: {
+    position: 'absolute', inset: 0, display: 'grid', placeItems: 'center',
+    padding: 16, pointerEvents: 'none',
+    // lightweight-charts paints its panes as absolutely-positioned canvases; without an explicit
+    // layer this card is in the DOM, measured, and still underneath them.
+    zIndex: 3,
+  },
+  emptyCard: {
+    maxWidth: 430, textAlign: 'center', pointerEvents: 'auto',
+    border: '1px solid var(--border)', borderRadius: 'var(--r-md)',
+    background: 'color-mix(in srgb, var(--surface) 92%, transparent)',
+    padding: '14px 16px',
+  },
+  emptyTitle: {
+    fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4,
+  },
+  emptyBody: {
+    margin: '0 0 10px', fontSize: 'var(--fs-label)', lineHeight: 1.5, color: 'var(--text-dim)',
+  },
+  emptyAction: {
+    padding: '5px 12px', borderRadius: 6, border: '1px solid var(--border)',
+    background: 'var(--surface)', color: 'var(--link)', fontSize: 'var(--fs-label)',
+    fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
   },
   nuclearZone: {
     position: 'absolute', inset: 0,

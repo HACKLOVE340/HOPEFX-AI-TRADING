@@ -26,6 +26,9 @@ export default defineConfig({
 
   use: {
     baseURL: BASE_URL,
+    ...(process.env.E2E_CHROMIUM_EXECUTABLE_PATH
+      ? { launchOptions: { executablePath: process.env.E2E_CHROMIUM_EXECUTABLE_PATH } }
+      : {}),
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

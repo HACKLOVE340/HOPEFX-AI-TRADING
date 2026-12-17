@@ -1,5 +1,12 @@
 # Dependency security pass — 2026-12-04
 
+> **Superseded 2026-12-11 by owner direction:** the earlier time-bounded acceptance of chromadb and
+> ecdsa findings no longer applies. `.trivyignore.yaml` now has no vulnerability suppressions; the
+> owner disposition is **BLOCK RELEASE — NO RISK ACCEPTANCE** until fixed dependency versions or
+> verified dependency removal are in place and un-ignored scans pass. The detailed disposition is in
+> `docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md`. Historical measurements below are retained as
+> evidence of the earlier decision, not as current permission to release.
+
 Owner directive T1-11 (pip-audit first), the "dependency security pass" named as the next programme in
 `docs/ai/MASTER_OUTSTANDING.md`. Branch `claude/brave-hamilton-f9ih9s`. Every count below was measured on
 this branch on 2026-12-04; where a tool could not run, the cell says **UNMEASURED**, never 0.

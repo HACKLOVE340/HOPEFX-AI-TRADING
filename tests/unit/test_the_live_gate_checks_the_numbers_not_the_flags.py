@@ -139,9 +139,7 @@ def test_a_complete_flag_cannot_replace_elapsed_time(gate, monkeypatch, elapsed)
 
 
 def test_a_non_finite_elapsed_time_blocks(gate, monkeypatch):
-    monkeypatch.setattr(
-        gate_module, "get_clock", lambda: _FakeClock({"complete": True, "elapsed_days": float("inf")})
-    )
+    monkeypatch.setattr(gate_module, "get_clock", lambda: _FakeClock({"complete": True, "elapsed_days": float("inf")}))
     allowed, reason = gate._check_paper_clock()
     assert not allowed
     assert "non-finite" in reason
@@ -259,13 +257,9 @@ def test_the_venue_check_itself_refuses_a_non_boolean_verdict(tmp_path, monkeypa
     monkeypatch.setitem(sys.modules, "core.venue_evidence", fake)
 
     allowed, reason = gm.LiveTradingGate._check_venue_evidence(g)
-    assert allowed is False, (
-        f"the venue check accepted {verdict!r} as a verdict; it answered {allowed!r} / {reason!r}"
-    )
+    assert allowed is False, f"the venue check accepted {verdict!r} as a verdict; it answered {allowed!r} / {reason!r}"
     assert isinstance(allowed, bool)
-    assert "not a boolean" in reason or "unreadable verdict" in reason, (
-        f"refusal did not name the problem: {reason!r}"
-    )
+    assert "not a boolean" in reason or "unreadable verdict" in reason, f"refusal did not name the problem: {reason!r}"
 
 
 @pytest.mark.parametrize("verdict", [("false", "no evidence"), (None,), None])
@@ -448,7 +442,5 @@ def test_a_genuine_fail_flag_still_blocks(tmp_path, monkeypatch, flag):
 )
 def test_the_numeric_requirements_still_bite(tmp_path, monkeypatch, n, se):
     """A true flag cannot substitute for an inadequate sample or SE."""
-    allowed, _ = _sharpe_probe(
-        tmp_path, monkeypatch, {"sharpe_gate": {"gate_passed": True, "n_trades": n, "se": se}}
-    )
+    allowed, _ = _sharpe_probe(tmp_path, monkeypatch, {"sharpe_gate": {"gate_passed": True, "n_trades": n, "se": se}})
     assert allowed is False

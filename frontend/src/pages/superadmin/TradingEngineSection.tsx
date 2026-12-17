@@ -10,6 +10,8 @@ import { extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
 import { EngineFillHistory } from './EngineFillHistory';
 import { LiveOrderApprovalQueue } from './LiveOrderApprovalQueue';
+import { UnknownFillReconciliation } from './UnknownFillReconciliation';
+import { engineBannerState } from '../../lib/engineHalts';
 import { Ban, Banknote, BarChart3, OctagonAlert, Pause, Play, Settings, Shield, Target, Timer, TrendingUp, Zap } from 'lucide-react';
 
 interface EngineConfig {
@@ -49,6 +51,8 @@ interface EngineStatus {
   positions_open: number;
   heartbeat_ok: boolean;
   mode: string;
+  // The live kill switch (not the persisted config copy); null when unreadable.
+  kill_switch_active?: boolean | null;
   // Optional live fields from HopeFXEngine._get_status()
   last_signal_direction?: string;
   last_signal_confidence?: number;
@@ -144,12 +148,14 @@ const TradingEngineSection: React.FC = () => {
 
       {/* ── Live engine status banner ── */}
       {status && (() => {
-        const engineStatus = status.status ?? (status.running ? 'running' : 'stopped');
-        const isRunning  = status.running;
-        const isStandby  = engineStatus === 'standby';
+        // A pause and the kill switch both leave the loop running; the banner
+        // names which control is holding rather than reading `running` alone.
+        const banner     = engineBannerState(status);
+        const isRunning  = banner.state === 'running';
+        const isStandby  = banner.tone === 'warn';
         const dotColor   = isRunning ? 'var(--gain)' : isStandby ? 'var(--warn)' : 'var(--loss)';
-        const textColor  = isRunning ? 'var(--gain)' : isStandby ? 'var(--warn)' : 'var(--loss)';
-        const label      = isRunning ? 'RUNNING' : isStandby ? 'STANDBY' : engineStatus.toUpperCase();
+        const textColor  = dotColor;
+        const label      = banner.label;
         // F-105's rule: the hue belongs to the ink and the edge, the ground stays
         // a palette surface, which is the pair the F-38 gate measures.
         const bgColor    = 'var(--raised)';
@@ -166,6 +172,9 @@ const TradingEngineSection: React.FC = () => {
             <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: textColor }}>
               Engine {label}
             </span>
+            {banner.reason && (
+              <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{banner.reason}</span>
+            )}
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginLeft: 'var(--space-4)' }}>{status.mode}</span>
           </div>
           {[
@@ -241,8 +250,9 @@ const TradingEngineSection: React.FC = () => {
         />
       )}
 
-      {/* Kill switch banner */}
-      {cfg.kill_switch_active && (
+      {/* Kill switch banner: the live switch (status) or the saved copy (cfg).
+          The saved copy misses activations made outside this page. */}
+      {(cfg.kill_switch_active || status?.kill_switch_active === true) && (
         <div style={{
           background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 10,
           padding: '14px 18px', marginBottom: 'var(--space-20)',
@@ -336,6 +346,7 @@ const TradingEngineSection: React.FC = () => {
 
       {/* ── Decision Engine & Gatekeeper Status ── */}
       <DecisionEnginePanel />
+      <UnknownFillReconciliation />
       <EngineFillHistory />
       <LiveOrderApprovalQueue />
     </div>

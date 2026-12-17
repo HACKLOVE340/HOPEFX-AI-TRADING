@@ -75,6 +75,15 @@ export function describeWalletBalance(p: BalancePayload | null | undefined): Wal
         : 'Your wallet ledger has not been reconciled yet, so this figure comes from the account above, not the ledger.',
     );
   }
+  // sources_agree: null means nothing was compared — never read it as agreement.
+  // A reconciliation note above already says why; otherwise say it here.
+  if (p && amount !== null && p.source !== 'wallet_ledger' && p.sources_agree == null && !p.needs_reconciliation) {
+    notes.push(
+      ledger === null
+        ? 'The wallet ledger has no balance to compare, so this figure was not compared with it.'
+        : 'This figure was not compared with the wallet ledger.',
+    );
+  }
   if (p?.broker_simulated) {
     notes.push('Simulated paper money. It cannot be withdrawn.');
   }

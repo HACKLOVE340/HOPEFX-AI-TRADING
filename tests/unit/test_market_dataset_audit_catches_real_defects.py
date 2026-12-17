@@ -157,6 +157,5 @@ def test_the_committed_dataset_is_measurably_defective():
 
     ohlc = next(c for c in result.checks if c.name == "ohlc_is_internally_consistent")
     assert "463" in ohlc.detail, (
-        "the count of impossible bars changed; the research report cites 463 and "
-        "must be updated with the new figure"
+        "the count of impossible bars changed; the research report cites 463 and must be updated with the new figure"
     )

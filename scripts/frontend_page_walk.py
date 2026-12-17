@@ -45,7 +45,7 @@ for m in re.finditer(r"<Route\s+path=\{?['\"]([^'\"]+)['\"]\}?\s+element=\{([^\n
             "raw": element,
             "gated": bool(re.search(r"gated\(", element)),
             "auth": "AuthGuard" in element,
-            "redirect": "Navigate" in element,
+            "redirect": "Navigate" in element or "CanonicalRedirect" in element,
         }
     )
 

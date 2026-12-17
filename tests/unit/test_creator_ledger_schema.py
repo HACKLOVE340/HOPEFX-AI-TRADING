@@ -210,7 +210,8 @@ def test_an_unknown_payout_status_is_refused(session):
 def test_every_status_the_engine_emits_is_permitted(session, status):
     """The CHECK and monetization.revenue_split.PayoutStatus must not drift
     apart — a status the engine writes and the table rejects loses a payout."""
-    a_payout(session, f"po-{status}", status=status)
+    payout = a_payout(session, f"po-{status}", status=status)
+    assert payout.status == status
 
 
 def test_the_check_covers_exactly_the_engines_statuses():

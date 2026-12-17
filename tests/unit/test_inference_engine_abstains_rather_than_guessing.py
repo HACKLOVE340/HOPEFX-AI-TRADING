@@ -67,9 +67,7 @@ def test_a_swapped_argument_order_is_reported_as_such(engine):
     with pytest.raises(TypeError) as caught:
         engine.predict("XAUUSD", _ohlcv())  # type: ignore[arg-type]
     message = str(caught.value)
-    assert "argument order" in message or "signature" in message, (
-        f"the error does not explain the mistake: {message}"
-    )
+    assert "argument order" in message or "signature" in message, f"the error does not explain the mistake: {message}"
     assert "ambiguous" not in message
 
 

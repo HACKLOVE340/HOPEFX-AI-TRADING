@@ -30,9 +30,18 @@ import time
 from datetime import datetime, timezone
 
 UTC = timezone.utc
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _allow_clean_durable_fill_store(monkeypatch):
+    from execution import unreconciled_fills
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", lambda _symbol: None)
+
 
 from execution.engine import (
     ExecutionEngine,
@@ -392,6 +401,78 @@ class TestCloneRequestWithPrice:
         assert cloned.symbol == "EURUSD"
         assert cloned.side == "SELL"
         assert cloned.quantity == 2.0
+
+    def test_durable_authorization_identity_survives_price_enrichment(self):
+        req = _buy_request()
+        req.decision_id = "decision-1"
+        req.approval_token = "approval-1"
+        req.account_id = "account-1"
+        cloned = ExecutionEngine._clone_request_with_price(req, 2000.0, {})
+        assert (cloned.decision_id, cloned.approval_token, cloned.account_id) == (
+            "decision-1",
+            "approval-1",
+            "account-1",
+        )
+
+
+class TestLiveFillAccounting:
+    @pytest.mark.asyncio
+    async def test_live_fill_uses_atomic_trade_and_ledger_writer(self, monkeypatch):
+        from finance import fill_posting
+
+        engine = _make_engine()
+        monkeypatch.setattr(engine, "_is_live_broker", lambda: True)
+        post = MagicMock(return_value=("posted", None))
+        monkeypatch.setattr(fill_posting, "record_fill_in_one_transaction", post)
+        request = _buy_request()
+        request.account_id = "practice-account-1"
+        report = ExecutionReport(
+            request_id=request.request_id,
+            order_id="venue-order-1",
+            status=ExecutionStatus.FILLED,
+            filled_quantity=0.5,
+            average_price=2300.25,
+            commission=0.2,
+        )
+        await engine._record_live_fill_accounting(request, report)
+        post.assert_called_once_with(
+            order_ref="venue-order-1",
+            account_id="practice-account-1",
+            symbol=request.symbol,
+            side=request.side,
+            quantity=0.5,
+            price=2300.25,
+            commission=0.2,
+            realized_pnl=None,
+            entry_type="trade_open",
+            entry_price=None,
+            entry_commission=None,
+        )
+        assert report.metadata["accounting_state"] == "posted"
+        assert getattr(engine, "_submission_unknown", None) is None
+
+    @pytest.mark.asyncio
+    async def test_live_fill_post_failure_is_reported_and_latches_entries(self, monkeypatch):
+        from finance import fill_posting
+
+        engine = _make_engine()
+        monkeypatch.setattr(engine, "_is_live_broker", lambda: True)
+        post = MagicMock(return_value=("unconfirmed", "database write failed"))
+        monkeypatch.setattr(fill_posting, "record_fill_in_one_transaction", post)
+        request = _buy_request()
+        request.account_id = "practice-account-1"
+        report = ExecutionReport(
+            request_id=request.request_id,
+            order_id="venue-order-2",
+            status=ExecutionStatus.FILLED,
+            filled_quantity=1.0,
+            average_price=2300.0,
+        )
+        await engine._record_live_fill_accounting(request, report)
+        assert report.status == ExecutionStatus.FILLED  # a booked-fill failure cannot undo the venue fill
+        assert report.metadata["accounting_state"] == "unconfirmed"
+        assert report.metadata["accounting_error"] == "database write failed"
+        assert engine._submission_unknown["request_id"] == request.request_id
 
 
 # ─────────────────────────────────────────────────────────────────────────────

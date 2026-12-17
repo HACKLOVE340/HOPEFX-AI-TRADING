@@ -168,7 +168,7 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
         width: '100%', padding: '11px 0', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700,
         cursor: 'pointer', border: 'none', marginBottom: 'var(--space-24)',
         background: isActive ? accent + '22' : accent,
-        color: isActive ? accent : '#fff', transition: 'opacity 0.15s',
+        color: isActive ? accent : 'var(--on-accent)', transition: 'opacity 0.15s',
       }}>
         {isActive ? 'Current Plan' : isFree ? 'Get Started' : 'Upgrade'}
       </button>

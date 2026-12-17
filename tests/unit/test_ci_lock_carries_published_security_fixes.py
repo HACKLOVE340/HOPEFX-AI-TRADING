@@ -30,6 +30,8 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
+from scripts.ci.gate_dependency_audit_report import InvalidReport, assess
+
 ROOT = Path(__file__).resolve().parents[2]
 
 # (package, first fixed version, advisory). Only advisories with a published fix.
@@ -40,6 +42,12 @@ FIXED = [
 ]
 
 VULNERABLE_RELEASE = {"dnspython": "2.9.0", "opentelemetry-api": "1.45.1", "soupsieve": "2.10"}
+
+
+def test_a_missing_pypi_measurement_cannot_be_reported_clean() -> None:
+    with pytest.raises(InvalidReport, match="no Python dependencies were measured"):
+        assess({}, "pypi", 0)
+
 
 ENVIRONMENTS = [
     {"python_version": "3.12", "python_full_version": "3.12.3", "sys_platform": "linux"},

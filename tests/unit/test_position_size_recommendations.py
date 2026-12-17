@@ -683,6 +683,26 @@ class TestAssessRisk:
 @pytest.mark.unit
 class TestCheckModifyOrder:
     @pytest.mark.parametrize("tracker", [True, False], ids=["with-tracker (production)", "fallback"])
+    def test_omitted_pip_value_matches_shared_tracker_default(self, tracker: bool):
+        rm = _make_rm(initial_balance=100_000.0)
+        if not tracker:
+            rm._dd_tracker = None
+        default = rm.check_modify_order(
+            current_equity=100_000.0,
+            new_stop_loss_distance=150.0,
+            lots=2.0,
+            account_balance=100_000.0,
+        )
+        explicit = rm.check_modify_order(
+            current_equity=100_000.0,
+            new_stop_loss_distance=150.0,
+            lots=2.0,
+            account_balance=100_000.0,
+            pip_value=1.0,
+        )
+        assert default == explicit
+
+    @pytest.mark.parametrize("tracker", [True, False], ids=["with-tracker (production)", "fallback"])
     def test_allowed_within_limits(self, tracker: bool):
         rm = _make_rm(initial_balance=100_000.0)
         if not tracker:

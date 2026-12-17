@@ -27,8 +27,7 @@ class TestNodes:
         assert kg.node_count == 1
 
     def test_add_node_with_metadata(self, kg):
-        node = kg.add_node("n1", "decision", "Use paper mode", "safer",
-                           metadata={"approver": "owner"}, confidence=0.9)
+        node = kg.add_node("n1", "decision", "Use paper mode", "safer", metadata={"approver": "owner"}, confidence=0.9)
         assert node.metadata["approver"] == "owner"
         assert node.confidence == 0.9
 
@@ -114,7 +113,10 @@ class TestRecords:
 
     def test_record_mission_outcome_with_lessons(self, kg):
         kg.record_mission_outcome(
-            "o1", "mission one", "went well", success=True,
+            "o1",
+            "mission one",
+            "went well",
+            success=True,
             lessons=["lesson a", "lesson b"],
         )
         assert len(kg.query_by_type("lesson")) == 2
@@ -211,9 +213,9 @@ class TestDataclasses:
 class TestKnowledgeRetriever:
     def test_retrieve_returns_text_for_agents(self):
         from ai.memory.knowledge_graph import KnowledgeRetriever
+
         kg = KnowledgeGraph()
-        kg.add_node("a", "knowledge", "risk limits", "two percent per trade",
-                    confidence=0.9)
+        kg.add_node("a", "knowledge", "risk limits", "two percent per trade", confidence=0.9)
         hits = KnowledgeRetriever(kg).retrieve("risk limits")
         assert len(hits) == 1
         assert "two percent per trade" in hits[0].text
@@ -221,6 +223,7 @@ class TestKnowledgeRetriever:
 
     def test_retrieve_respects_max_results(self):
         from ai.memory.knowledge_graph import KnowledgeRetriever
+
         kg = KnowledgeGraph()
         for i in range(10):
             kg.add_node(f"n{i}", "knowledge", "risk limits", "c", confidence=0.9)
@@ -228,6 +231,7 @@ class TestKnowledgeRetriever:
 
     def test_verified_only_filter(self):
         from ai.memory.knowledge_graph import KnowledgeRetriever
+
         kg = KnowledgeGraph()
         kg.add_node("v", "knowledge", "risk", "c", verified=True, confidence=0.9)
         kg.add_node("u", "knowledge", "risk", "c", verified=False, confidence=0.9)
@@ -237,6 +241,7 @@ class TestKnowledgeRetriever:
 
     def test_min_confidence_filter(self):
         from ai.memory.knowledge_graph import KnowledgeRetriever
+
         kg = KnowledgeGraph()
         kg.add_node("a", "knowledge", "risk", "c", confidence=0.9)
         kg.add_node("b", "knowledge", "risk", "c", confidence=0.2)
@@ -245,4 +250,5 @@ class TestKnowledgeRetriever:
 
     def test_empty_graph_returns_nothing(self):
         from ai.memory.knowledge_graph import KnowledgeRetriever
+
         assert KnowledgeRetriever(KnowledgeGraph()).retrieve("anything") == []

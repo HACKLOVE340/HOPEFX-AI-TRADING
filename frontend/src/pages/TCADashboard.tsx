@@ -133,14 +133,36 @@ const QK = {
   stats:   ['tca', 'stats']   as const,
 };
 
+function queryFailureMessage(label: string, error: unknown): string {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (status === 401 || status === 403) return `${label} access was denied.`;
+  if (status === 404) return `${label} was not found.`;
+  const message = (error as { message?: unknown })?.message;
+  return `${label} unavailable${typeof message === 'string' && message ? ` — ${message}` : ' — check your connection'}.`;
+}
+
+const SourceNotice: React.FC<{ label: string; loading?: boolean; error?: unknown; onRetry: () => void }> = ({ label, loading, error, onRetry }) => {
+  if (loading) return <div role="status" style={pg.empty}>Loading {label}…</div>;
+  if (error) return <div role="alert" style={{ ...pg.empty, color: 'var(--loss)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><span>{queryFailureMessage(label, error)}</span><button type="button" style={pg.btn} onClick={onRetry}>Retry {label}</button></div>;
+  return null;
+};
+
+function formatKpi(value: number | undefined, suffix: string, digits = 1): string {
+  return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(digits)}${suffix}` : '—';
+}
+
 // ── Colour helpers ────────────────────────────────────────────────────────────
 
-function slippageColor(bps: number): string {
-  if (bps > 10) return tokenColor('--loss');
-  if (bps > 5)  return tokenColor('--warn');
-  if (bps > 2)  return tokenColor('--warn');
-  if (bps < 0)  return tokenColor('--gain');
-  return tokenColor('--text-dim');
+/* F-122: these are CSS text colours, so they resolve in the cascade — no
+   tokenColor() and no hex. (The lightweight-charts option objects further
+   down DO keep tokenColor: the library paints them into a canvas.) */
+function slippageColor(bps: number | null | undefined): string {
+  if (bps == null || !Number.isFinite(bps)) return 'var(--text-dim)';
+  if (bps > 10) return 'var(--loss)';
+  if (bps > 5)  return 'var(--warn)';
+  if (bps > 2)  return 'var(--warn)';
+  if (bps < 0)  return 'var(--gain)';
+  return 'var(--text-dim)';
 }
 
 /** Resolved where drawn, not at import: a module-scope tokenColor() call bakes
@@ -345,37 +367,48 @@ const TCADashboard: React.FC = () => {
   const [sessionFilter, setSessionFilter] = useState('');
   const [recordsPage,   setRecordsPage]   = useState(0);
   const [flushConfirm,  setFlushConfirm]  = useState(false);
+  // F-35: "View P&L Impact" navigated to /pnl. The impact is computable from the
+  // fills this page already holds, so it is answered here, in place, to the
+  // individual fill. The panel is the drill, not a signpost.
+  const [impactOpen,    setImpactOpen]    = useState(false);
+  // Refresh feedback: the read time is the only honest thing to show when the
+  // refetched figures are identical to the ones already on screen.
+  const [lastReadAt,    setLastReadAt]    = useState<string | null>(null);
+  const [refreshState, setRefreshState] = useState<{ phase: 'idle' | 'loading' | 'success' | 'error'; text?: string }>({ phase: 'idle' });
+  const [flushMessage, setFlushMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   // ── Queries ───────────────────────────────────────────────────────────────
-  const { data: reports = [], isLoading: loadingReports } = useQuery({
+  const reportsQuery = useQuery({
     queryKey: QK.reports,
     queryFn:  () => tcaApi.reports(500),
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
-
-  const { data: records = [], isLoading: loadingRecords } = useQuery({
+  const recordsQuery = useQuery({
     queryKey: QK.records,
     queryFn:  () => tcaApi.records(200),
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
-
-  const { data: alerts = [], isLoading: loadingAlerts } = useQuery({
+  const alertsQuery = useQuery({
     queryKey: QK.alerts,
     queryFn:  tcaApi.alerts,
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
-
-  const { data: stats, isLoading: loadingStats } = useQuery({
+  const statsQuery = useQuery({
     queryKey: QK.stats,
     queryFn:  () => tcaApi.stats(500),
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
 
-  const loading = loadingReports || loadingRecords || loadingAlerts || loadingStats;
+  // Undefined means the source has not returned; [] is reserved for a successful empty response.
+  const reports = useMemo(() => reportsQuery.data ?? [], [reportsQuery.data]);
+  const records = useMemo(() => recordsQuery.data ?? [], [recordsQuery.data]);
+  const alerts = useMemo(() => alertsQuery.data ?? [], [alertsQuery.data]);
+  const stats = statsQuery.data;
+  const loading = [reportsQuery, recordsQuery, alertsQuery, statsQuery].some((q) => q.isLoading);
 
   // ── Flush mutation (admin only) ───────────────────────────────────────────
   const flushMutation = useMutation({
@@ -383,13 +416,27 @@ const TCADashboard: React.FC = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tca'] });
       setFlushConfirm(false);
+      setFlushMessage({ ok: true, text: 'Records flushed successfully.' });
+    },
+    onError: (error) => {
+      setFlushMessage({ ok: false, text: `Flush refused — ${queryFailureMessage('Record flush', error)}` });
     },
   });
 
   // ── Manual refresh ────────────────────────────────────────────────────────
-  const refresh = useCallback(() => {
-    qc.invalidateQueries({ queryKey: ['tca'] });
-  }, [qc]);
+  const refresh = useCallback(async () => {
+    setRefreshState({ phase: 'loading', text: 'Refreshing TCA sources…' });
+    const results = await Promise.all([
+      reportsQuery.refetch(), recordsQuery.refetch(), alertsQuery.refetch(), statsQuery.refetch(),
+    ]);
+    const failed = results.find((result) => result.status === 'error');
+    if (failed?.status === 'error') {
+      setRefreshState({ phase: 'error', text: 'Refresh completed with one or more source failures.' });
+    } else {
+      setLastReadAt(new Date().toLocaleTimeString());
+      setRefreshState({ phase: 'success', text: 'All TCA sources refreshed.' });
+    }
+  }, [reportsQuery, recordsQuery, alertsQuery, statsQuery]);
 
   // ── Derived: filter options ───────────────────────────────────────────────
   const brokerOptions  = useMemo(() => [...new Set(records.map(r => r.broker))].sort(),  [records]);
@@ -420,13 +467,13 @@ const TCADashboard: React.FC = () => {
   const trendPoints = useMemo(() => buildTrendPoints(filteredRecords), [filteredRecords]);
 
   // ── KPIs ──────────────────────────────────────────────────────────────────
-  const meanSlippage  = stats?.mean_slippage_bps       ?? 0;
-  const p95Slippage   = stats?.p95_slippage_bps        ?? 0;
-  const adverseRate   = stats?.adverse_fill_rate        ?? 0;
-  const improvRate    = stats?.price_improvement_rate   ?? 0;
-  const meanLatency   = stats?.mean_latency_ms          ?? 0;
-  const meanS2F       = stats?.mean_signal_to_fill_ms   ?? 0;
-  const totalTrades   = stats?.n_trades                 ?? 0;
+  const meanSlippage  = stats?.mean_slippage_bps;
+  const p95Slippage   = stats?.p95_slippage_bps;
+  const adverseRate   = stats?.adverse_fill_rate;
+  const improvRate    = stats?.price_improvement_rate;
+  const meanLatency   = stats?.mean_latency_ms;
+  const meanS2F       = stats?.mean_signal_to_fill_ms;
+  const totalTrades   = stats?.n_trades;
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -435,14 +482,27 @@ const TCADashboard: React.FC = () => {
         subtitle="Signal-price vs fill-price slippage across all brokers and sessions"
         actions={
           <div style={{ display: 'flex', gap: 'var(--sp-4)', alignItems: 'center' }}>
-            {loading && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>}
+            {refreshState.phase === 'loading' || loading
+              ? <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>
+              : lastReadAt && <span style={pg.badge} role="status">read {lastReadAt}</span>}
+            {refreshState.text && refreshState.phase !== 'loading' && <span role={refreshState.phase === 'error' ? 'alert' : 'status'} style={{ color: refreshState.phase === 'error' ? 'var(--loss)' : 'var(--gain)', fontSize: 'var(--fs-label)' }}>{refreshState.text}</span>}
             <button
-              onClick={() => navigate('/pnl')}
-              style={{ ...pg.btn, background: 'rgb(var(--ai-model-rgb) / 0.1)', borderColor: 'rgb(var(--ai-model-rgb) / 0.3)', color: 'var(--ai-model)' }}
+              onClick={() => setImpactOpen(o => !o)}
+              aria-expanded={impactOpen}
+              aria-controls="tca-pnl-impact"
+              style={{
+                ...pg.btn,
+                background: impactOpen ? 'rgb(var(--ai-model-rgb) / 0.2)' : 'rgb(var(--ai-model-rgb) / 0.1)',
+                borderColor: 'rgb(var(--ai-model-rgb) / 0.3)', color: 'var(--ai-model)',
+              }}
             >
-              <TrendingUp size="1em" aria-hidden /> View P&L Impact
+              <TrendingUp size="1em" aria-hidden /> P&amp;L impact
             </button>
-            <button style={pg.btn} onClick={refresh} disabled={loading}>Refresh</button>
+            <button
+              style={pg.btn}
+              disabled={loading}
+              onClick={() => { void refresh(); }}
+            >Refresh</button>
             <button style={pg.btnCsv} onClick={() => exportCSV(filteredRecords)} disabled={filteredRecords.length === 0}>
               ↓ CSV
             </button>
@@ -466,8 +526,10 @@ const TCADashboard: React.FC = () => {
         }
     >
 
-      {/* Alert banner */}
-      {alerts.length > 0 && (
+      {/* Alert source: error is not an empty alert list. */}
+      {alertsQuery.isLoading && <SourceNotice label="alerts" loading onRetry={() => { void alertsQuery.refetch(); }} />}
+      {alertsQuery.isError && <SourceNotice label="alerts" error={alertsQuery.error} onRetry={() => { void alertsQuery.refetch(); }} />}
+      {alertsQuery.isSuccess && alerts.length > 0 && (
         <div style={pg.alertBanner}>
           <span style={{ fontWeight: 700 }}>
             <AlertTriangle size="1em" aria-hidden /> {alerts.length} broker{alerts.length > 1 ? 's' : ''} above slippage threshold
@@ -478,42 +540,48 @@ const TCADashboard: React.FC = () => {
         </div>
       )}
 
-      {flushMutation.isError && (
-        <div style={pg.errorBanner}>
-          Flush failed — {(flushMutation.error as Error)?.message ?? 'unknown error'}
-        </div>
-      )}
+      {flushMessage && <div role={flushMessage.ok ? 'status' : 'alert'} style={{ ...pg.errorBanner, color: flushMessage.ok ? 'var(--gain)' : 'var(--loss)' }}>{flushMessage.text}</div>}
 
+      {/* Statistics source: dashes are not zero when the source failed. */}
+      {statsQuery.isLoading && <SourceNotice label="statistics" loading onRetry={() => { void statsQuery.refetch(); }} />}
+      {statsQuery.isError && <SourceNotice label="statistics" error={statsQuery.error} onRetry={() => { void statsQuery.refetch(); }} />}
       {/* KPI strip */}
       <div style={pg.kpiGrid}>
-        <MetricCard label="Mean Slippage"    value={`${meanSlippage.toFixed(2)} bps`}
-          delta={meanSlippage > 5 ? 'Above 5 bps' : 'Within threshold'}
-          deltaPositive={meanSlippage <= 5} icon={<TrendingDown size={14} strokeWidth={2} aria-hidden />} loading={loading} />
-        <MetricCard label="P95 Slippage"     value={`${p95Slippage.toFixed(2)} bps`}
+        <MetricCard label="Mean Slippage"    value={formatKpi(meanSlippage, ' bps', 2)}
+          delta={meanSlippage == null ? undefined : meanSlippage > 5 ? 'Above 5 bps' : 'Within threshold'}
+          deltaPositive={meanSlippage == null ? undefined : meanSlippage <= 5} icon={<TrendingDown size={14} strokeWidth={2} aria-hidden />} loading={loading} />
+        <MetricCard label="P95 Slippage"     value={formatKpi(p95Slippage, ' bps', 2)}
           icon={<BarChart3 size={14} strokeWidth={2} aria-hidden />} loading={loading} />
-        <MetricCard label="Adverse Fill Rate" value={`${(adverseRate * 100).toFixed(1)}%`}
-          delta={adverseRate > 0.6 ? 'High' : 'Normal'}
-          deltaPositive={adverseRate <= 0.6} icon={<Target size={14} strokeWidth={2} aria-hidden />} loading={loading} />
-        <MetricCard label="Price Improvement" value={`${(improvRate * 100).toFixed(1)}%`}
-          delta={improvRate > 0.2 ? 'Good' : undefined}
-          deltaPositive={improvRate > 0.2} icon={<CheckCircle2 size={14} strokeWidth={2} aria-hidden />} loading={loading} />
-        <MetricCard label="Mean Latency"     value={`${meanLatency.toFixed(1)} ms`}
-          delta={meanLatency > 100 ? '>100ms' : '<100ms'}
-          deltaPositive={meanLatency <= 100} icon={<Zap size={14} strokeWidth={2} aria-hidden />} loading={loading} />
-        <MetricCard label="Signal→Fill"      value={`${meanS2F.toFixed(1)} ms`}
+        <MetricCard label="Adverse Fill Rate" value={adverseRate == null ? '—' : `${(adverseRate * 100).toFixed(1)}%`}
+          delta={adverseRate == null ? undefined : adverseRate > 0.6 ? 'High' : 'Normal'}
+          deltaPositive={adverseRate == null ? undefined : adverseRate <= 0.6} icon={<Target size={14} strokeWidth={2} aria-hidden />} loading={loading} />
+        <MetricCard label="Price Improvement" value={improvRate == null ? '—' : `${(improvRate * 100).toFixed(1)}%`}
+          delta={improvRate != null && improvRate > 0.2 ? 'Good' : undefined}
+          deltaPositive={improvRate == null ? undefined : improvRate > 0.2} icon={<CheckCircle2 size={14} strokeWidth={2} aria-hidden />} loading={loading} />
+        <MetricCard label="Mean Latency"     value={formatKpi(meanLatency, ' ms', 1)}
+          delta={meanLatency == null ? undefined : meanLatency > 100 ? '>100ms' : '<100ms'}
+          deltaPositive={meanLatency == null ? undefined : meanLatency <= 100} icon={<Zap size={14} strokeWidth={2} aria-hidden />} loading={loading} />
+        <MetricCard label="Signal→Fill"      value={formatKpi(meanS2F, ' ms', 1)}
           icon={<Repeat size={14} strokeWidth={2} aria-hidden />} loading={loading} />
-        <MetricCard label="Total Trades"     value={totalTrades.toLocaleString()}
+        <MetricCard label="Total Trades"     value={typeof totalTrades === 'number' && Number.isFinite(totalTrades) ? totalTrades.toLocaleString() : '—'}
           icon={<ClipboardList size={14} strokeWidth={2} aria-hidden />} loading={loading} />
       </div>
 
+      {/* The impact behind the KPI strip — opened in place, drilled to the fill. */}
+      {impactOpen && (
+        <section id="tca-pnl-impact" aria-label="P&L impact of slippage" style={{ marginBottom: 18 }}>
+          <PnlImpactDrill records={filteredRecords} loading={recordsQuery.isLoading} error={recordsQuery.isError ? recordsQuery.error : undefined} onRetry={() => { void recordsQuery.refetch(); }} />
+        </section>
+      )}
+
       {/* Trend charts */}
-      {trendPoints.length > 1 && (
+      {recordsQuery.isSuccess && trendPoints.length > 1 && (
         <div style={pg.twoCol}>
           <div style={pg.panel}>
             <div style={pg.panelHdr}>
               <span style={pg.panelTitle}>Slippage Trend (last {trendPoints.length} fills)</span>
               <span style={{ ...pg.badge, color: slippageColor(meanSlippage) }}>
-                avg {meanSlippage.toFixed(2)} bps
+                avg {formatKpi(meanSlippage, ' bps', 2)}
               </span>
             </div>
             <div style={{ padding: '8px 8px 4px' }}>
@@ -523,8 +591,8 @@ const TCADashboard: React.FC = () => {
           <div style={pg.panel}>
             <div style={pg.panelHdr}>
               <span style={pg.panelTitle}>Latency Trend (last {trendPoints.length} fills)</span>
-              <span style={{ ...pg.badge, color: meanLatency > 100 ? 'var(--warn)' : 'var(--gain)' }}>
-                avg {meanLatency.toFixed(1)} ms
+              <span style={{ ...pg.badge, color: meanLatency == null ? 'var(--text-muted)' : meanLatency > 100 ? 'var(--warn)' : 'var(--gain)' }}>
+                avg {formatKpi(meanLatency, ' ms', 1)}
               </span>
             </div>
             <div style={{ padding: '8px 8px 4px' }}>
@@ -540,10 +608,10 @@ const TCADashboard: React.FC = () => {
         <div style={pg.panel}>
           <div style={pg.panelHdr}>
             <span style={pg.panelTitle}>Broker Performance</span>
-            <span style={pg.badge}>{reports.length} brokers</span>
+            <span style={pg.badge}>{reportsQuery.isSuccess ? `${reports.length} brokers` : '—'}</span>
           </div>
-          {reports.length === 0 ? (
-            <div style={pg.empty}>No broker data yet — fills will appear here.</div>
+          {reportsQuery.isLoading ? <SourceNotice label="broker reports" loading onRetry={() => { void reportsQuery.refetch(); }} /> : reportsQuery.isError ? <SourceNotice label="broker reports" error={reportsQuery.error} onRetry={() => { void reportsQuery.refetch(); }} /> : reports.length === 0 ? (
+            <div style={pg.empty}>No broker data yet — the report source returned successfully with no rows.</div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table style={pg.table}>
@@ -589,8 +657,8 @@ const TCADashboard: React.FC = () => {
           <div style={pg.panelHdr}>
             <span style={pg.panelTitle}>Session Breakdown</span>
           </div>
-          {!stats?.by_session || Object.keys(stats.by_session).length === 0 ? (
-            <div style={pg.empty}>No session data yet.</div>
+          {statsQuery.isLoading ? <SourceNotice label="session statistics" loading onRetry={() => { void statsQuery.refetch(); }} /> : statsQuery.isError ? <SourceNotice label="session statistics" error={statsQuery.error} onRetry={() => { void statsQuery.refetch(); }} /> : !stats?.by_session || Object.keys(stats.by_session).length === 0 ? (
+            <div style={pg.empty}>No session data yet — statistics returned successfully with no session rows.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {Object.entries(stats.by_session).map(([session, s]) => (
@@ -619,7 +687,7 @@ const TCADashboard: React.FC = () => {
             <>
               <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border)', marginTop: 'var(--sp-4)' }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
-                <span style={{ ...pg.badge, background: '#ef444422', color: 'var(--loss)' }}>
+                <span style={{ ...pg.badge, background: 'rgb(var(--loss-rgb) / 0.11)', color: 'var(--loss)' }}>
                   {alerts.length}
                 </span>
               </div>
@@ -665,7 +733,7 @@ const TCADashboard: React.FC = () => {
               <option value="">All Sessions</option>
               {sessionOptions.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
-            <span style={pg.badge}>{filteredRecords.length} records</span>
+            <span style={pg.badge}>{recordsQuery.isSuccess ? `${filteredRecords.length} records` : '—'}</span>
             {/* Pagination */}
             <div style={{ display: 'flex', gap: 'var(--pad-row)', alignItems: 'center' }}>
               <button style={pg.pageBtn} onClick={() => setRecordsPage(p => Math.max(0, p - 1))} disabled={recordsPage === 0}>‹</button>
@@ -677,7 +745,7 @@ const TCADashboard: React.FC = () => {
           </div>
         </div>
 
-        {filteredRecords.length === 0 ? (
+        {recordsQuery.isLoading ? <SourceNotice label="fill records" loading onRetry={() => { void recordsQuery.refetch(); }} /> : recordsQuery.isError ? <SourceNotice label="fill records" error={recordsQuery.error} onRetry={() => { void recordsQuery.refetch(); }} /> : filteredRecords.length === 0 ? (
           <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--sp-5)' }}>
             <div ><BarChart3 size={36} aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>
@@ -689,6 +757,8 @@ const TCADashboard: React.FC = () => {
                 : 'Try clearing your filters to see all records.'}
             </div>
             {records.length === 0 && (
+              // F-35: "Start Trading" named an action, not the page it opens, so
+              // the departure it caused was undeclared. The label is the place.
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '7px 18px', background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--pad-row)' }}>
                 <Zap size="1em" aria-hidden /> Start Trading
@@ -754,6 +824,190 @@ const TCADashboard: React.FC = () => {
         ]}
       />
     </PageShell>
+  );
+};
+
+// ── P&L impact, answered in place ────────────────────────────────────────────
+/**
+ * The cost behind the cost analysis, drilled from total → broker → symbol →
+ * the individual fill. Every number is a sum of `slippage_usd` on records the
+ * page already holds; nothing is fetched, nothing is estimated. Positive means
+ * the trader paid in slippage, negative means the fill beat the signal price —
+ * the sign is carried through rather than presented as a cost alone.
+ *
+ * The button that opens this used to navigate to /pnl. Understanding a number
+ * by leaving the page is the failure F-35 measured; the drill is the repair.
+ */
+const PnlImpactDrill: React.FC<{ records: TCARecord[]; loading?: boolean; error?: unknown; onRetry: () => void }> = ({ records, loading, error, onRetry }) => {
+  const [openBroker, setOpenBroker] = useState<string | null>(null);
+  const [openSymbol, setOpenSymbol] = useState<string | null>(null);
+
+  const { brokers, total, fills, avg } = useMemo(() => {
+    const usd = (rows: TCARecord[]) => rows.reduce((acc, r) => acc + (Number.isFinite(r.slippage_usd) ? r.slippage_usd : 0), 0);
+    const byBroker = new Map<string, Map<string, TCARecord[]>>();
+    for (const r of records) {
+      const b = r.broker || 'unattributed';
+      const sym = r.symbol || '—';
+      if (!byBroker.has(b)) byBroker.set(b, new Map());
+      const symbols = byBroker.get(b)!;
+      if (!symbols.has(sym)) symbols.set(sym, []);
+      symbols.get(sym)!.push(r);
+    }
+    const list = [...byBroker.entries()].map(([broker, symbols]) => {
+      const rows = [...symbols.values()].flat();
+      return {
+        broker,
+        fills: rows.length,
+        cost: usd(rows),
+        symbols: [...symbols.entries()]
+          .map(([symbol, fills]) => ({ symbol, fills: fills.length, cost: usd(fills), rows: fills }))
+          .sort((a, b) => b.cost - a.cost),
+      };
+    }).sort((a, b) => b.cost - a.cost);
+    const all = usd(records);
+    return { brokers: list, total: all, fills: records.length, avg: records.length ? all / records.length : null };
+  }, [records]);
+
+  const money2 = (v: number | null) => v == null ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(2)}`;
+  const tone = (v: number) => (v > 0 ? 'var(--loss)' : v < 0 ? 'var(--gain)' : 'var(--text-dim)');
+
+  if (loading) {
+    return (
+      <div style={pg.panel}>
+        <div style={pg.panelHdr}><span style={pg.panelTitle}>P&amp;L impact</span></div>
+        <div style={pg.empty}>
+          Reading the fills — the totals appear when the records query answers. Nothing is shown
+          before it does, so a slow read cannot look like a zero.
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div style={pg.panel}>
+        <div style={pg.panelHdr}><span style={pg.panelTitle}>P&amp;L impact</span></div>
+        <SourceNotice label="fill records" error={error} onRetry={onRetry} />
+      </div>
+    );
+  }
+
+  if (fills === 0) {
+    return (
+      <div style={pg.panel}>
+        <div style={pg.panelHdr}><span style={pg.panelTitle}>P&amp;L impact</span></div>
+        <div style={pg.empty}>
+          No fills match the filters above, so there is no impact to total. Clear a broker, symbol or
+          session filter to see the cost of the fills on this page.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={pg.panel}>
+      <div style={pg.panelHdr}>
+        <span style={pg.panelTitle}>P&amp;L impact of slippage</span>
+        <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ ...pg.badge, color: tone(total) }}>{money2(total)} net</span>
+          <span style={pg.badge}>{fills} fill{fills === 1 ? '' : 's'}</span>
+          <span style={pg.badge}>{money2(avg)} avg</span>
+        </span>
+      </div>
+      <div style={{ padding: '6px 16px 10px', color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>
+        Every figure is a sum of <code>slippage_usd</code> on the records in view. Positive = paid in
+        slippage; negative = the fill beat the signal price. Open a broker, then a symbol, to reach the fill.
+      </div>
+      <div>
+        {brokers.map((b, bi) => {
+          const bOpen = openBroker === b.broker;
+          const share = Math.min(1, Math.abs(b.cost) / Math.max(1e-9, brokers.reduce((m, x) => Math.max(m, Math.abs(x.cost)), 0)));
+          return (
+            <div key={b.broker} style={{ borderTop: '1px solid var(--border)' }}>
+              <button
+                type="button"
+                aria-expanded={bOpen}
+                aria-controls={`tca-impact-b-${bi}`}
+                onClick={() => { setOpenBroker(bOpen ? null : b.broker); setOpenSymbol(null); }}
+                style={{
+                  display: 'grid', gridTemplateColumns: '1.2fr 0.7fr 0.9fr 1.2fr auto',
+                  gap: 10, alignItems: 'center', width: '100%', padding: '10px 16px',
+                  background: 'transparent', border: 'none', cursor: 'pointer',
+                  color: 'var(--text-strong)', fontSize: 'var(--fs-body)', textAlign: 'left',
+                }}
+              >
+                <span><span style={pg.brokerBadge}>{b.broker}</span></span>
+                <span style={{ color: 'var(--text-dim)' }}>{b.fills} fill{b.fills === 1 ? '' : 's'}</span>
+                <span style={{ fontFamily: 'monospace', textAlign: 'right', color: tone(b.cost) }}>{money2(b.cost)}</span>
+                <span aria-hidden style={{ height: 6, borderRadius: 3, background: 'var(--sunken)', overflow: 'hidden', display: 'block' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: tone(b.cost) }} />
+                </span>
+                <span aria-hidden style={{ color: 'var(--text-faint)' }}>{bOpen ? '▾' : '▸'}</span>
+              </button>
+
+              {bOpen && (
+                <div id={`tca-impact-b-${bi}`} style={{ padding: '0 16px 10px' }}>
+                  {b.symbols.map((sy, si) => {
+                    const key = `${b.broker}·${sy.symbol}`;
+                    const syOpen = openSymbol === key;
+                    return (
+                      <div key={key} style={{ marginLeft: 12, borderLeft: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          aria-expanded={syOpen}
+                          aria-controls={`tca-impact-s-${bi}-${si}`}
+                          onClick={() => setOpenSymbol(syOpen ? null : key)}
+                          style={{
+                            display: 'grid', gridTemplateColumns: '1fr 0.7fr 0.9fr auto',
+                            gap: 10, alignItems: 'center', width: '100%', padding: '7px 12px',
+                            background: 'transparent', border: 'none', cursor: 'pointer',
+                            color: 'var(--text-strong)', fontSize: 'var(--fs-label)', textAlign: 'left',
+                          }}
+                        >
+                          <span style={{ fontFamily: 'monospace' }}>{sy.symbol}</span>
+                          <span style={{ color: 'var(--text-dim)' }}>{sy.fills} fill{sy.fills === 1 ? '' : 's'}</span>
+                          <span style={{ fontFamily: 'monospace', textAlign: 'right', color: tone(sy.cost) }}>{money2(sy.cost)}</span>
+                          <span aria-hidden style={{ color: 'var(--text-faint)' }}>{syOpen ? '▾' : '▸'}</span>
+                        </button>
+                        {syOpen && (
+                          <div id={`tca-impact-s-${bi}-${si}`} style={{ padding: '2px 12px 8px 12px' }}>
+                            {sy.rows.slice(0, 50).map((r) => (
+                              <div
+                                key={r.request_id}
+                                style={{
+                                  display: 'grid',
+                                  gridTemplateColumns: '0.9fr 0.6fr 1.3fr 0.8fr 0.8fr 0.8fr',
+                                  gap: 8, padding: '5px 0', fontSize: 'var(--fs-micro, 11px)',
+                                  fontFamily: 'monospace', color: 'var(--text-dim)',
+                                  borderBottom: '1px solid rgb(var(--border-rgb) / 0.35)',
+                                }}
+                              >
+                                <span>{new Date(r.fill_time).toLocaleTimeString()}</span>
+                                <span style={{ color: r.side === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>{r.side}</span>
+                                <span>{r.signal_price.toFixed(4)} → {r.fill_price.toFixed(4)}</span>
+                                <span style={{ textAlign: 'right', color: slippageColor(r.slippage_bps) }}>{r.slippage_bps.toFixed(2)} bps</span>
+                                <span style={{ textAlign: 'right', color: tone(r.slippage_usd) }}>{money2(r.slippage_usd)}</span>
+                                <span style={{ textAlign: 'right' }}>{r.latency_ms.toFixed(0)} ms</span>
+                              </div>
+                            ))}
+                            {sy.rows.length > 50 && (
+                              <div style={{ paddingTop: 6, fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                                Showing the 50 most recent of {sy.rows.length} fills in this symbol. Filter to a
+                                session to narrow it.
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 };
 

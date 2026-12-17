@@ -157,8 +157,7 @@ def test_calibration_that_collapses_the_output_is_refused() -> None:
     out, report = calibrate_temporally(raw_train, y, raw_oos, cv=3)
     assert report.folds, "no fold produced a map"
     assert not report.any_degenerate_fold, (
-        "this scenario must NOT trip the floor guard, otherwise it is not testing the "
-        "distinctness guard at all"
+        "this scenario must NOT trip the floor guard, otherwise it is not testing the distinctness guard at all"
     )
     assert report.branch == "raw"
     assert "collapsed" in report.reason, f"the distinctness guard did not fire: {report.reason}"
@@ -188,9 +187,7 @@ def test_ab_baseline_routes_its_probabilities_through_the_calibration() -> None:
     # explain what was wrong with it, and a plain substring search matches that
     # quotation. That is the fifth time this register has been tripped by a guard
     # reading an explanation instead of code, so strip comments before matching.
-    code = "\n".join(
-        line.split("#", 1)[0] for line in source.splitlines() if not line.lstrip().startswith("#")
-    )
+    code = "\n".join(line.split("#", 1)[0] for line in source.splitlines() if not line.lstrip().startswith("#"))
     assert 'CalibratedClassifierCV(base, method="isotonic"' not in code, (
         "the construction that produced the collapse is back in ab_baseline (as code, not as a "
         "comment explaining why it was removed)"

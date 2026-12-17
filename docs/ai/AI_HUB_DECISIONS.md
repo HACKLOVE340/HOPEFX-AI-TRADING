@@ -8,6 +8,14 @@ decision nobody can find is a decision that gets re-litigated.
 Add to this file; do not rewrite it. A superseded decision keeps its entry and
 gains a note.
 
+> **Current-navigation note (2026-12-11):** This is a historical decision log,
+> not a current UI specification. Its Hub-as-primary-interface language does not
+> describe a current page: the owner accepted one real page per sidebar row and
+> retired hub pages in [ADR 0073](../decisions/0073-one-sidebar-entry-is-one-page-grouped-navigation-replaces-the-hubs.md).
+> Read `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md` for current route and
+> navigation conventions. This note does not alter the historical decisions or
+> change any route guard or permission.
+
 ---
 
 ## D0 — Confirmed authority and AI surface hierarchy

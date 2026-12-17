@@ -77,6 +77,7 @@ class TestDepartmentBinding:
 
     def test_bound_departments_exist(self):
         from ai.departments import DEPARTMENTS
+
         for role, dept in ROLE_TO_DEPARTMENT.items():
             if dept is not None:
                 assert dept in DEPARTMENTS, f"{role} bound to missing {dept}"
@@ -92,12 +93,17 @@ class TestDepartmentBinding:
 class TestAgentTeam:
     def test_team_assign_and_result(self):
         from ai.agent.agents import AgentResult
+
         team = AgentTeam("m1", create_default_agents())
         team.assign_task("do research", AgentRole.RESEARCH)
-        team.record_result(AgentResult(
-            agent_role="research", task="do research",
-            findings=["f1", "f2"], recommendations=["r1"],
-        ))
+        team.record_result(
+            AgentResult(
+                agent_role="research",
+                task="do research",
+                findings=["f1", "f2"],
+                recommendations=["r1"],
+            )
+        )
         assert team.get_aggregated_findings() == ["f1", "f2"]
         assert team.get_aggregated_recommendations() == ["r1"]
         assert team.mission_id == "m1"
@@ -117,8 +123,7 @@ class TestAgentTeam:
 class TestCollaboration:
     def test_send_and_retrieve(self):
         log = CollaborationLog()
-        log.send(AgentRole.RESEARCH, AgentRole.ORCHESTRATOR,
-                 "finding", "found X", {"confidence": 0.8})
+        log.send(AgentRole.RESEARCH, AgentRole.ORCHESTRATOR, "finding", "found X", {"confidence": 0.8})
         assert len(log.messages) == 1
         assert len(log.get_messages_from(AgentRole.RESEARCH)) == 1
         assert len(log.get_messages_to(AgentRole.ORCHESTRATOR)) == 1
@@ -174,6 +179,7 @@ class TestAgentToolBridge:
                     allowed = True
                     value = 2650.0
                     reason_codes = ()
+
                 return R()
 
         bridge = AgentToolBridge(create_default_agents(), bus=AllowingBus())
@@ -211,8 +217,10 @@ class TestAgentExecutor:
 
     def test_generate_fn_exception_captured(self):
         ex = AgentExecutor(create_default_agents())
+
         def boom(p):
             raise RuntimeError("model down")
+
         ex.set_generate_fn(boom)
         result = ex.execute_task(AgentRole.RESEARCH, "x")
         assert result.status == "error"
@@ -230,10 +238,13 @@ class TestAgentExecutor:
         class Retriever:
             def __init__(self):
                 self.called = False
+
             def retrieve(self, q, max_results=3):
                 self.called = True
+
                 class R:
                     text = "relevant knowledge"
+
                 return [R()]
 
         r = Retriever()
@@ -285,10 +296,7 @@ class TestMissionOrchestrator:
         orch = MissionOrchestrator()
         plan = orch.plan_mission("research the market", "objective")
         team = orch.execute_mission(plan)
-        verifier_results = [
-            r for r in team.results
-            if r.agent_role == AgentRole.VERIFICATION.value
-        ]
+        verifier_results = [r for r in team.results if r.agent_role == AgentRole.VERIFICATION.value]
         assert len(verifier_results) == 1
 
     def test_collaboration_log_created(self):
@@ -348,6 +356,7 @@ class TestGroundingHonesty:
             def retrieve(self, q, max_results=3):
                 class Hit:
                     text = "risk limits are 2 percent per trade"
+
                 return [Hit()]
 
         ex = AgentExecutor(create_default_agents())

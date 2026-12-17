@@ -143,6 +143,7 @@ def test_the_committed_frozen_artifact_still_reproduces():
 
     result = subprocess.run(
         [sys.executable, str(REPO / "scripts" / "freeze_market_dataset.py"), "--csv", "data/XAUUSD_40Y.csv", "--check"],
+        check=False,
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -167,6 +168,7 @@ def test_freezing_the_50y_file_exits_nonzero_and_writes_nothing(tmp_path):
             "--out-dir",
             str(tmp_path),
         ],
+        check=False,
         cwd=REPO,
         capture_output=True,
         text=True,

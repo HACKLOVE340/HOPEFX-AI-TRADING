@@ -57,6 +57,8 @@ class _Order:
         self.side = side
         self.status = status
         self.quantity = quantity
+        self.order_type = "limit" if order_id.endswith("limit") else "market"
+        self.filled_quantity = 0.0
         self.price = 1.2345
         self.created_at = "2026-10-13T00:00:00+00:00"
 
@@ -287,6 +289,106 @@ def test_the_page_the_count_and_the_total_come_from_one_scope(monkeypatch):
         assert row["side"].lower() == filtered["applied_filters"]["side"]
     assert filtered["scope"]["user"] == "trader-1"
     assert filtered["scope"]["view_id"] is None
+
+
+def test_order_type_filter_is_applied_before_pagination_and_count(monkeypatch):
+    orders = [
+        _Order("o1-limit", "EURUSD", "buy"),
+        _Order("o2-market", "EURUSD", "buy"),
+        _Order("o3-limit", "GBPUSD", "sell"),
+    ]
+    client = _orders_client(monkeypatch, orders)
+
+    filtered = client.get("/api/trading/orders", params={"type": "limit", "limit": 1}).json()
+    assert filtered["applied_filters"] == {"type": "limit"}
+    assert filtered["total"] == 2 and filtered["count"] == 1
+    assert filtered["orders"][0]["order_type"] == "limit"
+
+
+def test_missing_broker_price_and_fill_remain_unknown_not_zero(monkeypatch):
+    order = _Order("o-unknown", "EURUSD", "buy")
+    order.price = None
+    del order.filled_quantity
+    client = _orders_client(monkeypatch, [order])
+
+    row = client.get("/api/trading/orders").json()["orders"][0]
+    assert row["price"] is None
+    assert row["filled_quantity"] is None
+
+
+def test_column_filters_match_source_fields_and_preserve_filtered_counts(monkeypatch):
+    orders = [
+        _Order("o1", "EURUSD", "buy", quantity=1.0),
+        _Order("o2", "EURUSD", "buy", quantity=2.0),
+    ]
+    client = _orders_client(monkeypatch, orders)
+
+    filtered = client.get(
+        "/api/trading/orders",
+        params={"quantity": 1, "price": 1.2345, "filled": 0, "created": "2026-10-13"},
+    ).json()
+    assert filtered["total"] == 1 and filtered["count"] == 1
+    assert filtered["orders"][0]["order_id"] == "o1"
+    assert filtered["applied_filters"] == {"quantity": 1.0, "price": 1.2345, "filled": 0.0, "created": "2026-10-13"}
+
+
+def test_numeric_ranges_and_inclusive_created_date_range_filter_before_count(monkeypatch):
+    orders = [
+        _Order("range-low", "EURUSD", "buy", quantity=1.0),
+        _Order("range-match", "EURUSD", "buy", quantity=2.0),
+        _Order("range-high", "EURUSD", "buy", quantity=3.0),
+    ]
+    orders[0].created_at = "2026-10-13T23:59:59+00:00"
+    orders[1].created_at = "2026-10-14T12:00:00+00:00"
+    orders[1].price = 1.8
+    orders[1].filled_quantity = 0.5
+    orders[2].created_at = "2026-10-15T00:00:00+00:00"
+    client = _orders_client(monkeypatch, orders)
+
+    response = client.get(
+        "/api/trading/orders",
+        params={
+            "quantityMin": 1.5,
+            "quantityMax": 2.5,
+            "priceMin": 1.5,
+            "priceMax": 2.0,
+            "filledMin": 0.4,
+            "filledMax": 0.6,
+            "createdFrom": "2026-10-14",
+            "createdTo": "2026-10-14",
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["total"] == data["count"] == 1
+    assert data["orders"][0]["order_id"] == "range-match"
+
+
+def test_reversed_ranges_are_refused_instead_of_silently_returning_rows(monkeypatch):
+    client = _orders_client(monkeypatch, [_Order("range-1", "EURUSD", "buy")])
+    reversed_number = client.get("/api/trading/orders", params={"quantityMin": 3, "quantityMax": 1})
+    reversed_dates = client.get("/api/trading/orders", params={"createdFrom": "2026-10-15", "createdTo": "2026-10-14"})
+    invalid_date = client.get("/api/trading/orders", params={"createdFrom": "not-a-date"})
+    assert reversed_number.status_code == 400
+    assert reversed_dates.status_code == 400
+    assert invalid_date.status_code == 400
+
+
+def test_sort_is_applied_to_the_filtered_collection_before_pagination(monkeypatch):
+    orders = [
+        _Order("o-z", "ZARUSD", "buy"),
+        _Order("o-e", "EURUSD", "buy"),
+        _Order("o-g", "GBPUSD", "buy"),
+    ]
+    client = _orders_client(monkeypatch, orders)
+
+    first = client.get("/api/trading/orders", params={"sort": "symbol", "sortDir": "asc", "limit": 2}).json()
+    second = client.get(
+        "/api/trading/orders", params={"sort": "symbol", "sortDir": "asc", "limit": 2, "offset": 2}
+    ).json()
+    assert [row["symbol"] for row in first["orders"]] == ["EURUSD", "GBPUSD"]
+    assert [row["symbol"] for row in second["orders"]] == ["ZARUSD"]
+    assert first["total"] == second["total"] == 3
 
 
 def test_paging_does_not_change_the_total_and_the_page_is_a_slice_of_it(monkeypatch):

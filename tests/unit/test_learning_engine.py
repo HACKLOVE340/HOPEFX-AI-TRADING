@@ -138,6 +138,7 @@ class TestDatasetCurator:
 
     def test_curate_from_knowledge_graph(self):
         from ai.memory.knowledge_graph import KnowledgeGraph
+
         kg = KnowledgeGraph()
         for i in range(12):
             kg.add_node(f"n{i}", "knowledge", f"fact {i}", f"detail {i}", verified=True)
@@ -207,15 +208,23 @@ class TestFineTuningPipeline:
         script = pipe.generate_training_script(job)
         # Must compile — a generated training script that is not valid
         # Python is a script nobody finds out about until the GPU is booked.
-        compile(script, "<generated_training_script>", "exec")
+        compiled = compile(script, "<generated_training_script>", "exec")
+        assert compiled.co_filename == "<generated_training_script>"
+        assert compiled.co_names
 
     def test_evaluate_passing_adapter(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        report = pipe.evaluate_adapter(job, {
-            "accuracy": 0.85, "faithfulness": 0.9,
-            "hallucination_rate": 0.05, "domain_relevance": 0.88,
-        }, baseline_accuracy=0.85)
+        report = pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.85,
+                "faithfulness": 0.9,
+                "hallucination_rate": 0.05,
+                "domain_relevance": 0.88,
+            },
+            baseline_accuracy=0.85,
+        )
         assert report.passed is True
         assert report.failures == []
         assert job.state == TrainingState.PASSED
@@ -223,10 +232,15 @@ class TestFineTuningPipeline:
     def test_evaluate_fails_on_low_accuracy(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        report = pipe.evaluate_adapter(job, {
-            "accuracy": 0.3, "faithfulness": 0.9,
-            "hallucination_rate": 0.05, "domain_relevance": 0.9,
-        })
+        report = pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.3,
+                "faithfulness": 0.9,
+                "hallucination_rate": 0.05,
+                "domain_relevance": 0.9,
+            },
+        )
         assert report.passed is False
         assert any("accuracy" in f for f in report.failures)
         assert job.state == TrainingState.FAILED
@@ -234,29 +248,45 @@ class TestFineTuningPipeline:
     def test_evaluate_fails_on_hallucination(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        report = pipe.evaluate_adapter(job, {
-            "accuracy": 0.9, "faithfulness": 0.9,
-            "hallucination_rate": 0.5, "domain_relevance": 0.9,
-        })
+        report = pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.9,
+                "faithfulness": 0.9,
+                "hallucination_rate": 0.5,
+                "domain_relevance": 0.9,
+            },
+        )
         assert report.passed is False
 
     def test_evaluate_fails_on_regression(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        report = pipe.evaluate_adapter(job, {
-            "accuracy": 0.85, "faithfulness": 0.9,
-            "hallucination_rate": 0.05, "domain_relevance": 0.9,
-        }, baseline_accuracy=0.95)
+        report = pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.85,
+                "faithfulness": 0.9,
+                "hallucination_rate": 0.05,
+                "domain_relevance": 0.9,
+            },
+            baseline_accuracy=0.95,
+        )
         assert report.passed is False
         assert any("regression" in f for f in report.failures)
 
     def test_promotion_requires_owner_approval(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        pipe.evaluate_adapter(job, {
-            "accuracy": 0.9, "faithfulness": 0.9,
-            "hallucination_rate": 0.05, "domain_relevance": 0.9,
-        })
+        pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.9,
+                "faithfulness": 0.9,
+                "hallucination_rate": 0.05,
+                "domain_relevance": 0.9,
+            },
+        )
         assert pipe.promote_adapter(job, owner_approved=False) is False
         assert job.state == TrainingState.PASSED
         assert pipe.promote_adapter(job, owner_approved=True) is True
@@ -265,10 +295,15 @@ class TestFineTuningPipeline:
     def test_request_promotion_flags_approval_needed(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        pipe.evaluate_adapter(job, {
-            "accuracy": 0.9, "faithfulness": 0.9,
-            "hallucination_rate": 0.05, "domain_relevance": 0.9,
-        })
+        pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.9,
+                "faithfulness": 0.9,
+                "hallucination_rate": 0.05,
+                "domain_relevance": 0.9,
+            },
+        )
         req = pipe.request_promotion(job)
         assert req["requires_owner_approval"] is True
         assert req["approved"] is False
@@ -276,8 +311,9 @@ class TestFineTuningPipeline:
     def test_request_promotion_blocked_when_failed(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        pipe.evaluate_adapter(job, {"accuracy": 0.1, "faithfulness": 0.1,
-                                    "hallucination_rate": 0.9, "domain_relevance": 0.1})
+        pipe.evaluate_adapter(
+            job, {"accuracy": 0.1, "faithfulness": 0.1, "hallucination_rate": 0.9, "domain_relevance": 0.1}
+        )
         req = pipe.request_promotion(job)
         assert req["approved"] is False
         assert "must be 'passed'" in req["reason"]
@@ -285,10 +321,15 @@ class TestFineTuningPipeline:
     def test_rollback(self):
         pipe = FineTuningPipeline()
         job = pipe.create_job("j1", _manifest(20))
-        pipe.evaluate_adapter(job, {
-            "accuracy": 0.9, "faithfulness": 0.9,
-            "hallucination_rate": 0.05, "domain_relevance": 0.9,
-        })
+        pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.9,
+                "faithfulness": 0.9,
+                "hallucination_rate": 0.05,
+                "domain_relevance": 0.9,
+            },
+        )
         pipe.promote_adapter(job, owner_approved=True)
         assert pipe.rollback_adapter(job, "regression found") is True
         assert job.state == TrainingState.REJECTED
@@ -313,10 +354,15 @@ class TestFineTuningPipeline:
     def test_gate_thresholds_configurable(self):
         pipe = FineTuningPipeline(gates=EvaluationGate(min_accuracy=0.99))
         job = pipe.create_job("j1", _manifest(20))
-        report = pipe.evaluate_adapter(job, {
-            "accuracy": 0.95, "faithfulness": 0.99,
-            "hallucination_rate": 0.0, "domain_relevance": 0.99,
-        })
+        report = pipe.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.95,
+                "faithfulness": 0.99,
+                "hallucination_rate": 0.0,
+                "domain_relevance": 0.99,
+            },
+        )
         assert report.passed is False
 
 
@@ -330,7 +376,9 @@ class TestExperienceLearning:
     def test_record_outcome_with_lessons(self):
         e = ExperienceLearningEngine()
         o = e.record_outcome(
-            "m1", "obj", OutcomeKind.FAILURE,
+            "m1",
+            "obj",
+            OutcomeKind.FAILURE,
             lessons=[(LessonCategory.TIMING, "check freshness first", "data was stale")],
         )
         assert len(o.lessons) == 1
@@ -338,12 +386,10 @@ class TestExperienceLearning:
 
     def test_lesson_reinforcement(self):
         e = ExperienceLearningEngine()
-        e.record_outcome("m1", "o", OutcomeKind.FAILURE,
-                         lessons=[(LessonCategory.DATA, "verify source", "d")])
+        e.record_outcome("m1", "o", OutcomeKind.FAILURE, lessons=[(LessonCategory.DATA, "verify source", "d")])
         first = e.get_lessons()[0]
         conf_before = first.confidence
-        e.record_outcome("m2", "o", OutcomeKind.FAILURE,
-                         lessons=[(LessonCategory.DATA, "verify source", "d")])
+        e.record_outcome("m2", "o", OutcomeKind.FAILURE, lessons=[(LessonCategory.DATA, "verify source", "d")])
         assert e.lesson_count == 1  # reinforced, not duplicated
         assert e.get_lessons()[0].confidence > conf_before
         assert e.get_lessons()[0].occurrences == 2
@@ -375,8 +421,9 @@ class TestExperienceLearning:
 
     def test_feedback_recorded(self):
         e = ExperienceLearningEngine()
-        fb = e.record_feedback("research_agent", "wrong answer", "right answer",
-                               reason="operator correction", verified=True)
+        fb = e.record_feedback(
+            "research_agent", "wrong answer", "right answer", reason="operator correction", verified=True
+        )
         assert fb.verified is True
         examples = e.feedback_training_examples(verified_only=True)
         assert len(examples) == 1
@@ -390,33 +437,35 @@ class TestExperienceLearning:
 
     def test_lesson_promotion_requires_confidence(self):
         e = ExperienceLearningEngine(min_promotion_confidence=0.9)
-        e.record_outcome("m", "o", OutcomeKind.FAILURE,
-                         lessons=[(LessonCategory.SAFETY, "check limits", "d")])
+        e.record_outcome("m", "o", OutcomeKind.FAILURE, lessons=[(LessonCategory.SAFETY, "check limits", "d")])
         lesson = e.get_lessons()[0]
         assert e.promote_lesson(lesson.lesson_id) is False  # conf starts at 0.5
 
     def test_promotable_lessons_grows_with_reinforcement(self):
         e = ExperienceLearningEngine(min_promotion_confidence=0.7)
         for _ in range(4):
-            e.record_outcome("m", "o", OutcomeKind.FAILURE,
-                             lessons=[(LessonCategory.SAFETY, "check limits", "d")])
+            e.record_outcome("m", "o", OutcomeKind.FAILURE, lessons=[(LessonCategory.SAFETY, "check limits", "d")])
         assert len(e.promotable_lessons()) >= 1
 
     def test_promote_lesson(self):
         e = ExperienceLearningEngine(min_promotion_confidence=0.7)
         for _ in range(4):
-            e.record_outcome("m", "o", OutcomeKind.FAILURE,
-                             lessons=[(LessonCategory.SAFETY, "check limits", "d")])
+            e.record_outcome("m", "o", OutcomeKind.FAILURE, lessons=[(LessonCategory.SAFETY, "check limits", "d")])
         lesson = e.promotable_lessons()[0]
         assert e.promote_lesson(lesson.lesson_id) is True
         assert e.promotable_lessons() == []
 
     def test_get_lessons_by_category(self):
         e = ExperienceLearningEngine()
-        e.record_outcome("m", "o", OutcomeKind.FAILURE, lessons=[
-            (LessonCategory.SAFETY, "s", "d"),
-            (LessonCategory.TIMING, "t", "d"),
-        ])
+        e.record_outcome(
+            "m",
+            "o",
+            OutcomeKind.FAILURE,
+            lessons=[
+                (LessonCategory.SAFETY, "s", "d"),
+                (LessonCategory.TIMING, "t", "d"),
+            ],
+        )
         assert len(e.get_lessons(LessonCategory.SAFETY)) == 1
 
     def test_stats(self):

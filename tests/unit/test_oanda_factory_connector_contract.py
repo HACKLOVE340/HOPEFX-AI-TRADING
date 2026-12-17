@@ -128,8 +128,9 @@ async def test_an_ambiguous_side_is_refused_before_any_wire_call(side):
     c.session = session
     c.connected = True
 
-    with pytest.raises(ValueError, match="Unrecognised order side"):
+    with pytest.raises(ValueError, match="Unrecognised order side") as exc:
         await c.place_market_order(symbol="XAU_USD", side=side, quantity=3)
+    assert "Unrecognised order side" in str(exc.value)
     session.post.assert_not_called()
 
 

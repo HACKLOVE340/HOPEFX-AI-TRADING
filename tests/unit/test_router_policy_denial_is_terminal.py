@@ -244,6 +244,7 @@ class TestCanonicalDecisionIsTerminal:
             ExecutionReport(request_id="req-1", status=ExecutionStatus[status], message="[KILL_SWITCH] halted")
         )
         engine._execution_engine = canonical
+        engine._execution_engine._broker = engine._broker  # bound, as _execution_binding_is_safe requires
 
         _decide(engine)
 
@@ -278,6 +279,7 @@ class TestCanonicalDecisionIsTerminal:
                 average_price=price,
             )
         )
+        engine._execution_engine._broker = engine._broker  # bound, as _execution_binding_is_safe requires
 
         _decide(engine)
 
@@ -345,6 +347,7 @@ class TestCanonicalDecisionIsTerminal:
         engine._execution_engine = _Canonical(
             ExecutionReport(request_id="nuclear-1", status=ExecutionStatus.SUBMITTED, order_id="broker-order-2")
         )
+        engine._execution_engine._broker = engine._broker  # bound, as _execution_binding_is_safe requires
         fills = []
         opened = []
         engine._trade_logger.log_fill = lambda **kw: fills.append(kw)
@@ -416,3 +419,14 @@ class TestThePredicateIsTiedToTheRouter:
 
         for stem in ("unauthorized", "spread_too_wide", "sentiment_blackout", "macro_impact_blackout", "fia_throttle"):
             assert stem in source, f"{stem!r} is not a reason this router produces — the test is fiction"
+
+
+import pytest as _pytest_fallback
+
+
+@_pytest_fallback.fixture(autouse=True)
+def _live_direct_fallback_opt_in(monkeypatch):
+    # These tests pin the direct-broker fallback, which runs only on explicit opt-in
+    # (owner decision 2026-12-16); the default refusal is pinned in
+    # test_live_direct_fallback_is_opt_in.py.
+    monkeypatch.setenv("HOPEFX_LIVE_DIRECT_FALLBACK", "true")

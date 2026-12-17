@@ -70,9 +70,7 @@ def _order():
     # Sized to pass every OTHER gate, so a refusal here can only be the drift
     # policy. A 1.0 lot with no stop tripped the 1% risk cap first, which would
     # have made these tests pass for the wrong reason.
-    return GateOrder(
-        symbol="XAUUSD", side="BUY", quantity=0.05, price=2000.0, stop_loss=1998.0
-    )
+    return GateOrder(symbol="XAUUSD", side="BUY", quantity=0.05, price=2000.0, stop_loss=1998.0)
 
 
 def test_live_blocks_an_unmeasured_model_at_the_gate(manager, monkeypatch):

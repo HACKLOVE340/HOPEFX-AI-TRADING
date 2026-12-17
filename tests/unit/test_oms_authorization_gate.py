@@ -11,6 +11,7 @@ passing the risk gate" is wired at the OMS choke point.
 
 from __future__ import annotations
 
+import asyncio
 from decimal import Decimal
 
 import pytest
@@ -36,6 +37,40 @@ async def test_monitor_mode_allows_unauthorized_order(monkeypatch):
     oms = _oms()
     o = _new_order(oms)
     assert oms.submit_order(o.id) is True
+
+
+def test_direct_live_oms_submission_obeys_durable_fill_barrier(monkeypatch):
+    from execution import unreconciled_fills
+    from execution.oms import OrderLifecycleManager
+
+    monkeypatch.setattr(
+        unreconciled_fills,
+        "ensure_symbol_unblocked",
+        lambda _symbol: (_ for _ in ()).throw(unreconciled_fills.UnreconciledFillBlocked("ord-1 unresolved")),
+    )
+    oms = OrderLifecycleManager(broker=object())
+    order = _new_order(oms)
+    assert oms.submit_order(order.id) is False
+
+
+@pytest.mark.asyncio
+async def test_direct_live_oms_still_allows_explicit_reduce_only_order(monkeypatch):
+    from execution import unreconciled_fills
+    from execution.oms import OrderLifecycleManager
+
+    def should_not_run(_symbol):
+        pytest.fail("reduce-only order must bypass the new-entry fill barrier")
+
+    monkeypatch.setattr(unreconciled_fills, "ensure_symbol_unblocked", should_not_run)
+
+    class Broker:
+        async def place_order(self, _request):
+            return {"status": "accepted"}
+
+    oms = OrderLifecycleManager(broker=Broker())
+    order = _new_order(oms, metadata={"reduce_only": True})
+    assert oms.submit_order(order.id) is True
+    await asyncio.sleep(0)
 
 
 @pytest.mark.asyncio

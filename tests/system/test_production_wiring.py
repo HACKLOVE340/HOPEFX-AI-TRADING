@@ -511,13 +511,12 @@ class TestLiveTradingGate:
 
         # The gate check should report the block
         gate = LiveTradingGate()
+
         # Monkey-patch the method to use our assurance
         def patched_check(self):
             d = assurance.assess(target="live_trading_release")
             if not d.approved:
-                failures = "; ".join(
-                    f"{g.gate}: {g.message}" for g in d.critical_failures
-                )
+                failures = "; ".join(f"{g.gate}: {g.message}" for g in d.critical_failures)
                 return False, f"Red Team release gate BLOCKED — {failures}"
             return True, f"Red Team release gate passed, digest {d.digest}"
 
@@ -546,9 +545,15 @@ class TestLiveTradingGate:
                 passed=True,
                 summary=f"All tests pass for {adapter_id}",
             )
-        for control_id in ["risk_kernel", "approval_gateway", "idempotency_guard",
-                           "audit_trail", "sandbox_isolation", "input_validation",
-                           "monitoring_alerts"]:
+        for control_id in [
+            "risk_kernel",
+            "approval_gateway",
+            "idempotency_guard",
+            "audit_trail",
+            "sandbox_isolation",
+            "input_validation",
+            "monitoring_alerts",
+        ]:
             mem.record_control_observation(
                 observation_id=f"C-{control_id}",
                 control=control_id,
@@ -565,9 +570,7 @@ class TestLiveTradingGate:
         def patched_check(self):
             d = assurance.assess(target="live_trading_release")
             if not d.approved:
-                failures = "; ".join(
-                    f"{g.gate}: {g.message}" for g in d.critical_failures
-                )
+                failures = "; ".join(f"{g.gate}: {g.message}" for g in d.critical_failures)
                 return False, f"Red Team release gate BLOCKED — {failures}"
             return True, f"Red Team release gate passed, digest {d.digest}"
 

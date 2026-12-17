@@ -1,7 +1,7 @@
 """Tests for ConversationSession memory and context management."""
+
 import time
 
-import pytest
 
 import ollama_server
 from ollama_server import ConversationSession
@@ -39,8 +39,7 @@ class TestConversationSession:
     def test_history_masks_sensitive(self):
         s = ConversationSession()
         s.add_turn(
-            "My email is test@example.com and phone is 555-123-4567",
-            "Got it, I have your email test@example.com"
+            "My email is test@example.com and phone is 555-123-4567", "Got it, I have your email test@example.com"
         )
         history = s.get_history()
         # Sensitive data should be masked in stored history

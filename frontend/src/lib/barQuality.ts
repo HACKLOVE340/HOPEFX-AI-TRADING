@@ -108,7 +108,9 @@ export function assessBars(bars: readonly RawBar[]): BarQuality {
 
     const bodyHigh = Math.max(b.open, b.close);
     const bodyLow = Math.min(b.open, b.close);
-    if (b.high < bodyHigh || b.low < 0 || b.low > bodyLow) {
+    // Negative traded prices are valid for some instruments (for example,
+    // certain futures contracts); reject impossible bar geometry, not sign.
+    if (b.high < bodyHigh || b.low > bodyLow) {
       impossible += 1;
       continue;
     }
@@ -119,7 +121,7 @@ export function assessBars(bars: readonly RawBar[]): BarQuality {
   }
 
   const total = bars.length;
-  const usable = total > 0 && duplicateTimes === 0 && outOfOrder === 0 && unusableTimes === 0;
+  const usable = total > 0 && impossible === 0 && duplicateTimes === 0 && outOfOrder === 0 && unusableTimes === 0;
 
   return {
     total, flat, wickless, impossible,

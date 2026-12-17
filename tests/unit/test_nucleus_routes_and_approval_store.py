@@ -370,6 +370,38 @@ def test_issuing_a_token_cannot_resurrect_one_already_spent(store, monkeypatch):
     assert nucleus._consume_approval("fresh", ROOT) is not None
 
 
+def test_distributed_issue_exception_does_not_claim_file_fallback_durability(store, monkeypatch):
+    """A distributed deployment must not mint a token in a local file on a store exception."""
+    store.set = lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("database unavailable"))
+    file_fallback = []
+    monkeypatch.setattr(nucleus, "_save_approval_file", lambda value: file_fallback.append(value) or True)
+
+    assert nucleus._store_approval(ROOT, _Tok("unwritable")) is False
+    assert file_fallback == []
+
+
+def test_distributed_consume_exception_never_redeems_a_stale_file_copy(store, monkeypatch):
+    """After a distributed take has happened, an index error must not replay a file copy."""
+    token_record = _record(op="root")
+    store.getdel = lambda _key: (True, token_record)
+    store.get = lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("index unavailable"))
+    file_reads = []
+    monkeypatch.setattr(nucleus, "_load_approval_store", lambda: file_reads.append(True) or {"stale": token_record})
+
+    assert nucleus._consume_approval("stale", ROOT) is None
+    assert file_reads == []
+
+
+def test_file_store_refuses_to_consume_if_retirement_is_not_durable(store, monkeypatch):
+    """A token whose removal cannot be stored must not authorize an execution."""
+    monkeypatch.setattr(nucleus, "_DISTRIBUTED_STORE", False)
+    token_record = _record(op="root")
+    monkeypatch.setattr(nucleus, "_load_approval_store", lambda: {"file-token": token_record})
+    monkeypatch.setattr(nucleus, "_save_approval_store", lambda _value: False)
+
+    assert nucleus._consume_approval("file-token", ROOT) is None
+
+
 def test_the_store_evicts_the_oldest_token_at_capacity(store, monkeypatch):
     monkeypatch.setattr(nucleus, "_APPROVAL_STORE_MAX", 1)
     nucleus._store_approval(ROOT, _Tok("old", created_at=1))

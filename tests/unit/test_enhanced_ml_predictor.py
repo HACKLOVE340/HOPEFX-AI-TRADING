@@ -212,6 +212,14 @@ class TestAdvancedFeatureEngineer:
         assert len(result) > 0
         assert len(result.columns) > 10
 
+    def test_log_volatility_features_remain_series_through_rolling(self, predictor_module):
+        fe = predictor_module.AdvancedFeatureEngineer(lookback_windows=[5])
+        result = fe.create_features(_make_ohlcv(80), fit=True)
+        for name in ("parkinson_vol_5", "garman_klass_5"):
+            assert name in result.columns
+            assert isinstance(result[name], pd.Series)
+            assert np.isfinite(result[name].to_numpy()).all()
+
     def test_create_features_no_nan_after_fit(self, predictor_module):
         fe = predictor_module.AdvancedFeatureEngineer(lookback_windows=[5, 10])
         df = _make_ohlcv(300)

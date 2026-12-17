@@ -95,8 +95,10 @@ async def test_a_breached_stop_actually_closes(make_position):
 async def test_checking_positions_does_not_raise(make_position):
     """It used to raise AttributeError, which _loop swallowed — so the monitor
     stayed alive and silently stopped enforcing anything."""
-    monitor = _monitor(make_position())
-    await monitor._check_all_positions()  # must not raise
+    pos = make_position()
+    monitor = _monitor(pos)
+    await monitor._check_all_positions()
+    assert SLTPMonitor._position_id(pos) in monitor._closing
 
 
 @pytest.mark.parametrize("make_position", [_tracker_position, _manager_position])
@@ -112,6 +114,7 @@ async def test_a_position_already_closing_is_not_closed_twice(make_position):
     with patch.object(monitor, "_close_position", new=AsyncMock()) as close:
         await monitor._check_all_positions()
 
+    assert monitor._closing == {"pos_1"}
     close.assert_not_called()
 
 

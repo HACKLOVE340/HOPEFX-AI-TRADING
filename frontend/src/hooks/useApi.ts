@@ -559,10 +559,18 @@ export const tradingApi = {
   modifyPosition: (id: string, payload: { stop_loss?: number; take_profit?: number; trailing_stop?: number }) =>
     api.patch(`/trading/positions/${id}`, payload),
   closeAllPositions: ()           => api.delete('/trading/positions'),
-  orders:         (params?: { status?: string; limit?: number; offset?: number }) =>
+  orders:         (params?: {
+    status?: string; limit?: number; offset?: number;
+    symbol?: string; side?: string; type?: string; quantity?: number; price?: number; filled?: number; created?: string;
+    quantityMin?: number; quantityMax?: number; priceMin?: number; priceMax?: number;
+    filledMin?: number; filledMax?: number; createdFrom?: string; createdTo?: string;
+    sort?: string; sortDir?: 'asc' | 'desc';
+  }) =>
     api.get('/trading/orders', { params }),
   /** One order record. 404 covers both "does not exist" and "not yours". */
   order:          (orderId: string)   => api.get(`/trading/orders/${encodeURIComponent(orderId)}`),
+  /** The pre-trade decision behind one order (F-77): recorded, `recorded: false` with a reason, or 503. */
+  orderRiskDecision: (orderId: string) => api.get(`/trading/orders/${encodeURIComponent(orderId)}/risk-decision`),
   trades:         (params?: { symbol?: string; limit?: number } | number) => {
     const limit  = typeof params === 'number' ? params : (params?.limit ?? 100);
     const symbol = typeof params === 'object' ? params?.symbol : undefined;

@@ -1,5 +1,4 @@
 """Tests for frontend streaming verification (§12-13)."""
-import pytest
 
 from ai.observability.frontend_verify import (
     FrontendVerificationReport,

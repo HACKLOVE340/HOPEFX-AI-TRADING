@@ -28,7 +28,10 @@ import {
 } from 'lightweight-charts';
 import { useChartBotStore } from '../store/chart-bot-store';
 import { useOHLCV } from '../hooks/useChartData';
+import { resolvePaint } from '../../../lib/tokenColor';
+import { useTheme } from '../../../components/ThemeContext';
 import { ohlcvLimitFor } from '../services/chart-api';
+import { noDataReason, type OhlcvErrorLike } from '../utils/noDataReason';
 import { ema, bollinger, rsi } from '../utils/indicators';
 import { COLORS, canvasColor, CHART_DIMS, canvasPx } from '../utils/design-tokens';
 import { fmtSpread } from '../../../lib/utils';
@@ -175,6 +178,12 @@ const CoreChart: React.FC<CoreChartProps> = ({
   patterns = [],
   height = CHART_DIMS.mainHeight,
 }) => {
+  // The chart is a canvas: palette values must be RESOLVED at paint time and
+  // the chart recreated when the theme flips (F-111 — a var() string in a
+  // series option paints transparent black, and a chart created under one
+  // theme would otherwise keep the other theme's values). Same contract as
+  // components/CandleChart.tsx and the Nuclear charts.
+  const { theme } = useTheme();
   const wrapperRef       = useRef<HTMLDivElement>(null);
   const containerRef     = useRef<HTMLDivElement>(null);
   const chartRef         = useRef<IChartApi | null>(null);
@@ -207,7 +216,8 @@ const CoreChart: React.FC<CoreChartProps> = ({
     setIndicators((prev) => ({ ...prev, [k]: !prev[k] }));
   }, []);
 
-  const { data: bars, isLoading, isError } = useOHLCV(symbol, timeframe, ohlcvLimitFor(timeframe));
+  const { data: bars, isLoading, isError, error } = useOHLCV(symbol, timeframe, ohlcvLimitFor(timeframe));
+  const barQuality = useMemo(() => assessBars(bars ?? []), [bars]);
 
   // Which symbols this deployment can chart, and which timeframes it can serve
   // for the one on screen. Coverage is per symbol: USD/CHF holds fewer exports
@@ -430,7 +440,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
       markersRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [height]);
+  }, [height, theme]);
 
   // ── Load historical bars ──────────────────────────────────────────────────
 
@@ -449,6 +459,12 @@ const CoreChart: React.FC<CoreChartProps> = ({
       volRef.current.setData([]);
       return;
     }
+    if (!barQuality.usable) {
+      barsRef.current = [];
+      candleRef.current.setData([]);
+      volRef.current.setData([]);
+      return;
+    }
     barsRef.current = bars;
 
     const candles: CandlestickData[] = bars.map(barToCandle);
@@ -462,7 +478,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
     volRef.current.setData(volumes);
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [bars, symbol]);
+  }, [bars, symbol, barQuality.usable]);
 
   // ── Live tick updates ─────────────────────────────────────────────────────
 
@@ -508,7 +524,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
         size:     2,
       }));
     markersRef.current.setMarkers(markers);
-  }, [signals]);
+  }, [signals, theme]);
 
   // ── S/R level price lines ─────────────────────────────────────────────────
 
@@ -528,7 +544,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
         title:       `${lvl.type.toUpperCase()} (${(lvl.strength * 100).toFixed(0)}%)`,
       });
     });
-  }, [levels]);
+  }, [levels, theme]);
 
   // ── Technical indicators (EMA / Bollinger / RSI) ──────────────────────────
   // Recreate active overlay series whenever toggles or bars change; the cleanup
@@ -544,7 +560,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
       const series = chart.addSeries(
         LineSeries,
         {
-          color,
+          color: resolvePaint(color),
           lineWidth: opts?.lineWidth ?? 2,
           priceLineVisible: false,
           lastValueVisible: false,
@@ -577,7 +593,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
         try { chart.removeSeries(s); } catch { /* chart already disposed */ }
       });
     };
-  }, [indicators, bars]);
+  }, [indicators, bars, theme]);
 
   // ── Fullscreen ────────────────────────────────────────────────────────────
 
@@ -608,7 +624,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
    * second state to keep in step with them is a second thing to forget to
    * clear. See `lib/barQuality.ts`.
    */
-  const barNotice = useMemo(() => assessBars(bars ?? []).notice, [bars]);
+  const barNotice = barQuality.notice;
 
   return (
     <div ref={wrapperRef} style={styles.wrapper}>
@@ -654,9 +670,13 @@ const CoreChart: React.FC<CoreChartProps> = ({
         )}
         {noData && (
           <div style={styles.loadingOverlay}>
+            {/* The reason, classified — see utils/noDataReason.ts. The previous copy
+                told every reader to check their internet connection, including when the
+                server had answered `503 ohlcv_unavailable` because no feed is configured
+                on the deployment. That is a setting only an operator can change, and
+                blaming the reader hid it. */}
             <span style={styles.loadingText}>
-              No market data for {symbol} {timeframe} yet — fetching from the
-              live price layer. If this persists, check your internet connection.
+              {noDataReason(error as OhlcvErrorLike | null, symbol, timeframe).text}
             </span>
           </div>
         )}
@@ -791,7 +811,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 'var(--space-10)',
-    background: 'rgba(2,4,8,0.7)',
+    background: 'rgb(var(--bg-rgb) / .7)',
     zIndex: 10,
   },
   loadingDot: {

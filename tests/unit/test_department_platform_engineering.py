@@ -52,9 +52,7 @@ def test_propose_fix_is_now_implemented():
 
 
 def test_propose_fix_creates_a_proposal_record():
-    result = platform_engineering.propose_fix(
-        file_path="src/app.py", summary="Fix import path"
-    )
+    result = platform_engineering.propose_fix(file_path="src/app.py", summary="Fix import path")
     assert result["available"] is True
     assert result["proposed"] is True
     assert "proposal_id" in result

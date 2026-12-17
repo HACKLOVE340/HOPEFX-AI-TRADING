@@ -6,6 +6,7 @@
  * scroll-reveal sections, SEO meta tags, live signal strip, platform stats bar.
  */
 
+import { Link } from 'react-router-dom';
 import React, {
   useState,
   useEffect,
@@ -399,14 +400,14 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Logo */}
-        <a href="/" className="flex items-center gap-2 shrink-0">
+        <Link to="/" className="flex items-center gap-2 shrink-0">
           <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
             <Activity size={14} className="text-accent" />
           </div>
           <span className="text-lg font-bold tracking-tight text-strong">
             HOPE<span className="text-accent">FX</span>
           </span>
-        </a>
+        </Link>
 
         {/* Desktop links */}
         <div className="hidden md:flex items-center gap-6">
@@ -424,9 +425,9 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
 
         {/* Desktop CTA */}
         <div className="hidden md:flex items-center gap-3">
-          <a href="/login" className="text-sm font-semibold text-ink hover:text-white transition-colors px-3 py-1.5">
+          <Link to="/login" className="text-sm font-semibold text-ink hover:text-white transition-colors px-3 py-1.5">
             Log in
-          </a>
+          </Link>
           <a
             href={registerHref()}
             className="inline-flex items-center gap-1.5 text-sm font-semibold bg-accent text-on-accent px-4 py-2 rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] transition-all duration-150 shadow-neon-blue"
@@ -467,12 +468,12 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
                 </a>
               ))}
               <div className="pt-3 pb-1 flex flex-col gap-2">
-                <a
-                  href="/login"
+                <Link
+                  to="/login"
                   className="flex items-center justify-center text-sm font-semibold text-ink min-h-[44px] border border-edge rounded-lg hover:border-edge-strong hover:text-white transition-colors"
                 >
                   Log in
-                </a>
+                </Link>
                 <a
                   href={registerHref()}
                   className="flex items-center justify-center text-sm font-semibold bg-accent text-on-accent min-h-[44px] rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] transition-colors"
@@ -876,7 +877,7 @@ function PricingSection() {
         {/* Error state */}
         {error && !loading && plans.length === 0 && (
           <div className="text-center py-12 text-muted text-sm">
-            Unable to load pricing. <a href="/pricing" className="text-accent underline">View full pricing page</a>
+            Unable to load pricing. <Link to="/pricing" className="text-accent underline">View full pricing page</Link>
           </div>
         )}
 
@@ -1007,12 +1008,12 @@ function CTABand() {
             >
               Create free account <ArrowRight size={16} />
             </a>
-            <a
-              href="/register?plan=elite"
+            <Link
+              to="/register?plan=elite"
               className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
             >
               Unlock Elite <Eye size={16} />
-            </a>
+            </Link>
           </div>
         </div>
       </Reveal>
@@ -1038,14 +1039,14 @@ function Footer() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 mb-12">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
-            <a href="/" className="flex items-center gap-2 mb-3 w-fit">
+            <Link to="/" className="flex items-center gap-2 mb-3 w-fit">
               <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
                 <Activity size={14} className="text-accent" />
               </div>
               <span className="text-lg font-bold text-strong">
                 HOPE<span className="text-accent">FX</span>
               </span>
-            </a>
+            </Link>
             <p className="text-xs text-muted leading-relaxed max-w-[220px]">
               AI-powered gold and forex trading platform. Institutional-grade tools for independent traders.
             </p>

@@ -27,8 +27,7 @@ import os
 import subprocess
 import sys
 import tempfile
-import textwrap
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -230,9 +229,7 @@ def test_the_service_unit_uses_flags_the_script_supports():
     assert flags, "the unit file passes no flags"
     source = SCRIPT.read_text()
     for flag in flags:
-        assert f'"{flag}"' in source, (
-            f"the unit file passes {flag} but the script does not define it"
-        )
+        assert f'"{flag}"' in source, f"the unit file passes {flag} but the script does not define it"
 
 
 def test_the_unit_file_supervises_rather_than_runs_once():
@@ -261,9 +258,7 @@ def test_the_runbook_starts_the_campaign_in_continuous_mode():
 
     for match in re.finditer(r"run_forward_paper_campaign\.py[^\n`]*--interval-seconds[^\n`]*", runbook):
         line = match.group(0)
-        assert "--forever" in line, (
-            f"the runbook shows a bounded invocation that exits after one tick: {line.strip()}"
-        )
+        assert "--forever" in line, f"the runbook shows a bounded invocation that exits after one tick: {line.strip()}"
 
 
 def test_the_runbook_does_not_duplicate_the_service_unit():

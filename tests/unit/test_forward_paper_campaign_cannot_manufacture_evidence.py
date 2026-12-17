@@ -128,7 +128,11 @@ def test_no_live_feed_means_no_observation_rather_than_a_csv_fallback(campaign):
     node = ast.parse(full).body[0]
     # `get_docstring` DEDENTS, so a plain replace misses the indented source.
     # Blank the docstring's declaration lines by span instead.
-    if node.body and isinstance(node.body[0], ast.Expr) and isinstance(getattr(node.body[0], "value", None), ast.Constant):
+    if (
+        node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(getattr(node.body[0], "value", None), ast.Constant)
+    ):
         lines = full.splitlines()
         first = node.body[0].lineno - node.lineno
         last = node.body[0].end_lineno - node.lineno

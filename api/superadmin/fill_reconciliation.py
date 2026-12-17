@@ -191,6 +191,7 @@ async def list_unknown_fills(user: TokenPayload = Depends(require_superadmin_2fa
     executor = _executor()
     tracker = executor.position_tracker
     try:
+        await executor.restore_unreconciled_fills()
         by_symbol = tracker.unreconciled_fills()
         if not isinstance(by_symbol, dict):
             raise TypeError(f"unreconciled_fills() returned {type(by_symbol).__name__}, not a mapping")
@@ -237,6 +238,14 @@ async def reconcile_unknown_fill(
         return _refuse(code, error, message, **extra)
 
     band = band_pct()
+    try:
+        await executor.restore_unreconciled_fills()
+    except Exception as exc:
+        raise refused(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "recovery_store_unavailable",
+            f"Durable unknown-price fills could not be restored ({type(exc).__name__}); no reconciliation was attempted.",
+        ) from exc
     position = executor.position_tracker.get_position(body.position_id)
     if position is None:
         raise refused(status.HTTP_404_NOT_FOUND, "unknown_position", f"{body.position_id} is not a tracked position.")

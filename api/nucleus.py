@@ -180,7 +180,10 @@ def _save_approval_store(store: dict[str, dict]) -> bool:
                 )
             return ok
         except Exception as exc:
-            logger.warning("approval store: distributed write failed, using the file store: %s", exc)
+            # A configured distributed store is authoritative. Falling back to a local file
+            # can report success for a token that other workers cannot redeem.
+            logger.error("approval store: distributed write failed; refusing token issuance: %s", exc)
+            return False
     return _save_approval_file(store)
 
 
@@ -231,7 +234,8 @@ def _store_approval(user: TokenPayload, token: ApprovalToken) -> bool:
             try:
                 return _store_one_distributed(token.token, record)
             except Exception as exc:
-                logger.warning("approval store: distributed issue failed, using the file store: %s", exc)
+                logger.error("approval store: distributed issue failed; refusing token issuance: %s", exc)
+                return False
         store = _load_approval_store()
         if len(store) >= _APPROVAL_STORE_MAX:
             # Evict oldest token (by created_at)
@@ -349,17 +353,22 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
                 return None
             return record
         except Exception as exc:
-            # Fall through to file-based path on ConfigStore error
-            logger.warning("approval store: distributed consume failed, using the file store: %s", exc)
+            # The configured distributed store is authoritative. Falling back to
+            # a local file could redeem a stale copy or make the same approval
+            # usable after the database recovers.
+            logger.error("approval store: distributed consume failed; refusing token: %s", exc)
+            return None
 
-        # ── Fallback: JSON file, same lock ────────────────────────────────
+    # ── Single-process fallback: JSON file, serialized and durable-first ────
+    with _approval_store_lock:
         store = _load_approval_store()
         record = store.get(token_str)
         if record is None:
             return None
         del store[token_str]
         if not _save_approval_store(store):
-            logger.error("approval store: could not retire token %s; it may be replayable", token_str[:8])
+            logger.error("approval store: could not retire token %s; refusing execution", token_str[:8])
+            return None
         if record.get("operator_id") != user.sub:
             return None
         return record

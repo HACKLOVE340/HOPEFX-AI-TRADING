@@ -362,6 +362,25 @@ class OrderLifecycleManager:
         if not order:
             return False
 
+        # Durable unknown-price fills freeze new exposure across direct OMS
+        # callers too. Paper/backtest OMS instances without a broker do not
+        # consult the shared live-account store. Explicit risk-reducing exits
+        # remain available while the entry barrier is active.
+        if self._broker is not None and not (
+            order.metadata.get("reduce_only") or order.metadata.get("protective_exit")
+        ):
+            try:
+                from execution.unreconciled_fills import ensure_symbol_unblocked
+
+                ensure_symbol_unblocked(order.symbol)
+            except Exception as _fill_exc:
+                logger.critical(
+                    "OMS.submit_order BLOCKED by unreconciled-fill barrier (order=%s): %s",
+                    order_id,
+                    _fill_exc,
+                )
+                return False
+
         # ── Order-authorization gate (feature-flagged, fail-safe) ────────────
         # No order may reach a broker without proof it passed the risk gate
         # (risk_approval_token) and a linked decision id.  MONITOR logs; ENFORCE

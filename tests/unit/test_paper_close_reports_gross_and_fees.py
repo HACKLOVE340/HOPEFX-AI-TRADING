@@ -92,6 +92,19 @@ EXPECTED_EQUITY = 100081.0
 EXPECTED_NET_PNLS = [-2.0, 9.0, -4.0, -8.0, 86.0]
 
 
+def test_redis_restoration_order_key_reconstructs_open_position_order():
+    from datetime import datetime, timezone
+
+    from brokers.paper_trading import _open_order_key
+
+    later = {"timestamp": "2026-12-02T12:00:00+00:00"}
+    earlier = {"timestamp": "2026-12-01T12:00:00+00:00"}
+    restored_in_set_order = [later, earlier]
+    restored_in_book_order = sorted(restored_in_set_order, key=_open_order_key)
+    assert restored_in_book_order == [earlier, later]
+    assert _open_order_key(earlier) == datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+
+
 def test_every_close_record_carries_gross_and_both_fees_that_reconcile_to_the_net():
     broker = _broker()
     _script(broker)

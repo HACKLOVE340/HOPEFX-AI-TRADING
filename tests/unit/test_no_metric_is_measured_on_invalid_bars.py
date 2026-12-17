@@ -83,8 +83,7 @@ def test_the_precondition_has_no_bypass_flag() -> None:
     source = _ab_source()
     for flag in ("--force", "--allow-invalid", "--skip-audit", "--no-audit"):
         assert flag not in source, (
-            f"{flag} would let the invalid measurement be requested again; the refusal must be "
-            "unconditional"
+            f"{flag} would let the invalid measurement be requested again; the refusal must be unconditional"
         )
 
 

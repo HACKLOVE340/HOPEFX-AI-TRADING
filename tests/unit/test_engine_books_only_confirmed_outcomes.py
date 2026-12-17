@@ -161,3 +161,14 @@ class TestTheCloseBeforeAReversalIsRead:
 
         assert engine.closed == ["XAUUSD"]
         assert len(broker.orders) == 1
+
+
+import pytest as _pytest_fallback
+
+
+@_pytest_fallback.fixture(autouse=True)
+def _live_direct_fallback_opt_in(monkeypatch):
+    # These tests pin the direct-broker fallback, which runs only on explicit opt-in
+    # (owner decision 2026-12-16); the default refusal is pinned in
+    # test_live_direct_fallback_is_opt_in.py.
+    monkeypatch.setenv("HOPEFX_LIVE_DIRECT_FALLBACK", "true")

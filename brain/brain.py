@@ -1012,6 +1012,13 @@ class HOPEFXBrain:
             return False, "no_risk_manager"
 
         try:
+            from execution.unreconciled_fills import ensure_symbol_unblocked
+
+            ensure_symbol_unblocked(symbol)
+        except Exception as exc:
+            return False, f"unreconciled_fill_gate_refused: {exc}"
+
+        try:
             verdict = self.risk_manager.validate_trade(
                 symbol=symbol,
                 quantity=float(size),

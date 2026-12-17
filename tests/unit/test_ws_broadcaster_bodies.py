@@ -385,7 +385,7 @@ class TestNoShellLostItsBody:
         ):
             sleeper = await run_one_iteration(getattr(ws_live, shell), sleeper=_SleepThenStop(3))
 
-        assert sleeper.calls >= 2, f"{shell} stopped sleeping — an early return would spin"
+        assert sleeper.calls == 4, f"{shell} did not sleep once before each of three iterations and the final stop"
 
 
 class TestTheTickShellThreadsItsRetryCounter:

@@ -296,6 +296,27 @@
       "data_end": null,
       "oos_majority_baseline_accuracy": 0.5862,
       "oos_base_rate": 0.5862
+    },
+    "xgb_horizon5_fs2_clean_candidate": {
+      "name": "xgb_horizon5_fs2_clean_candidate",
+      "file": "ml/saved_models/candidates/xgb_horizon5_clean_20261102/advanced_oos.pkl",
+      "sha256": "77ef685e6e3a3d1fdccc5543853e707bd844fb55fc7a6cf5d21ef4e01d56053d",
+      "registered_at": "2026-12-12T00:00:00+00:00",
+      "promoted_at": null,
+      "state": "staging",
+      "oos_accuracy": 0.5206,
+      "oos_auc": 0.481,
+      "oos_p_value": 0.2009,
+      "sharpe_gate_passed": false,
+      "n_trades": null,
+      "feature_count": 193,
+      "notes": "Distinct candidate artifact (not the older xgb_horizon5_fs2 whose paper evidence is hash-bound elsewhere). Feature set 2, hash-verified. OOS accuracy 0.5206 is below majority baseline 0.6508; AUC 0.481; trade Sharpe unmeasured. Local/mock paper diagnostics only; not promoted.",
+      "data_end": "2026-03-18",
+      "oos_majority_baseline_accuracy": 0.6508,
+      "oos_base_rate": 0.6508,
+      "oos_n": 461,
+      "oos_period": "2024-03-19 \u2192 2026-03-18",
+      "target_horizon_bars": 5
     }
   },
   "authoritative_version": "xgb_horizon5_v3",

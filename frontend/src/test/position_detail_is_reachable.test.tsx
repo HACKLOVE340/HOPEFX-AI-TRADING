@@ -43,9 +43,9 @@ const GOLD = {
   take_profit: 2342.8,
 };
 
-function renderAt(id: string) {
+function renderAt(id: string, state: unknown = null) {
   return render(
-    <MemoryRouter initialEntries={[`/positions/${id}`]}>
+    <MemoryRouter initialEntries={[{ pathname: `/positions/${id}`, state }]}>
       <Routes>
         <Route path="/positions/:id" element={<PositionDetail />} />
       </Routes>
@@ -138,6 +138,11 @@ describe('position detail', () => {
       if (!name) nameless.push(el.outerHTML.slice(0, 90));
     });
     expect(nameless, `unnamed controls:\n${nameless.join('\n')}`).toEqual([]);
+  });
+
+  it('rejects an external return target and falls back to the positions page', () => {
+    renderAt('P-8841', { returnTo: '//attacker.example/collect' });
+    expect(screen.getByRole('link', { name: /all positions/i })).toHaveAttribute('href', '/portfolio');
   });
 
   it('offers the pages behind this one as real links', () => {

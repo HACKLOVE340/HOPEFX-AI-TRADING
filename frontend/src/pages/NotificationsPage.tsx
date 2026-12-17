@@ -229,7 +229,7 @@ const NotificationsPage: React.FC = () => {
           key={n.id}
           onClick={() => { if (!n.read) markRead(n.id); }}
           style={{
-            background: n.read ? 'var(--surface)' : '#0f1e35',
+            background: n.read ? 'var(--surface)' : 'var(--accent-soft)',
             border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-soft)'}`,
             borderRadius: 10, padding: '14px 16px', marginBottom: 'var(--space-10)',
             cursor: n.read ? 'default' : 'pointer',

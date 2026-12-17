@@ -47,27 +47,34 @@ export type SuperAdminTab =
   | 'ai-assistant';
 
 export interface PlatformOverview {
-  total_users: number;
-  active_users_24h: number;
-  new_users_7d: number;
-  total_trades_today: number;
-  open_positions: number;
-  revenue_mtd: number;
+  /**
+   * `null` on a figure means no source answered for it — not zero. The field is then
+   * named in `unmeasured` with the reason, and the UI shows `—` (F-225).
+   */
+  total_users: number | null;
+  active_users_24h: number | null;
+  new_users_7d: number | null;
+  total_trades_today: number | null;
+  open_positions: number | null;
+  revenue_mtd: number | null;
   revenue_currency: string;
-  system_health: 'healthy' | 'degraded' | 'critical';
-  uptime_pct: number;
-  active_sessions: number;
-  ml_model_accuracy: number;
-  signals_generated_today: number;
-  engine_status: 'running' | 'paused' | 'stopped';
-  kill_switch_active: boolean;
-  maintenance_mode: boolean;
-  db_connections: number;
-  redis_memory_mb: number;
-  cpu_pct: number;
-  memory_pct: number;
-  error_rate_pct: number;
-  avg_response_ms: number;
+  /** `unknown` = health had no measured input to judge. */
+  system_health: 'healthy' | 'degraded' | 'critical' | 'unknown';
+  uptime_pct: number | null;
+  active_sessions: number | null;
+  ml_model_accuracy: number | null;
+  signals_generated_today: number | null;
+  engine_status: 'running' | 'paused' | 'stopped' | 'unknown';
+  kill_switch_active: boolean | null;
+  maintenance_mode: boolean | null;
+  db_connections: number | null;
+  redis_memory_mb: number | null;
+  cpu_pct: number | null;
+  memory_pct: number | null;
+  error_rate_pct: number | null;
+  avg_response_ms: number | null;
+  /** field → why it has no value. */
+  unmeasured?: Record<string, string>;
 }
 
 export interface SuperAdminUser {
@@ -434,20 +441,20 @@ export interface ReconciliationRecord {
 }
 
 export interface AffiliateStats {
-  total_affiliates: number;
-  active_affiliates: number;
-  total_commissions_paid: number;
-  commissions_pending: number;
-  total_referrals: number;
-  conversions_mtd: number;
+  total_affiliates: number | null;
+  active_affiliates: number | null;
+  total_commissions_paid: number | null;
+  commissions_pending: number | null;
+  total_referrals: number | null;
+  conversions_mtd: number | null;
   currency: string;
   top_affiliates: {
     affiliate_id: string;
     username: string;
-    referrals: number;
-    conversions: number;
-    commission_earned: number;
-    commission_pending: number;
+    referrals: number | null;
+    conversions: number | null;
+    commission_earned: number | null;
+    commission_pending: number | null;
   }[];
 }
 
