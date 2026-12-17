@@ -126,11 +126,14 @@ def _inside(base: Path, rel: str) -> Path:
     """
     root = os.path.normpath(os.path.abspath(base))
     candidate = os.path.normpath(os.path.join(root, rel))
-    if candidate != root and not candidate.startswith(root + os.sep):
+    # A plain startswith guard on the normalised value (no compound condition),
+    # so static analysis can see the check. The base itself is never a file,
+    # so refusing it costs nothing.
+    if not candidate.startswith(root + os.sep):
         raise ManifestError(f"path escapes the base directory: {rel!r}")
     resolved_root = os.path.realpath(root)
     resolved = os.path.realpath(candidate)
-    if resolved != resolved_root and not resolved.startswith(resolved_root + os.sep):
+    if not resolved.startswith(resolved_root + os.sep):
         raise ManifestError(f"path escapes the base directory: {rel!r}")
     return Path(resolved)
 

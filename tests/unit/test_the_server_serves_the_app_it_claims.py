@@ -92,7 +92,14 @@ def _built_app() -> TestClient:
     from core.page_routes import register_page_routes
     from core.router_registry import register_routers
 
-    app = FastAPI()
+    # The same docs URLs app.py sets. A bare FastAPI() puts Swagger at /docs,
+    # which production stopped doing on 2026-12-15 (the React DocsPage owns
+    # /docs), so the harness would report its own Swagger page as a collision.
+    app = FastAPI(
+        docs_url="/api/docs",
+        redoc_url="/api/redoc",
+        swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
+    )
     register_routers(app, feature_flags)
     register_page_routes(app)
     return TestClient(app)
