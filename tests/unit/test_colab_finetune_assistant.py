@@ -246,6 +246,35 @@ def test_a_source_file_is_wholly_train_or_wholly_eval(tmp_path):
     assert any(v == {"eval"} for v in split_of.values())
 
 
+def test_routing_examples_reads_split_routing_table_without_duplicating_docs(tmp_path):
+    repo = _repo(tmp_path / "repo")
+    (repo / "CLAUDE.md").write_text("| Where is X? | In `x.py` (primary). |\n", encoding="utf-8")
+    (repo / "docs" / "ai").mkdir(parents=True)
+    (repo / "docs" / "ai" / "CLAUDE_ROUTING.md").write_text(
+        "# Routing\n\n## Section\n\n"
+        "| Where is X? | Duplicate shadow that must be skipped. |\n"
+        "| Where is Y? | In `y.py` — explained with enough text to pass any minimum length check. |\n"
+        "| Where is Y? | Second distinct row for Y in the same file, kept verbatim. |\n",
+        encoding="utf-8",
+    )
+    routing = list(sft.routing_examples(repo))
+    assert [(e.source, e.question, e.answer) for e in routing] == [
+        ("CLAUDE.md", "In HOPEFX: Where is X?", "In `x.py` (primary)."),
+        (
+            "docs/ai/CLAUDE_ROUTING.md",
+            "In HOPEFX: Where is Y?",
+            "In `y.py` — explained with enough text to pass any minimum length check.",
+        ),
+        (
+            "docs/ai/CLAUDE_ROUTING.md",
+            "In HOPEFX: Where is Y?",
+            "Second distinct row for Y in the same file, kept verbatim.",
+        ),
+    ]
+    assert all(e.source != "docs/ai/CLAUDE_ROUTING.md" for e in sft.doc_examples(repo))
+    assert len(list(sft.routing_examples(REPO))) >= 175
+
+
 @pytest.mark.parametrize(
     ("text", "touches"),
     [

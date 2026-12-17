@@ -235,6 +235,7 @@ _OWNER_HEADING: Final = re.compile(r"(?m)^###\s+A\d+\.")
 #: "refreshing" a historical figure would destroy the record it exists to be.
 _LIVING: Final[tuple[str, ...]] = (
     "CLAUDE.md",
+    "docs/ai/CLAUDE_ROUTING.md",
     "AGENTS.md",
     "ARCHITECTURE.md",
     "README.md",
