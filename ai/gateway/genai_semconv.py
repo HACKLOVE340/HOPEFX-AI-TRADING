@@ -24,9 +24,10 @@ logger = logging.getLogger(__name__)
 
 _otel_trace: Any = None
 try:  # optional dependency; absent in some environments
-    from opentelemetry import trace as _otel_trace
+    from opentelemetry import trace as _imported_otel_trace
     from opentelemetry.trace import SpanKind as _SpanKind
 
+    _otel_trace = _imported_otel_trace
     CLIENT_KIND: Any = _SpanKind.CLIENT
 except Exception:  # pragma: no cover - exercised only without opentelemetry
     CLIENT_KIND = "CLIENT"

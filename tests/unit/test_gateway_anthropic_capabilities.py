@@ -83,7 +83,13 @@ def _capture_anthropic_stream(monkeypatch: pytest.MonkeyPatch, lines: list[str])
     captured: dict[str, Any] = {}
 
     def fake_stream(method: str, url: str, **kwargs: Any) -> _FakeStream:
+        import json as _json
+
         captured["json"] = kwargs.get("json")
+        if captured["json"] is None and kwargs.get("content") is not None:
+            raw = kwargs["content"]
+            captured["content"] = raw
+            captured["json"] = _json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw)
         return _FakeStream(lines)
 
     fake_client = SimpleNamespace(stream=fake_stream)

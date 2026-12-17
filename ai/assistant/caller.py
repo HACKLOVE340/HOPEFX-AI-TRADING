@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from collections.abc import Iterator
 from contextvars import ContextVar
@@ -38,6 +39,10 @@ logger = logging.getLogger(__name__)
 #: Seconds one tool's HTTP request may take. The chat turn has its own,
 #: larger timeout around the whole loop.
 REQUEST_TIMEOUT_S = 20.0
+
+#: Maximum serialized JSON characters returned from a single tool GET call.
+#: Prevents oversized endpoints from flooding the assistant context window.
+MAX_RESPONSE_CHARS = 65_536
 
 _CURRENT: ContextVar[UserCaller | None] = ContextVar("hopefx_assistant_caller", default=None)
 
@@ -79,6 +84,17 @@ class UserCaller:
             response = await client.get(path, params=params, headers={"Authorization": f"Bearer {self.token}"})
         try:
             body: Any = response.json()
+            try:
+                serialized = json.dumps(body, default=str, ensure_ascii=False)
+            except (TypeError, ValueError):
+                serialized = str(body)
+            if len(serialized) > MAX_RESPONSE_CHARS:
+                body = {
+                    "_truncated": True,
+                    "original_chars": len(serialized),
+                    "max_chars": MAX_RESPONSE_CHARS,
+                    "preview": serialized[:MAX_RESPONSE_CHARS],
+                }
         except ValueError:
             body = response.text[:2000]
         return response.status_code, body

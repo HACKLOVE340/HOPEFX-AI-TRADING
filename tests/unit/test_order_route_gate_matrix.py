@@ -136,7 +136,6 @@ OPEN_BASELINE: frozenset[str] = frozenset(
         "execution/oms.py::ComplexOrderManager._reveal_slice",
         "execution/oms.py::OrderLifecycleManager._async_submit",
         "execution/sl_tp_monitor.py::SLTPMonitor._close_position",
-        "mobile/trading.py::MobileTradingEngine.place_order_async",
         "risk/orchestrator.py::RiskOrchestrator.activate_hedge_mode",
         "risk/orchestrator.py::RiskOrchestrator.deactivate_hedge_mode",
         "scripts/paper_trading_starter.py::OANDAPaperClient.close_all_positions",
@@ -145,8 +144,6 @@ OPEN_BASELINE: frozenset[str] = frozenset(
         "scripts/run_paper_evidence_campaign.py::run_campaign",
         "scripts/validate_ml_flow.py::stage_order_execution",
         "scripts/validate_ml_flow.py::stage_position_accounting",
-        "social/copy_trading.py::CopyTradingEngine.broadcast_trade",
-        "social/copy_trading_engine.py::AdvancedCopyTradingEngine.broadcast_signal",
         "trader_full.py::ForwardTestHarness._on_tick",
         "trader_full.py::OrderGateway.place_market_order",
     }

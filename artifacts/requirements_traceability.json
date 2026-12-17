@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "2f9ad0d2d",
+  "head": "fd7b9da6+dirty",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6254,7 +6254,7 @@
       "name": "DELETE /orders/{order_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:5497",
+      "source": "api/trading.py:5502",
       "status": "COVERED",
       "test_count": 70,
       "test_files": [
@@ -6567,7 +6567,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 97,
+      "assertions_in_citing_files": 98,
       "cited_via": "path",
       "key": "route:GET /ledger/summary",
       "kind": "route",
@@ -6830,7 +6830,7 @@
       "name": "GET /trades/export",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:7831",
+      "source": "api/trading.py:7836",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -7039,7 +7039,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2238,
+      "assertions_in_citing_files": 2254,
       "cited_via": "path",
       "key": "route:PATCH /order",
       "kind": "route",
@@ -7048,7 +7048,7 @@
       "real_boundary": true,
       "source": "api/watchlist.py:421",
       "status": "COVERED",
-      "test_count": 81,
+      "test_count": 82,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
@@ -7066,7 +7066,7 @@
       "name": "PATCH /orders/{order_id}",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:6042",
+      "source": "api/trading.py:6047",
       "status": "COVERED",
       "test_count": 26,
       "test_files": [
@@ -7457,7 +7457,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2238,
+      "assertions_in_citing_files": 2254,
       "cited_via": "path",
       "key": "route:POST /order",
       "kind": "route",
@@ -7466,7 +7466,7 @@
       "real_boundary": true,
       "source": "api/trading.py:2931",
       "status": "COVERED",
-      "test_count": 261,
+      "test_count": 263,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_full_pipeline_wiring.py",
@@ -7486,7 +7486,7 @@
       "real_boundary": true,
       "source": "api/trading.py:2931",
       "status": "COVERED",
-      "test_count": 243,
+      "test_count": 244,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_full_pipeline_wiring.py",
@@ -7504,7 +7504,7 @@
       "name": "POST /position-size",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:8032",
+      "source": "api/trading.py:8037",
       "status": "COVERED",
       "test_count": 28,
       "test_files": [
@@ -7524,7 +7524,7 @@
       "name": "POST /positions/{position_id}/hedge",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/trading.py:5257",
+      "source": "api/trading.py:5262",
       "status": "COVERED",
       "test_count": 11,
       "test_files": [
@@ -7806,7 +7806,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2238,
+      "assertions_in_citing_files": 2254,
       "cited_via": "path",
       "key": "route:PUT /order",
       "kind": "route",
@@ -7815,7 +7815,7 @@
       "real_boundary": true,
       "source": "api/watchlist.py:468",
       "status": "COVERED",
-      "test_count": 80,
+      "test_count": 81,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
@@ -8492,7 +8492,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50818,
+      "assertions_in_citing_files": 50941,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8501,7 +8501,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1102",
       "status": "COVERED",
-      "test_count": 2002,
+      "test_count": 2010,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -8625,7 +8625,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 315,
+      "assertions_in_citing_files": 316,
       "cited_via": "path",
       "key": "route:GET /actions",
       "kind": "route",
@@ -9559,7 +9559,7 @@
       "name": "GET /api/v1/brain/state",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:482",
+      "source": "api/server.py:507",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -9574,7 +9574,7 @@
       "name": "GET /api/v1/logs/recent",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:500",
+      "source": "api/server.py:525",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -9587,7 +9587,7 @@
       "name": "GET /api/v1/metrics/json",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:492",
+      "source": "api/server.py:517",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -9602,7 +9602,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 1031,
+      "test_count": 1037,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -9989,7 +9989,7 @@
       "name": "GET /brain-state",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:7447",
+      "source": "api/trading.py:7452",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -10220,7 +10220,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 338,
+      "assertions_in_citing_files": 339,
       "cited_via": "path",
       "key": "route:GET /catalog",
       "kind": "route",
@@ -10499,7 +10499,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 233,
+      "assertions_in_citing_files": 238,
       "cited_via": "path",
       "key": "route:GET /components",
       "kind": "route",
@@ -10508,7 +10508,7 @@
       "real_boundary": true,
       "source": "api/health.py:997",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 11,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/unit/test_filtered_position_close_probe.py",
@@ -10854,7 +10854,7 @@
       "name": "GET /depth/{symbol}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:6083",
+      "source": "api/trading.py:6088",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -11020,7 +11020,7 @@
       "name": "GET /docs/API.md",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/pages.py:192",
+      "source": "api/pages.py:198",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -11033,7 +11033,7 @@
       "name": "GET /docs/FAQ.md",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/pages.py:186",
+      "source": "api/pages.py:192",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -11046,7 +11046,7 @@
       "name": "GET /docs/MOBILE_GUIDE.md",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/pages.py:198",
+      "source": "api/pages.py:204",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -11358,7 +11358,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 525,
+      "assertions_in_citing_files": 561,
       "cited_via": "path",
       "key": "route:GET /export",
       "kind": "route",
@@ -11367,14 +11367,14 @@
       "real_boundary": true,
       "source": "api/journal.py:669",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 11,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_assistant_local_model.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_frontend_capability_map.py",
-        "tests/unit/test_market_data_freshness_is_measured.py",
-        "tests/unit/test_paper_trading_lifecycle.py"
+        "tests/unit/test_market_data_freshness_is_measured.py"
       ]
     },
     {
@@ -11463,7 +11463,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 332,
+      "assertions_in_citing_files": 337,
       "cited_via": "path",
       "key": "route:GET /features",
       "kind": "route",
@@ -11472,7 +11472,7 @@
       "real_boundary": true,
       "source": "api/macro.py:244",
       "status": "COVERED",
-      "test_count": 26,
+      "test_count": 27,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_e2e_wiring.py",
@@ -11904,7 +11904,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1729,
+      "assertions_in_citing_files": 1747,
       "cited_via": "path",
       "key": "route:GET /health",
       "kind": "route",
@@ -11913,7 +11913,7 @@
       "real_boundary": true,
       "source": "api/advanced_orders.py:338",
       "status": "COVERED",
-      "test_count": 70,
+      "test_count": 71,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -11970,20 +11970,21 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 37,
+      "assertions_in_citing_files": 53,
       "cited_via": "path",
       "key": "route:GET /health/invariants",
       "kind": "route",
       "name": "GET /health/invariants",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/server.py:444",
+      "source": "api/server.py:466",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
         "tests/integration/test_invariants_endpoint.py",
         "tests/unit/test_health_check_service_diagnostic_routes.py",
         "tests/unit/test_invariants_enforcement.py",
+        "tests/unit/test_phase6_hardening_metrics_har_idempotency.py",
         "tests/unit/test_route_authorization_matrix.py",
         "tests/unit/test_route_policy_by_category.py"
       ]
@@ -12166,7 +12167,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 97,
+      "assertions_in_citing_files": 98,
       "cited_via": "path",
       "key": "route:GET /inventory",
       "kind": "route",
@@ -12227,6 +12228,26 @@
         "tests/unit/test_knowledge_registry_rules.py",
         "tests/unit/test_pii_filter.py",
         "tests/unit/test_the_assistant_knows_the_platform.py"
+      ]
+    },
+    {
+      "assertions_in_citing_files": 371,
+      "cited_via": "path",
+      "key": "route:GET /kyc",
+      "kind": "route",
+      "name": "GET /kyc",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/pages.py:183",
+      "status": "COVERED",
+      "test_count": 14,
+      "test_files": [
+        "tests/integration/test_compliance_risk.py",
+        "tests/integration/test_money_records_refuse_unstored_writes.py",
+        "tests/unit/test_admin_endpoints_behaviour.py",
+        "tests/unit/test_api_endpoint_doc_is_generated.py",
+        "tests/unit/test_audit_log_hash_chain.py",
+        "tests/unit/test_auth_coverage_ext.py"
       ]
     },
     {
@@ -12380,7 +12401,7 @@
       "name": "GET /levels",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8967",
+      "source": "api/trading.py:8972",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -12850,7 +12871,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2520,
+      "assertions_in_citing_files": 2536,
       "cited_via": "path",
       "key": "route:GET /me",
       "kind": "route",
@@ -12859,7 +12880,7 @@
       "real_boundary": true,
       "source": "api/profiles.py:417",
       "status": "COVERED",
-      "test_count": 73,
+      "test_count": 74,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
@@ -12870,7 +12891,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 869,
+      "assertions_in_citing_files": 885,
       "cited_via": "path",
       "key": "route:GET /metrics",
       "kind": "route",
@@ -12879,7 +12900,7 @@
       "real_boundary": true,
       "source": "api/health.py:1024",
       "status": "COVERED",
-      "test_count": 25,
+      "test_count": 26,
       "test_files": [
         "tests/unit/test_an_unmeasured_metric_is_absent_never_zero.py",
         "tests/unit/test_backtest_metrics_annualisation.py",
@@ -13483,7 +13504,7 @@
       "name": "GET /ohlcv/{symbol:path}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7308",
+      "source": "api/trading.py:7313",
       "status": "WEAK",
       "test_count": 33,
       "test_files": [
@@ -13516,7 +13537,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 97,
+      "assertions_in_citing_files": 98,
       "cited_via": "path",
       "key": "route:GET /operative/catalog",
       "kind": "route",
@@ -13664,7 +13685,7 @@
       "name": "GET /patterns",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:9124",
+      "source": "api/trading.py:9129",
       "status": "WEAK",
       "test_count": 5,
       "test_files": [
@@ -13716,7 +13737,7 @@
       "name": "GET /performance/summary",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:8123",
+      "source": "api/trading.py:8128",
       "status": "COVERED",
       "test_count": 6,
       "test_files": [
@@ -13736,7 +13757,7 @@
       "name": "GET /performance/{strategy_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8183",
+      "source": "api/trading.py:8188",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -13937,7 +13958,7 @@
       "name": "GET /prices",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:6872",
+      "source": "api/trading.py:6877",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -14376,7 +14397,7 @@
       "name": "GET /regime/history",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8642",
+      "source": "api/trading.py:8647",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -14761,7 +14782,7 @@
       "name": "GET /risk",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:8299",
+      "source": "api/trading.py:8304",
       "status": "COVERED",
       "test_count": 51,
       "test_files": [
@@ -14811,7 +14832,7 @@
       "name": "GET /risk-metrics",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:8058",
+      "source": "api/trading.py:8063",
       "status": "COVERED",
       "test_count": 6,
       "test_files": [
@@ -15850,7 +15871,7 @@
       "name": "GET /stress-test",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8667",
+      "source": "api/trading.py:8672",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -15966,7 +15987,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1215,
+      "assertions_in_citing_files": 1216,
       "cited_via": "path",
       "key": "route:GET /summary",
       "kind": "route",
@@ -16081,7 +16102,7 @@
       "name": "GET /symbol/{symbol}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:6412",
+      "source": "api/trading.py:6417",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -16094,7 +16115,7 @@
       "name": "GET /symbols",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:6381",
+      "source": "api/trading.py:6386",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -16111,7 +16132,7 @@
       "name": "GET /symbols/search",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:6393",
+      "source": "api/trading.py:6398",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -16512,7 +16533,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 838,
+      "assertions_in_citing_files": 846,
       "cited_via": "path",
       "key": "route:GET /tick",
       "kind": "route",
@@ -16521,7 +16542,7 @@
       "real_boundary": true,
       "source": "api/data_layer.py:134",
       "status": "COVERED",
-      "test_count": 59,
+      "test_count": 60,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
@@ -16811,7 +16832,7 @@
       "name": "GET /trendlines",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:9095",
+      "source": "api/trading.py:9100",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -17280,7 +17301,7 @@
       "name": "GET /ws/live/stats",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ws_live.py:2246",
+      "source": "api/ws_live.py:2287",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -17938,7 +17959,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 50818,
+      "assertions_in_citing_files": 50941,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17947,7 +17968,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 2003,
+      "test_count": 2011,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -18128,7 +18149,7 @@
       "name": "POST /ai-analysis",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8373",
+      "source": "api/trading.py:8378",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -18648,7 +18669,7 @@
       "name": "POST /api/v1/brain/pause",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:466",
+      "source": "api/server.py:491",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -18661,7 +18682,7 @@
       "name": "POST /api/v1/brain/resume",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:474",
+      "source": "api/server.py:499",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -18711,10 +18732,25 @@
       "name": "POST /api/v1/system/shutdown",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/server.py:535",
+      "source": "api/server.py:560",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
+    },
+    {
+      "assertions_in_citing_files": 8,
+      "cited_via": "path",
+      "key": "route:POST /api/ws/ticket",
+      "kind": "route",
+      "name": "POST /api/ws/ticket",
+      "priority": "P1",
+      "real_boundary": true,
+      "source": "api/ws_live.py:2864",
+      "status": "COVERED",
+      "test_count": 1,
+      "test_files": [
+        "tests/unit/test_ws_ticket_endpoint.py"
+      ]
     },
     {
       "assertions_in_citing_files": 0,
@@ -19012,7 +19048,7 @@
       "real_boundary": true,
       "source": "api/brain.py:731",
       "status": "COVERED",
-      "test_count": 109,
+      "test_count": 110,
       "test_files": [
         "tests/integration/test_saved_conversation_routes_are_owner_scoped_in_the_app.py",
         "tests/system/test_connect_to_life.py",
@@ -19492,7 +19528,7 @@
       "name": "POST /emergency-stop",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:7568",
+      "source": "api/trading.py:7573",
       "status": "COVERED",
       "test_count": 7,
       "test_files": [
@@ -19553,10 +19589,12 @@
       "real_boundary": false,
       "source": "api/pricing.py:463",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 6,
       "test_files": [
         "tests/unit/test_ai_gateway_adapters.py",
         "tests/unit/test_auth_coverage_ext.py",
+        "tests/unit/test_gateway_anthropic_capabilities.py",
+        "tests/unit/test_gateway_sampling_controls.py",
         "tests/unit/test_model_vendors_and_discovery.py",
         "tests/unit/test_pretraining_distributed_plans.py"
       ]
@@ -19857,7 +19895,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 737,
+      "assertions_in_citing_files": 739,
       "cited_via": "path",
       "key": "route:POST /generate",
       "kind": "route",
@@ -20782,7 +20820,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 97,
+      "assertions_in_citing_files": 98,
       "cited_via": "path",
       "key": "route:POST /operative/jobs",
       "kind": "route",
@@ -20821,14 +20859,14 @@
       "real_boundary": true,
       "source": "api/social_feed.py:338",
       "status": "COVERED",
-      "test_count": 15,
+      "test_count": 16,
       "test_files": [
         "tests/integration/test_runner_control_plane_boundary.py",
         "tests/unit/test_ai_core_governed_actions.py",
         "tests/unit/test_api_process_declares_its_trading_role.py",
         "tests/unit/test_every_recurring_task_is_visible_and_priced.py",
         "tests/unit/test_fix_adapter_refuses_synthetic_fills.py",
-        "tests/unit/test_ibkr_fix_bridge.py"
+        "tests/unit/test_gateway_anthropic_capabilities.py"
       ]
     },
     {
@@ -20874,7 +20912,7 @@
       "name": "POST /paper/start",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7516",
+      "source": "api/trading.py:7521",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -20887,7 +20925,7 @@
       "name": "POST /paper/stop",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:7546",
+      "source": "api/trading.py:7551",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -22015,7 +22053,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 1625,
+      "assertions_in_citing_files": 1663,
       "cited_via": "path",
       "key": "route:POST /run",
       "kind": "route",
@@ -22024,7 +22062,7 @@
       "real_boundary": true,
       "source": "api/backtesting.py:614",
       "status": "COVERED",
-      "test_count": 81,
+      "test_count": 82,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
@@ -22579,7 +22617,7 @@
       "name": "POST /strategies",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/trading.py:7964",
+      "source": "api/trading.py:7969",
       "status": "COVERED",
       "test_count": 16,
       "test_files": [
@@ -22649,7 +22687,7 @@
       "name": "POST /strategies/{strategy_id}/start",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8010",
+      "source": "api/trading.py:8015",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -22665,7 +22703,7 @@
       "name": "POST /strategies/{strategy_id}/stop",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/trading.py:8018",
+      "source": "api/trading.py:8023",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -23215,7 +23253,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 3220,
+      "assertions_in_citing_files": 3258,
       "cited_via": "path",
       "key": "route:POST /test",
       "kind": "route",
@@ -23224,7 +23262,7 @@
       "real_boundary": true,
       "source": "api/notifications.py:338",
       "status": "COVERED",
-      "test_count": 572,
+      "test_count": 574,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -23272,7 +23310,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 838,
+      "assertions_in_citing_files": 846,
       "cited_via": "path",
       "key": "route:POST /tick",
       "kind": "route",
@@ -23281,7 +23319,7 @@
       "real_boundary": true,
       "source": "app.py:397",
       "status": "COVERED",
-      "test_count": 16,
+      "test_count": 17,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_compliance_risk.py",
@@ -24281,7 +24319,7 @@
       "real_boundary": false,
       "source": "api/support.py:335",
       "status": "COVERED",
-      "test_count": 57,
+      "test_count": 58,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_sub_account_transfer_durability.py",
@@ -24301,7 +24339,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 759,
+      "test_count": 761,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
@@ -24355,7 +24393,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 2520,
+      "assertions_in_citing_files": 2536,
       "cited_via": "path",
       "key": "route:PUT /me",
       "kind": "route",
@@ -24364,7 +24402,7 @@
       "real_boundary": true,
       "source": "api/profiles.py:439",
       "status": "COVERED",
-      "test_count": 73,
+      "test_count": 74,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_api_routing.py",
@@ -24463,7 +24501,7 @@
       "name": "WEBSOCKET /ws/audit-events",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ws_live.py:2715",
+      "source": "api/ws_live.py:2756",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -24496,9 +24534,9 @@
       "name": "WEBSOCKET /ws/live",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ws_live.py:1986",
+      "source": "api/ws_live.py:2027",
       "status": "COVERED",
-      "test_count": 60,
+      "test_count": 62,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/e2e/test_websocket_e2e.py",
@@ -24516,7 +24554,7 @@
       "name": "WEBSOCKET /ws/notifications",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/ws_live.py:2616",
+      "source": "api/ws_live.py:2657",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -24533,7 +24571,7 @@
       "name": "WEBSOCKET /ws/nuclear",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/ws_live.py:2453",
+      "source": "api/ws_live.py:2494",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -24606,7 +24644,7 @@
       },
       "route": {
         "ABSENT": 264,
-        "COVERED": 659,
+        "COVERED": 661,
         "WEAK": 213
       }
     },
@@ -25039,6 +25077,6 @@
     ],
     "p0_absent": [],
     "p0_weak": [],
-    "requirements": 1546
+    "requirements": 1548
   }
 }

@@ -5119,8 +5119,13 @@ async def partial_close_position(
     req: PartialCloseRequest,
     user: TokenPayload = Depends(require_role("trader")),
 ) -> Any:
-    """Close a portion of an open position. Requires: role >= 'trader'."""
-    _check_kill_switch()
+    """Close a portion of an open position. Requires: role >= 'trader'.
+
+    Intentionally does NOT call ``_check_kill_switch()``: like
+    ``close_position`` and ``close_all_positions``, a partial close strictly
+    reduces an existing isolated position (``0 < quantity < position.quantity``)
+    and must remain available during an emergency halt.
+    """
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

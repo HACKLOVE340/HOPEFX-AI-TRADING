@@ -2857,7 +2857,10 @@ async def ws_audit_events(websocket: WebSocket) -> None:
         logger.debug("ws_audit_events: disconnected user=%s", user_id)
 
 
+from api.auth import get_current_user as _get_current_user
+
+
 @router.post("/api/ws/ticket", summary="Issue a single-use 30-second WebSocket auth ticket (Directive 76)")
-async def create_ws_ticket(user: Any = Depends(_stats_caller())) -> dict[str, Any]:
+async def create_ws_ticket(user: Any = Depends(_get_current_user)) -> dict[str, Any]:
     """Issue a single-use 30s WebSocket ticket so clients never pass a JWT in `?token=`."""
     return issue_ws_ticket(str(user.sub), role=str(getattr(user, "role", "trader")))

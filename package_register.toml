@@ -282,7 +282,12 @@ tier = "core"
 # URL, because credentials travel in clear over one), so forbidding the facade while
 # permitting the driver inverted the rule. Reviewed decision, 2026-10-08 — see
 # docs/architecture/package-ownership.md for the reasoning and the alternative.
-imports = ["api", "brokers", "cache", "core", "data", "data_feed", "data_layer", "database", "execution", "market_data", "monitoring", "notifications", "redis", "research", "resilience", "risk"]
+# `ai` is allowed solely for `ml/__init__.py:308` (`_verify_optional_supply_chain_manifest`),
+# which lazily imports the stdlib-only `ai.supply_chain.manifest.{Manifest, verify_manifest}`
+# helper to verify HMAC-signed model artifact manifests. Copying the verifier into `ml` would
+# fork the manifest signing/verification schema. Reviewed decision, 2026-12-17 — see
+# docs/architecture/package-ownership.md.
+imports = ["ai", "api", "brokers", "cache", "core", "data", "data_feed", "data_layer", "database", "execution", "market_data", "monitoring", "notifications", "redis", "research", "resilience", "risk"]
 forbidden_importers = []
 
 [package.mobile]

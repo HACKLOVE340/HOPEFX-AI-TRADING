@@ -420,33 +420,41 @@ class UnifiedGateway:
         for i in range(0, len(text), chunk_size):
             yield text[i : i + chunk_size]
 
+    def _build_external_request(self, provider: str, prompt: str, max_tokens: int, temperature: float) -> Any:
+        from ai.gateway.client import ModelRequest
+
+        # Low impact, stated rather than defaulted: this returns text to a
+        # caller and acts on nothing, so an unavailable durable audit sink
+        # must not refuse it. `False` is also ModelRequest's default, so the
+        # behaviour is unchanged; the inventory test requires the choice to
+        # be written down at every call site.
+        role = "fast" if provider == "ollama" else "reasoning"
+        return ModelRequest(
+            role=role,
+            prompt=prompt,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            require_durable_audit=False,
+        )
+
     def _generate_external(self, provider: str, prompt: str, max_tokens: int, temperature: float) -> dict | None:
         gw = self.gateway_client
         if gw is None:
             return None
         try:
-            from ai.gateway.client import ModelRequest, ModelResponse
+            from ai.gateway.client import ModelResponse
 
-            # Low impact, stated rather than defaulted: this returns text to a
-            # caller and acts on nothing, so an unavailable durable audit sink
-            # must not refuse it. `False` is also ModelRequest's default, so the
-            # behaviour is unchanged; the inventory test requires the choice to
-            # be written down at every call site.
-            request = ModelRequest(
-                model=provider,
-                prompt=prompt,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                require_durable_audit=False,
-            )
+            request = self._build_external_request(provider, prompt, max_tokens, temperature)
             response: ModelResponse = gw.call_sync(request, operator="unified_gateway")
             return {
                 "text": response.text if hasattr(response, "text") else str(response),
                 "model_id": getattr(response, "model", provider),
                 "version": "api",
             }
+        except (TypeError, ValueError):
+            raise
         except Exception as exc:
-            logger.debug("External provider %s call failed: %s", provider, exc)
+            logger.warning("External provider %s call failed (%s): %s", provider, type(exc).__name__, exc)
             return None
 
     def _stream_external(self, provider: str, prompt: str, max_tokens: int, temperature: float) -> Iterator[str]:
@@ -454,15 +462,12 @@ class UnifiedGateway:
         if gw is None:
             return
         try:
-            yield from gw.stream_sync(
-                model=provider,
-                prompt=prompt,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                operator="unified_gateway",
-            )
+            request = self._build_external_request(provider, prompt, max_tokens, temperature)
+            yield from gw.stream_sync(request, operator="unified_gateway")
+        except (TypeError, ValueError):
+            raise
         except Exception as exc:
-            logger.debug("External provider %s streaming failed: %s", provider, exc)
+            logger.warning("External provider %s streaming failed (%s): %s", provider, type(exc).__name__, exc)
             return
 
 

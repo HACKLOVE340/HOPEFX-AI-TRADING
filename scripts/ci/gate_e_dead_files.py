@@ -56,6 +56,11 @@ KNOWN_UNWIRED: dict[str, str] = {
         "Backwards-compatibility shim re-exporting risk.manager. 63 lines, kept "
         "so external or older imports keep resolving."
     ),
+    "risk/har_shadow_monitor.py": (
+        "HAR volatility shadow monitor (Phase 6.1 / ADR 0072). Kept intentionally "
+        "unwired (RISK_VOL_TARGETING_ENABLED=false) until validated on a fresh live "
+        "feed; covered by tests/unit/test_phase6_hardening_metrics_har_idempotency.py."
+    ),
     # ── Alternative entry points, reachable by hand, not deployed ─────────────
     "execution/execution.py": (
         "Alternative startup wiring, like trader_full.py. The container runs "

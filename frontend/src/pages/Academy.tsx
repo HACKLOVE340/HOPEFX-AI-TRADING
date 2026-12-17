@@ -23,6 +23,18 @@ import { AlertTriangle, BookOpen, Clapperboard, GraduationCap, Lock, Play } from
 import { tutorialsApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { useToast } from '../components/Toast';
+
+function safeCrossOriginHttpsUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return null;
+    if (typeof window !== 'undefined' && parsed.origin === window.location.origin) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 import { Modal } from '../components/Modal';
 import { PLAN_LABELS, PLAN_COLORS, type Plan } from '../lib/subscription';
 
@@ -280,17 +292,32 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
 
         {/* Player or preview */}
         <div style={{ paddingTop: 'var(--space-20)', display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
-          {ep.published && ep.video_url ? (
-            <div style={{ position: 'relative', paddingTop: '56.25%', background: 'rgba(0, 0, 0, .55)', borderRadius: 10, overflow: 'hidden' }}>
-              <iframe
-                src={ep.video_url}
-                title={ep.title}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
-              />
-            </div>
-          ) : hasLesson ? (
+          {ep.published && ep.video_url ? (() => {
+            const safeVideoUrl = safeCrossOriginHttpsUrl(ep.video_url);
+            return safeVideoUrl ? (
+              <div style={{ position: 'relative', paddingTop: '56.25%', background: 'rgba(0, 0, 0, .55)', borderRadius: 10, overflow: 'hidden' }}>
+                <iframe
+                  src={safeVideoUrl}
+                  title={ep.title}
+                  sandbox="allow-scripts allow-same-origin allow-presentation"
+                  referrerPolicy="no-referrer"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
+                />
+              </div>
+            ) : (
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 'var(--space-8)', padding: '10px 12px',
+                background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 8,
+              }}>
+                <Clapperboard size={14} aria-hidden />
+                <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                  Video embed blocked — URL must be a cross-origin HTTPS address.
+                </span>
+              </div>
+            );
+          })() : hasLesson ? (
             /* The video is what is missing, not the content. Say which. */
             <div style={{
               display: 'flex', alignItems: 'center', gap: 'var(--space-8)', padding: '10px 12px',

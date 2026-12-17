@@ -30,7 +30,7 @@ python scripts/gate_evidence.py      # which safety gates are proven able to fai
 | How is the specification organised? | `docs/ai/BACKLOG_GROUPS.md` — four groups, one-group rule |
 | How do I recover the database? | `docs/runbooks/database-restore.md` |
 | How are multi-symbol retrain candidates packaged, and why are they not active? | `scripts/ci/package_model_bundle.py` · `docs/runbooks/model-bundle-promotion.md` · MASTER_OUTSTANDING §A0 |
-| Which skills apply, and when? | `CLAUDE.md` — all 55, with trigger conditions |
+| Which skills apply, and when? | `CLAUDE.md` — 72 skills under `.claude/skills/` (excluding `_vendor`), with trigger conditions; full Q&A routing in `docs/ai/CLAUDE_ROUTING.md` |
 
 **A document's numbers are a snapshot; a script's numbers are today's.** Where
 they disagree the script is right — fix the document, do not work around it.
@@ -301,7 +301,7 @@ Full list: `.env.example`
 
 ## CI / CD
 
-19 GitHub Actions workflows run on push/PR to `main` (this said 15 until 2026-09-13):
+23 GitHub Actions workflows run in `.github/workflows/` (updated from 19 on 2026-12-17; was 15 until 2026-09-13):
 
 | Workflow | What it checks |
 |----------|---------------|
@@ -619,7 +619,7 @@ the orchestrator cannot complete its UI/UX approval gate without its sibling:
 | `flow-by-flow` | Any development task: features, bugs, refactors, audits, micro changes. Start here. |
 | `flow-prototype` | Throwaway, read-only interactive model of a UI flow, required before any major UI/UX change reaches production code. |
 
-Four of the 55 are **custom to this repository** — `hopefx-money-precision`,
+Four of the 72 are **custom to this repository** — `hopefx-money-precision`,
 `hopefx-invariants`, `hopefx-dead-controls`, `hopefx-fix-bridge`. Each encodes a
 defect class already made here, and every mechanically checkable claim in them is
 verified against the codebase by `scripts/verify_skill_claims.py`, which runs in

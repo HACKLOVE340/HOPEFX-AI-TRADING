@@ -24,6 +24,7 @@ parameters are refused, because they would otherwise change how the gate runs
 
 from __future__ import annotations
 
+import concurrent.futures
 import inspect
 import json
 import logging
@@ -38,6 +39,13 @@ logger = logging.getLogger(__name__)
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "hopefx-ai-core-readonly"
 SERVER_VERSION = "1"
+#: Maximum serialized characters returned for a single MCP tool call result.
+MAX_RESULT_CHARS = 65_536
+#: Default wall-clock wait bound for one synchronous MCP tool call.
+#: Note: Python threads cannot forcibly terminate a blocked C/CPU call; on
+#: timeout the caller receives an explicit isError response immediately while
+#: the daemon-style worker finishes in the background without blocking exit.
+DEFAULT_TOOL_TIMEOUT_S = 20.0
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -111,6 +119,7 @@ def handle_message(
     bus: Any,
     tools: dict[str, Any],
     operator: str,
+    timeout_s: float = DEFAULT_TOOL_TIMEOUT_S,
 ) -> dict[str, Any] | None:
     """Answer one JSON-RPC message. Returns None for a notification."""
     if isinstance(message, list):
@@ -153,11 +162,19 @@ def handle_message(
         ]
         return _result(req_id, {"tools": listed})
     if method == "tools/call":
-        return _call(req_id, params, bus=bus, tools=tools, operator=operator)
+        return _call(req_id, params, bus=bus, tools=tools, operator=operator, timeout_s=timeout_s)
     return _error(req_id, ERR_METHOD_NOT_FOUND, f"method not found: {method}")
 
 
-def _call(req_id: Any, params: dict[str, Any], *, bus: Any, tools: dict[str, Any], operator: str) -> dict[str, Any]:
+def _call(
+    req_id: Any,
+    params: dict[str, Any],
+    *,
+    bus: Any,
+    tools: dict[str, Any],
+    operator: str,
+    timeout_s: float = DEFAULT_TOOL_TIMEOUT_S,
+) -> dict[str, Any]:
     name = params.get("name")
     arguments = params.get("arguments", {})
     if not isinstance(name, str) or name not in tools:
@@ -168,16 +185,32 @@ def _call(req_id: Any, params: dict[str, Any], *, bus: Any, tools: dict[str, Any
     if collided:
         return _error(req_id, ERR_INVALID_PARAMS, f"reserved argument name: {collided[0]}")
 
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = pool.submit(bus.invoke, name, operator=operator, **arguments)
     try:
-        outcome = bus.invoke(name, operator=operator, **arguments)
+        outcome = future.result(timeout=timeout_s)
+    except concurrent.futures.TimeoutError:
+        future.cancel()
+        pool.shutdown(wait=False, cancel_futures=True)
+        logger.warning("mcp: tool %s timed out after %.1fs", name, timeout_s)
+        return _result(req_id, _text(f"tool timed out after {timeout_s:.1f}s", is_error=True))
     except ToolDenied as exc:
+        pool.shutdown(wait=False)
         return _result(req_id, _text("denied: " + ", ".join(exc.reason_codes), is_error=True))
     except Exception as exc:  # the handler's internals never reach the client
+        pool.shutdown(wait=False)
         logger.warning("mcp: tool %s failed (%s)", name, type(exc).__name__)
         return _result(req_id, _text("tool failed", is_error=True))
+    else:
+        pool.shutdown(wait=False)
 
     try:
         body = json.dumps(outcome.value, default=str, sort_keys=True)
     except (TypeError, ValueError):
         body = str(outcome.value)
+    if len(body) > MAX_RESULT_CHARS:
+        body = (
+            body[:MAX_RESULT_CHARS]
+            + f"\n... [truncated: {len(body)} chars exceeded MAX_RESULT_CHARS={MAX_RESULT_CHARS}]"
+        )
     return _result(req_id, _text(body, is_error=False))

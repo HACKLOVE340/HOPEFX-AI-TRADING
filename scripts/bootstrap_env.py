@@ -177,12 +177,14 @@ _GENERATORS: dict[str, object] = {
 }
 
 # Variables whose template value is empty and must be filled, not passed through.
-_FILL_IF_EMPTY: frozenset[str] = frozenset({
-    "HOPEFX_MASTER_KEY",
-    "HOPEFX_ENCRYPTION_KEY",
-    "CONFIG_SALT",
-    "SERVICE_METRICS_TOKEN",
-})
+_FILL_IF_EMPTY: frozenset[str] = frozenset(
+    {
+        "HOPEFX_MASTER_KEY",
+        "HOPEFX_ENCRYPTION_KEY",
+        "CONFIG_SALT",
+        "SERVICE_METRICS_TOKEN",
+    }
+)
 
 # Variables that must hold the identical value as another. DB_PASSWORD and
 # POSTGRES_PASSWORD are the same Postgres account credential; compose passes
