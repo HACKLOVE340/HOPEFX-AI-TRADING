@@ -616,14 +616,18 @@ _ANTHROPIC_EFFORT_FULL: Final[frozenset[str]] = frozenset({"low", "medium", "hig
 def _anthropic_model_caps(model: str) -> tuple[int | None, frozenset[str], frozenset[str]]:
     """Return ``(max_output_tokens, thinking_modes, effort_levels)`` for a Claude ID.
 
-    Per Anthropic's Models Overview and Extended Thinking documentation (reviewed
-    2026-12-17): Claude 4.0–4.5 accept only ``enabled`` (rejecting ``adaptive``
-    with HTTP 400), Claude 4.6 accepts both, and Claude 4.7+/5.x/Fable/Mythos
-    accept only ``adaptive`` (rejecting ``enabled`` with HTTP 400). Unrecognised
-    or pre-4 model IDs fail closed for thinking/effort and leave max output
-    undeclared (``None``).
+    Per Anthropic's Models Overview, Thinking, and Effort documentation
+    (reviewed 2026-12-17): Claude 4.0–4.5 accept only ``enabled`` (rejecting
+    ``adaptive`` with HTTP 400), Claude 4.6 and ``claude-mythos-preview``
+    accept both ``adaptive`` and ``enabled`` (and effort ``low``–``max``,
+    without ``xhigh``), and Claude 4.7+/5.x/Fable/Mythos 5+ accept only
+    ``adaptive`` (rejecting ``enabled`` with HTTP 400) with all five effort
+    levels. Unrecognised or pre-4 model IDs fail closed for thinking/effort and
+    leave max output undeclared (``None``).
     """
     name = model.strip().lower()
+    if name == "claude-mythos-preview" or name.startswith("claude-mythos-preview-"):
+        return (None, _ANTHROPIC_BOTH_THINKING, _ANTHROPIC_EFFORT_4_6)
     if name.startswith(("claude-fable-", "claude-mythos-")):
         return (None, _ANTHROPIC_ADAPTIVE_ONLY, _ANTHROPIC_EFFORT_FULL)
     match = _ANTHROPIC_VERSION_RE.match(name)
