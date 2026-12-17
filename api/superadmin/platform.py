@@ -622,6 +622,25 @@ def _audit_vol_target_change(before: dict, after: dict, user: TokenPayload, rout
     _log_superadmin_action(user, "vol_target_config_changed", json.dumps(changed, default=str))
 
 
+def _refuse_invalid_local_model(updates: dict) -> None:
+    """422 before anything is saved when ``llm_local_model`` is not a model name."""
+    if "llm_local_model" not in updates:
+        return
+    from ai.gateway.local_model_choice import InvalidLocalModel, validate_local_model
+
+    try:
+        updates["llm_local_model"] = validate_local_model(updates["llm_local_model"])
+    except InvalidLocalModel as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _audit_local_model_change(before: dict, after: dict, user: TokenPayload, route: str) -> None:
+    old = str(before.get("llm_local_model", "") or "")
+    new = str(after.get("llm_local_model", "") or "")
+    if old != new:
+        _log_superadmin_action(user, "local_model_changed", json.dumps({"route": route, "old": old, "new": new}))
+
+
 @router.get("/platform/config")
 async def get_platform_config(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     return _load_platform_config_for_editor()
@@ -632,13 +651,40 @@ async def update_platform_config(body: PlatformConfigBody, user: TokenPayload = 
     cfg = _load_platform_config_for_editor()
     updates = body.model_dump(exclude_none=True)
     _refuse_invalid_vol_target_keys(updates)
+    _refuse_invalid_local_model(updates)
     before = dict(cfg)
     cfg.update(updates)
     if not _save_platform_config(cfg):
         raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "update_platform_config", str(list(updates.keys())))
     _audit_vol_target_change(before, cfg, user, "PATCH /platform/config")
+    _audit_local_model_change(before, cfg, user, "PATCH /platform/config")
     return {"ok": True}
+
+
+@router.get("/platform/local-models")
+async def get_local_models(user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    """Which local model answers first, and which ones the Ollama server has.
+
+    Read-only. Probes the Ollama server once (short timeout) for its model list.
+    """
+    import asyncio
+
+    from ai.gateway.local_model_choice import local_model_report
+
+    cfg = _load_platform_config_for_editor()
+    listed: tuple[str, ...] | None = None
+    reachable = False
+    reason = ""
+    try:
+        from ai.gateway.adapters import OllamaAdapter
+
+        reachable, reason = await asyncio.to_thread(OllamaAdapter().probe, timeout_s=3.0)
+        listed = OllamaAdapter.last_listed if reachable else None
+    except Exception as exc:
+        logger.error("local model probe failed: %s", exc)
+        reason = type(exc).__name__
+    return local_model_report(cfg, listed=listed, reachable=reachable, unreachable_reason=reason)
 
 
 @router.post("/platform/maintenance")
@@ -1038,6 +1084,7 @@ async def save_full_platform_config(
     if not isinstance(body, dict):
         raise HTTPException(status_code=422, detail="platform configuration must be a JSON object")
     _refuse_invalid_vol_target_keys(body)
+    _refuse_invalid_local_model(body)
     cfg = _load_platform_config_for_editor()
     before = dict(cfg)
     cfg.update(body)
@@ -1045,6 +1092,7 @@ async def save_full_platform_config(
         raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "full_platform_config_save", f"keys={len(body)}")
     _audit_vol_target_change(before, cfg, user, "PUT /platform/config/full")
+    _audit_local_model_change(before, cfg, user, "PUT /platform/config/full")
     return {"ok": True, "saved_keys": len(body), "saved_at": _utcnow().isoformat()}
 
 

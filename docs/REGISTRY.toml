@@ -2884,6 +2884,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/ASSISTANT_LOCAL_MODEL.md"
+tier = "T2"
+subject = "assistant_local_model"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/MODEL_CATALOGUE.md"
 tier = "T2"
 subject = "model_catalogue"
@@ -7751,6 +7758,12 @@ tier = "T3"
 owner = "hacklove340"
 state = "active"
 note = "Accepted 2026-12-13 (drafted as 0076): the owner's voice approval of ADR 0079. Accepting it turns no switch on."
+
+[[document]]
+path = "docs/decisions/0081-owner-decisions-d1-d7.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
 
 [[document]]
 path = "docs/decisions/outcomes/0077.md"

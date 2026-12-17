@@ -1042,6 +1042,8 @@ export const superadminApi = {
   updatePlatformConfig: (p: object)            => api.patch('/superadmin/platform/config', p),
   savePlatformConfigFull: (p: object)          => api.put('/superadmin/platform/config/full', p),
   validatePlatformConfig: ()                   => api.get('/superadmin/platform/config/validate'),
+  /** Which local model answers the presence first, and which ones Ollama has. Read-only. */
+  localModels:          ()                     => api.get('/superadmin/platform/local-models'),
   testSmtpConfig:    (p?: object)              => api.post('/superadmin/platform/test-smtp', p ?? {}),
   maintenanceMode:   (enabled: boolean, msg?: string) =>
     api.post('/superadmin/platform/maintenance', { enabled, message: msg }),
