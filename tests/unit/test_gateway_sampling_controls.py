@@ -145,7 +145,7 @@ def test_model_request_accepts_the_sampling_fields():
         ("seed", 1.0),
         ("seed", True),
         ("max_tokens", 0),
-        ("max_tokens", 2049),
+        ("max_tokens", 128_001),
         ("max_tokens", 10.0),
         ("max_tokens", True),
         ("sample_index", -1),
@@ -162,13 +162,22 @@ def test_out_of_range_or_wrongly_typed_sampling_is_refused(field, value):
         _req(**{field: value})
 
 
-def test_the_max_tokens_ceiling_is_the_ceiling_the_budget_hold_assumes():
-    """`_hold_paid_attempt` reserves DEFAULT_MAX_TOKENS of output; a larger
-    request would under-reserve on a paid leg."""
+def test_the_max_tokens_ceiling_is_covered_by_the_budget_hold(monkeypatch):
+    """`_hold_paid_attempt` reserves `max(DEFAULT_MAX_TOKENS, request.max_tokens)`
+    so raising `max_tokens` for thinking never under-reserves on a paid leg."""
     from ai.gateway import sampling
-    from ai.gateway.adapters import DEFAULT_MAX_TOKENS
+    from ai.gateway.adapters import DEFAULT_MAX_TOKENS, estimate_cost
+    from ai.gateway.chain import ChainLeg
+    from ai.gateway.client import _hold_paid_attempt
 
-    assert sampling.MAX_TOKENS_CEILING == DEFAULT_MAX_TOKENS
+    assert sampling.MAX_TOKENS_CEILING >= DEFAULT_MAX_TOKENS
+    held: list[float] = []
+    monkeypatch.setattr(budget, "reserve", lambda op, est: held.append(est))
+    leg = ChainLeg("anthropic", "claude-opus-5")
+    _hold_paid_attempt("alice", leg, _req(max_tokens=16_000))
+    _hold_paid_attempt("alice", leg, _req(max_tokens=100))
+    assert held[0] >= estimate_cost("claude-opus-5", tokens_in=1, tokens_out=16_000, provider="anthropic")
+    assert held[1] >= estimate_cost("claude-opus-5", tokens_in=1, tokens_out=DEFAULT_MAX_TOKENS, provider="anthropic")
 
 
 # ── 1. default unchanged ──────────────────────────────────────────────────────

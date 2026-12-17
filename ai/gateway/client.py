@@ -30,7 +30,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 from ai.cache.store import ResponseCache
 from ai.gateway import audit, breakers, budget
@@ -83,9 +83,19 @@ def reset_leg_outcomes() -> None:
 
 DEFAULT_TIMEOUT_S = 60.0
 
+PROMPT_CACHE_TTLS: Final[frozenset[str]] = frozenset({"5m", "1h"})
+THINKING_MODES: Final[frozenset[str]] = frozenset({"adaptive", "enabled"})
+MIN_THINKING_BUDGET_TOKENS: Final[int] = 1024
+EFFORT_LEVELS: Final[frozenset[str]] = frozenset({"low", "medium", "high", "xhigh", "max"})
+
 
 def _hold_paid_attempt(
-    operator: str, leg: ChainLeg, request: ModelRequest | None = None, *, texts: list[str] | None = None
+    operator: str,
+    leg: ChainLeg,
+    request: ModelRequest | None = None,
+    *,
+    texts: list[str] | None = None,
+    cache_write_ttl: str | None = None,
 ) -> budget.Reservation | None:
     """Hold a conservative estimate before each paid vendor dispatch."""
     from ai.gateway.adapters import DEFAULT_MAX_TOKENS, FREE_PROVIDERS, estimate_cost
@@ -93,21 +103,36 @@ def _hold_paid_attempt(
     if leg.provider in FREE_PROVIDERS:
         return None
     prompt = request.prompt if request is not None else "\n".join(texts or [])
+    system_len = len(request.system) if request is not None and request.system else 0
     # Tokenizers differ; character count is a conservative floor and output is
-    # bounded by the adapter's configured maximum. Operator estimates may be
-    # higher (e.g. for images) and are never reduced here.
-    tokens_in = max(1, len(prompt))
+    # bounded by at least DEFAULT_MAX_TOKENS (or a higher requested max_tokens,
+    # never lowered so a leg that ignores max_tokens cannot under-reserve).
+    # Operator estimates may be higher (e.g. for images) and are never reduced.
+    tokens_in = max(1, len(prompt) + system_len)
     if request is not None:
         # Vendor vision tokenization varies with resolution and cropping; a
         # conservative 20k input tokens per accepted image reserves headroom
         # before any image bytes leave this service.
         tokens_in += 20_000 * len(request.images)
-    tokens_out = 0 if texts is not None else DEFAULT_MAX_TOKENS
-    estimate = max(
-        float(request.estimated_usd or 0.0) if request else 0.0,
-        estimate_cost(leg.model, tokens_in=tokens_in, tokens_out=tokens_out, provider=leg.provider),
-        0.000001,
-    )
+    if texts is not None:
+        tokens_out = 0
+    elif request is not None and request.max_tokens is not None:
+        tokens_out = max(DEFAULT_MAX_TOKENS, request.max_tokens)
+    else:
+        tokens_out = DEFAULT_MAX_TOKENS
+    if cache_write_ttl is not None:
+        # Reserve the worst-case cold prompt-cache write multiplier upfront.
+        floor_cost = estimate_cost(
+            leg.model,
+            tokens_in=0,
+            tokens_out=tokens_out,
+            provider=leg.provider,
+            cache_creation_tokens=tokens_in,
+            cache_write_ttl=cache_write_ttl,
+        )
+    else:
+        floor_cost = estimate_cost(leg.model, tokens_in=tokens_in, tokens_out=tokens_out, provider=leg.provider)
+    estimate = max(float(request.estimated_usd or 0.0) if request else 0.0, floor_cost, 0.000001)
     try:
         return budget.reserve(operator, estimate)
     except (RuntimeError, ValueError) as exc:
@@ -208,9 +233,28 @@ class ModelRequest:
     temperature: float | None = None
     top_p: float | None = None
     seed: int | None = None
-    #: Lowers the output limit. It may not exceed the limit the paid-call budget
-    #: hold assumes (`sampling.MAX_TOKENS_CEILING`).
+    #: Output token limit (`sampling.MAX_TOKENS_CEILING`). When omitted,
+    #: adapters use `DEFAULT_MAX_TOKENS`; when raised above it,
+    #: `_hold_paid_attempt` reserves the requested amount before dispatch.
     max_tokens: int | None = None
+    #: Optional system prompt. Screened for credentials, included in the cache
+    #: key and paid-call input reservation, and never dropped silently: legs
+    #: that do not declare `supports_system = True` are skipped.
+    system: str = ""
+    #: Opt-in provider prompt-cache TTL ("5m" or "1h"). Forwarded only to legs
+    #: declaring `supports_prompt_cache = True`; ignored on fallback legs as an
+    #: economy hint rather than a correctness dependency.
+    prompt_cache: str | None = None
+    #: Opt-in extended/adaptive thinking ("adaptive" or "enabled"). Forwarded
+    #: only to legs declaring `supports_thinking = True` (note: Claude 4.5
+    #: rejects "adaptive" with HTTP 400).
+    thinking_mode: str | None = None
+    #: Required when `thinking_mode == "enabled"`: integer >= 1024 and strictly
+    #: less than the effective `max_tokens`.
+    thinking_budget_tokens: int | None = None
+    #: Opt-in reasoning effort ("low", "medium", "high", "xhigh", "max").
+    #: Forwarded only to legs declaring `supports_thinking = True`.
+    effort: str | None = None
     #: Which of N samples this is. Part of the cache key, so N samples are never
     #: served as one cached answer. Never sent to a vendor.
     sample_index: int = 0
@@ -232,6 +276,25 @@ class ModelRequest:
         from ai.gateway.credential_guard import assert_no_credentials
 
         assert_no_credentials(self.prompt)
+        if not isinstance(self.system, str):
+            raise TypeError("system must be a string")
+        if self.system:
+            assert_no_credentials(self.system)
+        if self.prompt_cache is not None:
+            if not isinstance(self.prompt_cache, str):
+                raise TypeError("prompt_cache must be a string or None")
+            if self.prompt_cache not in PROMPT_CACHE_TTLS:
+                raise ValueError(f"prompt_cache must be one of {sorted(PROMPT_CACHE_TTLS)}, got {self.prompt_cache!r}")
+        if self.thinking_mode is not None:
+            if not isinstance(self.thinking_mode, str):
+                raise TypeError("thinking_mode must be a string or None")
+            if self.thinking_mode not in THINKING_MODES:
+                raise ValueError(f"thinking_mode must be one of {sorted(THINKING_MODES)}, got {self.thinking_mode!r}")
+        if self.effort is not None:
+            if not isinstance(self.effort, str):
+                raise TypeError("effort must be a string or None")
+            if self.effort not in EFFORT_LEVELS:
+                raise ValueError(f"effort must be one of {sorted(EFFORT_LEVELS)}, got {self.effort!r}")
         if not isinstance(self.require_durable_audit, bool):
             raise TypeError("require_durable_audit must be boolean")
         if self.max_cache_age_s is not None and (not math.isfinite(self.max_cache_age_s) or self.max_cache_age_s < 0):
@@ -245,6 +308,29 @@ class ModelRequest:
             max_tokens=self.max_tokens,
             sample_index=self.sample_index,
         )
+        if self.thinking_mode == "enabled":
+            if isinstance(self.thinking_budget_tokens, bool) or not isinstance(self.thinking_budget_tokens, int):
+                raise TypeError("thinking_budget_tokens must be an integer when thinking_mode='enabled'")
+            from ai.gateway.adapters import DEFAULT_MAX_TOKENS
+
+            effective_max = self.max_tokens if self.max_tokens is not None else DEFAULT_MAX_TOKENS
+            if self.thinking_budget_tokens < MIN_THINKING_BUDGET_TOKENS:
+                raise ValueError(f"thinking_budget_tokens must be at least {MIN_THINKING_BUDGET_TOKENS}")
+            if self.thinking_budget_tokens >= effective_max:
+                raise ValueError(
+                    f"thinking_budget_tokens ({self.thinking_budget_tokens}) must be less than "
+                    f"max_tokens ({effective_max})"
+                )
+        elif self.thinking_budget_tokens is not None:
+            raise ValueError("thinking_budget_tokens requires thinking_mode='enabled'")
+
+    def thinking_payload(self) -> dict[str, Any] | None:
+        """Anthropic-shaped `thinking` object, or None when unset."""
+        if self.thinking_mode is None:
+            return None
+        if self.thinking_mode == "adaptive":
+            return {"type": "adaptive"}
+        return {"type": "enabled", "budget_tokens": self.thinking_budget_tokens}
 
     def image_fingerprint(self) -> str:
         """A stable digest of the attached images, or "" when there are none.
@@ -286,6 +372,8 @@ class ModelResponse:
     #: What the request asked for, what the serving leg was sent, and what it
     #: was not sent and why. Empty when the request set no sampling field.
     sampling: dict[str, Any] = field(default_factory=dict)
+    cache_read_tokens: int = 0
+    cache_creation_tokens: int = 0
 
 
 class Provider(Protocol):
@@ -504,6 +592,12 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
                 logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
+            if request.system and not getattr(provider, "supports_system", False):
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
+                logger.info(
+                    "ai.gateway: %s/%s cannot accept system prompts; trying the next leg", leg.provider, leg.model
+                )
+                continue
             retention_ok, retention_reason = _leg_permits_retention(leg.provider, provider)
             if not retention_ok:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": retention_reason})
@@ -525,7 +619,12 @@ class GatewayClient:
             sampling_sent, sampling_unsupported = sampling.split_for_leg(
                 sampling.requested(request), sampling.leg_support(provider)
             )
-            reservation = _hold_paid_attempt(operator, leg, request)
+            prompt_cache_for_leg = (
+                request.prompt_cache
+                if request.prompt_cache is not None and getattr(provider, "supports_prompt_cache", False)
+                else None
+            )
+            reservation = _hold_paid_attempt(operator, leg, request, cache_write_ttl=prompt_cache_for_leg)
             billed = reservation.estimated_usd if reservation is not None else 0.0
             provider_started = time.perf_counter()
             try:
@@ -538,6 +637,16 @@ class GatewayClient:
                     kwargs["images"] = request.images
                 if sampling_sent:
                     kwargs["sampling"] = sampling_sent
+                if request.system:
+                    kwargs["system"] = request.system
+                if prompt_cache_for_leg is not None:
+                    kwargs["prompt_cache"] = prompt_cache_for_leg
+                if getattr(provider, "supports_thinking", False):
+                    thinking = request.thinking_payload()
+                    if thinking is not None:
+                        kwargs["thinking"] = thinking
+                    if request.effort is not None:
+                        kwargs["effort"] = request.effort
                 result = provider.complete(**kwargs)
                 provider_call_ms = (time.perf_counter() - provider_started) * 1000
                 billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
@@ -601,6 +710,8 @@ class GatewayClient:
             cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
             tokens_in = int(getattr(result, "tokens_in", 0) or 0)
             tokens_out = int(getattr(result, "tokens_out", 0) or 0)
+            cache_read_tokens = int(getattr(result, "cache_read_tokens", 0) or 0)
+            cache_creation_tokens = int(getattr(result, "cache_creation_tokens", 0) or 0)
             attempts.append(
                 {"provider": leg.provider, "model": leg.model, "reason": "served", "elapsed_ms": provider_call_ms}
             )
@@ -635,6 +746,8 @@ class GatewayClient:
                 provider_call_ms=provider_call_ms,
                 execution_path="buffered",
                 sampling=sampling_block,
+                cache_read_tokens=cache_read_tokens,
+                cache_creation_tokens=cache_creation_tokens,
             )
             if _cache_is_permitted():
                 self._cache_store(request, served, operator=operator)
@@ -685,14 +798,20 @@ class GatewayClient:
         explicit about that where reaching into the client afterwards would be
         guesswork that silently returns nothing when it is wrong.
         """
-        if request.require_durable_audit or sampling.is_sampled(request):
+        if (
+            request.require_durable_audit
+            or sampling.is_sampled(request)
+            or request.thinking_mode is not None
+            or request.effort is not None
+        ):
             # Never release partial model output before its durable audit is
             # acknowledged. The strict path buffers through call_sync; legacy
             # streaming remains unchanged when the flag is false.
             #
-            # A sampled request is buffered too: the stream bodies carry no
-            # sampling fields, and a second place to map them is a second place
-            # for them to be dropped. One piece of text, every control intact.
+            # Sampled, thinking, and effort requests are buffered too: the
+            # stream bodies carry no sampling/thinking fields, and a second
+            # place to map them is a second place for them to be dropped. One
+            # piece of text, every control intact.
             response = self.call_sync(request, operator=operator)
             if on_complete is not None:
                 on_complete(response)
@@ -746,6 +865,12 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
                 logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
+            if request.system and not getattr(provider, "supports_system", False):
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
+                logger.info(
+                    "ai.gateway: %s/%s cannot accept system prompts; trying the next leg", leg.provider, leg.model
+                )
+                continue
             retention_ok, retention_reason = _leg_permits_retention(leg.provider, provider)
             if not retention_ok:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": retention_reason})
@@ -761,7 +886,12 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "timeout"})
                 break
 
-            reservation = _hold_paid_attempt(operator, leg, request)
+            prompt_cache_for_leg = (
+                request.prompt_cache
+                if request.prompt_cache is not None and getattr(provider, "supports_prompt_cache", False)
+                else None
+            )
+            reservation = _hold_paid_attempt(operator, leg, request, cache_write_ttl=prompt_cache_for_leg)
 
             served, fell_through = yield from self._stream_one_leg(
                 request,
@@ -809,7 +939,13 @@ class GatewayClient:
         home rather than being repeated per exit.
         """
         scanner = StreamScanner()
-        tokens_in = tokens_out = 0
+        tokens_in = tokens_out = cache_read_tokens = cache_creation_tokens = 0
+        prompt_cache_for_leg = (
+            request.prompt_cache
+            if request.prompt_cache is not None and getattr(provider, "supports_prompt_cache", False)
+            else None
+        )
+        cache_write_ttl = prompt_cache_for_leg or "5m"
         spoke = False
         completed = False
         charged = False
@@ -880,7 +1016,18 @@ class GatewayClient:
             if charged:
                 return
             charged = True
-            cost = known_cost if known_cost is not None else self._stream_cost(leg, tokens_in, tokens_out)
+            cost = (
+                known_cost
+                if known_cost is not None
+                else self._stream_cost(
+                    leg,
+                    tokens_in,
+                    tokens_out,
+                    cache_read_tokens=cache_read_tokens,
+                    cache_creation_tokens=cache_creation_tokens,
+                    cache_write_ttl=cache_write_ttl,
+                )
+            )
             if cost <= 0.0 and reason == "partial":
                 cost = float(request.estimated_usd or 0.0)
             settled_timings = _timing_payload()
@@ -930,12 +1077,18 @@ class GatewayClient:
                 }
                 if request.images:
                     kwargs["images"] = request.images
+                if request.system:
+                    kwargs["system"] = request.system
+                if prompt_cache_for_leg is not None:
+                    kwargs["prompt_cache"] = prompt_cache_for_leg
                 provider_started = time.perf_counter()
                 for chunk in provider.stream(**kwargs):
                     if deadline is not None and time.perf_counter() >= deadline:
                         raise ProviderError("timeout", provider=leg.provider, model=leg.model)
                     tokens_in += int(getattr(chunk, "tokens_in", 0) or 0)
                     tokens_out += int(getattr(chunk, "tokens_out", 0) or 0)
+                    cache_read_tokens += int(getattr(chunk, "cache_read_tokens", 0) or 0)
+                    cache_creation_tokens += int(getattr(chunk, "cache_creation_tokens", 0) or 0)
                     text = str(getattr(chunk, "text", "") or "")
                     if not text:
                         continue
@@ -966,12 +1119,18 @@ class GatewayClient:
                 # asked a vision model about a picture it was never sent.
                 if request.images:
                     buffered["images"] = request.images
+                if request.system:
+                    buffered["system"] = request.system
+                if prompt_cache_for_leg is not None:
+                    buffered["prompt_cache"] = prompt_cache_for_leg
                 provider_started = time.perf_counter()
                 result = provider.complete(**buffered)
                 text = str(getattr(result, "text", ""))
                 scan_output(text)
                 tokens_in = int(getattr(result, "tokens_in", 0) or 0)
                 tokens_out = int(getattr(result, "tokens_out", 0) or 0)
+                cache_read_tokens = int(getattr(result, "cache_read_tokens", 0) or 0)
+                cache_creation_tokens = int(getattr(result, "cache_creation_tokens", 0) or 0)
                 known_cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
                 final_text = text
                 spoke = bool(text)
@@ -1030,7 +1189,18 @@ class GatewayClient:
                 provider=leg.provider,
                 model=leg.model,
                 latency_ms=(time.perf_counter() - started) * 1000,
-                cost_usd=(known_cost if known_cost is not None else self._stream_cost(leg, tokens_in, tokens_out)),
+                cost_usd=(
+                    known_cost
+                    if known_cost is not None
+                    else self._stream_cost(
+                        leg,
+                        tokens_in,
+                        tokens_out,
+                        cache_read_tokens=cache_read_tokens,
+                        cache_creation_tokens=cache_creation_tokens,
+                        cache_write_ttl=cache_write_ttl,
+                    )
+                ),
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 attempts=tuple(attempts),
@@ -1041,6 +1211,8 @@ class GatewayClient:
                 generation_after_first_chunk_ms=timing["generation_after_first_chunk_ms"],
                 output_tokens_per_second=timing["output_tokens_per_second"],
                 execution_path=timing["execution_path"],
+                cache_read_tokens=cache_read_tokens,
+                cache_creation_tokens=cache_creation_tokens,
             )
             if _cache_is_permitted():
                 self._cache_store(request, response, operator=operator)
@@ -1208,7 +1380,15 @@ class GatewayClient:
     # -- cache -----------------------------------------------------------------
 
     @staticmethod
-    def _stream_cost(leg: ChainLeg, tokens_in: int, tokens_out: int) -> float:
+    def _stream_cost(
+        leg: ChainLeg,
+        tokens_in: int,
+        tokens_out: int,
+        *,
+        cache_read_tokens: int = 0,
+        cache_creation_tokens: int = 0,
+        cache_write_ttl: str = "5m",
+    ) -> float:
         """Price a streamed call from the same table the adapters use.
 
         A stream reports usage and not a price, so the cost has to be computed
@@ -1219,6 +1399,16 @@ class GatewayClient:
         """
         from ai.gateway.adapters import estimate_cost
 
+        if cache_read_tokens or cache_creation_tokens:
+            return estimate_cost(
+                leg.model,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                provider=leg.provider,
+                cache_read_tokens=cache_read_tokens,
+                cache_creation_tokens=cache_creation_tokens,
+                cache_write_ttl=cache_write_ttl,
+            )
         return estimate_cost(leg.model, tokens_in=tokens_in, tokens_out=tokens_out, provider=leg.provider)
 
     def _cache_model(self, role: str) -> str:
@@ -1260,6 +1450,13 @@ class GatewayClient:
         sampled = sampling.fingerprint(request)
         if sampled:
             state = f"{state}|samp:{sampled}"
+        if request.system:
+            sys_digest = hashlib.sha256(request.system.encode()).hexdigest()
+            state = f"{state}|sys:{sys_digest}"
+        if request.thinking_mode is not None or request.effort is not None:
+            think_spec = f"{request.thinking_mode or ''}:{request.thinking_budget_tokens or ''}:{request.effort or ''}"
+            think_digest = hashlib.sha256(think_spec.encode()).hexdigest()
+            state = f"{state}|think:{think_digest}"
         return state
 
     def _cache_lookup(self, request: ModelRequest, cache_model: str, *, operator: str = "") -> ModelResponse | None:
