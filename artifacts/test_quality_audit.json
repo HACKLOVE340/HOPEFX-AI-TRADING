@@ -11706,7 +11706,7 @@
    "extra": {},
    "file": "tests/unit/test_the_server_serves_the_app_it_claims.py",
    "kind": "SKIP-SKIPIF",
-   "line": 125,
+   "line": 124,
    "note": "frontend build (static/) absent",
    "snippet": "pytest.mark.skipif(not SPA_INDEX.is_file(), reason='frontend build (static/) absent')",
    "test": "test_declared_routes_return_the_shell_itself_not_just_some_html"
@@ -11715,7 +11715,7 @@
    "extra": {},
    "file": "tests/unit/test_the_server_serves_the_app_it_claims.py",
    "kind": "SKIP-SKIPIF",
-   "line": 261,
+   "line": 260,
    "note": "frontend build (static/) absent",
    "snippet": "pytest.mark.skipif(not SPA_INDEX.is_file(), reason='frontend build (static/) absent')",
    "test": "test_a_pinned_collision_is_still_a_collision"
@@ -11730,5 +11730,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38880
+ "test_functions": 38879
 }
