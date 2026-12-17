@@ -175,7 +175,9 @@ def sharpe_ann(r: pd.Series) -> float:
 
 
 def max_dd(r: pd.Series) -> float:
-    eq = (1 + r).cumprod()
+    if r.isna().any():
+        raise ValueError("max_dd needs a NaN-free return series")
+    eq = (1 + r).cumprod()  # healer: ignore — r is checked NaN-free on the line above
     return float((eq / eq.cummax() - 1).min())
 
 
