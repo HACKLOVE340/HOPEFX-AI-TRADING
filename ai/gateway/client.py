@@ -547,6 +547,16 @@ def _system_audit(request: ModelRequest) -> dict[str, Any]:
     return {"system_sha256": audit.prompt_fingerprint(request.system)} if request.system else {}
 
 
+def _cache_token_audit(cache_read_tokens: int, cache_creation_tokens: int) -> dict[str, int]:
+    """Non-zero provider prompt-cache token counts for audit/telemetry, else `{}`."""
+    fields: dict[str, int] = {}
+    if cache_read_tokens > 0:
+        fields["cache_read_tokens"] = cache_read_tokens
+    if cache_creation_tokens > 0:
+        fields["cache_creation_tokens"] = cache_creation_tokens
+    return fields
+
+
 class GatewayClient:
     """Routes a request along its role's chain and records what happened."""
 
@@ -813,8 +823,8 @@ class GatewayClient:
             cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
             tokens_in = int(getattr(result, "tokens_in", 0) or 0)
             tokens_out = int(getattr(result, "tokens_out", 0) or 0)
-            cache_read_tokens = int(getattr(result, "cache_read_tokens", 0) or 0)
-            cache_creation_tokens = int(getattr(result, "cache_creation_tokens", 0) or 0)
+            cache_read_tokens = max(0, int(getattr(result, "cache_read_tokens", 0) or 0))
+            cache_creation_tokens = max(0, int(getattr(result, "cache_creation_tokens", 0) or 0))
             attempts.append(
                 {"provider": leg.provider, "model": leg.model, "reason": "served", "elapsed_ms": provider_call_ms}
             )
@@ -834,6 +844,8 @@ class GatewayClient:
                 tokens_out,
                 timings={"execution_path": "buffered", "provider_call_ms": provider_call_ms},
                 sampling_block=sampling_block,
+                cache_read_tokens=cache_read_tokens,
+                cache_creation_tokens=cache_creation_tokens,
             )
             served = ModelResponse(
                 text=str(getattr(result, "text", "")),
@@ -1157,6 +1169,8 @@ class GatewayClient:
                 tokens_in,
                 tokens_out,
                 timings=settled_timings,
+                cache_read_tokens=cache_read_tokens,
+                cache_creation_tokens=cache_creation_tokens,
             )
 
         try:
@@ -1191,8 +1205,8 @@ class GatewayClient:
                         raise ProviderError("timeout", provider=leg.provider, model=leg.model)
                     tokens_in += int(getattr(chunk, "tokens_in", 0) or 0)
                     tokens_out += int(getattr(chunk, "tokens_out", 0) or 0)
-                    cache_read_tokens += int(getattr(chunk, "cache_read_tokens", 0) or 0)
-                    cache_creation_tokens += int(getattr(chunk, "cache_creation_tokens", 0) or 0)
+                    cache_read_tokens += max(0, int(getattr(chunk, "cache_read_tokens", 0) or 0))
+                    cache_creation_tokens += max(0, int(getattr(chunk, "cache_creation_tokens", 0) or 0))
                     text = str(getattr(chunk, "text", "") or "")
                     if not text:
                         continue
@@ -1233,8 +1247,8 @@ class GatewayClient:
                 scan_output(text)
                 tokens_in = int(getattr(result, "tokens_in", 0) or 0)
                 tokens_out = int(getattr(result, "tokens_out", 0) or 0)
-                cache_read_tokens = int(getattr(result, "cache_read_tokens", 0) or 0)
-                cache_creation_tokens = int(getattr(result, "cache_creation_tokens", 0) or 0)
+                cache_read_tokens = max(0, int(getattr(result, "cache_read_tokens", 0) or 0))
+                cache_creation_tokens = max(0, int(getattr(result, "cache_creation_tokens", 0) or 0))
                 known_cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
                 final_text = text
                 spoke = bool(text)
@@ -1642,6 +1656,8 @@ class GatewayClient:
         tokens_out: int,
         timings: dict[str, Any] | None = None,
         sampling_block: dict[str, Any] | None = None,
+        cache_read_tokens: int = 0,
+        cache_creation_tokens: int = 0,
     ) -> None:
         _note_attempts(attempts)
         self._record_audit(
@@ -1659,6 +1675,7 @@ class GatewayClient:
             require_durable=request.require_durable_audit,
             **_sampling_audit(sampling_block if sampling_block is not None else sampling.report(request)),
             **_system_audit(request),
+            **_cache_token_audit(cache_read_tokens, cache_creation_tokens),
         )
 
     @staticmethod

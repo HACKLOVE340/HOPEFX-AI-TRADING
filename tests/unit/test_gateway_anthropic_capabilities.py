@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from ai.cache.store import ResponseCache
-from ai.gateway import adapters, audit, breakers, budget
+from ai.gateway import adapters, audit, breakers, budget, genai_semconv
 from ai.gateway import client as client_mod
 from ai.gateway.adapters import (
     AdapterResult,
@@ -702,3 +702,108 @@ def test_audit_binds_system_sha256_without_storing_text(monkeypatch: pytest.Monk
     assert written[5]["system_sha256"] == audit.prompt_fingerprint("Rule Delta")
     for label in ("Rule Alpha", "Rule Beta", "Rule Gamma", "Rule Delta"):
         assert label not in str(written)
+
+
+def test_audit_and_telemetry_persist_prompt_cache_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    written: list[dict[str, Any]] = []
+    span_attrs: list[dict[str, Any]] = []
+
+    class _Tracer:
+        def start_span(self, name: str, kind: Any = None, start_time: int = 0, attributes: Any = None) -> Any:
+            span_attrs.append(dict(attributes or {}))
+            return SimpleNamespace(end=lambda end_time=None: None)
+
+    audit.set_durable_sink(lambda entry: (written.append(dict(entry)), True)[1])
+    genai_semconv.set_tracer_for_testing(_Tracer())
+    try:
+        monkeypatch.setattr(client_mod, "resolve_chain", lambda role: (ChainLeg("anthropic", "claude-opus-5"),))
+
+        # 1. Uncached buffered call keeps exact prior audit/span keys (no cache fields).
+        uncached = SimpleNamespace(
+            supports_prompt_cache=True,
+            complete=lambda **kw: AdapterResult("a", tokens_in=12, tokens_out=4, cost_usd=0.01),
+        )
+        GatewayClient({"anthropic": uncached}, cache=ResponseCache()).call_sync(
+            ModelRequest(prompt="p1", require_durable_audit=True), operator="alice"
+        )
+
+        # 2. Cached buffered call with tokens_in=0 persists additive cache counts and
+        # folds them into gen_ai.usage.input_tokens without dropping cache buckets.
+        cached = SimpleNamespace(
+            supports_prompt_cache=True,
+            complete=lambda **kw: AdapterResult(
+                "b",
+                tokens_in=0,
+                tokens_out=6,
+                cost_usd=0.02,
+                cache_read_tokens=2_000,
+                cache_creation_tokens=500,
+            ),
+        )
+        GatewayClient({"anthropic": cached}, cache=ResponseCache()).call_sync(
+            ModelRequest(prompt="p2", prompt_cache="5m", require_durable_audit=True), operator="alice"
+        )
+
+        # 3. Cached streaming call (read-only) persists cache_read_tokens and omits zero creation bucket.
+        #    Keep require_durable_audit=False so stream_sync runs _stream_one_leg instead of buffering via call_sync.
+        streamed = SimpleNamespace(
+            supports_streaming=True,
+            supports_prompt_cache=True,
+            stream=lambda **kw: iter(
+                (
+                    StreamChunk(tokens_in=10, cache_read_tokens=800, cache_creation_tokens=0),
+                    StreamChunk(text="hi"),
+                    StreamChunk(tokens_out=3),
+                )
+            ),
+        )
+        list(
+            GatewayClient({"anthropic": streamed}, cache=ResponseCache()).stream_sync(
+                ModelRequest(prompt="p3", prompt_cache="5m"), operator="alice"
+            )
+        )
+
+        # 4. Buffered fallback inside stream_sync (write-only) persists cache_creation_tokens.
+        fallback = SimpleNamespace(
+            supports_streaming=False,
+            supports_prompt_cache=True,
+            complete=lambda **kw: AdapterResult(
+                "c", tokens_in=7, tokens_out=2, cost_usd=0.01, cache_creation_tokens=300
+            ),
+        )
+        list(
+            GatewayClient({"anthropic": fallback}, cache=ResponseCache()).stream_sync(
+                ModelRequest(prompt="p4", prompt_cache="1h"), operator="alice"
+            )
+        )
+    finally:
+        genai_semconv.set_tracer_for_testing(None)
+        audit.set_durable_sink(None)
+
+    assert "cache_read_tokens" not in written[0]
+    assert "cache_creation_tokens" not in written[0]
+    assert span_attrs[0]["gen_ai.usage.input_tokens"] == 12
+    assert "gen_ai.usage.cache_read.input_tokens" not in span_attrs[0]
+
+    assert written[1]["tokens_in"] == 0
+    assert written[1]["cache_read_tokens"] == 2_000
+    assert written[1]["cache_creation_tokens"] == 500
+    assert span_attrs[1]["gen_ai.usage.input_tokens"] == 2_500
+    assert span_attrs[1]["gen_ai.usage.cache_read.input_tokens"] == 2_000
+    assert span_attrs[1]["gen_ai.usage.cache_write.input_tokens"] == 500
+
+    assert written[2]["timings"]["execution_path"] == "streaming"
+    assert written[2]["tokens_in"] == 10
+    assert written[2]["cache_read_tokens"] == 800
+    assert "cache_creation_tokens" not in written[2]
+    assert span_attrs[2]["gen_ai.usage.input_tokens"] == 810
+    assert span_attrs[2]["gen_ai.usage.cache_read.input_tokens"] == 800
+    assert "gen_ai.usage.cache_write.input_tokens" not in span_attrs[2]
+
+    assert written[3]["timings"]["execution_path"] == "buffered_fallback"
+    assert written[3]["tokens_in"] == 7
+    assert "cache_read_tokens" not in written[3]
+    assert written[3]["cache_creation_tokens"] == 300
+    assert span_attrs[3]["gen_ai.usage.input_tokens"] == 307
+    assert "gen_ai.usage.cache_read.input_tokens" not in span_attrs[3]
+    assert span_attrs[3]["gen_ai.usage.cache_write.input_tokens"] == 300

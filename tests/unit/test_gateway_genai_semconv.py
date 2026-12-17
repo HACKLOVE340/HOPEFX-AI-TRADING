@@ -67,7 +67,30 @@ def test_served_call_maps_to_semconv_attributes() -> None:
     assert a["gen_ai.response.model"] == "claude-x"
     assert a["gen_ai.usage.input_tokens"] == 11
     assert a["gen_ai.usage.output_tokens"] == 22
+    assert "gen_ai.usage.cache_read.input_tokens" not in a
+    assert "gen_ai.usage.cache_write.input_tokens" not in a
     assert "error.type" not in a
+
+
+def test_prompt_cache_tokens_fold_into_input_and_emit_when_nonzero() -> None:
+    # Uncached input + cache read + cache write -> total input = 260 plus breakdowns.
+    both = genai_semconv.attributes_for_call(_served(tokens_in=10, cache_read_tokens=200, cache_creation_tokens=50))
+    assert both["gen_ai.usage.input_tokens"] == 260
+    assert both["gen_ai.usage.cache_read.input_tokens"] == 200
+    assert both["gen_ai.usage.cache_write.input_tokens"] == 50
+
+    # Zero uncached input with cache read still populates gen_ai.usage.input_tokens.
+    read_only = genai_semconv.attributes_for_call(_served(tokens_in=0, cache_read_tokens=500, cache_creation_tokens=0))
+    assert read_only["gen_ai.usage.input_tokens"] == 500
+    assert read_only["gen_ai.usage.cache_read.input_tokens"] == 500
+    assert "gen_ai.usage.cache_write.input_tokens" not in read_only
+
+    # Response-cache hit never emits provider usage attributes.
+    hit = genai_semconv.attributes_for_call(
+        _served(served_by="cache", attempts=[{"provider": "cache"}], tokens_in=0, cache_read_tokens=500)
+    )
+    assert "gen_ai.usage.input_tokens" not in hit
+    assert "gen_ai.usage.cache_read.input_tokens" not in hit
 
 
 def test_no_content_ever_reaches_an_attribute() -> None:
