@@ -11,7 +11,7 @@
 Routes a real caller needs unauthenticated stay as they are and are recorded as
 needing an owner decision: ``/metrics`` (Prometheus scrapes it, ``prometheus.yml``),
 ``/health/invariants`` (``scripts/invariant_soak.py`` polls it with no token)
-and the API docs (``/api/docs``, ``/api/docs/oauth2-redirect``, ``/openapi.json``,
+and the API docs (``/api/docs``, ``/docs/oauth2-redirect``, ``/openapi.json``,
 ``/api/redoc``), which ``app.py`` already disables when ``APP_ENV=production``. They
 moved from ``/docs`` on 2026-12-15, so the React ``DocsPage`` owns ``/docs``.
 

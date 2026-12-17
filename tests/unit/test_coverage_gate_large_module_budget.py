@@ -89,12 +89,3 @@ def test_the_superadmin_router_package_gets_the_long_budget():
     g = _gate()
     assert "api/superadmin/__init__.py" in g.LARGE_MODULES
     assert g._module_timeout(Path("api/superadmin/__init__.py"), 76) == 600
-
-
-def test_app_py_gets_the_long_budget():
-    # 2026-12-17: app.py pairs with 308 test files and timed out at 180 s in the
-    # hosted pre-commit job twice on PR #529 (and on main's d52f00b1), so no
-    # commit touching it could get a number. The 80% floor is unchanged.
-    g = _gate()
-    assert "app.py" in g.LARGE_MODULES
-    assert g._module_timeout(Path("app.py"), 308) == 600

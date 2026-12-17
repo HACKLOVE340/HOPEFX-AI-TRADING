@@ -98,7 +98,6 @@ def _built_app() -> TestClient:
     app = FastAPI(
         docs_url="/api/docs",
         redoc_url="/api/redoc",
-        swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
     )
     register_routers(app, feature_flags)
     register_page_routes(app)
