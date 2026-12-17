@@ -80,6 +80,7 @@ class TestExecuteOpenSuccessPath:
         pt = _make_pt()
 
         with patch("risk.pre_trade_gate.PreTradeGate.check", return_value=None):
+            pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
             ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
             result = await ex.execute_signal(
                 {
@@ -110,6 +111,7 @@ class TestExecuteOpenSuccessPath:
         pt = _make_pt()
 
         with patch("risk.pre_trade_gate.PreTradeGate.check", return_value=None):
+            pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
             ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
             result = await ex.execute_signal(
                 {
@@ -141,6 +143,7 @@ class TestExecuteOpenSuccessPath:
         pt = _make_pt()
 
         with patch("risk.pre_trade_gate.PreTradeGate.check", return_value=None):
+            pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
             ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
             result = await ex.execute_signal(
                 {
@@ -175,6 +178,7 @@ class TestExecuteOpenSuccessPath:
         pt = _make_pt()
 
         with patch("risk.pre_trade_gate.PreTradeGate.check", return_value=None):
+            pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
             ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
             result = await ex.execute_signal(
                 {
@@ -204,6 +208,7 @@ class TestExecuteOpenSuccessPath:
 
         err = TradeBlockedError(reason_code="MAX_POSITIONS", detail="too many open")
         with patch("risk.pre_trade_gate.PreTradeGate.check", side_effect=err):
+            pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
             ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
             result = await ex.execute_signal(
                 {
@@ -234,6 +239,7 @@ class TestExecuteOpenSuccessPath:
 
         err = RiskManagerError("internal error")
         with patch("risk.pre_trade_gate.PreTradeGate.check", side_effect=err):
+            pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
             ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
             result = await ex.execute_signal(
                 {
@@ -259,6 +265,7 @@ class TestExecuteOpenSuccessPath:
         rm = _make_rm()
         broker = _make_broker_filled()
         pt = _make_pt()
+        pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
         ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
         result = await ex.execute_signal({"symbol": "XAUUSD"})  # missing action, size
         assert result.success is False
@@ -271,6 +278,7 @@ class TestExecuteOpenSuccessPath:
         rm = _make_rm()
         broker = _make_broker_filled()
         pt = _make_pt()
+        pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
         ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
         result = await ex.execute_signal({"action": "open", "symbol": "XAUUSD", "size": 0.01})
         assert result.success is False
@@ -286,6 +294,7 @@ class TestExecuteOpenSuccessPath:
         fired = []
 
         with patch("risk.pre_trade_gate.PreTradeGate.check", return_value=None):
+            pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
             ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
             ex.register_callback(lambda r, s: fired.append(r))
             await ex.execute_signal(
@@ -316,6 +325,7 @@ class TestExecuteClose:
         broker = _make_broker_filled()
         pt = _make_pt(has_position=True)
 
+        pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
         ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
         result = await ex.execute_signal(
             {
@@ -335,6 +345,7 @@ class TestExecuteClose:
         broker = _make_broker_filled()
         pt = _make_pt(has_position=False)
 
+        pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
         ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
         result = await ex.execute_signal(
             {
@@ -355,6 +366,7 @@ class TestExecuteClose:
         broker = _make_broker_filled()
         pt = _make_pt(has_position=True)
 
+        pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
         ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
         await ex.execute_signal(
             {
@@ -376,6 +388,7 @@ class TestExecuteClose:
         broker.close_position = AsyncMock(return_value=False)
         pt = _make_pt(has_position=True)
 
+        pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
         ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
         result = await ex.execute_signal(
             {
@@ -396,6 +409,17 @@ class TestExecuteClose:
         broker.cancel_all_orders = AsyncMock(return_value=["ord1", "ord2"])
         pt = _make_pt()
 
+        pt.unreconciled_fills = MagicMock(return_value={})  # none: the guard needs a real answer
         ex = TradeExecutor(broker=broker, risk_manager=rm, position_tracker=pt)
         result = await ex.cancel_all_pending()
         assert isinstance(result, list)
+
+
+import pytest as _pytest_unreconciled
+
+
+@_pytest_unreconciled.fixture(autouse=True)
+def _no_durable_unreconciled_fills(monkeypatch):
+    # The durable unreconciled-fill barrier (#544) fails closed when its store is
+    # unreadable; these tests have no store, so they state "none" explicitly.
+    monkeypatch.setattr("execution.unreconciled_fills.unreconciled_fill_ids", lambda symbol: [])
