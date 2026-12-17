@@ -1217,6 +1217,7 @@ tier = "T0"
 subject = "claude"
 owner = "hacklove340"
 state = "draft"
+note = "Compact assistant guide (683 lines / 47,422 bytes after the 2026-12-17 split). Full 175-row Q&A routing table lives in docs/ai/CLAUDE_ROUTING.md; dated 2026-10-05 to 2026-12-13 change notes live in docs/ai/handover/CLAUDE_LOG_2026-10-05_to_2026-12-13.md."
 
 [[document]]
 path = "CODE_OF_CONDUCT.md"
@@ -2775,6 +2776,14 @@ owner = "HACKLOVE340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/CLAUDE_ROUTING.md"
+tier = "T2"
+subject = "claude_routing"
+owner = "hacklove340"
+state = "active"
+note = "Authoritative Q&A routing table split verbatim out of CLAUDE.md on 2026-12-17 so CLAUDE.md stays compact. Checked by docs_freshness.py and doc_metrics.py; consumed by scripts/build_assistant_sft_data.py."
+
+[[document]]
 path = "docs/ai/COVERAGE_ANALYSIS_2026-10-25.md"
 tier = "T3"
 owner = "hacklove340"
@@ -3140,6 +3149,14 @@ subject = "presence_agent_work_queue_2026_11_27"
 owner = "hacklove340"
 state = "draft"
 note = "Dated working record (2026-11-27) of the PRESENCE agent queue for the mock-data presence world prototype, with status, commit and evidence per item. Snapshot; scripts and registers are the source of truth."
+
+[[document]]
+path = "docs/ai/handover/CLAUDE_LOG_2026-10-05_to_2026-12-13.md"
+tier = "T3"
+subject = "claude_log_2026_10_05_to_2026_12_13"
+owner = "hacklove340"
+state = "archived"
+note = "Immutable record of the 43 dated session/change notes (2026-10-05 to 2026-12-13) moved verbatim out of CLAUDE.md on 2026-12-17. Recheck code and scripts before relying on point-in-time figures."
 
 [[document]]
 path = "docs/ai/plans/OPEN_WORK_AND_BUILD_PLAN_2026-10-09.md"
@@ -7824,3 +7841,11 @@ subject = "research_edge_plan_2026_12_14_vol_sizing_results"
 owner = "hacklove340"
 state = "active"
 note = "Results of edge plan idea 1 (volatility-managed sizing): FAIL (missed 3 of 6 pre-set bars; stopped after one run). Snapshot; results.json is the source."
+
+[[document]]
+path = "docs/ai/research/ANTHROPIC_RESEARCH_GAP_MAP_2026-12-17.md"
+tier = "T3"
+subject = "anthropic_research_gap_map_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Dated verification ledger and HOPEFX gap map for the user-supplied 9-draft Anthropic research compendium (checked at 6c00f46, 2026-12-17; updated after Steps B, C, and D). Separates primary-source, secondary, reconstruction, and corrected items; patterns only."

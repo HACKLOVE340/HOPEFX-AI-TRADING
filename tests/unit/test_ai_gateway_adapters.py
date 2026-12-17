@@ -367,7 +367,7 @@ def test_transport_exceptions_map_to_retryable_reasons(exc: Exception, reason: s
 
 
 def test_an_unrecognised_exception_does_not_pretend_to_be_a_timeout() -> None:
-    """Guessing "retryable" for an unknown fault is how a bug becomes three calls."""
+    """An unknown fault is labelled adapter_error, never misreported as timeout."""
     assert adapters.reason_for_exception(ValueError("something else")) == "adapter_error"
 
 
@@ -435,6 +435,13 @@ def test_an_empty_completion_is_a_failure_not_an_answer(monkeypatch: pytest.Monk
 def test_a_priced_model_is_charged_at_its_rate() -> None:
     cost = adapters.estimate_cost("claude-opus-5", tokens_in=1_000_000, tokens_out=0)
     assert cost == pytest.approx(adapters.PRICING["claude-opus-5"][0])
+
+
+def test_claude_haiku_4_5_pricing_does_not_under_count() -> None:
+    """Pins the 2026-12-17 Anthropic docs rate ($1 / $5 per MTok, up from $0.80 / $4)."""
+    assert adapters.PRICING["claude-haiku-4-5-20251001"] == (1.0, 5.0)
+    cost = adapters.estimate_cost("claude-haiku-4-5-20251001", tokens_in=1_000_000, tokens_out=1_000_000)
+    assert cost == pytest.approx(6.0)
 
 
 def test_an_unpriced_model_is_charged_conservatively_not_free() -> None:

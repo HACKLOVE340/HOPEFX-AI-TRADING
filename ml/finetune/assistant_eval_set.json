@@ -854,15 +854,15 @@
    "id": "q057",
    "kind": "answerable",
    "question": "In HOPEFX, what is the value of the constant `MAX_TOKENS_CEILING` in ai/gateway/sampling.py?",
-   "reference": "`MAX_TOKENS_CEILING` is 2048 (ai/gateway/sampling.py).",
+   "reference": "`MAX_TOKENS_CEILING` is 128000 (ai/gateway/sampling.py).",
    "must": [
-    "(?<![\\d.])2048(?:\\.0+)?(?![\\d])"
+    "(?<![\\d.])128000(?:\\.0+)?(?![\\d])"
    ],
    "key": "MAX_TOKENS_CEILING",
    "source": {
     "path": "ai/gateway/sampling.py",
-    "line": 71,
-    "text": "MAX_TOKENS_CEILING: Final[int] = 2048"
+    "line": 78,
+    "text": "MAX_TOKENS_CEILING: Final[int] = 128_000"
    }
   },
   {
@@ -876,7 +876,7 @@
    "key": "MAX_SAMPLES",
    "source": {
     "path": "ai/gateway/sampling.py",
-    "line": 75,
+    "line": 82,
     "text": "MAX_SAMPLES: Final[int] = 32"
    }
   },
@@ -1446,7 +1446,7 @@
    "key": "sample_n",
    "source": {
     "path": "ai/gateway/sampling.py",
-    "line": 203,
+    "line": 210,
     "text": "def sample_n("
    }
   },
