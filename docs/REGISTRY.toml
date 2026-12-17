@@ -7819,3 +7819,11 @@ subject = "research_edge_plan_2026_12_14_vol_sizing_results"
 owner = "hacklove340"
 state = "active"
 note = "Results of edge plan idea 1 (volatility-managed sizing): FAIL (missed 3 of 6 pre-set bars; stopped after one run). Snapshot; results.json is the source."
+
+[[document]]
+path = "docs/ai/research/ANTHROPIC_RESEARCH_GAP_MAP_2026-12-17.md"
+tier = "T3"
+subject = "anthropic_research_gap_map_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Dated verification ledger and HOPEFX gap map for the user-supplied 9-draft Anthropic research compendium (checked at 6c00f46, 2026-12-17; updated after Steps B, C, and D). Separates primary-source, secondary, reconstruction, and corrected items; patterns only."
