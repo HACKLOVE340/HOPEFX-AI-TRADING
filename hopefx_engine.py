@@ -1703,6 +1703,16 @@ class HopeFXEngine:
             executor = getattr(self, "_execution_engine", None)
             if broker is not None and executor is not None and getattr(executor, "_broker", None) is broker:
                 return True
+            # Owner decision 2026-12-16 (A1 + A2): live orders go through the bound
+            # ExecutionEngine by default. The direct-broker fallback is kept, but only
+            # when the operator opts in explicitly; it is never the default.
+            if (
+                broker is not None
+                and executor is None
+                and os.getenv("HOPEFX_LIVE_DIRECT_FALLBACK", "false").strip().lower() in ("1", "true", "yes", "on")
+            ):
+                logger.warning("Live order using the direct-broker fallback (HOPEFX_LIVE_DIRECT_FALLBACK is on)")
+                return True
             logger.error("Live order refused: canonical ExecutionEngine is not bound to the active broker")
             return False
         if self.trading_mode != "paper":
@@ -1738,7 +1748,9 @@ class HopeFXEngine:
         Routes paper and live through ExecutionEngine (OTel tracing, TCA,
         pre-trade gate, SL/TP monitor, Redis state persistence). Paper refuses
         when its canonical simulated broker binding is unavailable. The existing
-        direct broker fallback is restricted to live mode.
+        direct broker fallback is restricted to live mode, and since 2026-12-16 it
+        runs only when HOPEFX_LIVE_DIRECT_FALLBACK is on (default off: a live order
+        without a bound ExecutionEngine is refused).
 
         When ``sniper_setup`` is provided the order is placed as a LIMIT order
         at the CE level with sniper-derived SL/TP; otherwise MARKET at ``price``.

@@ -127,3 +127,14 @@ def test_an_authorization_check_that_raises_refuses(monkeypatch):
     broker = _Spy()
     _run(_engine(_Router(NO_VENUE), broker, token="rat-1"))
     assert broker.orders == []
+
+
+import pytest as _pytest_fallback
+
+
+@_pytest_fallback.fixture(autouse=True)
+def _live_direct_fallback_opt_in(monkeypatch):
+    # These tests pin the direct-broker fallback, which runs only on explicit opt-in
+    # (owner decision 2026-12-16); the default refusal is pinned in
+    # test_live_direct_fallback_is_opt_in.py.
+    monkeypatch.setenv("HOPEFX_LIVE_DIRECT_FALLBACK", "true")
