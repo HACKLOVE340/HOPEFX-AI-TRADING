@@ -11481,7 +11481,7 @@
    "extra": {},
    "file": "tests/unit/test_artifact_manifest_paths_stay_inside_base.py",
    "kind": "SKIP-SKIPIF",
-   "line": 33,
+   "line": 40,
    "note": "no symlinks on this platform",
    "snippet": "pytest.mark.skipif(not hasattr(os, 'symlink'), reason='no symlinks on this platform')",
    "test": "test_a_symlink_out_of_the_base_is_refused"
@@ -11730,5 +11730,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38871
+ "test_functions": 38879
 }
