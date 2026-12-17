@@ -10,7 +10,7 @@ signals, orders or risk.
 
 Sources, all read from the repository checkout (standard library only):
 
-* ``routing``  the CLAUDE.md routing table: each row's question and answer.
+* ``routing``  the CLAUDE.md routing table (``CLAUDE.md`` and ``docs/ai/CLAUDE_ROUTING.md``): each row's question and answer.
 * ``docs``     markdown under docs/ (ADRs, research write-ups and specs included), the agent skills under
                .claude/skills/, research RESULTS under scripts/research/ and the root guides; one example
                per ``##`` section.
@@ -63,6 +63,7 @@ SYSTEM_PROMPT = (
     "asked for one, you say so and explain what the platform measures instead."
 )
 
+ROUTING_FILES = ("CLAUDE.md", "docs/ai/CLAUDE_ROUTING.md")
 DOC_ROOT_FILES = ("README.md", "ARCHITECTURE.md", "AGENTS.md", "DEPLOYMENT.md", "CONTRIBUTING.md")
 DOC_DIRS = ("docs", ".claude/skills", "scripts/research")
 CODE_PACKAGES = (
@@ -200,18 +201,25 @@ def _clip(text: str) -> str:
 
 
 def routing_examples(repo: Path) -> Iterator[Example]:
-    path = repo / "CLAUDE.md"
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.startswith("| ") or line.startswith("|---"):
+    prior_questions: set[str] = set()
+    for rel in ROUTING_FILES:
+        path = repo / rel
+        if not path.exists():
             continue
-        cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
-        if len(cells) < 2 or "?" not in cells[0]:
-            continue
-        q = re.sub(r"\*\*", "", cells[0]).strip()
-        a = re.sub(r"\*\*", "", " | ".join(cells[1:])).strip()
-        yield Example("routing", "CLAUDE.md", f"In HOPEFX: {q}", _clip(a), f"CLAUDE.md:{q}")
+        file_questions: set[str] = set()
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("| ") or line.startswith("|---"):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
+            if len(cells) < 2 or "?" not in cells[0]:
+                continue
+            q = re.sub(r"\*\*", "", cells[0]).strip()
+            if q in prior_questions:
+                continue
+            file_questions.add(q)
+            a = re.sub(r"\*\*", "", " | ".join(cells[1:])).strip()
+            yield Example("routing", rel, f"In HOPEFX: {q}", _clip(a), f"{rel}:{q}")
+        prior_questions |= file_questions
 
 
 def _markdown_files(repo: Path) -> Iterator[Path]:
@@ -221,7 +229,7 @@ def _markdown_files(repo: Path) -> Iterator[Path]:
     for d in DOC_DIRS:
         for p in sorted((repo / d).rglob("*.md")):
             rel = p.relative_to(repo).as_posix()
-            if _tracked(repo, rel):
+            if _tracked(repo, rel) and rel not in ROUTING_FILES:
                 yield p
 
 

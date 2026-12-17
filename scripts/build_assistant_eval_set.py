@@ -227,7 +227,7 @@ ITEMS: list[Item] = [
     strconst("ai/gateway/budget.py", "EVAL_LANE_OPERATOR", "eval-runner"),
     strconst("ai/gateway/budget.py", "EVAL_LANE_ENV_MONTHLY_USD", "AI_EVAL_LANE_MONTHLY_USD"),
     const("ai/gateway/sampling.py", "MAX_TEMPERATURE", "2.0"),
-    const("ai/gateway/sampling.py", "MAX_TOKENS_CEILING", "2048"),
+    const("ai/gateway/sampling.py", "MAX_TOKENS_CEILING", "128000"),
     const("ai/gateway/sampling.py", "MAX_SAMPLES", "32"),
     strconst("ai/gateway/chain.py", "LOCAL_PROVIDER", "ollama"),
     strconst("ai/gateway/chain.py", "DEFAULT_LOCAL_MODEL", "llama3"),

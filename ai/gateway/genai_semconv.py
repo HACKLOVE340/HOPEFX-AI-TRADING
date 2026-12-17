@@ -91,9 +91,22 @@ def attributes_for_call(record: Mapping[str, Any]) -> dict[str, Any]:
     if model:
         attrs["gen_ai.response.model"] = str(model)
     if served_by != "cache":
-        tin, tout = int(record.get("tokens_in") or 0), int(record.get("tokens_out") or 0)
-        if tin > 0:
-            attrs["gen_ai.usage.input_tokens"] = tin
+        tin = max(0, int(record.get("tokens_in") or 0))
+        tout = max(0, int(record.get("tokens_out") or 0))
+        cache_read = max(0, int(record.get("cache_read_tokens") or 0))
+        cache_write = max(0, int(record.get("cache_creation_tokens") or 0))
+        # Gateway cache counters are additive to uncached `tokens_in` (matching
+        # Anthropic's usage shape and `adapters.estimate_cost`). GenAI semconv
+        # (`client-inference.md` and `anthropic.md` @ e6658f14) counts total
+        # input tokens in `gen_ai.usage.input_tokens` and emits cache buckets
+        # only when non-zero.
+        total_in = tin + cache_read + cache_write
+        if total_in > 0:
+            attrs["gen_ai.usage.input_tokens"] = total_in
+        if cache_read > 0:
+            attrs["gen_ai.usage.cache_read.input_tokens"] = cache_read
+        if cache_write > 0:
+            attrs["gen_ai.usage.cache_write.input_tokens"] = cache_write
         if tout > 0:
             attrs["gen_ai.usage.output_tokens"] = tout
     return attrs

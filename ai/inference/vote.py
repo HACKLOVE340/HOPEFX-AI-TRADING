@@ -4,9 +4,11 @@
 """Self-consistency: N samples, extract each, take the plurality (technique 3).
 
 A sampler is `sampler(prompt, index) -> str`, where `index` is the sample's
-position (0..N-1). The gateway has no sampling controls on this branch
-(`ModelRequest` carries no temperature or seed), so nothing here can make a
-gateway call diverse: a caller supplies the sampler. `sampler_from_answerer`
+position (0..N-1). A caller supplies the sampler (for example via
+`ai.gateway.sampling.sample_n`, since `ModelRequest` carries `temperature`,
+`top_p`, `seed` and `max_tokens` — note that hosted adapters currently declare
+`_OUTPUT_LIMIT_ONLY`, while `OllamaAdapter` declares `_FULL_SAMPLING`).
+`sampler_from_answerer`
 turns a plain `answer(prompt)` into one that ignores the index; at
 temperature 0 that gives N identical samples, sample correlation 1, and
 exactly the single-sample accuracy at N times the cost (`theory.py`).

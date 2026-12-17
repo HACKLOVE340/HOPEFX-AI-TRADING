@@ -18,7 +18,9 @@ authenticate cannot serve, and a second vendor can answer the same question. A
 400 is mapped to `bad_request` and does NOT -- the request is malformed and
 every leg will reject it identically, so retrying launders one failure into a
 slower one. An exception this module does not recognise is `adapter_error`,
-never a guessed "timeout": guessing retryable turns one bug into three calls.
+never a guessed "timeout", so telemetry does not mislabel a bug as latency
+(`chain.should_fall_through` still advances to the next leg so a wrapped
+`ProviderError("adapter_error")` matches an uncaught adapter exception).
 
 **Pricing errs high.** An unpriced model is charged at the highest known rate
 rather than at zero. A ceiling that under-counts is not a ceiling, and the worst
@@ -34,6 +36,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import os
+import re
 from contextlib import contextmanager
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -223,13 +226,27 @@ _AUTH_FAILURES: Final = (401, 403)
 PRICING: Final[dict[str, tuple[float, float]]] = {
     "claude-opus-5": (15.0, 75.0),
     "claude-sonnet-5": (3.0, 15.0),
-    "claude-haiku-4-5-20251001": (0.80, 4.0),
+    "claude-haiku-4-5-20251001": (1.0, 5.0),
     "gpt-5.5": (10.0, 30.0),
     "gemini-3.1-pro": (2.50, 10.0),
     "gemini-3.5-flash": (0.30, 2.50),
     "text-embedding-3-large": (0.13, 0.0),
     "gemini-embedding": (0.15, 0.0),
 }
+
+#: Anthropic prompt-cache multipliers relative to base input token price.
+#: Reads are 0.025x on Fable/Mythos 5.1-5.2, 0.05x on Opus/Sonnet 5.5, and 0.1x
+#: on all other models; writes are 1.25x (5-minute TTL) or 2.0x (1-hour TTL).
+_CACHE_READ_MULTIPLIERS: Final[dict[str, float]] = {
+    "claude-fable-5-2": 0.025,
+    "claude-mythos-5-2": 0.025,
+    "claude-fable-5-1": 0.025,
+    "claude-mythos-5-1": 0.025,
+    "claude-opus-5-5": 0.05,
+    "claude-sonnet-5-5": 0.05,
+}
+_DEFAULT_CACHE_READ_MULTIPLIER: Final[float] = 0.1
+_CACHE_WRITE_MULTIPLIERS: Final[dict[str, float]] = {"5m": 1.25, "1h": 2.0}
 
 #: Providers billed by someone else's hardware. Local inference has no vendor
 #: bill, so charging it against a spend ceiling would refuse calls that cost
@@ -261,6 +278,8 @@ class StreamChunk:
     text: str = ""
     tokens_in: int = 0
     tokens_out: int = 0
+    cache_read_tokens: int = 0
+    cache_creation_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -271,6 +290,8 @@ class AdapterResult:
     tokens_in: int = 0
     tokens_out: int = 0
     cost_usd: float = 0.0
+    cache_read_tokens: int = 0
+    cache_creation_tokens: int = 0
 
 
 # ── reason mapping ────────────────────────────────────────────────────────────
@@ -294,9 +315,11 @@ def reason_for_status(status: int) -> str:
 def reason_for_exception(exc: BaseException) -> str:
     """Map a transport exception to a reason code.
 
-    Anything unrecognised is `adapter_error`, which does NOT fall through. An
-    exception this module has not been taught is not evidence that retrying is
-    safe.
+    Anything unrecognised is labelled `adapter_error` rather than guessed as
+    `"timeout"`. `chain.should_fall_through` includes `adapter_error` in
+    `_TRANSPORT_FAILURES` so a wrapped adapter fault advances to the next leg
+    just like an uncaught adapter exception, while staying distinct in logs and
+    metrics.
     """
     if isinstance(exc, httpx.TimeoutException):
         return "timeout"
@@ -305,8 +328,28 @@ def reason_for_exception(exc: BaseException) -> str:
     return "adapter_error"
 
 
-def estimate_cost(model: str, *, tokens_in: int, tokens_out: int, provider: str = "") -> float:
-    """USD for a call. Unpriced models are charged high, never free."""
+def estimate_cost(
+    model: str,
+    *,
+    tokens_in: int,
+    tokens_out: int,
+    provider: str = "",
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+    cache_write_ttl: str = "5m",
+) -> float:
+    """USD for a call. Unpriced models are charged high, never free.
+
+    `cache_read_tokens` and `cache_creation_tokens` are additive to uncached
+    `tokens_in` (matching Anthropic's Messages API usage fields) and priced
+    against the model's base input rate with Anthropic's multipliers.
+    """
+    if cache_write_ttl not in _CACHE_WRITE_MULTIPLIERS:
+        raise ValueError(
+            f"unsupported cache_write_ttl {cache_write_ttl!r}; expected one of {sorted(_CACHE_WRITE_MULTIPLIERS)}"
+        )
+    if cache_read_tokens < 0 or cache_creation_tokens < 0:
+        raise ValueError("cache token counts must be non-negative")
     if provider in FREE_PROVIDERS:
         return 0.0
     rates = PRICING.get(model)
@@ -322,7 +365,13 @@ def estimate_cost(model: str, *, tokens_in: int, tokens_out: int, provider: str 
             "Add it to PRICING and to docs/ai/MODEL_CATALOGUE.md.",
             model,
         )
-    return (tokens_in / 1_000_000) * rates[0] + (tokens_out / 1_000_000) * rates[1]
+    total = (tokens_in / 1_000_000) * rates[0] + (tokens_out / 1_000_000) * rates[1]
+    if cache_read_tokens:
+        read_mult = _CACHE_READ_MULTIPLIERS.get(model, _DEFAULT_CACHE_READ_MULTIPLIER)
+        total += (cache_read_tokens / 1_000_000) * rates[0] * read_mult
+    if cache_creation_tokens:
+        total += (cache_creation_tokens / 1_000_000) * rates[0] * _CACHE_WRITE_MULTIPLIERS[cache_write_ttl]
+    return total
 
 
 def _raise_for_status(response: Any, *, provider: str, model: str, mapper: Any = None) -> None:
@@ -439,7 +488,18 @@ class _HttpAdapter:
     #: works, rather than handed a streaming request and asked to cope. The
     #: gateway degrades to `complete()` for these rather than skipping the leg.
     supports_streaming: bool = False
+    #: Fail-closed capability flags for opt-in request features. A leg without
+    #: `supports_system` is skipped when `ModelRequest.system` is non-empty so
+    #: instructions are never dropped silently; `supports_prompt_cache` and
+    #: `supports_thinking` gate optional vendor-specific hints.
+    supports_system: bool = False
+    supports_prompt_cache: bool = False
+    supports_thinking: bool = False
     trust_environment: bool = True
+
+    def max_output_tokens(self, model: str) -> int | None:
+        """Known per-model maximum output tokens, or None when undeclared."""
+        return None
 
     def _stream_lines(
         self,
@@ -537,13 +597,78 @@ def _require_vectors(vectors: list[list[float]], *, provider: str, model: str) -
     return vectors
 
 
+_ANTHROPIC_VERSION_RE: Final[re.Pattern[str]] = re.compile(r"^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-|$)")
+_CLAUDE_V4_0: Final[tuple[int, int]] = (4, 0)
+_CLAUDE_V4_1: Final[tuple[int, int]] = (4, 1)
+_CLAUDE_V4_5: Final[tuple[int, int]] = (4, 5)
+_CLAUDE_V4_6: Final[tuple[int, int]] = (4, 6)
+_ANTHROPIC_MAX_OUT_32K: Final[int] = 32_000
+_ANTHROPIC_MAX_OUT_64K: Final[int] = 64_000
+_ANTHROPIC_MAX_OUT_128K: Final[int] = 128_000
+_ANTHROPIC_ADAPTIVE_ONLY: Final[frozenset[str]] = frozenset({"adaptive"})
+_ANTHROPIC_ENABLED_ONLY: Final[frozenset[str]] = frozenset({"enabled"})
+_ANTHROPIC_BOTH_THINKING: Final[frozenset[str]] = frozenset({"adaptive", "enabled"})
+_ANTHROPIC_EFFORT_4_5: Final[frozenset[str]] = frozenset({"low", "medium", "high"})
+_ANTHROPIC_EFFORT_4_6: Final[frozenset[str]] = frozenset({"low", "medium", "high", "max"})
+_ANTHROPIC_EFFORT_FULL: Final[frozenset[str]] = frozenset({"low", "medium", "high", "xhigh", "max"})
+
+
+def _anthropic_model_caps(model: str) -> tuple[int | None, frozenset[str], frozenset[str]]:
+    """Return ``(max_output_tokens, thinking_modes, effort_levels)`` for a Claude ID.
+
+    Per Anthropic's Models Overview, Thinking, and Effort documentation
+    (reviewed 2026-12-17): Claude 4.0–4.5 accept only ``enabled`` (rejecting
+    ``adaptive`` with HTTP 400), Claude 4.6 and ``claude-mythos-preview``
+    accept both ``adaptive`` and ``enabled`` (and effort ``low``–``max``,
+    without ``xhigh``), and Claude 4.7+/5.x/Fable/Mythos 5+ accept only
+    ``adaptive`` (rejecting ``enabled`` with HTTP 400) with all five effort
+    levels. Unrecognised or pre-4 model IDs fail closed for thinking/effort and
+    leave max output undeclared (``None``).
+    """
+    name = model.strip().lower()
+    if name == "claude-mythos-preview" or name.startswith("claude-mythos-preview-"):
+        return (None, _ANTHROPIC_BOTH_THINKING, _ANTHROPIC_EFFORT_4_6)
+    if name.startswith(("claude-fable-", "claude-mythos-")):
+        return (None, _ANTHROPIC_ADAPTIVE_ONLY, _ANTHROPIC_EFFORT_FULL)
+    match = _ANTHROPIC_VERSION_RE.match(name)
+    if match is None:
+        return (None, frozenset(), frozenset())
+    tier, major_s, minor_s = match.groups()
+    # The regex restricts `minor_s` to 1–2 digits so snapshot dates (e.g. 20250514) stay skipped.
+    version = (int(major_s), int(minor_s) if minor_s is not None else 0)
+    if version < _CLAUDE_V4_0:
+        return (None, frozenset(), frozenset())
+    if version <= _CLAUDE_V4_5:
+        max_out = _ANTHROPIC_MAX_OUT_32K if (tier == "opus" and version <= _CLAUDE_V4_1) else _ANTHROPIC_MAX_OUT_64K
+        efforts = _ANTHROPIC_EFFORT_4_5 if (tier == "opus" and version == _CLAUDE_V4_5) else frozenset()
+        return (max_out, _ANTHROPIC_ENABLED_ONLY, efforts)
+    if version == _CLAUDE_V4_6:
+        return (_ANTHROPIC_MAX_OUT_128K, _ANTHROPIC_BOTH_THINKING, _ANTHROPIC_EFFORT_4_6)
+    return (_ANTHROPIC_MAX_OUT_128K, _ANTHROPIC_ADAPTIVE_ONLY, _ANTHROPIC_EFFORT_FULL)
+
+
 class AnthropicAdapter(_HttpAdapter):
     provider = "anthropic"
     url = "https://api.anthropic.com/v1/messages"
     probe_url = "https://api.anthropic.com/v1/models"
     supports_images = True
     supports_streaming = True
+    supports_system = True
+    supports_prompt_cache = True
+    supports_thinking = True
     sampling_support = _OUTPUT_LIMIT_ONLY
+
+    def max_output_tokens(self, model: str) -> int | None:
+        """Documented maximum output tokens for `model`, or None if unrecognised."""
+        return _anthropic_model_caps(model)[0]
+
+    def accepts_thinking(self, model: str, mode: str) -> bool:
+        """Whether `model` accepts ``thinking.type == mode`` without HTTP 400."""
+        return mode in _anthropic_model_caps(model)[1]
+
+    def accepts_effort(self, model: str, effort: str) -> bool:
+        """Whether `model` accepts ``output_config.effort == effort``."""
+        return effort in _anthropic_model_caps(model)[2]
 
     def probe_headers(self) -> dict[str, str]:
         return {"x-api-key": os.getenv("ANTHROPIC_API_KEY", ""), "anthropic-version": "2023-06-01"}
@@ -571,6 +696,53 @@ class AnthropicAdapter(_HttpAdapter):
         blocks.append({"type": "text", "text": prompt})
         return blocks
 
+    @staticmethod
+    def _cache_control(prompt_cache: str) -> dict[str, str]:
+        if prompt_cache == "5m":
+            return {"type": "ephemeral"}
+        if prompt_cache == "1h":
+            return {"type": "ephemeral", "ttl": "1h"}
+        raise ValueError(f"unsupported prompt_cache TTL {prompt_cache!r}; expected '5m' or '1h'")
+
+    @classmethod
+    def _request_body(
+        cls,
+        *,
+        model: str,
+        prompt: str,
+        images: tuple[Any, ...] = (),
+        sampling: dict[str, Any] | None = None,
+        stream: bool = False,
+        system: str = "",
+        prompt_cache: str | None = None,
+        thinking: dict[str, Any] | None = None,
+        effort: str | None = None,
+    ) -> dict[str, Any]:
+        """Build a Messages API body; defaults match the legacy payload exactly."""
+        body: dict[str, Any] = {
+            "model": model,
+            "max_tokens": _max_tokens(sampling),
+            "messages": [{"role": "user", "content": cls._content_blocks(prompt, images)}],
+        }
+        if stream:
+            body["stream"] = True
+        cache_control = cls._cache_control(prompt_cache) if prompt_cache is not None else None
+        if system:
+            # Attach the breakpoint to the static system prefix so varying user
+            # prompts do not pay the cache-write multiplier on every call.
+            body["system"] = (
+                [{"type": "text", "text": system, "cache_control": cache_control}]
+                if cache_control is not None
+                else system
+            )
+        elif cache_control is not None:
+            body["cache_control"] = cache_control
+        if thinking is not None:
+            body["thinking"] = dict(thinking)
+        if effort is not None:
+            body["output_config"] = {"effort": effort}
+        return body
+
     def complete(
         self,
         *,
@@ -579,7 +751,12 @@ class AnthropicAdapter(_HttpAdapter):
         timeout_s: float,
         images: tuple[Any, ...] = (),
         sampling: dict[str, Any] | None = None,
+        system: str = "",
+        prompt_cache: str | None = None,
+        thinking: dict[str, Any] | None = None,
+        effort: str | None = None,
     ) -> AdapterResult:
+        ttl = prompt_cache if prompt_cache is not None else "5m"
         response = self._post(
             self.url,
             headers={
@@ -587,11 +764,16 @@ class AnthropicAdapter(_HttpAdapter):
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
-            json={
-                "model": model,
-                "max_tokens": _max_tokens(sampling),
-                "messages": [{"role": "user", "content": self._content_blocks(prompt, images)}],
-            },
+            json=self._request_body(
+                model=model,
+                prompt=prompt,
+                images=images,
+                sampling=sampling,
+                system=system,
+                prompt_cache=prompt_cache,
+                thinking=thinking,
+                effort=effort,
+            ),
             timeout_s=timeout_s,
             model=model,
         )
@@ -600,18 +782,38 @@ class AnthropicAdapter(_HttpAdapter):
         usage = data.get("usage", {}) or {}
         tokens_in = int(usage.get("input_tokens", 0) or 0)
         tokens_out = int(usage.get("output_tokens", 0) or 0)
+        cache_read = max(0, int(usage.get("cache_read_input_tokens", 0) or 0))
+        cache_creation = max(0, int(usage.get("cache_creation_input_tokens", 0) or 0))
         return AdapterResult(
             text=_require_text(text, provider=self.provider, model=model),
             tokens_in=tokens_in,
             tokens_out=tokens_out,
-            cost_usd=estimate_cost(model, tokens_in=tokens_in, tokens_out=tokens_out, provider=self.provider),
+            cost_usd=estimate_cost(
+                model,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                provider=self.provider,
+                cache_read_tokens=cache_read,
+                cache_creation_tokens=cache_creation,
+                cache_write_ttl=ttl,
+            ),
+            cache_read_tokens=cache_read,
+            cache_creation_tokens=cache_creation,
         )
 
     def stream(
-        self, *, model: str, prompt: str, timeout_s: float, images: tuple[Any, ...] = ()
+        self,
+        *,
+        model: str,
+        prompt: str,
+        timeout_s: float,
+        images: tuple[Any, ...] = (),
+        system: str = "",
+        prompt_cache: str | None = None,
     ) -> Iterator[StreamChunk]:
-        """Anthropic SSE: `message_start` carries input tokens, `content_block_delta`
-        carries text, `message_delta` carries output tokens at the end."""
+        """Anthropic SSE: `message_start` carries input and cache tokens,
+        `content_block_delta` (`text_delta` only) carries text, `message_delta`
+        carries output tokens at the end."""
         lines = self._stream_lines(
             self.url,
             headers={
@@ -619,12 +821,14 @@ class AnthropicAdapter(_HttpAdapter):
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
-            json={
-                "model": model,
-                "max_tokens": DEFAULT_MAX_TOKENS,
-                "messages": [{"role": "user", "content": self._content_blocks(prompt, images)}],
-                "stream": True,
-            },
+            json=self._request_body(
+                model=model,
+                prompt=prompt,
+                images=images,
+                stream=True,
+                system=system,
+                prompt_cache=prompt_cache,
+            ),
             timeout_s=timeout_s,
             model=model,
         )
@@ -633,12 +837,18 @@ class AnthropicAdapter(_HttpAdapter):
             kind = payload.get("type")
             if kind == "message_start":
                 usage = (payload.get("message", {}) or {}).get("usage", {}) or {}
-                yield StreamChunk(tokens_in=int(usage.get("input_tokens", 0) or 0))
+                yield StreamChunk(
+                    tokens_in=int(usage.get("input_tokens", 0) or 0),
+                    cache_read_tokens=max(0, int(usage.get("cache_read_input_tokens", 0) or 0)),
+                    cache_creation_tokens=max(0, int(usage.get("cache_creation_input_tokens", 0) or 0)),
+                )
             elif kind == "content_block_delta":
-                text = str((payload.get("delta", {}) or {}).get("text", "") or "")
-                if text:
-                    saw_text = True
-                    yield StreamChunk(text=text)
+                delta = payload.get("delta", {}) or {}
+                if delta.get("type") == "text_delta":
+                    text = str(delta.get("text", "") or "")
+                    if text:
+                        saw_text = True
+                        yield StreamChunk(text=text)
             elif kind == "message_delta":
                 usage = payload.get("usage", {}) or {}
                 yield StreamChunk(tokens_out=int(usage.get("output_tokens", 0) or 0))
@@ -652,6 +862,13 @@ class OpenAIAdapter(_HttpAdapter):
     supports_images = True
     supports_streaming = True
     sampling_support = _OUTPUT_LIMIT_ONLY
+
+    def max_output_tokens(self, model: str) -> int | None:
+        """Documented maximum output tokens for `model`, or None if unrecognised."""
+        name = model.strip().lower()
+        if name == "gpt-5.5" or name.startswith("gpt-5.5-"):
+            return 128_000
+        return None
 
     def probe_headers(self) -> dict[str, str]:
         return {"authorization": f"Bearer {os.getenv('OPENAI_API_KEY', '')}"}
@@ -767,6 +984,13 @@ class GoogleAdapter(_HttpAdapter):
     #: Output limit only until temperature/topP/seed are verified for the chain's
     #: Gemini models (see `_OUTPUT_LIMIT_ONLY`).
     sampling_support = _OUTPUT_LIMIT_ONLY
+
+    def max_output_tokens(self, model: str) -> int | None:
+        """Documented maximum output tokens for `model` (Gemini API docs, 2026-12-17)."""
+        name = model.strip().lower()
+        if name in {"gemini-3.1-pro", "gemini-3.5-flash"} or name.startswith(("gemini-3.1-pro-", "gemini-3.5-flash-")):
+            return 65_536
+        return None
 
     def probe_headers(self) -> dict[str, str]:
         return {"x-goog-api-key": os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")}

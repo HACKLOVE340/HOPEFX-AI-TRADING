@@ -65,10 +65,17 @@ MAX_TEMPERATURE: Final[float] = 2.0
 #: a seed accepts.
 SEED_LIMIT: Final[int] = 2**31
 
-#: Must equal `ai.gateway.adapters.DEFAULT_MAX_TOKENS` (a test holds them
-#: together). `_hold_paid_attempt` reserves that many output tokens before a
-#: paid call, so a request may lower the output limit but never raise it.
-MAX_TOKENS_CEILING: Final[int] = 2048
+#: Upper bound on `max_tokens` (matches Claude 5/5.5 128K output window so
+#: callers enabling adaptive or extended thinking are not stuck at
+#: `DEFAULT_MAX_TOKENS = 2048`). `_hold_paid_attempt` reserves
+#: `max(DEFAULT_MAX_TOKENS, request.max_tokens or 0)` output tokens before a
+#: paid call, so a larger request never under-reserves and a typo cannot reserve
+#: unbounded spend. Individual adapters may expose a lower per-model cap via
+#: `max_output_tokens(model)` (for example 64,000 on `claude-haiku-4-5-20251001`
+#: and 65,536 on `gemini-3.1-pro` / `gemini-3.5-flash`); `GatewayClient` skips
+#: legs whose cap is below `request.max_tokens` instead of hitting a terminal
+#: HTTP 400 or silently truncating to `DEFAULT_MAX_TOKENS`.
+MAX_TOKENS_CEILING: Final[int] = 128_000
 
 #: Upper bound on N for `sample_n`. Each sample is a real call against the
 #: caller's budget; this stops a typo from becoming thousands of calls.
