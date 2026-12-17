@@ -861,7 +861,7 @@
    "key": "MAX_TOKENS_CEILING",
    "source": {
     "path": "ai/gateway/sampling.py",
-    "line": 74,
+    "line": 78,
     "text": "MAX_TOKENS_CEILING: Final[int] = 128_000"
    }
   },
@@ -876,7 +876,7 @@
    "key": "MAX_SAMPLES",
    "source": {
     "path": "ai/gateway/sampling.py",
-    "line": 78,
+    "line": 82,
     "text": "MAX_SAMPLES: Final[int] = 32"
    }
   },
@@ -1446,7 +1446,7 @@
    "key": "sample_n",
    "source": {
     "path": "ai/gateway/sampling.py",
-    "line": 206,
+    "line": 210,
     "text": "def sample_n("
    }
   },

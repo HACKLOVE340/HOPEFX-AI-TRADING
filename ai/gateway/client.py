@@ -246,14 +246,17 @@ class ModelRequest:
     #: economy hint rather than a correctness dependency.
     prompt_cache: str | None = None
     #: Opt-in extended/adaptive thinking ("adaptive" or "enabled"). Forwarded
-    #: only to legs declaring `supports_thinking = True` (note: Claude 4.5
-    #: rejects "adaptive" with HTTP 400).
+    #: only to legs declaring `supports_thinking = True`; if such an adapter
+    #: also defines `accepts_thinking(model, mode)` and rejects `thinking_mode`
+    #: (e.g. Claude <=4.5 on "adaptive" or Claude >=4.7/5.x on "enabled"), the
+    #: leg is skipped instead of risking a terminal HTTP 400.
     thinking_mode: str | None = None
     #: Required when `thinking_mode == "enabled"`: integer >= 1024 and strictly
     #: less than the effective `max_tokens`.
     thinking_budget_tokens: int | None = None
     #: Opt-in reasoning effort ("low", "medium", "high", "xhigh", "max").
-    #: Forwarded only to legs declaring `supports_thinking = True`.
+    #: Forwarded only to legs declaring `supports_thinking = True` whose
+    #: optional `accepts_effort(model, effort)` permits the requested level.
     effort: str | None = None
     #: Which of N samples this is. Part of the cache key, so N samples are never
     #: served as one cached answer. Never sent to a vendor.
@@ -472,10 +475,76 @@ def _cache_is_permitted() -> bool:
     return not retention.is_required()
 
 
+def _leg_accepts_thinking(provider: Any, model: str, mode: str) -> bool:
+    """Whether a thinking-capable leg accepts `mode` without HTTP 400.
+
+    Mirrors `_leg_sees_images`: when an adapter exposes `accepts_thinking(model,
+    mode)`, an incompatible model (such as Claude <=4.5 for `adaptive` or Claude
+    >=4.7/5.x for `enabled`) returns False so the caller falls through instead
+    of hitting a terminal `bad_request`.
+    """
+    if not getattr(provider, "supports_thinking", False):
+        return False
+    per_model = getattr(provider, "accepts_thinking", None)
+    if callable(per_model):
+        try:
+            return bool(per_model(model, mode))
+        except Exception as exc:  # a capability probe must never fail the call
+            logger.warning(
+                "ai.gateway: could not tell whether %s accepts thinking_mode=%s (%s); skipping it",
+                model,
+                mode,
+                exc,
+            )
+            return False
+    return True
+
+
+def _leg_accepts_effort(provider: Any, model: str, effort: str) -> bool:
+    """Whether a thinking-capable leg accepts `effort` without HTTP 400."""
+    if not getattr(provider, "supports_thinking", False):
+        return False
+    per_model = getattr(provider, "accepts_effort", None)
+    if callable(per_model):
+        try:
+            return bool(per_model(model, effort))
+        except Exception as exc:  # a capability probe must never fail the call
+            logger.warning(
+                "ai.gateway: could not tell whether %s accepts effort=%s (%s); omitting effort",
+                model,
+                effort,
+                exc,
+            )
+            return False
+    return True
+
+
+def _leg_max_output_tokens(provider: Any, model: str) -> int | None:
+    """Known output-token cap reported by `provider` for `model`, or None."""
+    per_model = getattr(provider, "max_output_tokens", None)
+    if callable(per_model):
+        try:
+            limit = per_model(model)
+        except Exception as exc:  # a capability probe must never fail the call
+            logger.warning("ai.gateway: could not read max_output_tokens for %s (%s); skipping it", model, exc)
+            return 0
+        return int(limit) if limit is not None else None
+    return None
+
+
 def _sampling_audit(block: dict[str, Any]) -> dict[str, Any]:
     """`{"sampling": block}` for the audit call, or {} so an unsampled call's
     record and span arguments are exactly what they were."""
     return {"sampling": block} if block else {}
+
+
+def _system_audit(request: ModelRequest) -> dict[str, Any]:
+    """`{"system_sha256": digest}` when `system` is set, else `{}`.
+
+    Hashes before handing kwargs to `_record_audit` so raw system instructions
+    never enter audit records or GenAI telemetry spans.
+    """
+    return {"system_sha256": audit.prompt_fingerprint(request.system)} if request.system else {}
 
 
 class GatewayClient:
@@ -560,6 +629,7 @@ class GatewayClient:
                 tokens_out=0,
                 require_durable=request.require_durable_audit,
                 **_sampling_audit(sampling.report(request)),
+                **_system_audit(request),
             )
             raise BudgetExceeded(reason)
 
@@ -598,6 +668,31 @@ class GatewayClient:
                     "ai.gateway: %s/%s cannot accept system prompts; trying the next leg", leg.provider, leg.model
                 )
                 continue
+            if (
+                request.thinking_mode is not None
+                and getattr(provider, "supports_thinking", False)
+                and not _leg_accepts_thinking(provider, leg.model, request.thinking_mode)
+            ):
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
+                logger.info(
+                    "ai.gateway: %s/%s does not support thinking_mode=%s; trying the next leg",
+                    leg.provider,
+                    leg.model,
+                    request.thinking_mode,
+                )
+                continue
+            if request.max_tokens is not None:
+                model_max_out = _leg_max_output_tokens(provider, leg.model)
+                if model_max_out is not None and request.max_tokens > model_max_out:
+                    attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
+                    logger.info(
+                        "ai.gateway: %s/%s max output %d is below requested max_tokens=%d; trying the next leg",
+                        leg.provider,
+                        leg.model,
+                        model_max_out,
+                        request.max_tokens,
+                    )
+                    continue
             retention_ok, retention_reason = _leg_permits_retention(leg.provider, provider)
             if not retention_ok:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": retention_reason})
@@ -646,7 +741,15 @@ class GatewayClient:
                     if thinking is not None:
                         kwargs["thinking"] = thinking
                     if request.effort is not None:
-                        kwargs["effort"] = request.effort
+                        if _leg_accepts_effort(provider, leg.model, request.effort):
+                            kwargs["effort"] = request.effort
+                        else:
+                            logger.info(
+                                "ai.gateway: %s/%s does not support effort=%s; omitting effort",
+                                leg.provider,
+                                leg.model,
+                                request.effort,
+                            )
                 result = provider.complete(**kwargs)
                 provider_call_ms = (time.perf_counter() - provider_started) * 1000
                 billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
@@ -845,6 +948,7 @@ class GatewayClient:
                 tokens_out=0,
                 require_durable=request.require_durable_audit,
                 **_sampling_audit(sampling.report(request)),
+                **_system_audit(request),
             )
             raise BudgetExceeded(reason)
 
@@ -1522,6 +1626,7 @@ class GatewayClient:
             timings={"execution_path": "cache"},
             require_durable=request.require_durable_audit,
             **_sampling_audit(sampling.report(request)),
+            **_system_audit(request),
         )
 
     def _audit(
@@ -1553,6 +1658,7 @@ class GatewayClient:
             timings=timings,
             require_durable=request.require_durable_audit,
             **_sampling_audit(sampling_block if sampling_block is not None else sampling.report(request)),
+            **_system_audit(request),
         )
 
     @staticmethod

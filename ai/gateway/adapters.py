@@ -36,6 +36,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import os
+import re
 from contextlib import contextmanager
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -496,6 +497,10 @@ class _HttpAdapter:
     supports_thinking: bool = False
     trust_environment: bool = True
 
+    def max_output_tokens(self, model: str) -> int | None:
+        """Known per-model maximum output tokens, or None when undeclared."""
+        return None
+
     def _stream_lines(
         self,
         url: str,
@@ -592,6 +597,52 @@ def _require_vectors(vectors: list[list[float]], *, provider: str, model: str) -
     return vectors
 
 
+_ANTHROPIC_VERSION_RE: Final[re.Pattern[str]] = re.compile(r"^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-|$)")
+_CLAUDE_V4_0: Final[tuple[int, int]] = (4, 0)
+_CLAUDE_V4_1: Final[tuple[int, int]] = (4, 1)
+_CLAUDE_V4_5: Final[tuple[int, int]] = (4, 5)
+_CLAUDE_V4_6: Final[tuple[int, int]] = (4, 6)
+_ANTHROPIC_MAX_OUT_32K: Final[int] = 32_000
+_ANTHROPIC_MAX_OUT_64K: Final[int] = 64_000
+_ANTHROPIC_MAX_OUT_128K: Final[int] = 128_000
+_ANTHROPIC_ADAPTIVE_ONLY: Final[frozenset[str]] = frozenset({"adaptive"})
+_ANTHROPIC_ENABLED_ONLY: Final[frozenset[str]] = frozenset({"enabled"})
+_ANTHROPIC_BOTH_THINKING: Final[frozenset[str]] = frozenset({"adaptive", "enabled"})
+_ANTHROPIC_EFFORT_4_5: Final[frozenset[str]] = frozenset({"low", "medium", "high"})
+_ANTHROPIC_EFFORT_4_6: Final[frozenset[str]] = frozenset({"low", "medium", "high", "max"})
+_ANTHROPIC_EFFORT_FULL: Final[frozenset[str]] = frozenset({"low", "medium", "high", "xhigh", "max"})
+
+
+def _anthropic_model_caps(model: str) -> tuple[int | None, frozenset[str], frozenset[str]]:
+    """Return ``(max_output_tokens, thinking_modes, effort_levels)`` for a Claude ID.
+
+    Per Anthropic's Models Overview and Extended Thinking documentation (reviewed
+    2026-12-17): Claude 4.0–4.5 accept only ``enabled`` (rejecting ``adaptive``
+    with HTTP 400), Claude 4.6 accepts both, and Claude 4.7+/5.x/Fable/Mythos
+    accept only ``adaptive`` (rejecting ``enabled`` with HTTP 400). Unrecognised
+    or pre-4 model IDs fail closed for thinking/effort and leave max output
+    undeclared (``None``).
+    """
+    name = model.strip().lower()
+    if name.startswith(("claude-fable-", "claude-mythos-")):
+        return (None, _ANTHROPIC_ADAPTIVE_ONLY, _ANTHROPIC_EFFORT_FULL)
+    match = _ANTHROPIC_VERSION_RE.match(name)
+    if match is None:
+        return (None, frozenset(), frozenset())
+    tier, major_s, minor_s = match.groups()
+    # The regex restricts `minor_s` to 1–2 digits so snapshot dates (e.g. 20250514) stay skipped.
+    version = (int(major_s), int(minor_s) if minor_s is not None else 0)
+    if version < _CLAUDE_V4_0:
+        return (None, frozenset(), frozenset())
+    if version <= _CLAUDE_V4_5:
+        max_out = _ANTHROPIC_MAX_OUT_32K if (tier == "opus" and version <= _CLAUDE_V4_1) else _ANTHROPIC_MAX_OUT_64K
+        efforts = _ANTHROPIC_EFFORT_4_5 if (tier == "opus" and version == _CLAUDE_V4_5) else frozenset()
+        return (max_out, _ANTHROPIC_ENABLED_ONLY, efforts)
+    if version == _CLAUDE_V4_6:
+        return (_ANTHROPIC_MAX_OUT_128K, _ANTHROPIC_BOTH_THINKING, _ANTHROPIC_EFFORT_4_6)
+    return (_ANTHROPIC_MAX_OUT_128K, _ANTHROPIC_ADAPTIVE_ONLY, _ANTHROPIC_EFFORT_FULL)
+
+
 class AnthropicAdapter(_HttpAdapter):
     provider = "anthropic"
     url = "https://api.anthropic.com/v1/messages"
@@ -602,6 +653,18 @@ class AnthropicAdapter(_HttpAdapter):
     supports_prompt_cache = True
     supports_thinking = True
     sampling_support = _OUTPUT_LIMIT_ONLY
+
+    def max_output_tokens(self, model: str) -> int | None:
+        """Documented maximum output tokens for `model`, or None if unrecognised."""
+        return _anthropic_model_caps(model)[0]
+
+    def accepts_thinking(self, model: str, mode: str) -> bool:
+        """Whether `model` accepts ``thinking.type == mode`` without HTTP 400."""
+        return mode in _anthropic_model_caps(model)[1]
+
+    def accepts_effort(self, model: str, effort: str) -> bool:
+        """Whether `model` accepts ``output_config.effort == effort``."""
+        return effort in _anthropic_model_caps(model)[2]
 
     def probe_headers(self) -> dict[str, str]:
         return {"x-api-key": os.getenv("ANTHROPIC_API_KEY", ""), "anthropic-version": "2023-06-01"}
@@ -796,6 +859,13 @@ class OpenAIAdapter(_HttpAdapter):
     supports_streaming = True
     sampling_support = _OUTPUT_LIMIT_ONLY
 
+    def max_output_tokens(self, model: str) -> int | None:
+        """Documented maximum output tokens for `model`, or None if unrecognised."""
+        name = model.strip().lower()
+        if name == "gpt-5.5" or name.startswith("gpt-5.5-"):
+            return 128_000
+        return None
+
     def probe_headers(self) -> dict[str, str]:
         return {"authorization": f"Bearer {os.getenv('OPENAI_API_KEY', '')}"}
 
@@ -910,6 +980,13 @@ class GoogleAdapter(_HttpAdapter):
     #: Output limit only until temperature/topP/seed are verified for the chain's
     #: Gemini models (see `_OUTPUT_LIMIT_ONLY`).
     sampling_support = _OUTPUT_LIMIT_ONLY
+
+    def max_output_tokens(self, model: str) -> int | None:
+        """Documented maximum output tokens for `model` (Gemini API docs, 2026-12-17)."""
+        name = model.strip().lower()
+        if name in {"gemini-3.1-pro", "gemini-3.5-flash"} or name.startswith(("gemini-3.1-pro-", "gemini-3.5-flash-")):
+            return 65_536
+        return None
 
     def probe_headers(self) -> dict[str, str]:
         return {"x-goog-api-key": os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")}

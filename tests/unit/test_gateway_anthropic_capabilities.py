@@ -446,3 +446,259 @@ def test_anthropic_default_stream_body_is_unchanged(monkeypatch: pytest.MonkeyPa
         "messages": [{"role": "user", "content": "p"}],
         "stream": True,
     }
+
+
+# ── per-model thinking, effort, max_tokens & audit digest (Codex review) ──────
+
+
+@pytest.mark.parametrize(
+    "model,max_out,adaptive,enabled,effort_ok,effort_no",
+    [
+        ("claude-opus-5", 128_000, True, False, "xhigh", "none"),
+        ("claude-sonnet-5", 128_000, True, False, "max", "none"),
+        ("claude-haiku-5-5", 128_000, True, False, "medium", "none"),
+        ("claude-opus-4-7", 128_000, True, False, "xhigh", "none"),
+        ("claude-opus-4-6", 128_000, True, True, "max", "xhigh"),
+        ("claude-sonnet-4-6", 128_000, True, True, "high", "xhigh"),
+        ("claude-opus-4-5-20251101", 64_000, False, True, "high", "max"),
+        ("claude-sonnet-4-5", 64_000, False, True, "", "low"),
+        ("claude-haiku-4-5-20251001", 64_000, False, True, "", "low"),
+        ("claude-opus-4-1-20250805", 32_000, False, True, "", "low"),
+        ("claude-opus-4-20250514", 32_000, False, True, "", "low"),
+        ("claude-sonnet-4-20250514", 64_000, False, True, "", "low"),
+        ("claude-fable-5-2", None, True, False, "xhigh", "none"),
+        ("claude-mythos-preview", None, True, False, "max", "none"),
+        ("claude-3-5-sonnet-20241022", None, False, False, "", "low"),
+        ("claude-unknown", None, False, False, "", "low"),
+    ],
+)
+def test_anthropic_per_model_capabilities(
+    model: str, max_out: int | None, adaptive: bool, enabled: bool, effort_ok: str, effort_no: str
+) -> None:
+    adapter = AnthropicAdapter()
+    assert adapter.max_output_tokens(model) == max_out
+    assert adapter.accepts_thinking(model, "adaptive") is adaptive
+    assert adapter.accepts_thinking(model, "enabled") is enabled
+    if effort_ok:
+        assert adapter.accepts_effort(model, effort_ok) is True
+    assert adapter.accepts_effort(model, effort_no) is False
+
+
+def test_google_openai_and_ollama_max_output_tokens() -> None:
+    google = GoogleAdapter()
+    assert google.max_output_tokens("gemini-3.1-pro") == 65_536
+    assert google.max_output_tokens("gemini-3.5-flash") == 65_536
+    assert google.max_output_tokens("gemini-3.5-flash-001") == 65_536
+    assert google.max_output_tokens("gemini-unknown") is None
+
+    openai = OpenAIAdapter()
+    assert openai.max_output_tokens("gpt-5.5") == 128_000
+    assert openai.max_output_tokens("gpt-5.5-2026") == 128_000
+    assert openai.max_output_tokens("gpt-unknown") is None
+
+    assert OllamaAdapter().max_output_tokens("llama3") is None
+
+
+def test_adaptive_thinking_skips_haiku_4_5_and_reaches_google_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    anthropic_calls: list[str] = []
+    google_calls: list[dict[str, Any]] = []
+
+    anthropic = AnthropicAdapter()
+
+    def _anth_complete(**kw: Any) -> AdapterResult:
+        anthropic_calls.append(kw["model"])
+        raise ProviderError("provider_unavailable", provider="anthropic", model=kw["model"])
+
+    monkeypatch.setattr(anthropic, "complete", _anth_complete)
+    google = GoogleAdapter()
+    monkeypatch.setattr(google, "complete", lambda **kw: (google_calls.append(kw), AdapterResult("from-gemini"))[1])
+    monkeypatch.setattr(
+        client_mod,
+        "resolve_chain",
+        lambda role: (
+            ChainLeg("anthropic", "claude-sonnet-5"),
+            ChainLeg("anthropic", "claude-haiku-4-5-20251001"),
+            ChainLeg("google", "gemini-3.5-flash"),
+        ),
+    )
+    resp = GatewayClient({"anthropic": anthropic, "google": google}, cache=ResponseCache()).call_sync(
+        ModelRequest(role="fast", prompt="hi", thinking_mode="adaptive", effort="high"),
+        operator="alice",
+    )
+    assert resp.text == "from-gemini"
+    assert anthropic_calls == ["claude-sonnet-5"]
+    assert "thinking" not in google_calls[0]
+    assert "effort" not in google_calls[0]
+    assert any(
+        a["model"] == "claude-haiku-4-5-20251001" and a["reason"] == "provider_unavailable" for a in resp.attempts
+    )
+
+
+def test_enabled_thinking_skips_sonnet_5_and_uses_haiku_4_5(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, Any]] = []
+    anthropic = AnthropicAdapter()
+    monkeypatch.setattr(anthropic, "complete", lambda **kw: (calls.append(kw), AdapterResult("from-haiku"))[1])
+    monkeypatch.setattr(
+        client_mod,
+        "resolve_chain",
+        lambda role: (
+            ChainLeg("anthropic", "claude-sonnet-5"),
+            ChainLeg("anthropic", "claude-haiku-4-5-20251001"),
+        ),
+    )
+    resp = GatewayClient({"anthropic": anthropic}, cache=ResponseCache()).call_sync(
+        ModelRequest(role="fast", prompt="hi", max_tokens=4096, thinking_mode="enabled", thinking_budget_tokens=1024),
+        operator="alice",
+    )
+    assert resp.text == "from-haiku"
+    assert [c["model"] for c in calls] == ["claude-haiku-4-5-20251001"]
+    assert calls[0]["thinking"] == {"type": "enabled", "budget_tokens": 1024}
+
+
+def test_unsupported_effort_is_omitted_without_triggering_400(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, Any]] = []
+    anthropic = AnthropicAdapter()
+    monkeypatch.setattr(anthropic, "complete", lambda **kw: (calls.append(kw), AdapterResult("ok"))[1])
+    monkeypatch.setattr(client_mod, "resolve_chain", lambda role: (ChainLeg("anthropic", "claude-haiku-4-5-20251001"),))
+    resp = GatewayClient({"anthropic": anthropic}, cache=ResponseCache()).call_sync(
+        ModelRequest(role="fast", prompt="hi", effort="high"),
+        operator="alice",
+    )
+    assert resp.text == "ok"
+    assert "effort" not in calls[0]
+
+
+def test_max_tokens_above_haiku_cap_skips_haiku_and_reaches_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
+    anthropic_calls: list[str] = []
+    google_calls: list[dict[str, Any]] = []
+    held_models: list[str] = []
+
+    anthropic = AnthropicAdapter()
+    monkeypatch.setattr(
+        anthropic,
+        "complete",
+        lambda **kw: (
+            anthropic_calls.append(kw["model"]),
+            (_ for _ in ()).throw(ProviderError("rate_limited", provider="anthropic", model=kw["model"])),
+        )[1],
+    )
+    google = GoogleAdapter()
+    monkeypatch.setattr(google, "complete", lambda **kw: (google_calls.append(kw), AdapterResult("gemini-65k"))[1])
+    monkeypatch.setattr(
+        client_mod,
+        "resolve_chain",
+        lambda role: (
+            ChainLeg("anthropic", "claude-sonnet-5"),
+            ChainLeg("anthropic", "claude-haiku-4-5-20251001"),
+            ChainLeg("google", "gemini-3.5-flash"),
+        ),
+    )
+    orig_hold = client_mod._hold_paid_attempt
+    monkeypatch.setattr(
+        client_mod,
+        "_hold_paid_attempt",
+        lambda op, leg, req=None, **kw: (held_models.append(leg.model), orig_hold(op, leg, req, **kw))[1],
+    )
+    resp = GatewayClient({"anthropic": anthropic, "google": google}, cache=ResponseCache()).call_sync(
+        ModelRequest(role="fast", prompt="hi", max_tokens=65_000),
+        operator="alice",
+    )
+    assert resp.text == "gemini-65k"
+    assert anthropic_calls == ["claude-sonnet-5"]
+    assert "claude-haiku-4-5-20251001" not in held_models
+    assert google_calls[0]["sampling"] == {"max_tokens": 65_000}
+
+
+def test_max_tokens_above_all_remaining_models_raises_no_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    anthropic = AnthropicAdapter()
+    monkeypatch.setattr(
+        anthropic,
+        "complete",
+        lambda **kw: (_ for _ in ()).throw(ProviderError("rate_limited", provider="anthropic", model=kw["model"])),
+    )
+    google = GoogleAdapter()
+    monkeypatch.setattr(
+        google, "complete", lambda **kw: (_ for _ in ()).throw(AssertionError("gemini must be skipped at 100k"))
+    )
+    monkeypatch.setattr(
+        client_mod,
+        "resolve_chain",
+        lambda role: (
+            ChainLeg("anthropic", "claude-sonnet-5"),
+            ChainLeg("anthropic", "claude-haiku-4-5-20251001"),
+            ChainLeg("google", "gemini-3.5-flash"),
+        ),
+    )
+    with pytest.raises(client_mod.NoProviderAvailable):
+        GatewayClient({"anthropic": anthropic, "google": google}, cache=ResponseCache()).call_sync(
+            ModelRequest(role="fast", prompt="hi", max_tokens=100_000),
+            operator="alice",
+        )
+
+
+def test_capability_probe_exceptions_fail_closed() -> None:
+    broken = SimpleNamespace(
+        supports_thinking=True,
+        accepts_thinking=lambda m, mode: (_ for _ in ()).throw(RuntimeError("boom")),
+        accepts_effort=lambda m, eff: (_ for _ in ()).throw(RuntimeError("boom")),
+        max_output_tokens=lambda m: (_ for _ in ()).throw(RuntimeError("boom")),
+    )
+    assert client_mod._leg_accepts_thinking(broken, "m", "adaptive") is False
+    assert client_mod._leg_accepts_effort(broken, "m", "low") is False
+    assert client_mod._leg_max_output_tokens(broken, "m") == 0
+
+
+def test_audit_binds_system_sha256_without_storing_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    written: list[dict[str, Any]] = []
+    audit.set_durable_sink(lambda entry: (written.append(dict(entry)), True)[1])
+    try:
+        provider = SimpleNamespace(
+            supports_system=True,
+            complete=lambda **kw: AdapterResult("ok", tokens_in=5, tokens_out=2, cost_usd=0.0),
+        )
+        monkeypatch.setattr(client_mod, "resolve_chain", lambda role: (ChainLeg("anthropic", "claude-opus-5"),))
+        cache = ResponseCache()
+        client = GatewayClient({"anthropic": provider}, cache=cache)
+
+        client.call_sync(ModelRequest(prompt="same", require_durable_audit=True), operator="alice")
+        client.call_sync(
+            ModelRequest(prompt="same", system="Rule Alpha", tool_state="s1", require_durable_audit=True),
+            operator="alice",
+        )
+        client.call_sync(
+            ModelRequest(prompt="same", system="Rule Beta", tool_state="s1", require_durable_audit=True),
+            operator="alice",
+        )
+        # Cache hit on Rule Alpha also carries system_sha256.
+        monkeypatch.setattr(client_mod, "_cache_is_permitted", lambda: True)
+        client.call_sync(
+            ModelRequest(prompt="same", system="Rule Alpha", tool_state="s1", require_durable_audit=True),
+            operator="alice",
+        )
+        # Budget refusals on both call_sync and stream_sync also carry system_sha256.
+        budget.set_limits(per_operator_usd=0.0001, global_usd=0.0001)
+        with pytest.raises(client_mod.BudgetExceeded):
+            client.call_sync(
+                ModelRequest(prompt="same", system="Rule Gamma", estimated_usd=1.0, require_durable_audit=True),
+                operator="alice",
+            )
+        with pytest.raises(client_mod.BudgetExceeded):
+            list(
+                client.stream_sync(
+                    ModelRequest(prompt="same", system="Rule Delta", estimated_usd=1.0), operator="alice"
+                )
+            )
+    finally:
+        audit.set_durable_sink(None)
+
+    assert "system_sha256" not in written[0]
+    assert written[1]["prompt_sha256"] == written[2]["prompt_sha256"] == audit.prompt_fingerprint("same")
+    assert written[1]["system_sha256"] == audit.prompt_fingerprint("Rule Alpha")
+    assert written[2]["system_sha256"] == audit.prompt_fingerprint("Rule Beta")
+    assert written[1]["system_sha256"] != written[2]["system_sha256"]
+    assert written[3]["served_by"] == "cache"
+    assert written[3]["system_sha256"] == audit.prompt_fingerprint("Rule Alpha")
+    assert written[4]["system_sha256"] == audit.prompt_fingerprint("Rule Gamma")
+    assert written[5]["system_sha256"] == audit.prompt_fingerprint("Rule Delta")
+    for label in ("Rule Alpha", "Rule Beta", "Rule Gamma", "Rule Delta"):
+        assert label not in str(written)

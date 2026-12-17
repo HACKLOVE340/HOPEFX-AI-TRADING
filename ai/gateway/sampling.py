@@ -70,7 +70,11 @@ SEED_LIMIT: Final[int] = 2**31
 #: `DEFAULT_MAX_TOKENS = 2048`). `_hold_paid_attempt` reserves
 #: `max(DEFAULT_MAX_TOKENS, request.max_tokens or 0)` output tokens before a
 #: paid call, so a larger request never under-reserves and a typo cannot reserve
-#: unbounded spend.
+#: unbounded spend. Individual adapters may expose a lower per-model cap via
+#: `max_output_tokens(model)` (for example 64,000 on `claude-haiku-4-5-20251001`
+#: and 65,536 on `gemini-3.1-pro` / `gemini-3.5-flash`); `GatewayClient` skips
+#: legs whose cap is below `request.max_tokens` instead of hitting a terminal
+#: HTTP 400 or silently truncating to `DEFAULT_MAX_TOKENS`.
 MAX_TOKENS_CEILING: Final[int] = 128_000
 
 #: Upper bound on N for `sample_n`. Each sample is a real call against the

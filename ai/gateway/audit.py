@@ -300,6 +300,7 @@ def record_call(
     require_durable: bool = False,
     impact: AuditImpact | None = None,
     sampling: dict[str, Any] | None = None,
+    system_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Append one record and return it.
 
@@ -307,6 +308,11 @@ def record_call(
     for, what the serving leg was sent and what it was not. The key is present
     only when the request set a sampling field, so an ordinary record is exactly
     what it was.
+
+    `system_sha256` is the SHA-256 digest of the optional system prompt,
+    present only when `system` is non-empty so calls with identical user
+    prompts and different governing instructions stay distinguishable without
+    retaining system text.
 
     `attempts` names every leg tried and why each failed, so a chain that
     silently degrades to its third vendor is visible rather than merely slower.
@@ -341,6 +347,8 @@ def record_call(
         entry["timings"] = safe_timings
     if sampling:
         entry["sampling"] = copy.deepcopy(dict(sampling))
+    if system_sha256:
+        entry["system_sha256"] = system_sha256
     _RECORDS.append(entry)
     del _RECORDS[:-_LIMIT]
     persisted = _write_durable(entry)
