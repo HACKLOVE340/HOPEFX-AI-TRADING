@@ -990,18 +990,32 @@ class ExecutionEngine:
                     return self._blocked_report(
                         request, f"[RISK_DECISION] decision {decision_id} has an invalid quantity binding", t0
                     )
-                if abs(approved_qty - order_qty) > 1e-9:
+                # The stored schema is floating point. Compare the same
+                # representation exactly: an absolute tolerance can authorize
+                # orders hundreds of times larger than a tiny approval.
+                if approved_qty != requested:
                     return self._blocked_report(
                         request,
                         f"[RISK_DECISION] decision {decision_id} approved quantity {decided}, order is {requested}",
                         t0,
                     )
-            elif str(decided).strip().upper() != str(requested).strip().upper():
-                return self._blocked_report(
-                    request,
-                    f"[RISK_DECISION] decision {decision_id} approved {field_name} {decided!r}, order is {requested!r}",
-                    t0,
-                )
+            else:
+                if (
+                    not isinstance(decided, str)
+                    or not decided.strip()
+                    or not isinstance(requested, str)
+                    or not requested.strip()
+                    or (field_name == "side" and requested not in {"BUY", "SELL"})
+                ):
+                    return self._blocked_report(
+                        request, f"[RISK_DECISION] decision {decision_id} has an invalid {field_name} binding", t0
+                    )
+                if decided.strip().upper() != requested.strip().upper():
+                    return self._blocked_report(
+                        request,
+                        f"[RISK_DECISION] decision {decision_id} approved {field_name} {decided!r}, order is {requested!r}",
+                        t0,
+                    )
 
         account = getattr(request, "account_id", None)
         decided_account = record.get("account_id")

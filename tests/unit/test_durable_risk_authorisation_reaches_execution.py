@@ -411,6 +411,18 @@ def test_a_decision_recorded_by_the_real_service_authorises_its_own_order(monkey
     assert report is None, report.message
 
 
+def test_real_stored_tiny_approval_cannot_authorize_larger_order(monkeypatch, decision_service):
+    import finance.risk_decision as rd
+
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    monkeypatch.setattr(rd, "risk_decision_service", decision_service)
+    decision_id = _record(decision_service, quantity=1e-12)
+    same = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1", quantity=1e-12))
+    larger = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1", quantity=5e-10))
+    assert same is None
+    assert larger is not None and "quantity" in larger.message
+
+
 @pytest.mark.parametrize(
     "order,label",
     [
