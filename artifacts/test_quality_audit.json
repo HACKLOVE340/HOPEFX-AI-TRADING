@@ -1,5 +1,5 @@
 {
- "audited_files": 2371,
+ "audited_files": 2372,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -3529,7 +3529,7 @@
    "extra": {},
    "file": "tests/unit/test_order_fill_eligibility.py",
    "kind": "VACUOUS",
-   "line": 677,
+   "line": 678,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_cancel_all_pending"
@@ -11748,5 +11748,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 39082
+ "test_functions": 39086
 }

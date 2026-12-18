@@ -178,9 +178,9 @@ class TestPreRouteGate:
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_unwind_bypasses_gate(self):
+    async def test_unverified_unwind_does_not_bypass_gate(self):
         r = _router_with_broker(fill_status="filled")
-        # High spread + high impact but is_unwind=True → should not be rejected by gate
+        # A caller-provided label cannot establish a reduce-only order.
         result = await r.route_and_execute(
             _order(
                 spread=100.0,
@@ -188,7 +188,8 @@ class TestPreRouteGate:
                 is_unwind=True,
             )
         )
-        assert result["status"] == "filled"
+        assert result["status"] == "rejected"
+        assert result["reason"].startswith("spread_too_wide:")
 
 
 class TestRouteViaAlgo:

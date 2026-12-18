@@ -209,3 +209,11 @@ applies to this change.
 **Recommended Dependabot action:** dismiss alert #208 as
 *"won't fix — toolchain-locked; build-time/local-config only; tracked under RN
 upgrade."*
+
+### Repository-wide alert access, 2026-12-17
+
+The Dependabot open-alert API still returns HTTP 403 to this integration. The
+zero-finding npm audits above are scoped to the two audited lockfiles; they are
+not a repository-wide Dependabot inventory or evidence that other alerts were
+resolved. A repository security administrator must grant alert access or review
+and export the open alerts through GitHub's security interface.

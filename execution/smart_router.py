@@ -373,12 +373,11 @@ class SmartRouter:
         direction = order_request.get("direction", "long")
 
         # ── Pre-routing gates ──────────────────────────────────────────────
-        # Unwind orders bypass sentiment/impact gates — they are unconditional.
-        is_unwind = bool(order_request.get("is_unwind", False))
-        if not is_unwind:
-            gate_result = self._pre_route_gate(spread_bps, sentiment_score, impact_score, direction, ofi)
-            if gate_result is not None:
-                return {"status": "rejected", "reason": gate_result, "broker": "none"}
+        # A caller's unwind label is not proof of a broker-enforced reduce-only
+        # order. Until that proof exists, it grants no risk-control exemptions.
+        gate_result = self._pre_route_gate(spread_bps, sentiment_score, impact_score, direction, ofi)
+        if gate_result is not None:
+            return {"status": "rejected", "reason": gate_result, "broker": "none"}
 
         # ── FIA 3.4 message throttle ───────────────────────────────────────
         # Cancellations are never throttled (MessageThrottler enforces this).
@@ -401,22 +400,21 @@ class SmartRouter:
 
         # ── Standing limits on a live engine order (owner decision 2026-12-13) ──
         # With live-order approvals on, an order that could reach a live broker must
-        # fit the limits in force for its strategy, or nothing is sent. An unwind only
-        # reduces exposure and is not checked. The refusal reason starts with
-        # "engine_limit:", which is a policy denial: terminal for every caller.
-        if not is_unwind:
-            from core.live_order_gate import engine_order_refusal
+        # fit the limits in force for its strategy, or nothing is sent. An
+        # unverified unwind label is not sufficient to exempt the request.
+        # "engine_limit:" is a policy denial: terminal for every caller.
+        from core.live_order_gate import engine_order_refusal
 
-            limit_refusal = await engine_order_refusal(
-                source=str(order_request.get("strategy") or "smart_router"),
-                brokers=self._brokers,
-                symbol=order_request.get("symbol"),
-                side=direction,
-                quantity=order_request.get("quantity"),
-                risk_manager=self._algo_context.risk_manager if self._algo_context else None,
-            )
-            if limit_refusal is not None:
-                return {"status": "rejected", "reason": limit_refusal, "broker": "none"}
+        limit_refusal = await engine_order_refusal(
+            source=str(order_request.get("strategy") or "smart_router"),
+            brokers=self._brokers,
+            symbol=order_request.get("symbol"),
+            side=direction,
+            quantity=order_request.get("quantity"),
+            risk_manager=self._algo_context.risk_manager if self._algo_context else None,
+        )
+        if limit_refusal is not None:
+            return {"status": "rejected", "reason": limit_refusal, "broker": "none"}
 
         # ── Large orders: an algo only when fully wired, else refused ──────
         # Owner decision. A large order runs as TWAP/VWAP/Iceberg only when the
@@ -425,7 +423,7 @@ class SmartRouter:
         # wired. Otherwise it is refused (step 0). Nothing is sent, so the
         # refusal is terminal for every caller.
         quantity = float(order_request.get("quantity", 0.0))
-        if not is_unwind and quantity >= _ALGO_LARGE_THRESHOLD:
+        if quantity >= _ALGO_LARGE_THRESHOLD:
             if self._algo_fully_wired():
                 return await self._route_via_algo(order_request, quantity, direction)
             reason = f"algo_delegation_disabled:large_order:qty={quantity:.2f}"

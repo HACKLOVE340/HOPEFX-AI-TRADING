@@ -335,7 +335,7 @@ class TestSmartRouter:
         assert "fia_throttle" in result["reason"]
 
     @pytest.mark.asyncio
-    async def test_unwind_bypasses_sentiment_gate(self):
+    async def test_unverified_unwind_does_not_bypass_sentiment_gate(self):
         from execution.smart_router import SmartRouter
 
         router = SmartRouter()
@@ -359,7 +359,9 @@ class TestSmartRouter:
             "is_unwind": True,
         }
         result = await router.route_and_execute(order)
-        assert result is not None
+        assert result["status"] == "rejected"
+        assert result["reason"].startswith("sentiment_blackout:")
+        broker.place_order.assert_not_awaited()
 
 
 class TestAlgoOrders:
