@@ -153,6 +153,19 @@ training loss says it writes in the HOPEFX style, not that its answers are right
 """
 
 
+def training_data_record(run_dir: Path) -> dict:
+    """Which data trained this run, so an upload can refuse a model whose data may not leave (rule 63.7)."""
+    mpath = run_dir / "data" / "data_manifest.json"
+    if not mpath.is_file():
+        return {"manifest_sha256": None, "boundary_clean": False, "attestation_sha256": None}
+    block = json.loads(mpath.read_text(encoding="utf-8")).get("boundary") or {}
+    return {
+        "manifest_sha256": sha256_of(mpath),
+        "boundary_clean": block.get("boundary_clean") is True,
+        "attestation_sha256": block.get("attestation_sha256"),
+    }
+
+
 def sha256_of(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -269,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
                 gguf_name: digest,
                 "Modelfile": sha256_of(args.out / "Modelfile"),
             },
+            "training_data": training_data_record(args.run_dir),
             "evaluated": False,
             "note": "not registered, promoted or served; the owner decides whether the platform uses it",
         }

@@ -25,6 +25,12 @@ Order, each step refusing before the next one runs:
    governed path) accepts it, records the run in ``ml/experiment_tracker.py`` and trains;
 7. ``summary.json`` and ``summary.md`` report the measured base and fine-tuned held-out loss.
 
+``--boundary-clean`` (owner rule 63.7, the private Hugging Face route) trains only on data
+built with ``build_assistant_sft_data.py --boundary-clean``: no trade records and no HF rows
+(it implies ``--no-hf``), every example audited. The built data is re-verified
+(``verify_boundary_manifest``) before training; a model trained any other way is refused by
+``scripts/publish_assistant_hf.py``.
+
 Everything is written under ``--out`` (Google Drive in the notebook), which must be
 outside the repository. Exit 0 trained, 1 failed, 2 refused.
 """
@@ -135,7 +141,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-hf", action="store_true", help="train on repository data only")
     ap.add_argument("--epochs", type=int, default=1, help="passes over the training data; each saves adapter_epochN")
     ap.add_argument("--plan-only", action="store_true", help="print the plan and estimates; download and train nothing")
+    ap.add_argument(
+        "--boundary-clean", action="store_true",
+        help="rule 63.7: train without trade records or HF rows, so the model may go to a private HF repo",
+    )  # fmt: skip
     args = ap.parse_args(argv)
+    if args.boundary_clean:
+        args.no_hf = True  # HF rows are outside a boundary-clean build (two candidate sets are finance data)
 
     out = args.out.resolve()
     if out == REPO_ROOT or REPO_ROOT in out.parents:
@@ -214,8 +226,16 @@ def main(argv: list[str] | None = None) -> int:
     build = [sys.executable, "scripts/build_assistant_sft_data.py", "--out", str(data_dir)]
     if hf_pinned is not None:
         build += ["--hf-pinned", str(hf_pinned), "--hf-root", str(args.model_root)]
+    if args.boundary_clean:
+        build.append("--boundary-clean")
     if _run(build) != 0:
         return 1
+    if args.boundary_clean:
+        problems = boundary_problems(data_dir)
+        if problems:
+            print("REFUSED: the training data is not boundary-clean: " + "; ".join(problems), file=sys.stderr)
+            return 2
+        print("boundary-clean data verified (rule 63.7): no trade records, no HF rows, rescan clean")
     shutil.copyfile(data_dir / "train.jsonl", run_dir / "train.jsonl")
 
     from ml.experiment_tracker import ExperimentStore
@@ -248,6 +268,16 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def boundary_problems(data_dir: Path) -> list[str]:
+    """``build_assistant_sft_data.verify_boundary_manifest``: why this data may not leave; empty if it may."""
+    scripts = str(REPO_ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from build_assistant_sft_data import verify_boundary_manifest
+
+    return verify_boundary_manifest(data_dir)
+
+
 def _versions() -> dict[str, str]:
     from importlib import metadata
 
@@ -272,6 +302,7 @@ def _write_summary(run_dir, plan, approval, result, data_dir, hf_pinned, gpu_nam
         "gpu": gpu_name,
         "versions": _versions(),
         "metrics": m,
+        "boundary_clean": (data.get("boundary") or {}).get("boundary_clean") is True,
         "data": data,
         "hf_pinned": json.loads(hf_pinned.read_text())["datasets"] if hf_pinned else [],
         "hf_refused": json.loads(hf_pinned.read_text())["refused"] if hf_pinned else [],

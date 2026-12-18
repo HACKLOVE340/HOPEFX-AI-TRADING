@@ -37,6 +37,15 @@ The held-out split is by SOURCE FILE for docs, routing and code (a file is wholl
 wholly eval, so an eval answer was never seen in training), by trade for trade records
 and by content hash for HF rows. Outputs: ``train.jsonl``, ``eval.jsonl`` and ``data_manifest.json`` (counts,
 drops, sha256 of each output, estimated tokens). Nothing is uploaded.
+
+``--boundary-clean`` (owner rule 63.7, the private Hugging Face route): a build whose model may
+later be pushed to a private HF model repo. It leaves out the ``trades`` and ``hf`` sources and
+the research-results folders, and audits every remaining example for what 63.7 says never leaves:
+trading data (an instrument next to a price, a trading performance figure, a market-data file),
+user data, credentials, Dukascopy and CANDOR. Any match is dropped and counted. The written files
+are then scanned again; only if that rescan finds nothing does the manifest carry
+``boundary.boundary_clean: true`` with the sources used, a hash over every source file read, and an
+attestation hash the upload step (``scripts/publish_assistant_hf.py``) recomputes.
 """
 
 from __future__ import annotations
@@ -119,6 +128,157 @@ _INSTRUMENT = re.compile(
     re.I,
 )
 _PRICE = re.compile(r"\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d{2,6}\.\d{1,5}\b")
+
+# --------------------------------------------------------------------------- boundary-clean mode (rule 63.7)
+
+#: Bumped whenever a rule below changes, so a manifest says which audit it passed.
+BOUNDARY_AUDIT_VERSION = 2
+#: Sources a boundary-clean build never reads: trade records and third-party HF rows
+#: (two of the candidate HF sets are finance data; whether any HF set may join is the owner's call).
+BOUNDARY_EXCLUDED_KINDS = frozenset({"trades", "hf"})
+#: Folders whose files are research results, evidence or market data; never read in this mode.
+BOUNDARY_EXCLUDED_DIRS = ("scripts/research", "docs/research", "artifacts", "examples/results", "data")
+_BOUNDARY_PATH_PARTS = frozenset({"research", "evidence", "results", "backtests", "trades", "market_data"})
+_BOUNDARY_DATA_SUFFIXES = (".csv", ".parquet", ".feather", ".h5", ".hdf5", ".pkl", ".npz", ".zip")
+# Letter lookarounds, not \b: an underscore is a word character, so ``\bdukascopy\b`` misses
+# ``fetch_dukascopy`` and ``\bsharpe\b`` misses ``sharpe_ratio=0.7`` (both measured on a real build).
+_FORBIDDEN_NAME = re.compile(r"dukascopy|candor", re.I)
+_BOUNDARY_INSTRUMENT = re.compile(
+    r"(?<![A-Za-z])(?:XAU[A-Za-z]*|XAG[A-Za-z]*|gold|silver|EUR[A-Za-z]*|GBP[A-Za-z]*|USD[A-Za-z]*|AUD[A-Za-z]*|"
+    r"NZD[A-Za-z]*|JPY[A-Za-z]*|CHF[A-Za-z]*|CAD[A-Za-z]*|BTC[A-Za-z]*|ETH[A-Za-z]*|bitcoin|ether|S&P|SPX|"
+    r"nasdaq|crude|WTI|brent)(?![A-Za-z])"
+    # a futures contract code such as "GC JUN26" (gold, June 2026)
+    r"|\b[A-Z]{1,3}\s?(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2}\b",
+    re.I,
+)
+_PERF_TERM = (
+    r"(?<![A-Za-z])(?:sharpe|sortino|calmar|deflated|dsr|drawdown|p&l|pnl|profit factor|win rate|hit rate|cagr|"
+    r"net return|gross return|equity|expectancy|returned|accuracy|auc|alpha)(?![A-Za-z])"
+)
+#: A figure: money, a decimal, a percentage, or two or more digits (a lone digit such as "Gate 2" is not).
+_NUMBER = r"[-+]?(?:\$\d[\d,]*(?:\.\d+)?|\d[\d,]*\.\d+|\d+(?:\.\d+)?\s?%|\d{2,}(?:,\d{3})*)"
+_PERF_FIGURE = re.compile(rf"{_PERF_TERM}[^\n;]{{0,40}}?{_NUMBER}|{_NUMBER}[^\n;]{{0,15}}?{_PERF_TERM}", re.I)
+_CREDENTIAL_EXTRA = re.compile(
+    r"(?i:authorization\s*:\s*bearer\s+\S{12,}|-----BEGIN OPENSSH|(?:password|passwd|token|secret)\s*=\s*\S{8,})"
+)
+_USER_DATA = re.compile(r"(?i:\b(?:iban|account[ _-]?(?:no|number|id))\b\s*[:=#]?\s*[A-Z0-9]{6,})")
+
+
+def boundary_findings(text: str) -> list[str]:
+    """Every rule-63.7 class this text falls into; empty means it may train a model that leaves."""
+    found = []
+    if _SECRET.search(text) or _CREDENTIAL_EXTRA.search(text):
+        found.append("boundary_credential")
+    if _EMAIL.search(text) or _LONG_DIGITS.search(text) or _USER_DATA.search(text):
+        found.append("boundary_user_data")
+    if _FORBIDDEN_NAME.search(text):
+        found.append("boundary_dukascopy_or_candor")
+    if (_INSTRUMENT.search(text) or _BOUNDARY_INSTRUMENT.search(text)) and _PRICE.search(text):
+        found.append("boundary_market_price")
+    if _PERF_FIGURE.search(text):
+        found.append("boundary_performance_figure")
+    return found
+
+
+def boundary_path_excluded(rel: str) -> bool:
+    """A repository file a boundary-clean build must not read."""
+    p = Path(rel)
+    if any(rel == d or rel.startswith(d + "/") for d in BOUNDARY_EXCLUDED_DIRS):
+        return True
+    if p.suffix.lower() in _BOUNDARY_DATA_SUFFIXES:
+        return True
+    return bool(_BOUNDARY_PATH_PARTS.intersection(part.lower() for part in p.parts[:-1])) or bool(
+        re.search(r"dukascopy|candor", rel, re.I)
+    )
+
+
+class BoundaryViolation(RuntimeError):
+    """A boundary-clean build could not prove its output clean; the manifest says why."""
+
+
+def _record_text(rec: dict[str, Any]) -> str:
+    return "\n".join(str(m.get("content", "")) for m in rec.get("messages", []))
+
+
+def rescan_data_file(path: Path) -> tuple[int, Counter[str]]:
+    """Records in a written jsonl file and the rule-63.7 findings in them (independent of the build)."""
+    records, found = 0, Counter()
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            records += 1
+            if rec.get("kind") in BOUNDARY_EXCLUDED_KINDS:
+                found["boundary_excluded_kind"] += 1
+            if boundary_path_excluded(str(rec.get("source", ""))) or str(rec.get("source", "")).startswith("hf:"):
+                found["boundary_excluded_path"] += 1
+            found.update(boundary_findings(_record_text(rec)))
+    return records, found
+
+
+def attestation_hash(block: dict[str, Any]) -> str:
+    """sha256 of the boundary block without its own attestation, canonical JSON."""
+    body = {k: v for k, v in block.items() if k != "attestation_sha256"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_boundary_manifest(data_dir: Path) -> list[str]:
+    """Why ``data_dir`` may NOT train a model that leaves the boundary; empty means it may.
+
+    Re-checks everything instead of trusting the flag: the attestation hash, each data
+    file's sha256 against the manifest, and a fresh rescan of every written record.
+    """
+    problems: list[str] = []
+    mpath = data_dir / "data_manifest.json"
+    if not mpath.is_file():
+        return [f"no data_manifest.json in {data_dir}"]
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    block = manifest.get("boundary") or {}
+    if block.get("mode") != "boundary_clean" or block.get("boundary_clean") is not True:
+        return ["the training data was not built with --boundary-clean (rule 63.7): it may hold trading data"]
+    if block.get("audit_version") != BOUNDARY_AUDIT_VERSION:
+        problems.append(f"audit version {block.get('audit_version')} is not the current {BOUNDARY_AUDIT_VERSION}")
+    if block.get("attestation_sha256") != attestation_hash(block):
+        problems.append("the boundary attestation hash does not match the manifest (edited after the build)")
+    used = set(block.get("kinds_used", {}))
+    if used & BOUNDARY_EXCLUDED_KINDS:
+        problems.append(f"excluded sources were used: {sorted(used & BOUNDARY_EXCLUDED_KINDS)}")
+    for split, info in (manifest.get("files") or {}).items():
+        path = data_dir / info["path"]
+        if not path.is_file():
+            problems.append(f"{split} data file {info['path']} is missing")
+            continue
+        if hashlib.sha256(path.read_bytes()).hexdigest() != info["sha256"]:
+            problems.append(f"{split} data file sha256 differs from the manifest")
+        if block.get("data_files_sha256", {}).get(split) != info["sha256"]:
+            problems.append(f"{split} data file sha256 is not the one the boundary block attests")
+        _, found = rescan_data_file(path)
+        if found:
+            problems.append(f"{split} data file rescan found {dict(sorted(found.items()))}")
+    if not manifest.get("files"):
+        problems.append("the manifest lists no data files")
+    return problems
+
+
+def _file_sha(repo: Path, rel: str) -> str | None:
+    for root in (repo, REPO_ROOT):
+        p = root / rel
+        if p.is_file():
+            return hashlib.sha256(p.read_bytes()).hexdigest()
+    return None
+
+
+def _git_commit(repo: Path) -> str | None:
+    import subprocess  # nosec B404 - fixed argv
+
+    try:
+        out = subprocess.run(  # nosec B603 B607 - fixed argv, read-only
+            ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True, timeout=30
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None
 
 
 @dataclass(frozen=True)
@@ -501,17 +661,20 @@ def build(
     hf_root: Path | None = None,
     exclude_eval: bool = True,
     tool_data: bool = True,
+    boundary_clean: bool = False,
 ) -> dict[str, Any]:
+    if boundary_clean and hf_pinned is not None:
+        raise BoundaryViolation("--boundary-clean leaves out Hugging Face rows (rule 63.7); drop --hf-pinned")
     cutoff = frozen_test_start(repo)
     drops: Counter[str] = Counter()
     # The evaluation belongs to this checkout's code, whichever tree --repo points at.
     ev = _load_eval_module(REPO_ROOT) if exclude_eval else None
     eval_data = ev.load_eval_set(REPO_ROOT / "ml" / "finetune" / "assistant_eval_set.json") if ev else None
     eval_index = ev.build_exclusion_index(eval_data) if ev and eval_data is not None else None
-    sources: list[Iterable[Example]] = [
-        routing_examples(repo), doc_examples(repo), code_examples(repo),
-        trade_examples(repo, cutoff, drops), policy_examples(),
-    ]  # fmt: skip
+    sources: list[Iterable[Example]] = [routing_examples(repo), doc_examples(repo), code_examples(repo)]
+    if not boundary_clean:  # trade records are never read in boundary-clean mode
+        sources.append(trade_examples(repo, cutoff, drops))
+    sources.append(policy_examples())
     if tool_data:
         # Multi-turn examples in the presence's own tool protocol (ai/assistant/agentic.py).
         # Imported here, not at module level: it needs this checkout's own packages, like the eval above.
@@ -528,6 +691,12 @@ def build(
     for src in sources:
         for ex in src:
             reason = drop_reason(ex, cutoff)
+            if reason is None and boundary_clean:
+                if ex.kind in BOUNDARY_EXCLUDED_KINDS or boundary_path_excluded(ex.source):
+                    reason = "boundary_excluded_path"
+                else:
+                    found = boundary_findings(getattr(ex, "full_text", None) or f"{ex.question}\n{ex.answer}")
+                    reason = found[0] if found else None
             if reason is None and eval_index is not None:
                 reason = eval_index.reason(ex.source, ex.question, ex.answer)
             if reason:
@@ -574,8 +743,53 @@ def build(
             {"version": eval_data["version"], "sources": sorted(ev.eval_sources(eval_data))} if ev else None
         ),
     }
+    manifest["boundary"] = (
+        _boundary_block(repo, out, kept, files, drops)
+        if boundary_clean
+        else {"mode": "standard", "boundary_clean": False,
+              "reason": "built without --boundary-clean: trade records may be in it; never upload a model trained on it"}
+    )  # fmt: skip
     (out / "data_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    if boundary_clean and not manifest["boundary"]["boundary_clean"]:
+        raise BoundaryViolation(f"boundary rescan failed: {manifest['boundary']['violations']}")
     return manifest
+
+
+def _boundary_block(
+    repo: Path, out: Path, kept: dict[str, list[Example]], files: dict[str, Any], drops: Counter[str]
+) -> dict[str, Any]:
+    """What the boundary-clean build used, rescanned from the written files, with its attestation."""
+    kinds: Counter[str] = Counter(e.kind for exs in kept.values() for e in exs)
+    rels = sorted({e.source for exs in kept.values() for e in exs})
+    source_files = [{"path": r, "sha256": _file_sha(repo, r)} for r in rels]
+    violations: list[str] = [f"{r} could not be hashed" for r in rels if _file_sha(repo, r) is None]
+    violations += [f"excluded kind used: {k}" for k in sorted(set(kinds) & BOUNDARY_EXCLUDED_KINDS)]
+    violations += [f"excluded path used: {r}" for r in rels if boundary_path_excluded(r)]
+    rescan: dict[str, Any] = {}
+    for split, info in files.items():
+        n, found = rescan_data_file(out / info["path"])
+        rescan[split] = {"records": n, "findings": dict(sorted(found.items()))}
+        violations += [f"{split}: {k} x{v}" for k, v in sorted(found.items())]
+    block: dict[str, Any] = {
+        "mode": "boundary_clean",
+        "rule": "owner directive 63.7: trading data, user data, credentials, Dukascopy and CANDOR never leave",
+        "audit_version": BOUNDARY_AUDIT_VERSION,
+        "boundary_clean": not violations,
+        "violations": violations,
+        "kinds_used": dict(sorted(kinds.items())),
+        "excluded_kinds": sorted(BOUNDARY_EXCLUDED_KINDS),
+        "excluded_dirs": list(BOUNDARY_EXCLUDED_DIRS),
+        "dropped_by_audit": {k: v for k, v in sorted(drops.items()) if k.startswith("boundary_")},
+        "source_files": source_files,
+        "sources_sha256": hashlib.sha256(
+            json.dumps(source_files, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest(),
+        "data_files_sha256": {split: info["sha256"] for split, info in files.items()},
+        "rescan": rescan,
+        "git_commit": _git_commit(repo),
+    }
+    block["attestation_sha256"] = attestation_hash(block)
+    return block
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -586,10 +800,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hf-root", type=Path, default=None, help="download root used by fetch_model_manifest.py")
     ap.add_argument("--no-eval-exclusion", action="store_true", help="keep examples the fact evaluation cites")
     ap.add_argument("--no-tool-data", action="store_true", help="leave out the tool-calling examples")
+    ap.add_argument(
+        "--boundary-clean", action="store_true",
+        help="rule 63.7: no trade records, no HF rows, every example audited; required for the private HF route",
+    )  # fmt: skip
     args = ap.parse_args(argv)
-    m = build(args.repo.resolve(), args.out, hf_pinned=args.hf_pinned, hf_root=args.hf_root,
-              exclude_eval=not args.no_eval_exclusion, tool_data=not args.no_tool_data)  # fmt: skip
-    print(json.dumps({k: m[k] for k in ("files", "dropped", "estimated_tokens")}, indent=2))
+    try:
+        m = build(args.repo.resolve(), args.out, hf_pinned=args.hf_pinned, hf_root=args.hf_root,
+                  exclude_eval=not args.no_eval_exclusion, tool_data=not args.no_tool_data,
+                  boundary_clean=args.boundary_clean)  # fmt: skip
+    except BoundaryViolation as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
+    keys = ("files", "dropped", "estimated_tokens")
+    out = {k: m[k] for k in keys}
+    if args.boundary_clean:
+        b = m["boundary"]
+        out["boundary"] = {k: b[k] for k in ("boundary_clean", "kinds_used", "sources_sha256", "attestation_sha256")}
+    print(json.dumps(out, indent=2))
     return 0
 
 
