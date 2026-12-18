@@ -1325,6 +1325,23 @@ class ExecutionEngine:
         Returns a SUBMITTED report when the order is handed off, None for
         small orders that should proceed as plain market orders.
         """
+        # This engine's algo callback bypasses the parent's durable decision,
+        # intent journal and per-child risk checks. Do not start a live-capable
+        # or durable-enforced algo until those checks are wired for each child.
+        require_decision = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+        if require_decision or self._is_live_broker():
+            try:
+                from execution.algo_orders import AlgoOrderManager
+
+                thresholds = (float(AlgoOrderManager.LARGE_ORDER_THRESHOLD), float(AlgoOrderManager.ICEBERG_THRESHOLD))
+                if any(not math.isfinite(value) or value <= 0 for value in thresholds):
+                    raise ValueError("invalid algo threshold")
+            except (ImportError, AttributeError, TypeError, ValueError, OverflowError):
+                return self._blocked_report(request, "[ALGO_AUTH] Cannot determine safe algo threshold", t0)
+            if request.quantity >= min(thresholds):
+                return self._blocked_report(request, "[ALGO_AUTH] Per-child authorization is not wired", t0)
+            return None
+
         try:
             from execution.algo_orders import get_algo_manager
 
@@ -1355,6 +1372,11 @@ class ExecutionEngine:
         """Return an async broker-submit callable for the algo manager."""
 
         async def _broker_fn(**kwargs: Any) -> Any:
+            # A previously created callback can outlive a mode or broker change.
+            # Recheck on every child; it has no independently authorized decision.
+            require_decision = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+            if require_decision or self._is_live_broker():
+                return {"success": False, "reason": "[ALGO_AUTH] Per-child authorization is not wired"}
             req = ExecutionRequest(
                 symbol=kwargs["symbol"],
                 side=kwargs["side"],

@@ -481,6 +481,11 @@ class TestSharpeCircuitBreaker:
 
 
 class TestAlgoRouting:
+    @pytest.fixture(autouse=True)
+    def paper_mode(self, monkeypatch):
+        monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "0")
+        monkeypatch.setattr(ExecutionEngine, "_is_live_broker", lambda self: False)
+
     @pytest.mark.asyncio
     async def test_small_order_not_routed_returns_none(self):
         """submit_auto returns None for small orders."""
