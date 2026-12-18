@@ -31,9 +31,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test:workbox": "node --test tests/workbox-glob.test.cjs",
     "preview": "vite preview"
   },
   "overrides": {
+    "workbox-build": {
+      "glob": "14.0.6"
+    },
     "serialize-javascript": ">=7.0.5",
     "brace-expansion": ">=5.0.12 <6.0.0",
     "@babel/core": "7.29.7",

@@ -4,7 +4,26 @@ Record of the Dependabot remediation pass and the one **deliberately accepted**
 advisory, so the decision is documented and auditable rather than silently
 ignored. Update this file whenever the dependency posture changes.
 
-_Last updated: 2026-12-06._
+_Last updated: 2026-12-17._
+
+## Pass of 2026-12-17 (frontend and dashboard npm locks)
+
+Both `frontend` and `dashboard` reported four moderate vulnerabilities in the
+Workbox/glob/minimatch build-tool chain. Scoped `workbox-build` overrides now
+resolve glob 14.0.6 and minimatch 11.0.18; the frontend also explicitly pins
+minimatch under glob to prevent an incompatible npm deduplication. This is a
+**cross-major override**: Workbox requests glob ^11, not 14. It is a temporary
+compatibility risk, not an upstream-supported version combination. Reassess and
+remove the overrides when a compatible upstream fix is available.
+
+Clean `npm ci --legacy-peer-deps`, both production builds, the frontend security
+suite, and targeted glob/Workbox discovery tests passed locally. `npm audit`
+reported zero vulnerabilities for each of these two npm projects at the time of
+measurement. These checks do not prove all Workbox options or runtime service
+worker behavior, and do not cover Python, mobile, or repository-wide Dependabot
+alerts (the alerts API returned 403). Older audit figures below are historical.
+Dashboard verification: `npm run test:workbox`. Frontend verification:
+`npx vitest run src/test/dependency_overrides_keep_glob_working.test.ts`.
 
 ---
 
