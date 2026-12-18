@@ -41,6 +41,7 @@ import contextlib
 import logging
 import math
 import os
+import secrets
 import signal as _signal
 import threading
 import uuid
@@ -294,7 +295,7 @@ class PositionSizingResult:
     lineage_id: str = ""
     # Proof this sizing passed the full risk gate — copied onto the Order so the
     # OMS can refuse any order that never went through risk (No Unauthorized Trade).
-    risk_approval_token: str = ""
+    risk_approval_token: str = field(default="", repr=False)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     # Convenience: allow attribute access as .size (legacy callers)
@@ -1631,7 +1632,7 @@ class RiskManager:
             # Mint the risk-approval token: this sizing passed every gate above.
             # Downstream order builders copy it onto the Order; the OMS refuses
             # any order lacking it (No Unauthorized Trade).
-            risk_approval_token=f"rat-{lineage_id}",
+            risk_approval_token=f"rat-{secrets.token_urlsafe(32)}",
         )
 
         # Register what this token approves (RISK-AUD-04): symbol, side, quantity

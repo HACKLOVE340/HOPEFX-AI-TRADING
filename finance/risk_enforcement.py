@@ -5,33 +5,37 @@
 # No commercial use without explicit permission.
 """finance/risk_enforcement.py
 =============================
-Unified risk enforcement for all execution routes.
+Risk decision evaluation and persistence.
 
-Every execution route (engine, async_engine, trade_executor,
-hopefx_engine) must call :meth:`RiskEnforcementService.enforce`
-before an order is submitted to a broker. This service:
-
-1. Evaluates the order against the existing risk manager / gatekeeper.
-2. Records a :class:`~database.models.RiskDecision` in the database,
-   binding the specific order to a specific policy version and a
-   list of reason codes.
-3. Returns an approval token + decision_id that the OMS stores on the
-   order, so the approval is auditable and can be revoked or expired.
-
-A rejected or expired decision blocks submission. This is the
-"no production financial operation without independent authorization
-and verified controls" principle enforced at the execution boundary.
+This service evaluates configured validators and stores an auditable risk
+decision. It is not wired to every execution route. Its durable decision is
+not yet a single-use broker authorization, and the legacy approval_token field
+is empty until a persisted, verifiable token contract is implemented. A stored
+approval alone is not proof that an order was submitted or safely authorized.
 """
 
 from __future__ import annotations
 
 import logging
-import uuid
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Matches the existing 120-second in-process approval lifetime.
+DEFAULT_DECISION_TTL_MINUTES = 2
+
+
+def _valid_decision_ttl(value: Any) -> bool:
+    if isinstance(value, bool):
+        return False
+    try:
+        ttl = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return math.isfinite(ttl) and ttl > 0
 
 
 class RiskEnforcementError(Exception):
@@ -65,13 +69,11 @@ class RiskEnforcementResult:
 
 
 class RiskEnforcementService:
-    """Enforces risk policy on every order across all execution routes.
+    """Evaluate risk policy and persist a decision when called.
 
-    The service is stateless — it delegates evaluation to the risk
-    manager and gatekeeper that the execution engine already wires in,
-    then persists a decision record. Execution routes call
-    :meth:`enforce` and must reject the order if the result is not
-    approved.
+    The service delegates evaluation to configured validators and persists a
+    decision. Execution routes must reject unapproved results; existing route
+    wiring and broker-side enforcement must be verified separately.
     """
 
     DEFAULT_POLICY_VERSION = "hopefx-risk-v1"
@@ -98,7 +100,7 @@ class RiskEnforcementService:
         order_type: str = "market",
         reference_price: float | None = None,
         correlation_id: str | None = None,
-        decision_ttl_minutes: int = 0,
+        decision_ttl_minutes: int = DEFAULT_DECISION_TTL_MINUTES,
         decided_by: str = "risk_enforcement",
         caller: str = "engine",
     ) -> RiskEnforcementResult:
@@ -237,9 +239,12 @@ class RiskEnforcementService:
             seen: set[str] = set()
             reason_codes = [c for c in reason_codes if not (c in seen or seen.add(c))]
 
+        if approved and not _valid_decision_ttl(decision_ttl_minutes):
+            approved = False
+            reason_codes.append("invalid_decision_ttl")
+            message = "Approval requires a positive finite expiry"
+
         # ── Persist the decision ──────────────────────────────────────────
-        decision_id = str(uuid.uuid4())
-        approval_token = f"rd-{decision_id[:16]}"
 
         try:
             record = risk_decision_service.record_decision(
@@ -265,7 +270,7 @@ class RiskEnforcementService:
                 },
                 limits_evaluated=limits,
                 order_id=order_id,
-                decision_ttl_minutes=decision_ttl_minutes,
+                decision_ttl_minutes=float(decision_ttl_minutes) if _valid_decision_ttl(decision_ttl_minutes) else 0,
                 decided_by=decided_by,
             )
             persisted_id = record.get("decision_id") if isinstance(record, dict) else None
@@ -281,7 +286,7 @@ class RiskEnforcementService:
         result = RiskEnforcementResult(
             approved=approved,
             decision_id=decision_id,
-            approval_token=approval_token,
+            approval_token="",  # No persisted, verifiable token is issued yet.
             policy_version=self.policy_version,
             reason_codes=reason_codes,
             limits_evaluated=limits,
@@ -321,9 +326,6 @@ class RiskEnforcementService:
         """Persist a decision record and build the enforcement result."""
         from finance.risk_decision import risk_decision_service
 
-        decision_id = str(uuid.uuid4())
-        approval_token = f"rd-{decision_id[:16]}"
-
         try:
             record = risk_decision_service.record_decision(
                 account_id=account_id,
@@ -348,7 +350,7 @@ class RiskEnforcementService:
                 },
                 limits_evaluated=limits,
                 order_id=order_id,
-                decision_ttl_minutes=decision_ttl_minutes,
+                decision_ttl_minutes=float(decision_ttl_minutes) if _valid_decision_ttl(decision_ttl_minutes) else 0,
                 decided_by=decided_by,
             )
             persisted_id = record.get("decision_id") if isinstance(record, dict) else None
@@ -361,7 +363,7 @@ class RiskEnforcementService:
         result = RiskEnforcementResult(
             approved=approved,
             decision_id=decision_id,
-            approval_token=approval_token,
+            approval_token="",  # No persisted, verifiable token is issued yet.
             policy_version=self.policy_version,
             reason_codes=reason_codes,
             limits_evaluated=limits,
@@ -418,7 +420,7 @@ class RiskEnforcementService:
                 kwargs.get("order_type", "market"),
                 kwargs.get("reference_price"),
                 kwargs.get("correlation_id"),
-                kwargs.get("decision_ttl_minutes", 0),
+                kwargs.get("decision_ttl_minutes", DEFAULT_DECISION_TTL_MINUTES),
                 kwargs.get("decided_by", "risk_enforcement"),
                 kwargs.get("caller", "engine"),
             )
@@ -488,6 +490,11 @@ class RiskEnforcementService:
             seen: set[str] = set()
             reason_codes = [c for c in reason_codes if not (c in seen or seen.add(c))]
 
+        if approved and not _valid_decision_ttl(kwargs.get("decision_ttl_minutes", DEFAULT_DECISION_TTL_MINUTES)):
+            approved = False
+            reason_codes.append("invalid_decision_ttl")
+            message = "Approval requires a positive finite expiry"
+
         # ── Persist via helper ───────────────────────────────────────────
         return self._persist_and_build(
             account_id,
@@ -503,7 +510,7 @@ class RiskEnforcementService:
             kwargs.get("order_type", "market"),
             kwargs.get("reference_price"),
             kwargs.get("correlation_id"),
-            kwargs.get("decision_ttl_minutes", 0),
+            kwargs.get("decision_ttl_minutes", DEFAULT_DECISION_TTL_MINUTES),
             kwargs.get("decided_by", "risk_enforcement"),
             kwargs.get("caller", "engine"),
         )
@@ -582,14 +589,13 @@ class RiskEnforcementService:
     def verify_approval(self, decision_id: str) -> bool:
         """Check whether a previously issued decision is still valid.
 
-        Returns True only if the decision was approved and has not
-        expired. Used by the OMS to re-verify an order's risk
-        approval before submission.
+        Returns True only if the stored decision is approved and unexpired.
+        This is not a token check or an atomic single-use authorization.
         """
         from finance.risk_decision import risk_decision_service
 
         try:
-            return risk_decision_service.is_decision_valid(decision_id)
+            return risk_decision_service.is_decision_valid(decision_id) is True
         except Exception as exc:
             logger.error("Risk enforcement: verify_approval failed: %s", exc)
             return False

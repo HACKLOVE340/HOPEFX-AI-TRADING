@@ -16,15 +16,24 @@ from tests.unit.test_router_authorization_gate import _order, _router_with_broke
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def isolate_approval_tokens():
+    from risk import approval_tokens
+
+    approval_tokens.reset_for_testing()
+    yield
+    approval_tokens.reset_for_testing()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["off", "monitor", "enforce"])
 @pytest.mark.parametrize("error", [RuntimeError, ImportError, AttributeError])
 async def test_router_authorization_exception_never_submits(monkeypatch, mode, error):
-    from invariants import enforcement
+    from risk import approval_tokens
 
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", mode)
     check = Mock(side_effect=error("injected control outage"))
-    monkeypatch.setattr(enforcement, "enforce_order_authorization", check)
+    monkeypatch.setattr(approval_tokens, "consume", check)
     router = _router_with_broker()
 
     result = await router.route_and_execute(_order(risk_approval_token="rat-1", decision_id="dec-1"))

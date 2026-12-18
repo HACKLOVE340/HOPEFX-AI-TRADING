@@ -3,8 +3,8 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Risk-approval tokens that are bound to the order they approved (RISK-AUD-04 / OMS-AUD-06).
 
-``RiskManager.size_order`` mints ``rat-<lineage>`` as proof an order passed the
-risk gate. ``enforce_order_authorization`` used to accept ANY non-empty string,
+``RiskManager.size_order`` mints an independent random ``rat-`` token after an
+order passes its risk gate. ``enforce_order_authorization`` used to accept ANY non-empty string,
 so a token could approve a different symbol, the other side, a larger size, an
 order minutes later, or a second order. Owner decision (2026-11-24):
 
@@ -28,6 +28,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 __all__ = [
@@ -42,16 +43,13 @@ __all__ = [
 
 TTL_ENV = "RISK_APPROVAL_TTL_S"
 DEFAULT_TTL_S = 120.0
-# A sized quantity is rounded to 4 dp; downstream caps only reduce it. This
-# tolerance only absorbs float representation, never a real increase.
-_QTY_EPS = 1e-9
 
 
 @dataclass
 class _Approval:
     symbol: str
     side: str
-    quantity: float
+    quantity: Decimal
     issued_at: float
     used: bool = False
 
@@ -63,7 +61,8 @@ _MAX_ENTRIES = 10_000
 
 
 def _canonical_symbol(symbol: Any) -> str:
-    return "".join(ch for ch in str(symbol or "").upper() if ch.isalnum())
+    # Alias or case equivalence is venue-specific and is not proven here.
+    return symbol if isinstance(symbol, str) and symbol.strip() and symbol == symbol.strip() else ""
 
 
 def _canonical_side(side: Any) -> str | None:
@@ -75,14 +74,14 @@ def _canonical_side(side: Any) -> str | None:
         return None
 
 
-def _finite_positive(value: Any) -> float | None:
+def _finite_positive(value: Any) -> Decimal | None:
     if isinstance(value, bool):
         return None
     try:
-        number = float(value)
-    except (TypeError, ValueError):
+        number = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
         return None
-    return number if math.isfinite(number) and number > 0 else None
+    return number if number.is_finite() and number > 0 else None
 
 
 def ttl_seconds() -> float | None:
@@ -141,7 +140,7 @@ def _verify(approval: _Approval | None, symbol: Any, side: Any, quantity: Any, n
     qty = _finite_positive(quantity)
     if qty is None:
         return f"order quantity {quantity!r} cannot be checked against the approval"
-    if qty > approval.quantity * (1 + _QTY_EPS):
+    if qty > approval.quantity:
         return f"order quantity {qty} exceeds the approved {approval.quantity}"
     return None
 

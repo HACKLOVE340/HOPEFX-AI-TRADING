@@ -5,9 +5,9 @@
 * `risk/enforcement.py` — the *gate*: kill switch, trading pause, risk-manager
   availability. It answers "may this process trade at all?"
 * `finance/risk_enforcement.py` — the *durable decision service*: it evaluates
-  policy, persists a decision record with a `decision_id` and an
-  `approval_token`, applies a TTL, and exposes `verify_approval()` so a caller
-  can re-check the decision immediately before submission.
+  policy, persists a decision record with a `decision_id`, applies a TTL,
+  and exposes `verify_approval()` to check its status. The legacy token is not
+  a verifiable capability; it is now empty rather than falsely implying one.
 
 `ExecutionEngine` calls the first (`risk.pre_trade_gate.PreTradeGate`) and never
 the second. So the durable contract — a decision that can be named, re-verified

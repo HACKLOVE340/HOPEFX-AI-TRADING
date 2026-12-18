@@ -101,7 +101,8 @@ class RiskDecisionService:
             Optional order this decision applies to.
         decision_ttl_minutes
             If > 0, the decision expires after this many minutes.
-            Approved decisions should not remain valid indefinitely.
+            A record without an expiry is retained for audit but cannot verify
+            as an authorization.
         decided_by
             The identity (user or system) that made the decision.
         symbol, side, quantity
@@ -197,7 +198,7 @@ class RiskDecisionService:
         """Check whether a risk decision is still valid (not expired).
 
         ``False`` means the store answered and the decision is unknown, not
-        approved, or expired. An unreadable store raises
+        approved, lacks an expiry, or is expired. An unreadable store raises
         :class:`RiskDecisionStoreUnreadable`; it never reads as ``False`` or ``True``.
         """
         record = self._read(decision_id)
@@ -206,7 +207,7 @@ class RiskDecisionService:
         if record.decision != "approved":
             return False
         if record.decision_expires_at is None:
-            return True
+            return False
         return _as_utc(record.decision_expires_at) > datetime.now(UTC)
 
     def get_decision(self, decision_id: str) -> dict[str, Any] | None:

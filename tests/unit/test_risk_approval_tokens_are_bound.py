@@ -62,7 +62,7 @@ def test_the_default_validity_limit_is_120_seconds():
 
 @pytest.mark.parametrize(
     ("symbol", "side", "quantity"),
-    [("XAUUSD", "BUY", 1.0), ("xau_usd", "long", 0.5), ("XAU/USD", "buy", 1.0)],
+    [("XAU_USD", "BUY", 1.0), ("XAU_USD", "long", 0.5), ("XAU_USD", "buy", 1.0)],
 )
 def test_a_matching_order_is_approved(symbol, side, quantity):
     from risk import approval_tokens
@@ -173,7 +173,7 @@ def test_an_order_object_with_direction_is_read(enforce):
 
     _issue(side="short")
     order = SimpleNamespace(
-        risk_approval_token="rat-1", decision_id="d", symbol="XAUUSD", direction="short", quantity=1.0, metadata={}
+        risk_approval_token="rat-1", decision_id="d", symbol="XAU_USD", direction="short", quantity=1.0, metadata={}
     )
     assert enforce_order_authorization(order).allowed is True
 

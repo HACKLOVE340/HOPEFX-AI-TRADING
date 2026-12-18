@@ -14,8 +14,8 @@ truthy object, ``None``, coroutine, exception) is a separate, named case.
 
 Important limitations and checks:
 
-* the ``approval_token`` is ``"rd-" + <local uuid>[:16]`` and is built BEFORE the persisted
-  decision id replaces ``decision_id``, so it does not bind to the stored decision;
+* the legacy ``approval_token`` is empty because no persisted/verifiable token
+  has yet been implemented; a decision ID alone is not a single-use capability;
 * ``enforce`` (sync) never awaits an async gatekeeper: the order is rejected as
   ``validator_not_evaluated`` — callers must use ``enforce_async``;
 * a validator's ambiguous response is not affirmative approval, and an internal
@@ -111,7 +111,7 @@ def test_no_validator_rejects_and_still_records_the_rejection(store):
     assert call["symbol"] == "XAUUSD" and call["side"] == "buy" and call["quantity"] == 1.5
     assert call["inputs"]["order_type"] == "limit" and call["inputs"]["reference_price"] == 2000.0
     assert call["inputs"]["correlation_id"] == "c-1" and call["inputs"]["caller"] == "engine"
-    assert call["decided_by"] == "risk_enforcement" and call["decision_ttl_minutes"] == 0
+    assert call["decided_by"] == "risk_enforcement" and call["decision_ttl_minutes"] == 2
 
 
 def test_async_with_no_validator_rejects_and_forwards_every_option(store):
@@ -498,13 +498,13 @@ def test_the_persisted_decision_id_is_what_the_caller_receives(store):
     assert store.calls[0]["order_id"] == "ord-1"
 
 
-def test_the_approval_token_is_not_derived_from_the_persisted_decision_id(store):
-    # Pinned current behaviour: the token is minted from a local uuid, the id from the store.
+def test_no_fabricated_token_is_returned_for_an_approved_decision(store):
     store.decision_id = "11111111-2222-3333-4444-555555555555"
     result = RiskEnforcementService(gatekeeper=_Gate(_verdict(True))).enforce(**ORDER)
 
-    assert result.approval_token.startswith("rd-") and len(result.approval_token) == 3 + 16
-    assert result.approval_token != f"rd-{result.decision_id[:16]}"
+    assert result.approved is True
+    assert result.decision_id == store.decision_id
+    assert result.approval_token == ""
 
 
 def test_a_failure_to_persist_is_an_error_never_an_approval(store):
@@ -590,3 +590,22 @@ def test_a_decimal_quantity_cannot_be_recorded_so_enforcement_raises_instead_of_
         RiskEnforcementService(gatekeeper=_Gate(_verdict(True))).enforce(**{**ORDER, "quantity": Decimal("1.5")})
     assert maker().query(RiskDecision).count() == 0  # nothing was stored, so nothing can be verified later
     engine.dispose()
+
+
+def test_real_store_approvals_expire_by_default(tmp_path, monkeypatch):
+    from database.models import RiskDecision
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'risk-ttl.db'}")
+    RiskDecision.__table__.create(engine)
+    try:
+        actual = RiskDecisionService(session_factory=sessionmaker(bind=engine))
+        monkeypatch.setattr(risk_decision_module, "risk_decision_service", actual)
+        result = RiskEnforcementService(gatekeeper=_Gate(_verdict(True))).enforce(**ORDER)
+        record = actual.get_decision(result.decision_id)
+        assert result.approved is True
+        assert record["decision_expires_at"] is not None
+        assert actual.is_decision_valid(result.decision_id) is True
+        historical = actual.record_decision(account_id="acc-1", decision="approved", policy_version="v1")
+        assert actual.is_decision_valid(historical["decision_id"]) is False
+    finally:
+        engine.dispose()

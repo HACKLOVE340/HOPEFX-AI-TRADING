@@ -2089,3 +2089,10 @@ kind = "runtime_guard"
 runs = "execution/engine.py:ExecutionEngine._try_algo_routing; execution/engine.py:ExecutionEngine._make_algo_broker_fn"
 evidence = "tests/unit/test_execution_algo_authority_boundary.py"
 injected = "Failure-first tests attempted a live-capable or durable-enforced parent and its unapproved child callback: before the change the parent was submitted to a background algo and the callback reached the broker path in all six cases. Both now refuse, including a stale callback, and a real TWAP stops as refused without a broker send. An invalid threshold fails closed; a small live order continues to ordinary parent checks and simulated-mode controls retain existing behavior. This is a restriction, not per-child risk approval or account authentication; non-enforced paper algos and other broker routes are not covered, and no live venue was tested."
+
+[[gate]]
+id = "sizing_token_not_reconstructible_from_lineage"
+kind = "runtime_guard"
+runs = "risk/manager.py:RiskManager.size_order; risk/approval_tokens.py:issue; risk/approval_tokens.py:check"
+evidence = "tests/unit/test_authorization_boundary_hardening.py; tests/unit/test_risk_approval_tokens_are_bound.py"
+injected = "Before repair a caller could reconstruct the in-process token from the recorded lineage, approve different symbol spellings without venue proof, exceed the approved quantity within a tolerance, and verify a durable decision without expiry. Failure-first tests exposed each; independent random tokens, exact symbols, strict decimal caps and expiry-required validity now refuse those cases. This remains an in-process capability: account binding, durable replay prevention, and all broker call paths are not established."
