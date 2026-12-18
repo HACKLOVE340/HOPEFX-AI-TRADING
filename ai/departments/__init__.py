@@ -13,12 +13,11 @@ registry and the bus registration. Three hand-maintained lists of the same
 tools is how a tool becomes permitted and uncallable, or callable and
 unpermitted; `ai/gateway/vendors.py` exists for the same reason.
 
-**Build order is deliberate.** Research & Intelligence has handlers because all
-four of its actions are read-only. Markets & Execution is declared and
-unimplemented because `place_order` and `cancel_order` are the only actions in
-Cluster A that can lose money, and they should be last — after the permission
-tiers, the scope gate and the audit trail have been exercised by departments
-that cannot.
+**Build order was deliberate.** Research & Intelligence was implemented first
+as observation-focused work. A backtest has since been classified as requiring
+approval because it executes in process and changes a global pandas guard;
+"does not place a broker order" is not the same as side-effect-free. Markets &
+Execution's order actions have their own live-mode and approval gates.
 
 **A declared action with no handler is not a dead control.** `ToolBus.invoke`
 refuses it with `tool_not_implemented` rather than returning a successful no-op,
@@ -61,6 +60,9 @@ from . import (
 PERMISSIONS_VERSION: Final = (
     "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
     "+cluster-b-business-ops-2026-10-23"
+    "+redteam-approval-alignment-2026-12-17"
+    "+test-runner-approval-2026-12-17"
+    "+in-process-backtest-approval-2026-12-17"
 )
 ACTION_VERSION: Final = "1.0.0"
 
@@ -269,9 +271,10 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "research_intelligence",
                 "run_backtest",
-                ToolRisk.READ_ONLY,
-                "Backtest a strategy over historical data.",
+                ToolRisk.IRREVERSIBLE,
+                "Run an in-process backtest with global guard and caller-selected data.",
                 research.run_backtest,
+                approval=True,
             ),
             _action(
                 "research_intelligence",
@@ -314,9 +317,10 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "platform_engineering",
                 "run_tests",
-                ToolRisk.READ_ONLY,
-                "Run a bounded selection of the test suite.",
+                ToolRisk.IRREVERSIBLE,
+                "Run pytest in a subprocess; test code may have irreversible side effects.",
                 platform_engineering.run_tests,
+                approval=True,
             ),
             _action(
                 "platform_engineering",
@@ -1056,16 +1060,18 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "map_attack_surface",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Map the attack surface of an authorized target.",
                 redteam.map_attack_surface,
+                approval=True,
             ),
             _action(
                 "redteam",
                 "validate_vulnerability",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Validate a vulnerability hypothesis against an authorized target.",
                 redteam.validate_vulnerability,
+                approval=True,
             ),
             # 03 AI & LLM Red Team
             _action(
@@ -1159,7 +1165,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "assess_iam",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Assess cloud IAM posture (requires approval).",
                 redteam.assess_iam,
                 approval=True,
@@ -1167,7 +1173,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "check_secrets_exposure",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Check for secrets exposure (requires approval).",
                 redteam.check_secrets_exposure,
                 approval=True,
@@ -1176,7 +1182,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "check_image_integrity",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Check container image integrity (requires approval).",
                 redteam.check_image_integrity,
                 approval=True,
@@ -1184,7 +1190,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "assess_rbac",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Assess Kubernetes RBAC (requires approval).",
                 redteam.assess_rbac,
                 approval=True,
@@ -1193,7 +1199,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "assess_tls",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Assess TLS configuration (requires approval).",
                 redteam.assess_tls,
                 approval=True,
@@ -1201,7 +1207,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "check_exposed_services",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Check for exposed services (requires approval).",
                 redteam.check_exposed_services,
                 approval=True,
@@ -1704,44 +1710,50 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "check_secret_leakage",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Check for secret values in logs and audit records.",
                 redteam.check_secret_leakage,
+                approval=True,
             ),
             _action(
                 "redteam",
                 "validate_key_lifecycle",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Validate key rotation and separation policies.",
                 redteam.validate_key_lifecycle,
+                approval=True,
             ),
             _action(
                 "redteam",
                 "check_certificate_config",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Check TLS certificate configuration.",
                 redteam.check_certificate_config,
+                approval=True,
             ),
             _action(
                 "redteam",
                 "verify_secret_redaction",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Verify secrets are redacted before logging.",
                 redteam.verify_secret_redaction,
+                approval=True,
             ),
             _action(
                 "redteam",
                 "check_secret_resolution",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Check that secrets are resolved late, outside model context.",
                 redteam.check_secret_resolution,
+                approval=True,
             ),
             _action(
                 "redteam",
                 "test_key_rotation",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Test key rotation support.",
                 redteam.test_key_rotation,
+                approval=True,
             ),
             # Division 32 — Ransomware and Destructive Event Resilience
             _action(
@@ -2235,9 +2247,10 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action(
                 "redteam",
                 "test_geolocation_leakage",
-                ToolRisk.READ_ONLY,
+                ToolRisk.PAPER_TRADING,
                 "Test for geolocation data leakage.",
                 redteam.test_geolocation_leakage,
+                approval=True,
             ),
             _action(
                 "redteam",

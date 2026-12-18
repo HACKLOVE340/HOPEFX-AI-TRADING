@@ -10,10 +10,12 @@ repos:
       # `pre-commit run --all-files` was failing on five such files every time,
       # which is exactly the pressure that gets people reaching for
       # `--no-verify` — the thing CLAUDE.md forbids.
+      # These two research files preserve supplied bytes (and the corresponding
+      # conservative working copy); whitespace/EOF rewriting loses that evidence.
       - id: trailing-whitespace
-        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$)
+        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$|docs/ai/research/2026-12-17/(raw/text\.txt|working/compendium-working\.md)$)
       - id: end-of-file-fixer
-        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$)
+        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$|docs/ai/research/2026-12-17/(raw/text\.txt|working/compendium-working\.md)$)
       - id: check-yaml
         # Helm templates use Go {{ }} syntax — not valid YAML.
         # config/ultimate_config.yaml and deployment/k8s_config.yaml have
@@ -29,7 +31,9 @@ repos:
         # retrained model artifacts. Both trees are committed on purpose
         # (see CLAUDE.md); this exclusion is what makes that decision and this
         # hook consistent, instead of unbuildable.
-        exclude: ^(dashboard/dist/|ml/saved_models/|ml/rl_models/|frontend/src/assets/ai-core/library-gold-head\.png$|audit-2026-10/prototypes/HOPEFX_AI_CORE_REFERENCE\.html$)
+        # The supplied compendium and its working copy are ~930 KB each;
+        # retain the source rather than splitting or dropping it.
+        exclude: ^(dashboard/dist/|ml/saved_models/|ml/rl_models/|frontend/src/assets/ai-core/library-gold-head\.png$|audit-2026-10/prototypes/HOPEFX_AI_CORE_REFERENCE\.html$|docs/ai/research/2026-12-17/(raw/text\.txt|working/compendium-working\.md)$)
       - id: check-json
         # devcontainer.json uses JSONC (comments) — excluded; kept as plain JSON now.
         exclude: ^\.devcontainer/

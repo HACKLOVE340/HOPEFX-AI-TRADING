@@ -916,15 +916,24 @@ class HopeFXEngine:
 
                 from core.live_order_gate import engine_order_refusal
 
+                bound_broker = execution_engine._broker
                 _limit_refusal = await engine_order_refusal(
                     source="root_engine",
-                    brokers=getattr(execution_engine, "broker", None) or getattr(self, "_broker", None),
+                    brokers=bound_broker,
                     symbol=symbol,
                     side=side,
-                    quantity=sized.lots,
+                    quantity=sized.quantity,
                     risk_manager=getattr(self, "_risk_manager", None),
                 )
                 if _limit_refusal is not None:
+                    return
+                if (
+                    self._execution_engine is not execution_engine
+                    or self._broker is not bound_broker
+                    or execution_engine._broker is not bound_broker
+                    or not self._execution_binding_is_safe()
+                ):
+                    logger.error("Execution broker binding changed during standing-limit check; order refused")
                     return
                 report = await execution_engine.execute(req)
                 if _confirmed_execution_fill(report):
@@ -1697,9 +1706,16 @@ class HopeFXEngine:
         return AlgoExecutionContext(risk_manager=risk_manager, data_orchestrator=orchestrator, fill_sink=tracker)
 
     def _execution_binding_is_safe(self) -> bool:
-        """Paper signals may only reach the same canonical simulated broker."""
+        """Canonical execution must use the root broker; paper must also be simulated."""
         if self.trading_mode == "live":
-            return True  # Existing live authorization and risk gates still apply.
+            executor = getattr(self, "_execution_engine", None)
+            if executor is None:
+                return True  # The fallback has its own broker and authorization checks.
+            broker = getattr(self, "_broker", None)
+            if broker is not None and getattr(executor, "_broker", None) is broker:
+                return True
+            logger.error("Live order refused: canonical execution broker binding unavailable or mismatched")
+            return False
         if self.trading_mode != "paper":
             logger.error("Order refused: unknown trading mode %r", self.trading_mode)
             return False
@@ -1824,15 +1840,24 @@ class HopeFXEngine:
                 )
                 from core.live_order_gate import engine_order_refusal
 
+                bound_broker = execution_engine._broker
                 _limit_refusal = await engine_order_refusal(
                     source="root_engine",
-                    brokers=getattr(execution_engine, "broker", None) or getattr(self, "_broker", None),
+                    brokers=bound_broker,
                     symbol=symbol,
                     side=side,
                     quantity=quantity,
                     risk_manager=getattr(self, "_risk_manager", None),
                 )
                 if _limit_refusal is not None:
+                    return
+                if (
+                    self._execution_engine is not execution_engine
+                    or self._broker is not bound_broker
+                    or execution_engine._broker is not bound_broker
+                    or not self._execution_binding_is_safe()
+                ):
+                    logger.error("Execution broker binding changed during standing-limit check; order refused")
                     return
                 report = await execution_engine.execute(req)
 
@@ -1952,6 +1977,34 @@ class HopeFXEngine:
                             pos_side in ("BUY", "LONG") and side == "SELL"
                         )
                         if opposite:
+                            # This close is part of an automated reversal, not an
+                            # independent emergency close. Validate the proposed
+                            # opening before changing the existing position. Keep
+                            # the token unspent for the eventual opening send.
+                            try:
+                                from invariants import enforcement as _enforcement
+
+                                _reversal_auth = _enforcement.enforce_order_authorization(
+                                    {
+                                        "symbol": symbol,
+                                        "direction": side,
+                                        "quantity": quantity,
+                                        "risk_approval_token": getattr(sized, "risk_approval_token", None),
+                                        "decision_id": getattr(decision, "decision_id", None),
+                                    },
+                                    consume=False,
+                                )
+                                if (
+                                    _reversal_auth.allowed is not True
+                                    or _reversal_auth.mode != _enforcement.MODE_ENFORCE
+                                    or _reversal_auth.reason != "ok"
+                                    or _reversal_auth.violations
+                                ):
+                                    logger.error("Reversal refused before close: authorization not enforced or invalid")
+                                    return
+                            except Exception as _auth_exc:
+                                logger.error("Reversal authorization failed before close: %s", type(_auth_exc).__name__)
+                                return
                             logger.info(
                                 "Closing existing %s %s before opening %s",
                                 pos_side,
@@ -2147,8 +2200,16 @@ class HopeFXEngine:
                         type(_auth_exc).__name__,
                     )
                     return
-                if not _auth.allowed:
-                    logger.critical("Direct order for %s BLOCKED: %s", symbol, _auth.reason)
+                # The invariant facade deliberately permits monitor/off mode and
+                # can report a checker error as allowed. Neither is an approval
+                # for a direct live broker send. Require a clean enforce verdict.
+                if (
+                    _auth.allowed is not True
+                    or _auth.mode != _enforcement.MODE_ENFORCE
+                    or _auth.reason != "ok"
+                    or _auth.violations
+                ):
+                    logger.critical("Direct order for %s BLOCKED: %s (mode=%s)", symbol, _auth.reason, _auth.mode)
                     return
                 # Standing limits (owner decision 2026-12-13): with live-order approvals
                 # on, a direct live order must fit the limits in force for this engine,

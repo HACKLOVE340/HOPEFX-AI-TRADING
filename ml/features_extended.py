@@ -910,6 +910,7 @@ def build_extended_features(
     min_move_atr: float = 0.25,
     smoke: bool = False,
     drop_unlabelled: bool = True,
+    compute_target: bool = True,
 ) -> tuple[pd.DataFrame, pd.Series]:
     """
     Build 200+ feature matrix by combining base advanced_features (100)
@@ -925,6 +926,8 @@ def build_extended_features(
     smoke              : Skip expensive computations for CI speed
     drop_unlabelled    : See :func:`ml.advanced_features.build_advanced_features`.
                          Inference passes False to keep the newest bar.
+    compute_target     : False skips forward labels and returns an empty y;
+                         requires drop_unlabelled=False.
 
     Returns
     -------
@@ -943,6 +946,7 @@ def build_extended_features(
         min_move_atr=min_move_atr,
         smoke=smoke,
         drop_unlabelled=drop_unlabelled,
+        compute_target=compute_target,
     )
 
     # Re-run on full ohlcv to get extended features aligned to same index
@@ -1281,10 +1285,13 @@ def build_extended_features_with_data_layer(
     smoke: bool = False,
     as_of: pd.Timestamp | None = None,
     drop_unlabelled: bool = True,
+    compute_target: bool = True,
 ) -> tuple[pd.DataFrame, pd.Series]:
     """
     Full feature matrix: 200+ OHLCV features + 26 live data layer features.
     ``drop_unlabelled=False`` keeps the newest (unlabelled) bar for inference.
+    ``compute_target=False`` additionally skips forward labels and returns an
+    empty y; it requires ``drop_unlabelled=False``.
 
     This is the production entry point for the ML pipeline.
     Calls build_extended_features() then appends add_data_layer_features().
@@ -1312,6 +1319,7 @@ def build_extended_features_with_data_layer(
         min_move_atr=min_move_atr,
         smoke=smoke,
         drop_unlabelled=drop_unlabelled,
+        compute_target=compute_target,
     )
     version = X.attrs.get("feature_set_version")
     X = add_data_layer_features(X, as_of=as_of)
@@ -1339,7 +1347,13 @@ def build_inference_features(
     orchestrator is reachable; when it is not, the extended OHLCV features are
     still built — never the base set.
     """
-    kwargs = {"horizon": 1, "use_filtered_target": False, "drop_unlabelled": False, "min_move_atr": 0.0}
+    kwargs = {
+        "horizon": 1,
+        "use_filtered_target": False,
+        "drop_unlabelled": False,
+        "min_move_atr": 0.0,
+        "compute_target": False,
+    }
     try:
         X, _ = build_extended_features_with_data_layer(ohlcv, macro_df=macro_df, as_of=as_of, **kwargs)  # type: ignore[arg-type]
     except Exception as exc:

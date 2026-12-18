@@ -915,17 +915,47 @@ class SmartRouter:
         ranked: list[tuple[str, float]],
         decision: RoutingDecision,
     ) -> dict[str, Any]:
-        # ── Order-authorization gate (feature-flagged, fail-safe) ────────────
-        # No order may reach a broker without a risk-approval token + decision id.
-        # MONITOR logs; ENFORCE refuses. Facade never raises into this path.
+        # Keep the authorization fields stable while broker calls await; each
+        # venue also receives its own mapping, not one it can alter for another.
+        order_request = dict(order_request)
+        # A chain that can reach a live venue must atomically consume an actual
+        # approval, independent of the invariant facade's monitor/off setting.
+        # An unrecognized or missing broker is treated as live.
         try:
-            from invariants.enforcement import enforce_order_authorization
+            from core.live_order_gate import is_paper_broker
 
-            # The broker send: the approval token is used up here (RISK-AUD-04).
-            _auth = enforce_order_authorization(order_request, consume=True)
-            if not _auth.allowed:
-                logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), _auth.reason)
-                return {"status": "rejected", "reason": f"unauthorized:{_auth.reason}", "broker": "none"}
+            # Freeze venues: another task can reconfigure the router while a
+            # prior broker call is awaiting its acknowledgement.
+            venues = {broker_id: self._brokers.get(broker_id) for broker_id, _ in ranked}
+            if any(not is_paper_broker(venue) for venue in venues.values()):
+                from risk import approval_tokens
+
+                token = order_request.get("risk_approval_token")
+                decision_id = order_request.get("decision_id")
+                if (
+                    not isinstance(token, str)
+                    or not token.strip()
+                    or not isinstance(decision_id, str)
+                    or not decision_id.strip()
+                ):
+                    return {"status": "rejected", "reason": "unauthorized:missing_token_or_decision", "broker": "none"}
+                problem = approval_tokens.consume(
+                    token,
+                    order_request.get("symbol"),
+                    order_request.get("side") or order_request.get("direction"),
+                    order_request.get("quantity"),
+                )
+                if problem is not None:
+                    logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), problem)
+                    return {"status": "rejected", "reason": f"unauthorized:{problem}", "broker": "none"}
+            else:
+                # Preserve the existing mode-aware behavior for paper-only chains.
+                from invariants.enforcement import enforce_order_authorization
+
+                _auth = enforce_order_authorization(order_request, consume=True)
+                if _auth.allowed is not True:
+                    logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), _auth.reason)
+                    return {"status": "rejected", "reason": f"unauthorized:{_auth.reason}", "broker": "none"}
         except Exception as _auth_exc:
             # An unavailable control is not permission to submit, in any mode.
             logger.error("Router: authorization check raised %s — blocking order", type(_auth_exc).__name__)
@@ -936,7 +966,7 @@ class SmartRouter:
             t0 = time.monotonic()
             try:
                 result = await asyncio.wait_for(
-                    self._brokers[broker_id].place_order(order_request),
+                    venues[broker_id].place_order(dict(order_request)),
                     timeout=_ORDER_TIMEOUT_S,
                 )
                 latency_ms = (time.monotonic() - t0) * 1000

@@ -434,7 +434,7 @@ class TestSelfTradePrevention:
 
         reason = engine._check_self_trade(_request(side="SELL", price=1950.0, order_type="LIMIT"))
 
-        assert reason is None or "SELF_TRADE_PREVENTION" in reason
+        assert reason is not None and "SELF_TRADE_PREVENTION" in reason
 
     def test_a_broken_stp_module_blocks_the_order_and_is_logged_at_error(self, monkeypatch, caplog) -> None:
         """When STP is unavailable the order is refused (fail-closed, owner

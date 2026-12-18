@@ -89,3 +89,10 @@ def test_the_superadmin_router_package_gets_the_long_budget():
     g = _gate()
     assert "api/superadmin/__init__.py" in g.LARGE_MODULES
     assert g._module_timeout(Path("api/superadmin/__init__.py"), 76) == 600
+
+
+def test_departments_registry_has_bounded_extended_budget():
+    """Its 78 paired files exceeded 180s; no test selection or floor changes."""
+    g = _gate()
+    assert "ai/departments/__init__.py" in g.LARGE_MODULES
+    assert g._module_timeout(Path("ai/departments/__init__.py"), 78) == 600

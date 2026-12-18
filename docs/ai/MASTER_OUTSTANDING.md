@@ -4329,12 +4329,13 @@ before a language model is near the tool bus.
 ### The filter that looked obvious and was wrong
 
 The first design chose any permitted action whose handler needs no arguments.
-Measured against the live registry, **every** READ_ONLY handler defaults all of
-its parameters — so that rule admits `markets_execution.shadow_place_order`,
+When originally measured against the registry, **every** READ_ONLY handler defaulted
+all of its parameters — so that rule admitted `markets_execution.shadow_place_order`,
 `platform_engineering.run_tests`, `research_intelligence.run_backtest` and
-`walk_forward_validate`. On a 15-minute timer that is shadow orders in the audit
-trail every interval, and a backtest and the test suite running on the box that
-executes trades.
+`walk_forward_validate`. On a 15-minute timer that would have meant shadow orders in
+the audit trail every interval, and a backtest and the test suite running on the box
+that executes trades. `run_tests` and `run_backtest` are now approval-required and
+non-read-only; the remaining exclusions and explicit narrowing still matter.
 
 So the sweep names the health checks it wants and **intersects them with
 `context.permitted`**, the allowlist the loop computed from the department's own
@@ -7695,13 +7696,16 @@ distinction the module exists to keep.
 ### The finding: the obvious implementation was a disclosure path
 
 "Call every implemented READ_ONLY action that needs no arguments" is the natural
-rule. Measured against the real registry, it calls:
+rule. When originally measured against the registry, it called:
 
     platform_engineering.scan_secrets      -> secret-scanner findings
     platform_engineering.walk_code         -> source
     platform_engineering.run_tests         -> the test suite, per support ticket
     research_intelligence.run_backtest     -> a backtest, per support ticket
     markets_execution.shadow_place_order   -> a simulated order
+
+`run_tests` and `run_backtest` are now approval-required and non-read-only;
+the allowlist remains necessary for the other actions.
 
 The first two are the serious ones: their output would be pasted into a prompt
 sent to a **third-party model**.

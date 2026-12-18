@@ -263,15 +263,17 @@ class TestLiveModeConfirmedGate:
             assert "LIVE_MODE_NOT_CONFIRMED" not in report.message
 
     def test_is_live_broker_detects_paper(self):
-        engine, broker, _ = _make_engine()
-        broker.paper_trading = True
+        from brokers.paper_trading import PaperTradingBroker
+
+        engine, _, _ = _make_engine()
+        engine._broker = PaperTradingBroker.__new__(PaperTradingBroker)
         assert engine._is_live_broker() is False
 
     def test_is_live_broker_class_name_mock(self):
-        """Brokers with 'mock' or 'paper' in their class name are NOT live."""
-        engine, _, _ = _make_engine()
-        # MagicMock has 'mock' in name → not live
-        assert engine._is_live_broker() is False
+        """A mock name or paper flag cannot establish that a venue is simulated."""
+        engine, broker, _ = _make_engine()
+        broker.paper_trading = True
+        assert engine._is_live_broker() is True
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -12,14 +12,14 @@ collaborators and cover four of its paths; these use small purpose-built fakes s
 answering in each of the shapes the code accepts (object with ``passed``, bool, dict, bare
 truthy object, ``None``, coroutine, exception) is a separate, named case.
 
-Behaviour pinned here that a reader may not expect (none of it is changed by this file):
+Important limitations and checks:
 
 * the ``approval_token`` is ``"rd-" + <local uuid>[:16]`` and is built BEFORE the persisted
-  decision id replaces ``decision_id``, so it never matches the stored decision;
-* ``enforce`` (sync) never awaits an async gatekeeper: it logs at DEBUG and the order is
-  rejected as ``validator_not_evaluated`` — callers must use ``enforce_async``;
-* a ``TypeError`` raised INSIDE a risk-manager method is indistinguishable from a signature
-  mismatch, so the method is called a second time with positional arguments.
+  decision id replaces ``decision_id``, so it does not bind to the stored decision;
+* ``enforce`` (sync) never awaits an async gatekeeper: the order is rejected as
+  ``validator_not_evaluated`` — callers must use ``enforce_async``;
+* a validator's ambiguous response is not affirmative approval, and an internal
+  ``TypeError`` must not cause a second call.
 """
 
 from __future__ import annotations
@@ -172,9 +172,9 @@ def test_a_gatekeeper_object_that_rejects_contributes_its_reasons_and_message(st
 
 @pytest.mark.parametrize(
     ("answer", "approved"),
-    [(True, True), (1, True), (False, False), (0, False), (None, False), ("", False)],
+    [(True, True), (1, False), (False, False), (0, False), (None, False), ("", False)],
 )
-def test_a_gatekeeper_that_answers_with_a_bare_value_is_judged_on_its_truthiness(store, answer, approved):
+def test_a_gatekeeper_bare_value_requires_literal_true(store, answer, approved):
     result = RiskEnforcementService(gatekeeper=_Gate(answer)).enforce(**ORDER)
 
     assert result.approved is approved
@@ -293,7 +293,7 @@ def test_a_risk_manager_bool(store, answer, approved, codes):
     assert result.approved is approved and result.reason_codes == codes
 
 
-def test_a_risk_manager_object_is_judged_on_truthiness(store):
+def test_a_risk_manager_unknown_object_is_rejected_regardless_of_truthiness(store):
     class _Truthy:
         def __bool__(self):
             return True
@@ -302,7 +302,7 @@ def test_a_risk_manager_object_is_judged_on_truthiness(store):
         def __bool__(self):
             return False
 
-    assert RiskEnforcementService(risk_manager=_RM(check=_Truthy())).enforce(**ORDER).approved is True
+    assert RiskEnforcementService(risk_manager=_RM(check=_Truthy())).enforce(**ORDER).approved is False
     rejected = RiskEnforcementService(risk_manager=_RM(check=_Falsy())).enforce(**ORDER)
     assert rejected.approved is False and rejected.reason_codes == ["risk_manager_rejected"]
 
@@ -367,7 +367,7 @@ def test_a_positional_only_risk_manager_is_called_again_with_three_positional_ar
     assert calls == [("acc-1", "XAUUSD", "buy")] and result.approved is True
 
 
-def test_the_positional_fallback_reads_a_bool_or_any_other_answer(store):
+def test_the_positional_fallback_rejects_false_and_ambiguous_answers(store):
     class _LegacyFalse:
         def check(self, account_id, symbol, side):
             return False
@@ -378,7 +378,7 @@ def test_the_positional_fallback_reads_a_bool_or_any_other_answer(store):
 
     rejected = RiskEnforcementService(risk_manager=_LegacyFalse()).enforce(**ORDER)
     assert rejected.approved is False and rejected.reason_codes == ["risk_manager_rejected"]
-    assert RiskEnforcementService(risk_manager=_LegacyObject()).enforce(**ORDER).approved is True
+    assert RiskEnforcementService(risk_manager=_LegacyObject()).enforce(**ORDER).approved is False
 
 
 def test_the_positional_fallback_failing_too_leaves_the_order_unevaluated(store):
@@ -395,8 +395,8 @@ def test_the_positional_fallback_failing_too_leaves_the_order_unevaluated(store)
     assert RiskEnforcementService(risk_manager=_BrokenKw()).enforce(**ORDER).reason_codes == ["validator_not_evaluated"]
 
 
-def test_a_type_error_inside_a_risk_manager_method_causes_a_second_call(store):
-    # Pinned, not endorsed: a real TypeError in the body is read as a signature mismatch.
+def test_a_type_error_inside_a_risk_manager_method_is_not_retried(store):
+    # An internal failure is not evidence that a second signature should be tried.
     class _Counting:
         calls = 0
 
@@ -406,7 +406,7 @@ def test_a_type_error_inside_a_risk_manager_method_causes_a_second_call(store):
 
     result = RiskEnforcementService(risk_manager=_Counting()).enforce(**ORDER)
 
-    assert _Counting.calls == 2  # keyword call, then the positional retry
+    assert _Counting.calls == 1
     assert result.approved is False and result.reason_codes == ["validator_not_evaluated"]
 
 

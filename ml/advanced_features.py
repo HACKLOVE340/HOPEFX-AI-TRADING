@@ -600,6 +600,7 @@ def build_advanced_features(
     min_move_atr: float = 0.25,
     smoke: bool = False,
     drop_unlabelled: bool = True,
+    compute_target: bool = True,
 ) -> tuple[pd.DataFrame, pd.Series]:
     """
     Build the full advanced feature matrix and target.
@@ -617,6 +618,8 @@ def build_advanced_features(
                          False (inference): keep every feature-complete row in
                          X — including the newest bar — and return y only for
                          the labelled subset of X's index.
+    compute_target     : False skips forward-label construction and returns an
+                         empty y. Requires drop_unlabelled=False; for inference.
 
     Returns
     -------
@@ -624,6 +627,9 @@ def build_advanced_features(
     y : Binary target Series (0=down, 1=up); never a label for a bar whose
         forward return is unknowable
     """
+    if not compute_target and drop_unlabelled:
+        raise ValueError("compute_target=False requires drop_unlabelled=False")
+
     d = ohlcv.copy()
     d.columns = [c.lower() for c in d.columns]
 
@@ -663,7 +669,10 @@ def build_advanced_features(
             logger.debug("Suppressed exception: %s", _exc)
 
     # ── Target ────────────────────────────────────────────────────────────────
-    if use_filtered_target:
+    if not compute_target:
+        # Inference has no use for forward-looking labels. Never fabricate one.
+        y_raw = pd.Series(np.nan, index=d.index, dtype=float)
+    elif use_filtered_target:
         y_raw = build_filtered_target(d, horizon=horizon, min_move_atr=min_move_atr)
     else:
         # Unfiltered path: same entry/exit convention as build_filtered_target.

@@ -25,8 +25,14 @@ def router_with(reply):
 
 
 async def submit(router):
+    from risk import approval_tokens
+
+    approval_tokens.reset_for_testing()
+    assert approval_tokens.issue("rat-outcome", "XAUUSD", "long", 2.0)
     return await router._execute_with_fallback(
         {
+            "risk_approval_token": "rat-outcome",
+            "decision_id": "outcome-test",
             "symbol": "XAUUSD",
             "direction": "long",
             "quantity": 2.0,

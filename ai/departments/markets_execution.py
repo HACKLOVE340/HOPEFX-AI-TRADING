@@ -68,42 +68,94 @@ def _await(coro: Any) -> Any:
         return pool.submit(asyncio.run, coro).result()
 
 
-def _symbols(positions: Any) -> dict[str, float]:
-    """symbol -> quantity, for whatever position shape the caller has."""
+def _symbols(positions: Any, *, allow_keyed: bool = False) -> dict[str, float]:
+    """Return measured signed net quantity per symbol, or refuse the snapshot.
+
+    Supports the repository's position objects, OANDA/IBKR dictionary rows,
+    and tracker dictionaries keyed by symbol. Unknown or malformed entries
+    invalidate the whole reading; they are never silently treated as flat.
+    """
+    from collections.abc import Mapping
+
+    if allow_keyed and isinstance(positions, Mapping):
+        rows = positions.values()
+    elif isinstance(positions, (list, tuple)):
+        rows = positions
+    else:
+        raise ValueError("positions must be a measured collection")
+
     out: dict[str, float] = {}
-    for position in positions or []:
-        symbol = str(getattr(position, "symbol", "") or getattr(position, "instrument", "") or "")
-        if not symbol:
-            continue
+    for position in rows:
+
+        def read(name: str) -> Any:
+            return position.get(name) if isinstance(position, Mapping) else getattr(position, name, None)
+
+        symbol = read("symbol") or read("instrument")
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise ValueError("position symbol is unmeasured")
+        symbol = symbol.strip()
+
+        # These fields have a signed-net contract in the corresponding broker
+        # adapters. quantity is a magnitude in shared Position objects, so it
+        # needs an explicit side except when it is exactly zero.
+        field, value = next(
+            ((name, read(name)) for name in ("net_units", "position", "units", "quantity") if read(name) is not None),
+            ("", None),
+        )
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise ValueError("position quantity is unmeasured")
         try:
-            quantity = float(getattr(position, "quantity", 0) or getattr(position, "units", 0) or 0)
-        except (TypeError, ValueError):
-            quantity = 0.0
-        out[symbol] = out.get(symbol, 0.0) + quantity
+            quantity = float(value)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError("position quantity is unmeasured") from exc
+        if not math.isfinite(quantity):
+            raise ValueError("position quantity is unmeasured")
+
+        side = read("side")
+        if side is not None:
+            side = getattr(side, "value", side)
+            if not isinstance(side, str):
+                raise ValueError("position direction is unmeasured")
+            side = side.strip().lower()
+            if side in ("buy", "long"):
+                if quantity < 0:
+                    raise ValueError("position direction conflicts with quantity")
+            elif side in ("sell", "short"):
+                if field in ("net_units", "position", "units") and quantity > 0:
+                    raise ValueError("position direction conflicts with quantity")
+                quantity = -abs(quantity)
+            else:
+                raise ValueError("position direction is unmeasured")
+        elif field == "quantity" and quantity != 0:
+            raise ValueError("position direction is unmeasured")
+
+        combined = out.get(symbol, 0.0) + quantity
+        if not math.isfinite(combined):
+            raise ValueError("aggregate position quantity is unmeasured")
+        out[symbol] = combined
     return out
 
 
 def sync_positions(*, broker: Any = None, position_tracker: Any = None, **_: Any) -> dict[str, Any]:
-    """Report how local positions differ from the broker's. Corrects nothing."""
+    """Compare measured net positions only; neither mutates nor proves gross exposure."""
     if broker is None:
         return _unavailable("broker_unavailable")
+    if position_tracker is None:
+        return _unavailable("position_tracker_unavailable")
 
     try:
         remote_raw = broker.get_positions()
         remote_raw = _await(remote_raw) if asyncio.iscoroutine(remote_raw) else remote_raw
+        remote = _symbols(remote_raw)
     except Exception as exc:
         logger.warning("markets_execution.sync_positions: broker read failed (%s)", exc)
         return _unavailable(f"broker_read_failed: {exc}")
 
-    remote = _symbols(remote_raw)
-
-    local: dict[str, float] = {}
-    if position_tracker is not None:
-        try:
-            local = _symbols(position_tracker.get_all_positions())
-        except Exception as exc:
-            logger.warning("markets_execution.sync_positions: local read failed (%s)", exc)
-            return _unavailable(f"local_read_failed: {exc}")
+    try:
+        local = _symbols(position_tracker.get_all_positions(), allow_keyed=True)
+    except Exception as exc:
+        logger.warning("markets_execution.sync_positions: local read failed (%s)", exc)
+        return _unavailable(f"local_read_failed: {exc}")
 
     mismatched = {
         symbol: {"local": local[symbol], "broker": remote[symbol]}
@@ -113,13 +165,14 @@ def sync_positions(*, broker: Any = None, position_tracker: Any = None, **_: Any
 
     return {
         "available": True,
-        # Named for what they are: differences, not instructions. Reconciling
-        # them is a human decision and, if it becomes an action, its own tool
-        # at its own risk tier.
+        "comparison": "reported_signed_net_quantity_by_symbol",
+        # Different adapters may report different units; neither unit
+        # compatibility nor gross exposure or hedge agreement is established.
+        "unit_compatibility": "unverified",
         "only_at_broker": sorted(set(remote) - set(local)),
         "only_local": sorted(set(local) - set(remote)),
         "quantity_mismatch": mismatched,
-        "in_agreement": len(set(local) & set(remote)) - len(mismatched),
+        "matching_reported_net_quantities": len(set(local) & set(remote)) - len(mismatched),
     }
 
 
@@ -364,7 +417,8 @@ def _read_place_answer(result: Any) -> dict[str, Any]:
 def _resolve_engine() -> Any:
     """The already-running execution engine, or None.
 
-    Looks for `ExecutionEngine._instance` and then `app.get_execution_engine`.
+    Looks for `ExecutionEngine._instance` and then an already-loaded
+    `app.get_execution_engine`; it must never import an app to perform a lookup.
     Neither exists in this repository today (verified 2026-11-23), so in the API
     process this returns None and both order handlers answer
     `no_broker_configured`. The broker, the price and the positions an order is
@@ -376,8 +430,11 @@ def _resolve_engine() -> Any:
 
         engine = getattr(ExecutionEngine, "_instance", None)
         if engine is None:
-            import app as _app_module
+            import sys
 
+            # Importing app here can run startup validation and reconfigure
+            # process logging. A lookup must inspect only already-loaded state.
+            _app_module = sys.modules.get("app")
             accessor = getattr(_app_module, "get_execution_engine", None)
             if callable(accessor):
                 engine = accessor()

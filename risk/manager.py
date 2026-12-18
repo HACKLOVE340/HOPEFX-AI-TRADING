@@ -1638,12 +1638,16 @@ class RiskManager:
         # and issue time, checked by every enforce_order_authorization call.
         from risk import approval_tokens
 
-        if not approval_tokens.issue(sized.risk_approval_token, symbol, direction, sized.quantity):
-            logger.error(
-                "size_order: could not bind approval token for %s %s qty=%s; the order will be refused in enforce mode",
-                direction,
-                symbol,
-                sized.quantity,
+        try:
+            token_registered = approval_tokens.issue(sized.risk_approval_token, symbol, direction, sized.quantity)
+        except Exception as exc:
+            logger.error("size_order: approval token registration failed: %s", type(exc).__name__)
+            token_registered = False
+        if token_registered is not True:
+            logger.error("size_order: approval token was not registered for %s %s; refusing sizing", direction, symbol)
+            return self._with_vol(
+                self._zero_sizing(symbol, direction, lineage_id, "approval_token:registration_failed"),
+                vol_details,
             )
 
         self._sizing_history.append(

@@ -49,6 +49,7 @@ from functools import lru_cache
 import ast
 import json
 import sys
+import textwrap
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterator
@@ -662,6 +663,100 @@ def imports_test_helper_that_reaches_production(tree: ast.AST) -> list[str]:
     return hits
 
 
+def _literal_python_source(node: ast.AST) -> str | None:
+    """Read only a literal script, optionally wrapped in textwrap.dedent."""
+    if isinstance(node, ast.Call) and ast.unparse(node.func) == "textwrap.dedent" and len(node.args) == 1:
+        node = node.args[0]
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return textwrap.dedent(node.value)
+    return None
+
+
+def _inline_python_arg(call: ast.AST) -> ast.AST | None:
+    """Recognize only subprocess launches of this interpreter with a literal -c flag."""
+    if (
+        not isinstance(call, ast.Call)
+        or ast.unparse(call.func)
+        not in {"subprocess.run", "subprocess.Popen", "subprocess.check_output", "subprocess.check_call"}
+        or not call.args
+    ):
+        return None
+    args = call.args[0]
+    if not isinstance(args, (ast.List, ast.Tuple)) or len(args.elts) < 3:
+        return None
+    if ast.unparse(args.elts[0]) != "sys.executable":
+        return None
+    if not isinstance(args.elts[1], ast.Constant) or args.elts[1].value != "-c":
+        return None
+    return args.elts[2]
+
+
+def inline_python_imports_repo(tree: ast.AST) -> bool:
+    """Detect literal subprocess scripts importing repository modules, not arbitrary strings.
+
+    Supports a local literal assignment and one module-local helper forwarding
+    its first parameter to `subprocess.run([sys.executable, '-c', ...])`.
+    This is static evidence of an import, not proof that the subprocess ran.
+    """
+    functions = {
+        node.name: node
+        for node in getattr(tree, "body", [])
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    helpers = set()
+    for name, func in functions.items():
+        if func.args.args:
+            parameter = func.args.args[0].arg
+            assigned = any(
+                isinstance(node, ast.Name) and node.id == parameter and isinstance(node.ctx, (ast.Store, ast.Del))
+                for node in ast.walk(func)
+            )
+
+            def forwards_parameter(node: ast.AST) -> bool:
+                arg = _inline_python_arg(node)
+                if isinstance(arg, ast.Call) and ast.unparse(arg.func) == "textwrap.dedent" and len(arg.args) == 1:
+                    arg = arg.args[0]
+                return isinstance(arg, ast.Name) and arg.id == parameter
+
+            if not assigned and any(forwards_parameter(node) for node in ast.walk(func)):
+                helpers.add(name)
+
+    for func in functions.values():
+        local_literals = {}
+        stores: dict[str, int] = {}
+        for node in ast.walk(func):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                stores[node.id] = stores.get(node.id, 0) + 1
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                value = _literal_python_source(node.value)
+                if value is not None:
+                    local_literals[node.targets[0].id] = value
+        local_literals = {name: value for name, value in local_literals.items() if stores.get(name) == 1}
+        for node in ast.walk(func):
+            arg = _inline_python_arg(node)
+            if (
+                arg is None
+                and isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in helpers
+                and node.args
+            ):
+                arg = node.args[0]
+            if arg is None:
+                continue
+            source = local_literals.get(arg.id) if isinstance(arg, ast.Name) else _literal_python_source(arg)
+            if source is None:
+                continue
+            try:
+                script = ast.parse(source)
+            except SyntaxError:
+                continue
+            roots = _absolute_imports(script)
+            if roots & (set(PRODUCTION_ROOTS) | set(_product_roots())) or imports_repo_tooling(script, roots):
+                return True
+    return False
+
+
 def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     roots = _imports(tree)
     if roots & (set(PRODUCTION_ROOTS) | set(_product_roots())):
@@ -674,6 +769,8 @@ def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     if imports_repo_tooling(tree, roots):
         return []
     if imports_test_helper_that_reaches_production(tree):
+        return []
+    if inline_python_imports_repo(tree):
         return []
     return [
         Finding(
@@ -988,6 +1085,37 @@ def test_the_ratchet_counts():
 """,
         "NO-PRODUCTION",
         False,
+    ),
+    "inline_python_import_counts": (
+        """import subprocess, sys
+
+def test_script():
+    subprocess.run([sys.executable, "-c", "import app"])
+    assert True
+""",
+        "NO-PRODUCTION",
+        False,
+    ),
+    "unlaunched_inline_import_is_still_reported": (
+        """import subprocess, sys
+
+def test_script():
+    source = "import app"
+    subprocess.run([sys.executable, "-c", "print(1)"])
+    assert source
+""",
+        "NO-PRODUCTION",
+        True,
+    ),
+    "an_import_mentioned_inside_print_is_not_an_import": (
+        """import subprocess, sys
+
+def test_script():
+    subprocess.run([sys.executable, "-c", "print('import app')"])
+    assert True
+""",
+        "NO-PRODUCTION",
+        True,
     ),
     "a_stdlib_import_after_a_scripts_path_insert_is_still_reported": (
         """

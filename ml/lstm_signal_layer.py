@@ -122,6 +122,7 @@ def _serving_feature_width(ohlcv, macro_df, seq_len: int) -> int | None:
             horizon=1,
             use_filtered_target=False,
             drop_unlabelled=False,
+            compute_target=False,
             min_move_atr=0.0,
         )
         if X is None or X.empty or len(X) < seq_len:
@@ -234,6 +235,7 @@ class LSTMSignalLayer:
                 horizon=1,
                 use_filtered_target=False,
                 drop_unlabelled=False,  # A0 D1: keep the newest bar, whose label is unknowable
+                compute_target=False,  # inference does not build future labels
                 min_move_atr=0.0,
             )
             if X is None or X.empty or len(X) < self._seq_len:

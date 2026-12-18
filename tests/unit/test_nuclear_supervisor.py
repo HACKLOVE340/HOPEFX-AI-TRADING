@@ -246,6 +246,17 @@ class TestNuclearHopeFXSupervisor:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
+class _SignedUnitsBroker:
+    """Deterministic test-only adapter for the declared hedge call contract."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def place_order(self, *, symbol, units, order_type, label):
+        self.calls.append({"symbol": symbol, "units": units, "order_type": order_type, "label": label})
+        return {"id": f"test-hedge-{len(self.calls)}"}
+
+
 class TestRiskOrchestrator:
     """Tests for RiskOrchestrator including persistence."""
 
@@ -257,8 +268,7 @@ class TestRiskOrchestrator:
         # broker at all and still assert a hedge was open, because
         # activate_hedge_mode recorded one regardless (F81). A hedge now
         # requires a venue that took it.
-        broker = MagicMock()
-        broker.place_order = AsyncMock(return_value={"id": "hedge-1"})
+        broker = _SignedUnitsBroker()
 
         return RiskOrchestrator(
             default_max_risk=1.0,
@@ -315,16 +325,18 @@ class TestRiskOrchestrator:
     @pytest.mark.asyncio
     async def test_activate_hedge_mode_idempotent(self, orchestrator):
         """Calling activate_hedge_mode twice does not double-open."""
-        await orchestrator.activate_hedge_mode("XAU_USD")
-        await orchestrator.activate_hedge_mode("XAU_USD")
+        assert await orchestrator.activate_hedge_mode("XAU_USD") is True
+        assert await orchestrator.activate_hedge_mode("XAU_USD") is True
         assert len(orchestrator._hedge_positions) == 1
+        assert len(orchestrator._broker.calls) == 1
 
     @pytest.mark.asyncio
     async def test_deactivate_hedge_mode_clears_positions(self, orchestrator):
-        await orchestrator.activate_hedge_mode("XAU_USD")
-        await orchestrator.deactivate_hedge_mode()
+        assert await orchestrator.activate_hedge_mode("XAU_USD") is True
+        assert await orchestrator.deactivate_hedge_mode() is True
         assert orchestrator._hedge_active is False
         assert len(orchestrator._hedge_positions) == 0
+        assert [call["units"] for call in orchestrator._broker.calls] == [-1000.0, 1000.0]
 
     @pytest.mark.asyncio
     async def test_hedge_persistence_across_restart(self, tmp_path):
@@ -333,8 +345,7 @@ class TestRiskOrchestrator:
 
         sf = tmp_path / "orch_state.json"
 
-        broker = MagicMock()
-        broker.place_order = AsyncMock(return_value={"id": "hedge-1"})
+        broker = _SignedUnitsBroker()
 
         ro1 = RiskOrchestrator(state_file=sf, broker=broker)
         await ro1.set_max_risk(0.15)
@@ -370,12 +381,11 @@ class TestRiskOrchestrator:
 
     @pytest.mark.asyncio
     async def test_broker_injection(self, orchestrator):
-        mock_broker = MagicMock()
-        mock_broker.place_order = AsyncMock(return_value={"id": "hedge_order_1"})
+        mock_broker = _SignedUnitsBroker()
         orchestrator.inject_broker(mock_broker)
-        await orchestrator.activate_hedge_mode("XAU_USD")
-        mock_broker.place_order.assert_called_once()
-        call_kwargs = mock_broker.place_order.call_args.kwargs
+        assert await orchestrator.activate_hedge_mode("XAU_USD") is True
+        assert len(mock_broker.calls) == 1
+        call_kwargs = mock_broker.calls[0]
         assert call_kwargs["symbol"] == "XAU_USD"
         assert call_kwargs["units"] < 0  # short = negative units
 

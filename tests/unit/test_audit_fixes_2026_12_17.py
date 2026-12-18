@@ -215,7 +215,9 @@ def test_user_caller_caps_oversized_json_response(monkeypatch: pytest.MonkeyPatc
 
 
 def test_mcp_readonly_caps_output_and_enforces_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ai.departments import DepartmentAction
     from ai.tools import mcp_readonly
+    from core.ai_tool_permissions import ToolRisk
 
     monkeypatch.setattr(mcp_readonly, "MAX_RESULT_CHARS", 100)
 
@@ -223,7 +225,7 @@ def test_mcp_readonly_caps_output_and_enforces_timeout(monkeypatch: pytest.Monke
         def invoke(self, name: str, *, operator: str, **_kw: Any) -> Any:
             return SimpleNamespace(value={"blob": "a" * 400})
 
-    tools = {"big": {"name": "big", "inputSchema": {"type": "object"}}}
+    tools = {"big": DepartmentAction(name="big", risk=ToolRisk.READ_ONLY, summary="test tool", handler=lambda: None)}
     resp = mcp_readonly.handle_message(
         {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "big", "arguments": {}}},
         bus=_BigBus(),
@@ -279,3 +281,34 @@ def test_oms_order_client_order_id_is_32_hex_chars() -> None:
     assert len(o1.client_order_id) == 32
     assert all(c in "0123456789abcdef" for c in o1.client_order_id)
     assert o1.client_order_id != o2.client_order_id
+
+
+def test_user_caller_requests_cancellation_when_worker_wait_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    import concurrent.futures
+
+    from ai.assistant import caller
+
+    class _TimedOutFuture:
+        cancelled = False
+
+        def result(self, *, timeout: float) -> Any:
+            assert timeout == caller.REQUEST_TIMEOUT_S + 5.0
+            raise concurrent.futures.TimeoutError()
+
+        def cancel(self) -> bool:
+            self.cancelled = True
+            return True
+
+    future = _TimedOutFuture()
+    loop = object()
+
+    def schedule(coro: Any, target_loop: Any) -> _TimedOutFuture:
+        assert target_loop is loop
+        coro.close()
+        return future
+
+    monkeypatch.setattr(asyncio, "run_coroutine_threadsafe", schedule)
+    user = caller.UserCaller(app=object(), token="tok", subject="u1", client_host="127.0.0.1", loop=loop)
+    with pytest.raises(concurrent.futures.TimeoutError):
+        user.get("/api/test")
+    assert future.cancelled is True

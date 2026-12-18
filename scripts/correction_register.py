@@ -7183,14 +7183,10 @@ def _p_ml_verdict_published() -> tuple[str, str]:
 def _p_live_execution_authorisation_gaps() -> tuple[str, str]:
     """Source-only re-check of the 2026-11-24 execution-path deep-dive's P0 claim 1.
 
-    Three independently-read facts, each a live-trading authorization gap:
-    (1) `_execution_binding_is_safe()` returns True unconditionally for live
-    mode; (2) the live route's durable risk-decision check is bypassed unless
-    `EXECUTION_REQUIRE_RISK_DECISION` is explicitly set truthy; (3) rebuilding
-    the request after price enrichment resets decision_id/approval_token/
-    account_id to their empty-string defaults rather than carrying them
-    forward — which, if (2) is ever flipped on, would make the clone look
-    unapproved and wrongly BLOCK an already-approved order, not bypass one.
+    Source markers for the live fallback and the opt-in durable-decision
+    check are evaluated independently of the historical clone-omission
+    marker. The latter changing does not resolve the other two gaps; this
+    source scan does not prove that the clone carries every binding correctly.
     """
     engine_hits = _grep(r'if self\.trading_mode == "live":\s*$', "hopefx_engine.py")
     if not engine_hits:
@@ -7211,20 +7207,20 @@ def _p_live_execution_authorisation_gaps() -> tuple[str, str]:
         clone_src,
         re.S,
     )
-    if return_true_hits and fallback_hits and opt_in_hits and clone_omits:
+    if return_true_hits and fallback_hits and opt_in_hits:
+        # These are independent gaps: a change to request cloning cannot make
+        # the opt-in durable check or the live fallback disappear.
+        if clone_omits:
+            clone_evidence = "the request clone appears to omit decision_id; inspect the other bindings too"
+        else:
+            clone_evidence = "the earlier clone-omission marker no longer matches; clone behavior is not measured here"
         return OPEN, (
             "hopefx_engine.py: `_execution_binding_is_safe()` returns True unconditionally for "
-            "live mode (no gate re-check) and `start()` sets `self._execution_engine = None` on "
-            "ExecutionEngine init failure, leaving the direct-broker/SmartRouter fallback "
-            "reachable for live orders — that fallback is authorized by a separate, narrower "
-            "gate (`invariants.enforcement.enforce_order_authorization`, F0-04G) rather than left "
-            "unauthorized, but still has no durable risk-decision record, intent journal or atomic "
-            "accounting boundary equivalent to ExecutionEngine's own; execution/engine.py: "
-            "`_require_durable_authorisation` is a no-op unless `EXECUTION_REQUIRE_RISK_DECISION` "
-            "is explicitly truthy (default bypassed); and `_clone_request_with_price` rebuilds the "
-            "ExecutionRequest without copying decision_id/approval_token/account_id, so a cloned "
-            "(price-enriched) request always carries the dataclass defaults (empty string) for all "
-            "three, regardless of what the original request held."
+            "live mode and the direct-broker/SmartRouter fallback remains reachable after engine "
+            "initialization failure. That fallback has a separate, narrower authorization gate, "
+            "not the same durable-decision and intent-journal contract. In execution/engine.py, "
+            "durable-decision enforcement remains opt-in via `EXECUTION_REQUIRE_RISK_DECISION`; "
+            f"{clone_evidence}."
         )
     return UNVERIFIED, (
         "one or more of the three source markers (_execution_binding_is_safe live branch, "
@@ -9026,16 +9022,24 @@ def _p_no_workflow_triggers_a_dead_session_branch() -> tuple[str, str]:
     import subprocess as _sp
 
     try:
-        listed = _sp.run(  # nosec B603 - git listing this repository's own workflows
+        import yaml
+    except ImportError as exc:
+        return UNVERIFIED, f"workflow YAML parser unavailable: {exc}"
+
+    try:
+        result = _sp.run(  # nosec B603 - git listing this repository's own workflows
             ["git", "ls-files", ".github/workflows"],
             capture_output=True,
             text=True,
             timeout=60,
             check=False,
             cwd=ROOT,
-        ).stdout.split()
-    except OSError as exc:
+        )
+    except (OSError, _sp.TimeoutExpired) as exc:
         return UNVERIFIED, f"could not list the workflows: {exc}"
+    if result.returncode != 0:
+        return UNVERIFIED, f"could not list the workflows: git exited {result.returncode}"
+    listed = [rel for rel in result.stdout.splitlines() if rel.endswith((".yml", ".yaml"))]
     if not listed:
         return UNVERIFIED, "no tracked workflows matched — the scan is broken, not the code"
 
@@ -9043,8 +9047,6 @@ def _p_no_workflow_triggers_a_dead_session_branch() -> tuple[str, str]:
     for rel in listed:
         path = ROOT / rel
         try:
-            import yaml
-
             doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except Exception as exc:  # a workflow that will not parse is its own finding
             offenders.append(f"{rel}: unparseable ({type(exc).__name__})")
@@ -10352,13 +10354,26 @@ def _witness_outcome(rel: str, rels: tuple[str, ...], env: dict[str, str]) -> tu
         return UNVERIFIED, f"pytest could not run ({type(exc).__name__}: {exc})"
     out = (done.stdout or "") + (done.stderr or "")
     tail = _pytest_tail(done.stdout or "", done.stderr or "")
-    if done.returncode == 0 and "passed" in out:
+    # A successful pytest exit can contain only skips or XPASSes. Neither is a
+    # passing witness, even though the latter contains the substring "passed".
+    if done.returncode == 0 and re.search(r"(?<!\w)[1-9]\d* passed\b", tail):
         return FIXED, f"{rel} → {tail}"
     if done.returncode == 5 or "no tests ran" in out:
         return UNVERIFIED, "the witness collected nothing — that is not a pass"
-    if done.returncode == 2:
-        return UNVERIFIED, f"pytest could not import the witness: {tail or 'no output'}"
-    failed = out.count(" FAILED ") or out.count("FAILED ")
+    if done.returncode == 0:
+        return UNVERIFIED, f"the witness reported no passing tests: {tail or 'no output'}"
+    if done.returncode != 1:
+        # Interruptions, internal errors, usage errors (including missing pytest
+        # plugins), and unexpected exits are not evidence that a witness failed.
+        detail = _pytest_tail("", done.stderr or "") or tail or "no output"
+        return UNVERIFIED, f"pytest could not run the witness (exit {done.returncode}): {detail}"
+    # Exit 1 also covers setup/teardown errors, for example a missing test
+    # dependency. Those cannot establish that the witnessed behaviour failed.
+    failed_lines = len(re.findall(r"(?m)^FAILED\s+", done.stdout or ""))
+    summary_failure = re.search(r"\b([1-9]\d*) failed\b", tail)
+    failed = int(summary_failure.group(1)) if summary_failure else failed_lines
+    if not failed:
+        return UNVERIFIED, f"pytest exited 1 without a reported failing test: {tail or 'no output'}"
     return OPEN, f"{rel} exits {done.returncode} ({failed} failing case(s) reported): {tail or 'no output'}"
 
 
@@ -17165,16 +17180,37 @@ FINDINGS: list[Finding] = [
     ),
     Finding(
         "LIVE-EXEC-AUTH-GAPS",
-        "ExecutionEngine's durable risk-decision contract is opt-in and price enrichment resets "
-        "the approval identity it should carry forward; the direct-broker fallback it can fall "
-        "through to is authorized by a separate, narrower gate rather than left unauthorized",
+        "ExecutionEngine's durable risk-decision contract is opt-in and its direct-broker "
+        "fallback uses a separate, narrower authorization gate; the historical price-enrichment "
+        "identity reset has been repaired locally",
         "OPEN",
         "Execution",
         'docs/HOPEFX_MASTER_PROJECT_REGISTER.md section 12.1, "Execution-path deep-dive — '
         '2026-11-24"; independently re-read in this pass against '
         "claude/brave-hamilton-f9ih9s at hopefx_engine.py and execution/engine.py",
-        "Three source-confirmed gaps in the main HopeFXEngine -> ExecutionEngine live route, each "
-        "re-read directly rather than transcribed from the master register.\n\n"
+        "Local update: `_clone_request_with_price` now uses `dataclasses.replace` and preserves "
+        "decision_id, approval_token and account_id in focused fake-feed tests. This corrects "
+        "the historical clone-reset defect in point 3 below; the point remains as history, not a "
+        "claim about current behavior. The fallback and opt-in durable check remain open. "
+        "A direct fallback send requires a clean enforce-mode token verdict. For a ranked "
+        "SmartRouter chain that can reach a live venue, the router now consumes an in-process "
+        "bound token and requires a decision ID even in monitor/off modes; it freezes venue "
+        "references and sends a separate top-level request mapping to each venue. Paper-only "
+        "chains retain their existing mode behavior. An automated reversal checks the proposed "
+        "opening before closing an opposite position; this is non-consuming and is not an "
+        "atomic close-and-open authorization. Canonical root execution now refuses an absent "
+        "or mismatched executor broker, passes the executor's actual broker to standing limits "
+        "and rechecks object identities after that asynchronous check; a later broker mutation "
+        "remains possible. The execution engine now treats unrecognized or unreadable brokers "
+        "as live for the live-confirmation guard instead of trusting names or `paper_trading` "
+        "flags; a paper-class or manager claim is not venue attestation. When enabled, the "
+        "durable check requires matching nonempty "
+        "account fields and an explicit True validity result; this does not bind the account "
+        "to the broker. Risk enforcement also now requires literal affirmative validator responses "
+        "and a nonempty persisted decision ID; it does not retry a validator after an internal "
+        "`TypeError`. The durable token is not verified, and no live broker order was tested.\n\n"
+        "The original deep dive recorded three source-confirmed gaps in the main HopeFXEngine "
+        "-> ExecutionEngine live route, each re-read rather than transcribed.\n\n"
         "**1. The direct-broker fallback is reachable in live mode with no re-check.** "
         "`hopefx_engine.py:1585-1588` — `_execution_binding_is_safe()` returns `True` "
         'unconditionally when `self.trading_mode == "live"`, with only the comment "Existing '
@@ -17196,13 +17232,20 @@ FINDINGS: list[Finding] = [
         "(see EXEC-ACCOUNTING-NOT-ONE-TRANSACTION). The fallback is authorized by a different, "
         "narrower gate than the canonical route provides, which is a gap in CONSISTENCY — two "
         "paths to the broker, two different authorization contracts — not an unauthorized path.\n\n"
+        "**Correction to point 1:** the claim above that the fallback was not an authorization "
+        "bypass was too broad. In monitor/off mode the invariant facade could allow an unverified "
+        "direct or SmartRouter send, and an internal checker error could also fail open. "
+        "The direct-send check now refuses those results and the SmartRouter live-capable chain "
+        "consumes a token independently of the facade. Automated reversal checks the opening "
+        "authorization before an opposite-position close, without consuming it, but this check "
+        "and the eventual broker calls are not atomic.\n\n"
         "**2. The durable risk-decision check defaults to bypassed.** `execution/engine.py:905` — "
         "`_require_durable_authorisation` returns `None` (no block) unless the environment variable "
         '`EXECUTION_REQUIRE_RISK_DECISION` is explicitly set to one of `{"1", "true", "yes"}` '
         "(case-insensitive). Its absence or any other value is treated as enforcement being off. "
         "Nothing in `hopefx_engine.py`'s request construction sets this variable or otherwise "
         "guarantees it is on in live mode.\n\n"
-        "**3. Price-enriched clones silently reset the approval identity — a different failure mode "
+        "**3. Historical: price-enriched clones silently reset the approval identity — a different failure mode "
         "than the master register's framing, not the one it states.** `execution/engine.py:780-795` "
         "— `_clone_request_with_price` rebuilds the `ExecutionRequest` and does not pass through "
         "`decision_id`, `approval_token` or `account_id`. The master register (section 12.1, row 4) "
@@ -17218,9 +17261,9 @@ FINDINGS: list[Finding] = [
         "legitimate orders, not a bypass of an already-approved one. Both the bypass (point 2) and "
         "this reset (point 3) need fixing together, or turning on point 2 alone will look like "
         "'risk enforcement now blocks everything' and invite loosening it back to opt-in.",
-        "A test that constructs an ExecutionRequest carrying decision_id/approval_token/account_id, "
-        "drives it through the price-enrichment path that calls _clone_request_with_price, and "
-        "asserts the clone carries the SAME three values — must fail on the current code. A second "
+        "The regression in tests/unit/test_execution_price_enrichment_preserves_authority.py "
+        "constructs an ExecutionRequest carrying decision_id/approval_token/account_id and "
+        "checks those fields through fake price-enrichment paths. A second "
         "test that sets EXECUTION_REQUIRE_RISK_DECISION=true, submits a request with no decision_id, "
         "and asserts it is refused — must currently PASS, proving the opt-in mechanism itself works "
         "and the defect is the default, not the check. A third test asserting "

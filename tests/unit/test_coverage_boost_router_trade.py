@@ -185,10 +185,16 @@ class TestSmartRouterAllBrokersFail:
             spread_bps=2.0,
             reason="test",
         )
+        from risk import approval_tokens
+
+        approval_tokens.reset_for_testing()
+        assert approval_tokens.issue("rat-coverage-error", "XAU_USD", "long", 0.01)
         order = {
             "symbol": "XAU_USD",
             "direction": "long",
-            "lots": 0.01,
+            "quantity": 0.01,
+            "risk_approval_token": "rat-coverage-error",
+            "decision_id": "error-decision",
             "mid_price": 2000.0,
             "bid": 1999.0,
             "ask": 2001.0,

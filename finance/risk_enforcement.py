@@ -180,13 +180,13 @@ class RiskEnforcementService:
                 else:
                     result = self._gate.evaluate(gate_input)
                     if hasattr(result, "passed"):
-                        gate_passed = bool(result.passed)
+                        gate_passed = result.passed is True
                         if not gate_passed:
                             reason_codes.extend(getattr(result, "reasons", []) or [])
                             message = getattr(result, "message", "gatekeeper rejected")
                         limits["gatekeeper"] = self._extract_gate_limits(result)
                     else:
-                        gate_passed = bool(result)
+                        gate_passed = result is True
                         if not gate_passed:
                             reason_codes.append("gatekeeper_rejected")
                             message = "gatekeeper rejected"
@@ -202,7 +202,7 @@ class RiskEnforcementService:
             try:
                 rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
                 if rm_result is not None:
-                    rm_passed = bool(rm_result.get("approved", False))
+                    rm_passed = rm_result.get("approved") is True
                     reason_codes.extend(rm_result.get("reason_codes", []))
                     limits.update(rm_result.get("limits", {}))
                     if not rm_passed and not message:
@@ -268,7 +268,10 @@ class RiskEnforcementService:
                 decision_ttl_minutes=decision_ttl_minutes,
                 decided_by=decided_by,
             )
-            decision_id = record.get("decision_id", decision_id)
+            persisted_id = record.get("decision_id") if isinstance(record, dict) else None
+            if not isinstance(persisted_id, str) or not persisted_id.strip():
+                raise ValueError("decision store returned no valid decision id")
+            decision_id = persisted_id
         except Exception as exc:
             # If we cannot persist the decision, we must NOT approve —
             # an unrecorded approval is not an approval.
@@ -348,7 +351,10 @@ class RiskEnforcementService:
                 decision_ttl_minutes=decision_ttl_minutes,
                 decided_by=decided_by,
             )
-            decision_id = record.get("decision_id", decision_id)
+            persisted_id = record.get("decision_id") if isinstance(record, dict) else None
+            if not isinstance(persisted_id, str) or not persisted_id.strip():
+                raise ValueError("decision store returned no valid decision id")
+            decision_id = persisted_id
         except Exception as exc:
             raise RiskEnforcementError(f"Risk decision persistence failed: {exc}") from exc
 
@@ -432,13 +438,13 @@ class RiskEnforcementService:
                 }
                 result = await self._gate.evaluate(gate_input)
                 if hasattr(result, "passed"):
-                    gate_passed = bool(result.passed)
+                    gate_passed = result.passed is True
                     if not gate_passed:
                         reason_codes.extend(getattr(result, "reasons", []) or [])
                         message = getattr(result, "message", "gatekeeper rejected")
                     limits["gatekeeper"] = self._extract_gate_limits(result)
                 else:
-                    gate_passed = bool(result)
+                    gate_passed = result is True
                     if not gate_passed:
                         reason_codes.append("gatekeeper_rejected")
                         message = "gatekeeper rejected"
@@ -453,7 +459,7 @@ class RiskEnforcementService:
             try:
                 rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
                 if rm_result is not None:
-                    rm_passed = bool(rm_result.get("approved", False))
+                    rm_passed = rm_result.get("approved") is True
                     reason_codes.extend(rm_result.get("reason_codes", []))
                     limits.update(rm_result.get("limits", {}))
                     if not rm_passed and not message:
@@ -523,14 +529,27 @@ class RiskEnforcementService:
                     if inspect.iscoroutinefunction(method):
                         logger.debug("Risk enforcement: risk manager method %s is async", method_name)
                         return None
-                    result = method(
-                        account_id=account_id,
-                        symbol=symbol,
-                        side=side,
-                        quantity=quantity,
-                        notional=notional,
-                        order_id=order_id,
-                    )
+                    kwargs = {
+                        "account_id": account_id,
+                        "symbol": symbol,
+                        "side": side,
+                        "quantity": quantity,
+                        "notional": notional,
+                        "order_id": order_id,
+                    }
+                    # Choose the legacy signature before invoking the validator.
+                    # A TypeError raised inside it must never trigger a second call.
+                    signature = inspect.signature(method)
+                    try:
+                        signature.bind(**kwargs)
+                    except TypeError:
+                        signature.bind(account_id, symbol, side)
+                        result = method(account_id, symbol, side)
+                    else:
+                        result = method(**kwargs)
+                    if inspect.iscoroutine(result):
+                        result.close()
+                        return None
                     if result is None:
                         return None
                     if isinstance(result, bool):
@@ -542,25 +561,7 @@ class RiskEnforcementService:
                         }
                     if isinstance(result, dict):
                         return result
-                    # Some other object — treat truthiness
-                    return {
-                        "approved": bool(result),
-                        "reason_codes": [] if result else ["risk_manager_rejected"],
-                        "limits": {},
-                    }
-                except TypeError:
-                    # Method signature doesn't accept kwargs
-                    try:
-                        result = method(account_id, symbol, side)
-                        if isinstance(result, bool):
-                            return {
-                                "approved": result,
-                                "reason_codes": [] if result else ["risk_manager_rejected"],
-                                "limits": {},
-                            }
-                        return {"approved": bool(result), "reason_codes": [], "limits": {}}
-                    except Exception:
-                        return None
+                    return {"approved": False, "reason_codes": ["risk_manager_rejected"], "limits": {}}
                 except Exception:
                     return None
         return None

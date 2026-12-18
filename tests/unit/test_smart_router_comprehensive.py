@@ -5,9 +5,19 @@
 
 from __future__ import annotations
 import time
+import uuid
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from execution.smart_router import BrokerState, SmartRouter
+
+
+@pytest.fixture(autouse=True)
+def _isolate_authorizations():
+    from risk import approval_tokens
+
+    approval_tokens.reset_for_testing()
+    yield
+    approval_tokens.reset_for_testing()
 
 
 def _router():
@@ -31,7 +41,13 @@ def _broker_inst(status="filled", order_id="ord_1"):
 
 
 def _order(direction="long", qty=1.0, mid=2000.0, bid=1999.0, ask=2001.0):
+    from risk import approval_tokens
+
+    token = f"rat-test-{uuid.uuid4()}"
+    assert approval_tokens.issue(token, "XAUUSD", direction, qty)
     return {
+        "risk_approval_token": token,
+        "decision_id": "test-decision",
         "order_id": "o1",
         "symbol": "XAUUSD",
         "direction": direction,

@@ -99,6 +99,11 @@ def test_validator_rejects_non_positive_and_inverted(bid, ask):
     assert mi._validate_tick(bid, ask, "XAU/USD") is False
 
 
+@pytest.mark.parametrize("bid,ask", [(float("nan"), 2000.0), (2000.0, float("nan")), (float("inf"), float("inf"))])
+def test_validator_rejects_nonfinite_quotes(bid, ask):
+    assert mi._validate_tick(bid, ask, "XAU/USD") is False
+
+
 def test_validator_rejects_a_spread_over_the_limit(monkeypatch):
     monkeypatch.setattr(mi, "MAX_SPREAD_USD", 5.0)
     assert mi._validate_tick(100.0, 106.0, "XAU/USD") is False
@@ -119,6 +124,27 @@ async def test_emit_publishes_a_valid_tick_with_its_derived_fields(_isolated):
     assert "last" not in tick  # None extras are dropped
     assert ingest.tick_count == 1
     assert ingest.last_tick is tick
+
+
+async def test_extra_fields_cannot_replace_validated_tick_fields(_isolated):
+    ingest = _ingest()
+    await ingest._emit_tick(
+        2000.0,
+        2000.4,
+        extra={
+            "symbol": "BTCUSD",
+            "bid": -1,
+            "ask": -2,
+            "mid": float("nan"),
+            "timestamp": "bad",
+            "seq": 999,
+            "volume": 7,
+        },
+    )
+    tick = _isolated.ticks[0]
+    assert tick["symbol"] == mi.SYMBOL and tick["bid"] == 2000.0 and tick["ask"] == 2000.4
+    assert tick["mid"] == 2000.2 and tick["timestamp"] != "bad" and tick["seq"] == 1
+    assert tick["volume"] == 7
 
 
 async def test_emit_drops_an_invalid_tick_and_counts_nothing(_isolated):
@@ -147,6 +173,8 @@ async def test_a_tick_rejected_by_the_lookahead_guard_is_not_published(_isolated
         pass
 
     class _RefusingGuard:
+        strict = True
+
         def __init__(self, **_kwargs) -> None:
             pass
 
@@ -166,7 +194,7 @@ async def test_a_tick_rejected_by_the_lookahead_guard_is_not_published(_isolated
     assert ingest.tick_count == 0
 
 
-async def test_an_unavailable_lookahead_guard_does_not_block_ticks(_isolated, monkeypatch):
+async def test_an_unavailable_lookahead_guard_does_not_publish_or_reset_staleness(_isolated, monkeypatch):
     broken = types.ModuleType("risk.lookahead_guard")
 
     class _Broken:
@@ -179,9 +207,32 @@ async def test_an_unavailable_lookahead_guard_does_not_block_ticks(_isolated, mo
     monkeypatch.setitem(sys.modules, "risk.lookahead_guard", broken)
 
     ingest = _ingest()
+    ingest._staleness._last_tick_ts -= 60.0
     await ingest._emit_tick(2000.0, 2000.4)
+    await ingest._staleness.check()
 
-    assert len(_isolated.ticks) == 1
+    assert _isolated.ticks == []
+    assert ingest.tick_count == 0 and ingest.last_tick is None
+    assert len(_isolated.breaches) == 1
+
+
+async def test_non_strict_lookahead_guard_does_not_publish(_isolated):
+    from risk.lookahead_guard import LiveTradingGuard
+
+    ingest = _ingest()
+    ingest._live_guard = LiveTradingGuard(strict=False)
+    await ingest._emit_tick(2000.0, 2000.4)
+    assert _isolated.ticks == [] and ingest.tick_count == 0
+
+
+@pytest.mark.parametrize("bid,ask", [(float("nan"), 2000.0), (2000.0, float("nan"))])
+async def test_nonfinite_quote_does_not_publish_or_reset_staleness(_isolated, bid, ask):
+    ingest = _ingest()
+    ingest._staleness._last_tick_ts -= 60.0
+    await ingest._emit_tick(bid, ask)
+    await ingest._staleness.check()
+    assert _isolated.ticks == [] and ingest.tick_count == 0
+    assert len(_isolated.breaches) == 1
 
 
 async def test_every_hundredth_tick_is_logged(_isolated, caplog):
@@ -194,18 +245,33 @@ async def test_every_hundredth_tick_is_logged(_isolated, caplog):
     assert any("Tick #100" in r.getMessage() for r in caplog.records)
 
 
-async def test_handle_ticker_falls_back_to_last_when_bid_and_ask_are_missing(_isolated):
+@pytest.mark.parametrize(
+    "ticker",
+    [
+        {"last": 2000.0},
+        {"bid": 1999.0, "last": 2000.0},
+        {"ask": 2001.0, "last": 2000.0},
+        {"bid": 0, "ask": 2001.0, "last": 2000.0},
+        {"bid": 1999.0, "ask": None, "last": 2000.0},
+        {"bid": "bad", "ask": 2001.0, "last": 2000.0},
+        {"bid": True, "ask": 2.0, "last": 1.5},
+    ],
+)
+async def test_handle_ticker_rejects_missing_or_invalid_sides_without_last_fallback(_isolated, ticker):
     ingest = _ingest()
-    await ingest._handle_ticker({"last": 2000.0, "baseVolume": 3.0})
+    ingest._staleness._last_tick_ts -= 60.0
+    await ingest._handle_ticker(ticker)
+    await ingest._staleness.check()
+    assert _isolated.ticks == [] and ingest.tick_count == 0
+    assert len(_isolated.breaches) == 1
 
-    # bid and ask both fall back to last, so the spread is zero and the tick is refused.
-    assert _isolated.ticks == []
 
-
-async def test_handle_ticker_publishes_bid_and_ask(_isolated):
+@pytest.mark.parametrize("bid,ask", [(2000.0, 2000.4), ("2000.0", "2000.4")])
+async def test_handle_ticker_publishes_bid_and_ask(_isolated, bid, ask):
     ingest = _ingest()
-    await ingest._handle_ticker({"bid": 2000.0, "ask": 2000.4, "last": 2000.2, "baseVolume": 3.0})
+    await ingest._handle_ticker({"bid": bid, "ask": ask, "last": 2000.2, "baseVolume": 3.0})
 
+    assert _isolated.ticks[0]["bid"] == 2000.0 and _isolated.ticks[0]["ask"] == 2000.4
     assert _isolated.ticks[0]["volume"] == 3.0
     assert _isolated.ticks[0]["last"] == 2000.2
 

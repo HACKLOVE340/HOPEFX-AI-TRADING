@@ -20,7 +20,6 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, cast
 
 import pandas as pd
 
@@ -28,17 +27,9 @@ from backtesting.engine import BacktestEngine, DataFrameDataHandler
 
 logger = logging.getLogger("backtest.cli")
 
-# Capture the genuine pandas shift BEFORE the backtest's no_lookahead_context
-# guard monkeypatches it. The inference feature pipeline legitimately uses
-# shift(-1) for label creation (the label is dropped before prediction), which
-# the guard flags as look-ahead. MLInferenceStrategy restores the real shift
-# only around predict(); the prediction window is already sliced to the current
-# bar, so no real future data leaks in.
-_REAL_DF_SHIFT = pd.DataFrame.shift
-_REAL_SERIES_SHIFT = pd.Series.shift
-
 ROOT = Path(__file__).parent.parent
 _DATE_COLS = ("date", "timestamp", "datetime", "time")
+SUPPORTED_STRATEGIES = frozenset({"ma", "ml"})
 
 
 def load_ohlcv_csv(path: str | Path) -> pd.DataFrame:
@@ -186,11 +177,8 @@ class MLInferenceStrategy:
         if len(win) < 100:  # InferenceEngine._MIN_BARS
             return []
 
-        # Let the model's internal pipeline (incl. label-creation shift(-1)) run
-        # with the real pandas shift; restore the guard's version afterwards.
-        _saved_df, _saved_s = pd.DataFrame.shift, pd.Series.shift
-        cast(Any, pd.DataFrame).shift = _REAL_DF_SHIFT
-        cast(Any, pd.Series).shift = _REAL_SERIES_SHIFT
+        # Inference builds features without forward labels; keep the guard
+        # active throughout prediction rather than exempting model code.
         try:
             res = self._engine.predict(win, symbol=self._pred_symbol)
         except RuntimeError:
@@ -198,9 +186,6 @@ class MLInferenceStrategy:
             return []
         except Exception:
             return []
-        finally:
-            cast(Any, pd.DataFrame).shift = _saved_df
-            cast(Any, pd.Series).shift = _saved_s
 
         if res.get("fallback"):
             self.fallback_bars += 1
@@ -243,7 +228,10 @@ def run_backtest(
 
     strategy="ma"  → MACrossoverStrategy baseline
     strategy="ml"  → MLInferenceStrategy (the real advanced_oos.pkl model)
+    Unsupported names raise before loading data or constructing a strategy.
     """
+    if not isinstance(strategy, str) or strategy not in SUPPORTED_STRATEGIES:
+        raise ValueError("unsupported strategy; expected 'ma' or 'ml'")
     df = load_ohlcv_csv(data_file)
     # Default to the full span of the file when no dates are given.
     start = start_date or df.index.min().to_pydatetime()

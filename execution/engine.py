@@ -33,7 +33,7 @@ import traceback
 import uuid
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -172,20 +172,26 @@ class ExecutionRequest:
     def __post_init__(self) -> None:
         if self.side not in ("BUY", "SELL"):
             raise ValueError(f"side must be 'BUY' or 'SELL', got {self.side!r}")
-        if self.quantity <= 0:
-            raise ValueError(f"quantity must be > 0, got {self.quantity}")
+
+        def require_positive_finite(name: str, value: Any) -> None:
+            try:
+                valid = not isinstance(value, bool) and math.isfinite(value) and value > 0
+            except (TypeError, ValueError, OverflowError):
+                valid = False
+            if not valid:
+                raise ValueError(f"{name} must be > 0 and finite")
+
+        require_positive_finite("quantity", self.quantity)
         if self.order_type not in ("MARKET", "LIMIT", "STOP"):
             raise ValueError(f"order_type must be MARKET/LIMIT/STOP, got {self.order_type!r}")
-        if self.order_type == "LIMIT":
-            if self.price is None:
-                raise ValueError("price required for LIMIT orders")
-            if self.price <= 0:
-                raise ValueError(f"price must be > 0 for LIMIT orders, got {self.price}")
-        if self.order_type == "STOP":
-            if self.stop_price is None:
-                raise ValueError("stop_price required for STOP orders")
-            if self.stop_price <= 0:
-                raise ValueError(f"stop_price must be > 0 for STOP orders, got {self.stop_price}")
+        if self.order_type == "LIMIT" and self.price is None:
+            raise ValueError("price required for LIMIT orders")
+        if self.order_type == "STOP" and self.stop_price is None:
+            raise ValueError("stop_price required for STOP orders")
+        if self.price is not None:
+            require_positive_finite("price", self.price)
+        if self.stop_price is not None:
+            require_positive_finite("stop_price", self.stop_price)
 
 
 @dataclass
@@ -489,24 +495,16 @@ class ExecutionEngine:
         Validates the tick through the LiveTradingGuard to reject future-dated
         or stale ticks before they can influence order pricing.
         """
-        # Live trading guard: reject future-dated or stale ticks
+        # The cache supplies order prices: a refusal or broken guard must not
+        # admit the new tick or leave an old price looking current.
         try:
-            from risk.lookahead_guard import live_guard, FutureTimestampError, StaleDataError
+            from risk.lookahead_guard import live_guard
 
             live_guard.validate_tick(tick, symbol=symbol)
-        except (FutureTimestampError, StaleDataError) as _guard_err:
-            logger.warning(
-                "ExecutionEngine: tick rejected by LiveTradingGuard for %s: %s",
-                symbol,
-                _guard_err,
-            )
-            return  # Do not update last tick with invalid data
-        except Exception:  # guard is non-fatal if unavailable — but make it visible
-            logger.warning(
-                "ExecutionEngine: LiveTradingGuard unavailable for %s (tick accepted)",
-                symbol,
-                exc_info=True,
-            )
+        except Exception:
+            self._last_ticks.pop(symbol, None)
+            logger.warning("ExecutionEngine: tick not validated for %s; cache cleared", symbol, exc_info=True)
+            return
 
         self._last_ticks[symbol] = tick
         # Feed spread monitor for real-time spike detection (non-fatal, now visible)
@@ -574,6 +572,15 @@ class ExecutionEngine:
 
             t0 = time.monotonic()
             await self._inc_orders()
+
+            # Requests are mutable after construction. Validate again before
+            # enrichment, gates, or submission even when durable decisions
+            # are not enabled.
+            try:
+                ExecutionRequest.__post_init__(request)
+            except (TypeError, ValueError, OverflowError) as exc:
+                await self._inc_blocks()
+                return self._blocked_report(request, f"[INVALID_REQUEST] {exc}", t0)
 
             _enriched = await self._enrich_price_from_data_layer(request, t0)
             if isinstance(_enriched, ExecutionReport):
@@ -765,38 +772,49 @@ class ExecutionEngine:
         if request.price is not None or request.order_type != "MARKET":
             return request
         tf_tick = self._last_ticks.get(request.symbol)
-        if tf_tick is None or not hasattr(tf_tick, "mid") or tf_tick.mid <= 0:
+        if tf_tick is None:
             return request
-        mid = tf_tick.mid
+        try:
+            from risk.lookahead_guard import _extract_tick_ts, _fmt, live_guard
+
+            # A timestamp-less tick passes LiveTradingGuard by design, but it
+            # cannot prove freshness for order pricing. Require strict checking
+            # again at the point of use because a cached tick can age out.
+            if live_guard.strict is not True:
+                raise ValueError("live guard is not strict")
+            ts = _extract_tick_ts(tf_tick)
+            if ts is None or not math.isfinite(ts):
+                raise ValueError("missing or invalid tick timestamp")
+            live_guard.validate_tick(tf_tick, symbol=request.symbol)
+            mid = float(tf_tick.mid)
+            if not math.isfinite(mid) or mid <= 0:
+                raise ValueError("invalid tick mid price")
+            timestamp = getattr(tf_tick, "timestamp", None)
+            ts_text = timestamp.isoformat() if isinstance(timestamp, datetime) else _fmt(ts)
+        except Exception:
+            # Avoid discarding a different tick that replaced this one while
+            # validation was in progress; cache access is not otherwise locked.
+            if self._last_ticks.get(request.symbol) is tf_tick:
+                self._last_ticks.pop(request.symbol, None)
+            logger.warning("ExecutionEngine: cached tick unusable for %s", request.symbol, exc_info=True)
+            return request
         logger.debug("ExecutionEngine: price enriched from TickFeed — %s mid=%.5f", request.symbol, mid)
         return self._clone_request_with_price(
             request,
             mid,
-            {
-                "tf_mid": mid,
-                "tf_source": getattr(tf_tick, "source", "tick_feed"),
-                "tf_ts": tf_tick.timestamp.isoformat() if hasattr(tf_tick, "timestamp") else "",
-            },
+            {"tf_mid": mid, "tf_source": getattr(tf_tick, "source", "tick_feed"), "tf_ts": ts_text},
         )
 
     @staticmethod
     def _clone_request_with_price(
         request: ExecutionRequest, price: float, extra_meta: dict[str, Any]
     ) -> ExecutionRequest:
-        """Return a new ExecutionRequest with the given price and merged metadata."""
-        return ExecutionRequest(
-            symbol=request.symbol,
-            side=request.side,
-            quantity=request.quantity,
-            order_type=request.order_type,
-            price=price,
-            stop_price=request.stop_price,
-            stop_loss=request.stop_loss,
-            take_profit=request.take_profit,
-            strategy_id=request.strategy_id,
-            request_id=request.request_id,
-            metadata={**request.metadata, **extra_meta},
-        )
+        """Copy the request, changing only price and a new metadata mapping.
+
+        Authorization and account bindings must survive enrichment, including
+        any future dataclass fields that callers attach to the order contract.
+        """
+        return replace(request, price=price, metadata={**request.metadata, **extra_meta})
 
     async def _check_pre_submission_guards(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """
@@ -845,16 +863,20 @@ class ExecutionEngine:
         return None
 
     def _is_live_broker(self) -> bool:
-        """Return True when the current broker is NOT paper trading."""
-        if self._broker is None:
-            return False
-        # BrokerManager exposes current_broker; fall back to checking broker directly
-        broker = getattr(self._broker, "current_broker", self._broker)
-        # Paper trading detection: class name contains 'Paper', or .paper_trading attr
-        if hasattr(broker, "paper_trading") and broker.paper_trading:
-            return False
-        broker_name = type(broker).__name__.lower()
-        return not ("paper" in broker_name or "mock" in broker_name or "fake" in broker_name)
+        """Treat anything not proven to be a paper broker as live.
+
+        Names and a truthy ``paper_trading`` attribute are not evidence: a real
+        adapter can carry either. A missing/unreadable manager also cannot prove
+        that its eventual venue is simulated.
+        """
+        try:
+            from core.live_order_gate import is_paper_broker
+
+            broker = getattr(self._broker, "current_broker", self._broker)
+            return not is_paper_broker(broker)
+        except Exception as exc:
+            logger.error("Could not determine broker mode (%s); treating it as live", type(exc).__name__)
+            return True
 
     async def _check_spread_spike(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """
@@ -938,10 +960,9 @@ class ExecutionEngine:
             still_valid = risk_decision_service.is_decision_valid(decision_id)
         except Exception as exc:
             return self._blocked_report(request, f"[RISK_DECISION] validity unreadable: {exc}", t0)
-        if not still_valid:
-            return self._blocked_report(
-                request, f"[RISK_DECISION] decision {decision_id} has expired or been revoked", t0
-            )
+        if still_valid is not True:
+            reason = "has expired or been revoked" if still_valid is False else "returned an invalid validity result"
+            return self._blocked_report(request, f"[RISK_DECISION] decision {decision_id} {reason}", t0)
 
         # Bind the decision to THIS order. A NULL binding is not a match: a
         # decision recorded before the binding existed cannot confirm this order,
@@ -957,7 +978,19 @@ class ExecutionEngine:
                     t0,
                 )
             if field_name == "quantity":
-                if abs(float(decided) - float(requested)) > 1e-9:
+                try:
+                    if isinstance(decided, bool) or isinstance(requested, bool):
+                        raise ValueError("boolean quantity")
+                    approved_qty, order_qty = float(decided), float(requested)
+                    if not (math.isfinite(approved_qty) and math.isfinite(order_qty)):
+                        raise ValueError("non-finite quantity")
+                    if approved_qty <= 0 or order_qty <= 0:
+                        raise ValueError("non-positive quantity")
+                except (TypeError, ValueError, OverflowError):
+                    return self._blocked_report(
+                        request, f"[RISK_DECISION] decision {decision_id} has an invalid quantity binding", t0
+                    )
+                if abs(approved_qty - order_qty) > 1e-9:
                     return self._blocked_report(
                         request,
                         f"[RISK_DECISION] decision {decision_id} approved quantity {decided}, order is {requested}",
@@ -970,8 +1003,15 @@ class ExecutionEngine:
                     t0,
                 )
 
-        account = str(getattr(request, "account_id", "") or "").strip()
-        if account and str(record.get("account_id") or "").strip() != account:
+        account = getattr(request, "account_id", None)
+        decided_account = record.get("account_id")
+        if not isinstance(account, str) or not account.strip():
+            return self._blocked_report(request, "[RISK_DECISION] order has no valid account binding", t0)
+        if not isinstance(decided_account, str) or not decided_account.strip():
+            return self._blocked_report(
+                request, f"[RISK_DECISION] decision {decision_id} has no valid account binding", t0
+            )
+        if decided_account.strip() != account.strip():
             return self._blocked_report(
                 request,
                 f"[RISK_DECISION] decision {decision_id} was issued for another account",
@@ -1040,9 +1080,11 @@ class ExecutionEngine:
         try:
             from risk.self_trade_prevention import Order as STPOrder, SelfTradePrevention
 
-            # Lazy-init singleton (account-level, cancel resting by default)
+            # Account labels in requests and metadata are not independently
+            # authenticated here. Use the conservative firm scope within this
+            # engine's local book rather than trusting those labels to split it.
             if self._stp is None:
-                self._stp = SelfTradePrevention(prevention_level="account")
+                self._stp = SelfTradePrevention(prevention_level="firm")
 
             stp_order = STPOrder(
                 id=request.request_id,
@@ -1053,17 +1095,16 @@ class ExecutionEngine:
                 timestamp=datetime.now(UTC),
                 account_id=request.metadata.get("account_id", "default"),
                 strategy_id=request.strategy_id,
+                unbounded_price=request.order_type in ("MARKET", "STOP"),
             )
             result = self._stp.check_self_trade(stp_order)
             if result is not None:
                 action = result.get("action", "unknown")
-                if action in ("reject", "cancel_both"):
-                    return f"[SELF_TRADE_PREVENTION] Order would self-match with resting order (action={action})"
-                # For cancel_resting: allow the new order, log the resting cancel
-                logger.info(
-                    "STP: cancelling resting order %s to allow new order %s",
-                    result.get("order_to_cancel"),
-                    request.request_id,
+                # This path cannot confirm broker cancellation or decrement of
+                # the resting order. A proposed action is not an executed one.
+                return (
+                    "[SELF_TRADE_PREVENTION] Potential self-match; "
+                    f"blocking new order because action={action} is not executed here"
                 )
             # Register the new order as a resting order after the check
             # (it becomes resting until filled or cancelled)
@@ -1968,7 +2009,7 @@ class ExecutionEngine:
     ) -> ExecutionReport:
         latency_ms = (time.monotonic() - t0) * 1000.0
         logger.warning(
-            "ExecutionEngine: ORDER BLOCKED | request_id=%s symbol=%s side=%s qty=%.4f reason=%s",
+            "ExecutionEngine: ORDER BLOCKED | request_id=%s symbol=%s side=%s qty=%s reason=%s",
             request.request_id,
             request.symbol,
             request.side,

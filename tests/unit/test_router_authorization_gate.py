@@ -1,11 +1,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Integration test: the SmartRouter refuses to route an order that lacks a
-risk-approval token / decision id in ENFORCE mode, and is behaviour-neutral in
-the default MONITOR mode. Completes the No Unauthorized Trade guarantee across
-the smart-router broker path (alongside the OMS path).
-"""
+"""SmartRouter live-venue authorization in monitor and enforce modes."""
 
 from __future__ import annotations
 
@@ -49,11 +45,13 @@ def _order(**kw):
 
 
 @pytest.mark.asyncio
-async def test_monitor_mode_allows_unauthorized_route(monkeypatch):
+async def test_monitor_mode_blocks_unauthorized_live_route(monkeypatch):
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "monitor")
     r = _router_with_broker()
-    result = await r.route_and_execute(_order())  # no token — monitor allows
-    assert result["status"] == "filled"
+    result = await r.route_and_execute(_order())
+    assert result["status"] == "rejected"
+    assert result["reason"].startswith("unauthorized:")
+    r._brokers["b1"].place_order.assert_not_awaited()
 
 
 @pytest.mark.asyncio

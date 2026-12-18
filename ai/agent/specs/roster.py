@@ -208,10 +208,9 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
         AgentRosterEntry(
             spec=_ro_spec(
                 "hopefx.agent.research_scientist",
-                purpose="Run read-only backtest diagnostics, walk-forward checks, and regime scoring.",
+                purpose="Review walk-forward checks, market news, and regime scoring.",
                 owner="platform:research-intelligence",
                 allowed_tools=(
-                    "research_intelligence.run_backtest",
                     "research_intelligence.walk_forward_validate",
                     "research_intelligence.score_regime",
                     "research_intelligence.fetch_market_news",
@@ -219,6 +218,7 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
                 ),
                 max_budget=8.0,
                 timeout_seconds=240.0,
+                version="2",  # In-process backtests require approval.
             ),
             department="research_intelligence",
             role="research",
@@ -228,17 +228,17 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
         AgentRosterEntry(
             spec=_ro_spec(
                 "hopefx.agent.ml_engineer",
-                purpose="Inspect local/hosted model serving, provenance manifests, and test suites.",
+                purpose="Inspect local/hosted model serving and provenance manifests.",
                 owner="platform:ml-engineering",
                 allowed_tools=(
                     "system_ops.model_serving",
                     "assistant.model_health",
                     "redteam.check_model_provenance",
                     "redteam.analyze_artifact",
-                    "platform_engineering.run_tests",
                     "platform_engineering.recall_memory",
                 ),
                 max_budget=8.0,
+                version="2",  # Test execution is approval-gated, not a read.
             ),
             department="platform_engineering",
             role="ai_ml",
@@ -266,16 +266,16 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
         AgentRosterEntry(
             spec=_ro_spec(
                 "hopefx.agent.code_reviewer",
-                purpose="Audit import discipline, secret scan baselines, codebase layout, and tests.",
+                purpose="Audit import discipline, secret scan baselines, and codebase layout.",
                 owner="platform:platform-engineering",
                 allowed_tools=(
                     "platform_engineering.walk_code",
                     "platform_engineering.check_broken_imports",
                     "platform_engineering.scan_secrets",
-                    "platform_engineering.run_tests",
                     "platform_engineering.recall_memory",
                 ),
                 timeout_seconds=240.0,
+                version="2",  # Test execution is approval-gated, not a read.
             ),
             department="platform_engineering",
             role="engineering",
@@ -285,7 +285,7 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
         AgentRosterEntry(
             spec=_ro_spec(
                 "hopefx.agent.security_auditor",
-                purpose="Perform read-only architecture, attack-path, IAM, and fail-safe security audits.",
+                purpose="Review architecture, attack paths, and fail-safe security defaults.",
                 owner="platform:redteam-security",
                 allowed_tools=(
                     "redteam.analyze_architecture",
@@ -293,12 +293,13 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
                     "redteam.review_threat_model",
                     "redteam.check_defense_in_depth",
                     "redteam.assess_fail_safe_defaults",
-                    "redteam.assess_iam",
+                    # IAM and secret-redaction assessments require approval;
+                    # this roster is strictly read-only and cannot invoke them.
                     "redteam.verify_least_privilege",
-                    "redteam.verify_secret_redaction",
                     "redteam.audit_trail",
                 ),
                 max_budget=10.0,
+                version="2",  # Removed approval-required tools from this read-only spec.
             ),
             department="redteam",
             role="security",
@@ -327,16 +328,16 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
         AgentRosterEntry(
             spec=_ro_spec(
                 "hopefx.agent.supply_chain_auditor",
-                purpose="Verify dependency, container image, certificate, SBOM, and model provenance integrity.",
+                purpose="Review dependencies, SBOM, and model provenance.",
                 owner="platform:supply-chain",
                 allowed_tools=(
                     "redteam.check_dependencies",
-                    "redteam.check_image_integrity",
                     "redteam.check_model_provenance",
                     "redteam.verify_sbom",
-                    "redteam.check_certificate_config",
-                    "redteam.check_exposed_services",
+                    # Image, certificate and service assessments require
+                    # approval and are not in the read-only roster.
                 ),
+                version="2",  # Removed approval-required tools from this read-only spec.
             ),
             department="redteam",
             role="security",
@@ -371,8 +372,8 @@ def default_roster() -> tuple[AgentRosterEntry, ...]:
                     "redteam.evaluate_hypotheses",
                     "redteam.review_data_flows",
                     "redteam.review_risk_acceptance",
-                    "platform_engineering.run_tests",
                 ),
+                version="2",  # Test execution is approval-gated, not a read.
             ),
             department="redteam",
             role="verification",

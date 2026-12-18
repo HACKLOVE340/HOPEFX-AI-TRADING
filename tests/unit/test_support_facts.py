@@ -15,13 +15,16 @@ This is the gatherer. Its entire design is a refusal list.
 ## READ_ONLY is not the same as "safe to put in a prompt"
 
 The obvious implementation is "call every implemented READ_ONLY action with no
-required arguments". Measured against the real registry, that would have called:
+required arguments". When originally measured against the registry, that would have called:
 
     platform_engineering.scan_secrets      -> secret-scanner findings
     platform_engineering.walk_code         -> source
     platform_engineering.run_tests         -> the test suite, per support ticket
     research_intelligence.run_backtest     -> a backtest, per support ticket
     markets_execution.shadow_place_order   -> a simulated order
+
+`run_tests` and `run_backtest` are now approval-gated rather than READ_ONLY;
+the allowlist remains necessary for the other actions.
 
 The first two are the serious ones. Their output would be pasted into a prompt
 sent to a **third-party model**, so a rule that looks like a safety tier

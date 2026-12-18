@@ -106,10 +106,18 @@ def issue(token: str, symbol: Any, side: Any, quantity: Any, *, now: float | Non
         return False
     stamp = time.monotonic() if now is None else now
     with _lock:
+        # A duplicate identifier must not refresh or rebind an existing approval,
+        # especially after it has been spent. Keep spent entries until expiry.
+        if str(token) in _registry:
+            return False
         if len(_registry) >= _MAX_ENTRIES:
-            ttl = ttl_seconds() or DEFAULT_TTL_S
-            for key in [k for k, a in _registry.items() if a.used or stamp - a.issued_at > ttl]:
+            ttl = ttl_seconds()
+            if ttl is None:
+                return False
+            for key in [k for k, a in _registry.items() if stamp - a.issued_at > ttl]:
                 del _registry[key]
+            if len(_registry) >= _MAX_ENTRIES:
+                return False
         _registry[str(token)] = _Approval(sym, canonical_side, qty, stamp)
     return True
 

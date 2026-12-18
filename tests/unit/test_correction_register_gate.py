@@ -1513,7 +1513,39 @@ def test_witness_evidence_is_pytests_summary_without_its_duration(monkeypatch):
 
     monkeypatch.setattr(cr.subprocess, "run", lambda argv, **kw: _FakeDone("", "ERROR: file not found\n", 4))
     status, evidence = cr._witness_outcome("tests/x.py", ("tests/x.py",), {})
-    assert status == cr.OPEN and evidence.endswith("ERROR: file not found"), evidence
+    assert status == cr.UNVERIFIED and evidence.endswith("ERROR: file not found"), evidence
+
+
+def test_witness_infrastructure_failures_are_not_reported_as_defects(monkeypatch):
+    """An unusable pytest invocation proves neither a defect nor a successful fix."""
+    cr = _register_module()
+    for code in (2, 3, 4, 6):
+        monkeypatch.setattr(
+            cr.subprocess, "run", lambda argv, _code=code, **kw: _FakeDone("session starts\n", "usage error\n", _code)
+        )
+        status, evidence = cr._witness_outcome("tests/x.py", ("tests/x.py",), {})
+        assert status == cr.UNVERIFIED, (code, status, evidence)
+        assert f"exit {code}" in evidence and "usage error" in evidence
+
+    for summary in ("1 xpassed in 0.1s", "1 skipped in 0.1s", "0 passed in 0.1s"):
+        monkeypatch.setattr(cr.subprocess, "run", lambda argv, _summary=summary, **kw: _FakeDone(_summary, "", 0))
+        status, evidence = cr._witness_outcome("tests/x.py", ("tests/x.py",), {})
+        assert status == cr.UNVERIFIED, (summary, status, evidence)
+
+    monkeypatch.setattr(cr.subprocess, "run", lambda argv, **kw: _FakeDone("1 passed, 1 skipped in 0.1s", "", 0))
+    status, evidence = cr._witness_outcome("tests/x.py", ("tests/x.py",), {})
+    assert status == cr.FIXED, evidence
+
+    monkeypatch.setattr(cr.subprocess, "run", lambda argv, **kw: _FakeDone("FAILED tests/x.py::test_x\n", "", 1))
+    status, evidence = cr._witness_outcome("tests/x.py", ("tests/x.py",), {})
+    assert status == cr.OPEN and "1 failing case" in evidence
+
+    # Pytest uses exit 1 for setup/teardown errors as well as assertion
+    # failures. Missing test dependencies do not establish an open finding.
+    for stdout in ("10 errors in 0.44s", "1 passed, 1 error in 0.1s", "process exited without summary"):
+        monkeypatch.setattr(cr.subprocess, "run", lambda argv, _out=stdout, **kw: _FakeDone(_out, "", 1))
+        status, evidence = cr._witness_outcome("tests/x.py", ("tests/x.py",), {})
+        assert status == cr.UNVERIFIED, (stdout, status, evidence)
 
 
 def test_tied_kinds_are_reported_in_one_order_whatever_the_hash_seed():

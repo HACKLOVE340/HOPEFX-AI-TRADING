@@ -19,6 +19,7 @@ below asserts no mutating broker method is ever called.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -199,9 +200,9 @@ def _broker(positions=None, connected=True):
 
 
 def test_sync_positions_reports_divergence():
-    remote = [MagicMock(symbol="XAUUSD", quantity=1.0)]
+    remote = [SimpleNamespace(symbol="XAUUSD", quantity=1.0, side="long")]
     tracker = MagicMock()
-    tracker.get_all_positions.return_value = [MagicMock(symbol="EURUSD", quantity=2.0)]
+    tracker.get_all_positions.return_value = [SimpleNamespace(symbol="EURUSD", quantity=2.0, side="long")]
 
     result = markets_execution.sync_positions(broker=_broker(remote), position_tracker=tracker)
 
@@ -212,7 +213,7 @@ def test_sync_positions_reports_divergence():
 
 def test_sync_positions_never_calls_a_mutating_broker_method():
     """ "Sync" must not mean "make them match" — that is an order, not a read."""
-    broker = _broker([MagicMock(symbol="XAUUSD", quantity=1.0)])
+    broker = _broker([SimpleNamespace(symbol="XAUUSD", quantity=1.0, side="long")])
     tracker = MagicMock()
     tracker.get_all_positions.return_value = []
 
@@ -247,7 +248,7 @@ def test_an_async_broker_call_works_from_inside_a_running_loop():
 
     async def drive():
         return markets_execution.sync_positions(
-            broker=_broker([MagicMock(symbol="XAUUSD", quantity=1.0)]),
+            broker=_broker([SimpleNamespace(symbol="XAUUSD", quantity=1.0, side="long")]),
             position_tracker=MagicMock(get_all_positions=MagicMock(return_value=[])),
         )
 

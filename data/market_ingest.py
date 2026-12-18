@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 from datetime import datetime, timezone
@@ -83,6 +84,9 @@ def _validate_tick(bid: float, ask: float, symbol: str) -> bool:
     - ask > bid (no inverted spread)
     - spread does not exceed MAX_SPREAD_USD (catches bad data / flash crashes)
     """
+    if not math.isfinite(bid) or not math.isfinite(ask):
+        logger.warning("Tick rejected: non-finite bid/ask  bid=%s ask=%s", bid, ask)
+        return False
     if bid <= 0 or ask <= 0:
         logger.warning("Tick rejected: non-positive bid/ask  bid=%.5f ask=%.5f", bid, ask)
         return False
@@ -325,9 +329,16 @@ class MarketIngest:
     # ── tick handlers ─────────────────────────────────────────────────────────
 
     async def _handle_ticker(self, ticker: dict) -> None:
-        """Extract bid/ask from a ccxt ticker dict and emit."""
-        bid = float(ticker.get("bid") or ticker.get("last") or 0)
-        ask = float(ticker.get("ask") or ticker.get("last") or 0)
+        """Emit only a quoted bid and ask, never a last trade as a quote side."""
+        raw_bid, raw_ask = ticker.get("bid"), ticker.get("ask")
+        if isinstance(raw_bid, bool) or isinstance(raw_ask, bool):
+            logger.warning("Tick rejected: boolean bid/ask")
+            return
+        try:
+            bid, ask = float(raw_bid), float(raw_ask)
+        except (TypeError, ValueError, OverflowError):
+            logger.warning("Tick rejected: missing or invalid bid/ask")
+            return
         await self._emit_tick(
             bid,
             ask,
@@ -342,27 +353,27 @@ class MarketIngest:
         if not _validate_tick(bid, ask, SYMBOL):
             return
 
-        # Runtime look-ahead bias guard: reject ticks with future timestamps
-        # or ticks older than the staleness threshold (clock skew protection).
+        # This is the local receipt time, not a venue timestamp. The guard
+        # cannot establish the age or provenance of the exchange's quote.
         now = datetime.now(UTC)
         try:
-            from risk.lookahead_guard import LiveTradingGuard, FutureTimestampError, StaleDataError
+            from risk.lookahead_guard import LiveTradingGuard
 
             _live_guard = getattr(self, "_live_guard", None)
             if _live_guard is None:
                 self._live_guard = LiveTradingGuard(max_staleness_seconds=30)
                 _live_guard = self._live_guard
+            if _live_guard.strict is not True:
+                raise ValueError("live guard is not strict")
 
             # Build a minimal tick-like object for the guard
             class _T:
                 timestamp = now
 
             _live_guard.validate_tick(_T(), symbol=SYMBOL)
-        except (FutureTimestampError, StaleDataError) as _guard_err:
-            logger.warning("market_ingest: tick rejected by LiveTradingGuard: %s", _guard_err)
+        except Exception:
+            logger.warning("market_ingest: tick not validated by LiveTradingGuard", exc_info=True)
             return
-        except Exception:  # nosec B110 — guard is non-fatal if unavailable  # noqa: S110
-            pass
 
         self._staleness.touch()
         self._tick_count += 1
@@ -377,7 +388,9 @@ class MarketIngest:
             "seq": self._tick_count,
         }
         if extra:
-            tick.update({k: v for k, v in extra.items() if v is not None})
+            # Supplemental fields must not overwrite validated prices or
+            # locally assigned identity, timing, and sequence fields.
+            tick.update({k: v for k, v in extra.items() if k not in tick and v is not None})
 
         self._last_tick = tick
         await bus.publish_tick(tick)

@@ -1,5 +1,5 @@
 {
- "audited_files": 2323,
+ "audited_files": 2371,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -167,6 +167,7 @@
   "tests/unit/test_devices_operative_api.py": 1,
   "tests/unit/test_disaster_recovery.py": 1,
   "tests/unit/test_distributed_approval_credentials.py": 3,
+  "tests/unit/test_docker_smoke_functional_contract.py": 1,
   "tests/unit/test_dynamic_registry_is_memory_only.py": 1,
   "tests/unit/test_email_env_names_match_reader.py": 1,
   "tests/unit/test_engine_equity_update.py": 2,
@@ -464,10 +465,10 @@
  },
  "counts": {
   "MOCK-ONLY": 239,
-  "NO-PRODUCTION": 97,
+  "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 64,
   "RANGE-OK-5XX": 34,
-  "SKIP-SKIPIF": 28,
+  "SKIP-SKIPIF": 29,
   "SKIP-XFAIL": 1,
   "TAUTOLOGY": 92,
   "VACUOUS": 472
@@ -1296,7 +1297,7 @@
    "extra": {},
    "file": "tests/unit/test_chaos.py",
    "kind": "VACUOUS",
-   "line": 458,
+   "line": 461,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_broker_place_order_exception_does_not_propagate"
@@ -2214,7 +2215,7 @@
    "extra": {},
    "file": "tests/unit/test_coverage_boost_router_trade.py",
    "kind": "VACUOUS",
-   "line": 400,
+   "line": 406,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_callback_error_suppressed"
@@ -2511,7 +2512,7 @@
    "extra": {},
    "file": "tests/unit/test_gateway_genai_semconv.py",
    "kind": "VACUOUS",
-   "line": 115,
+   "line": 138,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_a_broken_tracer_never_breaks_a_model_call() -> None:",
    "test": "test_a_broken_tracer_never_breaks_a_model_call"
@@ -4284,7 +4285,7 @@
    "extra": {},
    "file": "tests/unit/test_smart_router_comprehensive.py",
    "kind": "VACUOUS",
-   "line": 122,
+   "line": 138,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_check_circuit_reset_not_open_noop(self):",
    "test": "test_check_circuit_reset_not_open_noop"
@@ -4293,7 +4294,7 @@
    "extra": {},
    "file": "tests/unit/test_smart_router_comprehensive.py",
    "kind": "VACUOUS",
-   "line": 178,
+   "line": 194,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_remove_nonexistent_broker_noop(self):",
    "test": "test_remove_nonexistent_broker_noop"
@@ -6648,7 +6649,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 401,
+   "line": 404,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "app_state.broker.place_market_order.assert_not_called()",
    "test": "test_auto_trade_disabled_skips_all_gates"
@@ -6659,7 +6660,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 412,
+   "line": 415,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "app_state.broker.place_market_order.assert_not_called()",
    "test": "test_live_trading_gate_exception_blocks_trade"
@@ -6670,7 +6671,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 426,
+   "line": 429,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "app_state.broker.place_market_order.assert_not_called()",
    "test": "test_missing_risk_manager_blocks_trade"
@@ -6681,7 +6682,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 442,
+   "line": 445,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "app_state.broker.place_market_order.assert_not_called()",
    "test": "test_risk_assessment_exception_blocks_trade"
@@ -6692,7 +6693,7 @@
    },
    "file": "tests/unit/test_chaos.py",
    "kind": "MOCK-ONLY",
-   "line": 475,
+   "line": 478,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "app_state.broker.place_market_order.assert_not_called()",
    "test": "test_invalid_direction_blocks_trade"
@@ -7242,7 +7243,7 @@
    },
    "file": "tests/unit/test_gateway_sampling_controls.py",
    "kind": "MOCK-ONLY",
-   "line": 418,
+   "line": 427,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert len(provider.calls) == 2 and second.cached is False",
    "test": "test_two_sample_indexes_never_share_a_cached_answer"
@@ -7253,7 +7254,7 @@
    },
    "file": "tests/unit/test_gateway_sampling_controls.py",
    "kind": "MOCK-ONLY",
-   "line": 426,
+   "line": 435,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert len(provider.calls) == 1 and again.cached is True",
    "test": "test_an_identical_sampled_request_is_still_cacheable"
@@ -7264,7 +7265,7 @@
    },
    "file": "tests/unit/test_gateway_sampling_controls.py",
    "kind": "MOCK-ONLY",
-   "line": 576,
+   "line": 585,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert provider.calls == []",
    "test": "test_an_input_guardrail_rejection_stops_before_any_sample"
@@ -7440,7 +7441,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 503,
+   "line": 505,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_escalate.assert_called_once()",
    "test": "test_broker_level_cancel_called_when_positions_remain"
@@ -7451,7 +7452,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 527,
+   "line": 529,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "ib_mock.reqGlobalCancel.assert_called_once()",
    "test": "test_broker_level_cancel_calls_ibkr_global_cancel"
@@ -7462,7 +7463,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 543,
+   "line": 545,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.cancel_all_orders.assert_called_once()",
    "test": "test_broker_level_cancel_falls_back_to_cancel_all_orders"
@@ -7539,7 +7540,7 @@
    },
    "file": "tests/unit/test_mcp_readonly.py",
    "kind": "MOCK-ONLY",
-   "line": 128,
+   "line": 130,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert bus.calls[0][1]['operator'] == 'op-1'",
    "test": "test_operator_is_the_authenticated_subject_not_a_client_argument"
@@ -8573,7 +8574,7 @@
    },
    "file": "tests/unit/test_support_facts.py",
    "kind": "MOCK-ONLY",
-   "line": 230,
+   "line": 233,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert g.call_count == 0",
    "test": "test_an_empty_dict_means_deliberately_no_facts"
@@ -9398,6 +9399,23 @@
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, subprocess, textwrap",
    "test": "4 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "json",
+     "pathlib",
+     "pytest",
+     "subprocess",
+     "sys"
+    ]
+   },
+   "file": "tests/unit/test_docker_smoke_functional_contract.py",
+   "kind": "NO-PRODUCTION",
+   "line": 3,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "subprocess",
+   "test": "2 test(s)"
   },
   {
    "extra": {
@@ -11089,7 +11107,7 @@
    },
    "file": "tests/unit/test_devices_operative_api.py",
    "kind": "RANGE-OK-4XX",
-   "line": 540,
+   "line": 541,
    "note": "passing on [404]",
    "snippet": "body.status_code in {404, 200}",
    "test": "test_cancelling_a_job_says_it_is_not_a_rollback"
@@ -11479,6 +11497,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_app_fatal_startup_logging.py",
+   "kind": "SKIP-SKIPIF",
+   "line": 17,
+   "note": "assembled app dependencies matplotlib and python-multipart are required",
+   "snippet": "pytest.mark.skipif(importlib.util.find_spec('matplotlib') is None or importlib.util.find_spec('multipart') is None, reas",
+   "test": "test_assembled_app_fatal_startup_forces_exit_and_drains_log"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_cached_series.py",
    "kind": "SKIP-XFAIL",
    "line": 257,
@@ -11721,5 +11748,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 38808
+ "test_functions": 39082
 }

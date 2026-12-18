@@ -139,57 +139,109 @@ class StructuredLogFormatter(logging.Formatter):
 
 
 class AsyncLogHandler(logging.Handler):
-    """Asynchronous log handler using queue"""
+    """Bounded asynchronous handler with an observable, draining stop.
+
+    A successful stop means all accepted records were offered to the target,
+    not that the target persisted them. Target handlers may handle their own
+    I/O errors internally; `failed_count` only counts exceptions they raise.
+    """
 
     def __init__(self, target_handler: logging.Handler, max_queue_size: int = 10000):
         super().__init__()
         self.target_handler = target_handler
         self.queue: queue.Queue = queue.Queue(maxsize=max_queue_size)
         self.dropped_count = 0
+        self.failed_count = 0
         self._worker_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
-        self._lock = threading.Lock()
+        # Serializes accepting records against the stop decision. Separate from
+        # logging.Handler's own lock and never held while the worker joins.
+        self._state_lock = threading.Lock()
+
+    def _start_locked(self) -> None:
+        worker = threading.Thread(target=self._process_queue, daemon=True)
+        self._worker_thread = worker
+        try:
+            worker.start()
+        except BaseException:
+            self._worker_thread = None
+            raise
 
     def start(self):
-        """Start the worker thread"""
-        self._worker_thread = threading.Thread(target=self._process_queue, daemon=True)
-        self._worker_thread.start()
+        """Start at most one worker; a stopped handler cannot be restarted."""
+        with self._state_lock:
+            if self._stop_event.is_set():
+                raise RuntimeError("cannot restart a stopped AsyncLogHandler")
+            if self._worker_thread is None:
+                self._start_locked()
+            elif not self._worker_thread.is_alive():
+                raise RuntimeError("AsyncLogHandler worker is not running")
 
-    def stop(self, timeout: float = 5.0):
-        """Stop the worker thread"""
-        self._stop_event.set()
-        if self._worker_thread:
-            self._worker_thread.join(timeout=timeout)
+    def stop(self, timeout: float = 5.0) -> bool:
+        """Stop accepting and drain accepted records; False means still pending.
+
+        A blocked target cannot be cancelled. A caller receiving False must not
+        close that target and can call stop again after the target unblocks.
+        """
+        with self._state_lock:
+            self._stop_event.set()
+            # A caller may enqueue before start; do not lose those records.
+            if self._worker_thread is None and not self.queue.empty():
+                self._start_locked()
+            worker = self._worker_thread
+        if worker is not None:
+            if worker is threading.current_thread():
+                return False
+            worker.join(timeout=timeout)
+            if worker.is_alive():
+                return False
+        # A worker may have died unexpectedly: never call that a drained queue.
+        return self.queue.unfinished_tasks == 0
 
     def emit(self, record: logging.LogRecord):
-        """Add record to queue"""
-        try:
-            self.queue.put_nowait(record)
-        except queue.Full:
-            with self._lock:
+        """Enqueue without blocking, or account for a rejected record."""
+        with self._state_lock:
+            if self._stop_event.is_set():
+                self.dropped_count += 1
+                return
+            try:
+                self.queue.put_nowait(record)
+            except queue.Full:
                 self.dropped_count += 1
 
     def _process_queue(self):
-        """Process log queue"""
-        while not self._stop_event.is_set():
+        """Offer each accepted record once, even after stop is requested."""
+        while True:
+            if self._stop_event.is_set() and self.queue.empty():
+                return
             try:
                 record = self.queue.get(timeout=0.1)
-                self.target_handler.emit(record)
-                self.queue.task_done()
             except queue.Empty:
                 continue
-            except Exception as e:
-                # Can't use logger here — we're inside the log handler itself.
-                # Write directly to stderr to avoid infinite recursion.
-                print(f"AsyncLogHandler: error processing log record: {e}", file=sys.stderr)
+            try:
+                # Handler.handle applies filters and locks, but not its level.
+                if record.levelno >= self.target_handler.level:
+                    self.target_handler.handle(record)
+            except Exception as exc:
+                with self._state_lock:
+                    self.failed_count += 1
+                # Do not recurse into logging, and do not expose record values.
+                print(f"AsyncLogHandler: target raised {type(exc).__name__}", file=sys.stderr)
+            finally:
+                self.queue.task_done()
 
     def get_stats(self) -> dict:
-        """Get handler statistics"""
-        return {
-            "queue_size": self.queue.qsize(),
-            "dropped_count": self.dropped_count,
-            "max_size": self.queue.maxsize,
-        }
+        """Snapshot counts; completed records are not proof of persistence."""
+        with self._state_lock:
+            return {
+                "queue_size": self.queue.qsize(),
+                "dropped_count": self.dropped_count,
+                "failed_count": self.failed_count,
+                "max_size": self.queue.maxsize,
+                "stopping": self._stop_event.is_set(),
+                "worker_alive": self._worker_thread is not None and self._worker_thread.is_alive(),
+                "unfinished": self.queue.unfinished_tasks,
+            }
 
 
 class HOPEFXLogger:
@@ -227,6 +279,8 @@ class HOPEFXLogger:
             self._loggers: dict[str, logging.Logger] = {}
             self._context = threading.local()
             self._async_handlers: list[AsyncLogHandler] = []
+            self._setup_lock = threading.Lock()
+            self._setup_attempted = False
             self._metrics = {"logs_emitted": 0, "logs_dropped": 0, "errors": 0}
 
             self._initialized = True
@@ -245,7 +299,16 @@ class HOPEFXLogger:
         graylog_host: str | None = None,
         graylog_port: int = 12201,
     ):
-        """Setup logging infrastructure"""
+        """Configure once per process; reconfiguration requires a restart.
+
+        A failed attempt also cannot be retried safely: it may have installed
+        some handlers already. Refuse rather than orphan workers, duplicate
+        audit outputs, or close handlers with records still in flight.
+        """
+        with self._setup_lock:
+            if self._setup_attempted:
+                raise RuntimeError("logging setup already attempted; restart the process to reconfigure")
+            self._setup_attempted = True
 
         log_path = Path(log_dir)
         log_path.mkdir(parents=True, exist_ok=True)
@@ -387,14 +450,19 @@ class HOPEFXLogger:
         metrics["async_handlers"] = [handler.get_stats() for handler in self._async_handlers]
         return metrics
 
-    def shutdown(self):
-        """Shutdown logging gracefully"""
+    def shutdown(self) -> bool:
+        """Drain async handlers before closing logging; False means incomplete.
+
+        A target stuck inside emit cannot be safely closed by logging.shutdown.
+        The caller can retry after it unblocks; no timeout is treated as success.
+        """
         logger.info("Shutting down logging...")
-
-        for handler in self._async_handlers:
-            handler.stop()
-
+        outcomes = [handler.stop() for handler in self._async_handlers]
+        if not all(outcomes):
+            print("HOPEFXLogger: shutdown incomplete; async logging is still pending", file=sys.stderr)
+            return False
         logging.shutdown()
+        return True
 
 
 # Convenience functions

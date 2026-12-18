@@ -53,6 +53,17 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _isolate_fallback_kill_switch_file(tmp_path, monkeypatch):
+    """A previous test's persisted halt or token must not decide routing cases."""
+    from risk import approval_tokens
+
+    monkeypatch.setenv("KILL_SWITCH_FLAG_FILE", str(tmp_path / "kill-switch.flag"))
+    approval_tokens.reset_for_testing()
+    yield
+    approval_tokens.reset_for_testing()
+
+
 class _Spy:
     """A broker that records whether anyone asked it to place an order."""
 
@@ -119,9 +130,22 @@ def _engine(router, broker):
     return e
 
 
-def _decide(engine):
-    decision = SimpleNamespace(action="long", confidence=0.9, reason="test")
+def _decide(engine, decision_id=None):
+    decision = SimpleNamespace(action="long", confidence=0.9, reason="test", decision_id=decision_id)
     asyncio.run(engine._execute_decision(decision, price=1.0, symbol="XAUUSD"))
+
+
+def _authorize_direct(engine, monkeypatch):
+    """A real registered token and enforced authorization for positive controls."""
+    from risk import approval_tokens
+
+    monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
+    monkeypatch.delenv("HOPEFX_INVARIANT_MONITOR_KINDS", raising=False)
+    approval_tokens.reset_for_testing()
+    assert approval_tokens.issue("rat-direct-positive", "XAUUSD", "BUY", 1.0)
+    engine._risk_manager.size_order = lambda _decision: SimpleNamespace(
+        quantity=1.0, stop_loss_usd=0.9, take_profit_usd=1.1, risk_approval_token="rat-direct-positive"
+    )
 
 
 POLICY_DENIALS = [
@@ -158,7 +182,7 @@ class TestAPolicyDenialReachesNoBroker:
 
 
 class TestTransportFailuresAreNotAllAlike:
-    def test_no_brokers_available_may_still_go_direct(self):
+    def test_no_brokers_available_may_still_go_direct(self, monkeypatch):
         """Nothing was transmitted and the pre-route gates already passed.
 
         The positive control for the whole file: if this refused too, the fix
@@ -167,10 +191,11 @@ class TestTransportFailuresAreNotAllAlike:
         """
         broker = _Spy()
         engine = _engine(_Router({"status": "rejected", "reason": "no_brokers_available", "broker": "none"}), broker)
+        _authorize_direct(engine, monkeypatch)
 
-        _decide(engine)
+        _decide(engine, decision_id="decision-positive")
 
-        assert len(broker.orders) == 1, "a policy-clean transport gap must still be able to place"
+        assert len(broker.orders) == 1, "an authorized transport gap must still be able to place"
 
     @pytest.mark.parametrize("reason", ["all_brokers_failed:broker_non_fill", "timeout:primary"])
     def test_an_order_that_may_be_in_flight_is_not_duplicated(self, reason):
@@ -243,6 +268,7 @@ class TestCanonicalDecisionIsTerminal:
         canonical = _Canonical(
             ExecutionReport(request_id="req-1", status=ExecutionStatus[status], message="[KILL_SWITCH] halted")
         )
+        canonical._broker = broker
         engine._execution_engine = canonical
 
         _decide(engine)
@@ -278,6 +304,7 @@ class TestCanonicalDecisionIsTerminal:
                 average_price=price,
             )
         )
+        engine._execution_engine._broker = broker
 
         _decide(engine)
 
@@ -300,16 +327,17 @@ class TestCanonicalDecisionIsTerminal:
         assert fills == []
         assert opened == []
 
-    def test_confirmed_direct_broker_fill_records_actual_quantity(self):
+    def test_confirmed_direct_broker_fill_records_actual_quantity(self, monkeypatch):
         broker = _Spy()
         broker.place_order = lambda **_kw: SimpleNamespace(
             status=SimpleNamespace(value="filled"), filled_quantity=0.4, average_price=1.03
         )
         engine = _engine(_Router({"status": "rejected", "reason": "no_brokers_available"}), broker)
+        _authorize_direct(engine, monkeypatch)
         fills = []
         engine._trade_logger.log_fill = lambda **kw: fills.append((kw["lots"], kw["fill_price"]))
 
-        _decide(engine)
+        _decide(engine, decision_id="decision-positive")
 
         assert fills == [(0.4, 1.03)]
 
@@ -345,6 +373,7 @@ class TestCanonicalDecisionIsTerminal:
         engine._execution_engine = _Canonical(
             ExecutionReport(request_id="nuclear-1", status=ExecutionStatus.SUBMITTED, order_id="broker-order-2")
         )
+        engine._execution_engine._broker = engine._broker
         fills = []
         opened = []
         engine._trade_logger.log_fill = lambda **kw: fills.append(kw)

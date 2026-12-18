@@ -26,6 +26,7 @@ onto that loop and waits for it.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import json
 import logging
@@ -72,7 +73,13 @@ class UserCaller:
         if running is self.loop:
             raise RuntimeError("UserCaller.get must run off the event loop (tools run in a worker thread)")
         future = asyncio.run_coroutine_threadsafe(self._aget(path, params or {}), self.loop)
-        return future.result(timeout=REQUEST_TIMEOUT_S + 5.0)
+        try:
+            return future.result(timeout=REQUEST_TIMEOUT_S + 5.0)
+        except concurrent.futures.TimeoutError:
+            # Stopping the worker's wait is not enough: request cancellation on
+            # the event loop so the in-process HTTP task does not keep running.
+            future.cancel()
+            raise
 
     async def _aget(self, path: str, params: dict[str, Any]) -> tuple[int, Any]:
         import httpx

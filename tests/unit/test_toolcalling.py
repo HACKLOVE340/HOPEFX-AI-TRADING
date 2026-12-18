@@ -1,10 +1,8 @@
 """Tests for governed tool-calling module."""
-import pytest
 
 from ai.assistant.toolcalling import (
     ToolCaller,
     ToolCallResult,
-    ToolSpec,
     get_available_tools,
     get_tool_caller,
     get_tool_spec,
@@ -95,20 +93,19 @@ class TestToolCaller:
         assert result.success is False
         assert "Invalid arguments" in result.error
 
-    def test_call_read_only_tool_no_agent(self):
-        """Without an agent_id, read-only tools should execute."""
+    def test_call_read_only_tool_no_agent(self, monkeypatch):
+        """A successful read-only tool returns actual backend data."""
         caller = ToolCaller()
+        monkeypatch.setattr(caller, "_read_backend", lambda path: {"enabled": False})
         result = caller.call("get_trading_status", {})
-        # The tool runs; result may be None if backend is unreachable
         assert result.success is True
+        assert result.result == {"enabled": False}
         assert result.tool_name == "get_trading_status"
 
     def test_call_write_tool_refused(self):
         """Write tools must be refused — live trading is disabled."""
         caller = ToolCaller()
-        result = caller.call("place_order", {
-            "symbol": "XAUUSD", "side": "buy", "quantity": 1.0
-        })
+        result = caller.call("place_order", {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0})
         assert result.success is False
         assert "Risk engine refused" in result.error or "requires explicit approval" in result.error
 
@@ -137,7 +134,8 @@ class TestToolCaller:
 
     def test_call_result_to_dict(self):
         result = ToolCallResult(
-            success=True, tool_name="test",
+            success=True,
+            tool_name="test",
             result={"data": "value"},
             audit_id="rec-1",
         )
@@ -153,7 +151,5 @@ class TestToolCaller:
         # which checks authorization and risk. Verify that write tools
         # are refused even when called with valid args and no agent.
         caller = ToolCaller()
-        result = caller.call("place_order", {
-            "symbol": "XAUUSD", "side": "buy", "quantity": 1.0
-        })
+        result = caller.call("place_order", {"symbol": "XAUUSD", "side": "buy", "quantity": 1.0})
         assert result.success is False

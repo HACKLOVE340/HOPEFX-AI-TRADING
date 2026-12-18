@@ -18,6 +18,12 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _isolated_kill_switch_file(tmp_path, monkeypatch):
+    """Keep persisted halts from other tests out of these OMS checks."""
+    monkeypatch.setenv("KILL_SWITCH_FLAG_FILE", str(tmp_path / "kill-switch.flag"))
+
+
 def _oms():
     from execution.oms import OrderLifecycleManager
 

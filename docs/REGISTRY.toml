@@ -7938,3 +7938,75 @@ subject = "doc2_07_findings_and_fix_plan_2026_12_17"
 owner = "hacklove340"
 state = "active"
 note = "Document 2 findings register (F-01–F-18) and four-batch remediation plan (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/raw/anthropic-research-deep-dive.md"
+tier = "T3"
+subject = "anthropic_research_deep_dive_raw_2026_12_17"
+owner = "hacklove340"
+state = "archived"
+note = "User-supplied attachment preserved verbatim; SHA-256 recorded in attachment index."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/raw/text.txt"
+tier = "T3"
+subject = "anthropic_compendium_raw_2026_12_17"
+owner = "hacklove340"
+state = "archived"
+note = "User-supplied attachment preserved verbatim; SHA-256 recorded in attachment index."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/ATTACHMENTS_AND_WORKING_COPIES.md"
+tier = "T3"
+subject = "anthropic_attachments_preservation_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Attachment checksums, links, and conservative deduplication boundary."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/working/anthropic-research-deep-dive-working.md"
+tier = "T4"
+subject = "anthropic_research_dossier_working_copy"
+owner = "hacklove340"
+state = "draft"
+note = "Derived working copy with exact duplicate prose paragraphs cross-referenced."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/working/compendium-working.md"
+tier = "T4"
+subject = "anthropic_compendium_working_copy"
+owner = "hacklove340"
+state = "draft"
+note = "Derived working copy; similar material remains until reviewed."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/ROADMAP_COVERAGE_PROGRESS.md"
+tier = "T4"
+subject = "claude_research_roadmap_coverage_progress"
+owner = "hacklove340"
+state = "draft"
+note = "Initial traceable roadmap mapping; full source coverage and implementation remain in progress."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/CHECKLIST_SOURCE_EXTRACTS.md"
+tier = "T4"
+subject = "claude_roadmap_checklist_source_extracts"
+owner = "hacklove340"
+state = "draft"
+note = "Selected literal source checklist extracts with line ranges; not complete coverage."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/CHECKLIST_TRACE_FIRST_PASS.md"
+tier = "T4"
+subject = "claude_roadmap_checklist_trace_first_pass"
+owner = "hacklove340"
+state = "draft"
+note = "First-pass evidence and conflict mapping for selected supplied checklists."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/SOURCE_HEADING_INVENTORY.md"
+tier = "T4"
+subject = "claude_research_source_heading_inventory"
+owner = "hacklove340"
+state = "draft"
+note = "Mechanical, source-referenced heading inventory; not a complete requirements audit."
