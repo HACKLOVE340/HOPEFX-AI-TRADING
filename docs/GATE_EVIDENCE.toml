@@ -2096,3 +2096,10 @@ kind = "runtime_guard"
 runs = "risk/manager.py:RiskManager.size_order; risk/approval_tokens.py:issue; risk/approval_tokens.py:check"
 evidence = "tests/unit/test_authorization_boundary_hardening.py; tests/unit/test_risk_approval_tokens_are_bound.py"
 injected = "Before repair a caller could reconstruct the in-process token from the recorded lineage, approve different symbol spellings without venue proof, exceed the approved quantity within a tolerance, and verify a durable decision without expiry. Failure-first tests exposed each; independent random tokens, exact symbols, strict decimal caps and expiry-required validity now refuse those cases. This remains an in-process capability: account binding, durable replay prevention, and all broker call paths are not established."
+
+[[gate]]
+id = "experimental_risk_capability_store_refuses_replay"
+kind = "runtime_guard"
+runs = "finance/risk_decision.py:RiskDecisionService._issue_execution_capability; finance/risk_decision.py:RiskDecisionService._consume_execution_capability"
+evidence = "tests/unit/test_durable_capability_atomicity.py"
+injected = "Before the change there was no persisted single-use capability. The private storage primitive now refuses mismatched tokens and bindings, modified decisions, unbound or expired records, and a second consumption. SQLite tests run competing sessions in threads and separate processes and observe exactly one success; a legacy schema migration retains its prior row. The methods are not wired to execution and bind only part of an order. PostgreSQL concurrency, clock behavior, broker-account identity and real broker execution are unverified."

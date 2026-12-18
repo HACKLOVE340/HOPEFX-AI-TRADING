@@ -16,10 +16,14 @@ immediately before submission.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import math
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -50,6 +54,31 @@ def _as_utc(moment: datetime) -> datetime:
     naive one is read as UTC rather than as local time.
     """
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+# The private capability is tied to this stored snapshot, not only its ID.
+_CAPABILITY_SNAPSHOT_FIELDS = (
+    "decision_id",
+    "decision",
+    "account_id",
+    "order_id",
+    "symbol",
+    "side",
+    "quantity",
+    "policy_version",
+    "inputs_json",
+    "limits_evaluated",
+    "reason_codes",
+    "decided_by",
+    "decided_at",
+    "decision_expires_at",
+)
+
+
+def _capability_snapshot(record: Any) -> tuple[dict[str, Any], str]:
+    values = {field: getattr(record, field) for field in _CAPABILITY_SNAPSHOT_FIELDS}
+    payload = json.dumps(values, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    return values, hashlib.sha256(payload).hexdigest()
 
 
 class RiskDecisionService:
@@ -191,6 +220,134 @@ class RiskDecisionService:
             raise RiskDecisionStoreUnreadable(
                 f"risk decision store could not be read: {type(exc).__name__}: {exc}"
             ) from exc
+        finally:
+            session.close()
+
+    def _issue_execution_capability(self, decision_id: str) -> str | None:
+        """Experimental storage primitive, not yet an execution authorization.
+
+        Issue once, only for a currently approved, expiring, fully bound record.
+        A lost token is deliberately not recoverable or reissued. Privacy is not
+        an authorization boundary: any in-process caller with a decision ID can
+        invoke this. Do not expose or wire it to execution; issuance must first
+        be coupled securely to approved decision creation with full order binding.
+        """
+        from sqlalchemy import func, update
+
+        from database.models import RiskDecision
+
+        if not isinstance(decision_id, str) or not decision_id.strip():
+            return None
+        record = self._read(decision_id)
+        if record is None or record.decision != "approved" or record.decision_expires_at is None:
+            return None
+        if any(
+            not isinstance(value, str) or not value.strip() or value != value.strip()
+            for value in (record.account_id, record.order_id, record.symbol)
+        ):
+            return None
+        if record.side not in {"BUY", "SELL"}:
+            return None
+        try:
+            quantity = float(record.quantity)
+            if not math.isfinite(quantity) or quantity <= 0:
+                return None
+        except (TypeError, ValueError, OverflowError):
+            return None
+        snapshot, binding_digest = _capability_snapshot(record)
+        token = "rda-" + secrets.token_urlsafe(32)
+        digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        session = self._session()
+        try:
+            # Match the snapshot too: a concurrent policy or binding change
+            # must not get a capability minted for the earlier record.
+            result = session.execute(
+                update(RiskDecision)
+                .where(
+                    *(getattr(RiskDecision, field) == value for field, value in snapshot.items()),
+                    RiskDecision.decision_expires_at > func.current_timestamp(),
+                    RiskDecision.capability_digest.is_(None),
+                    RiskDecision.capability_binding_digest.is_(None),
+                    RiskDecision.capability_consumed_at.is_(None),
+                )
+                .values(capability_digest=digest, capability_binding_digest=binding_digest)
+            )
+            if result.rowcount != 1:
+                session.rollback()
+                return None
+            session.commit()
+            return token
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("execution capability issuance failed") from exc
+        finally:
+            session.close()
+
+    def _consume_execution_capability(
+        self, decision_id: str, token: str, *, account_id: str, order_id: str, symbol: str, side: str, quantity: Any
+    ) -> bool:
+        """Atomically consume the matching capability, once, in the database.
+
+        This private primitive binds only the listed fields. It does not bind
+        broker identity, order type, prices or the full execution intent; it
+        MUST NOT be used to authorize a broker send without those checks.
+        """
+        from sqlalchemy import func, update
+
+        from database.models import RiskDecision
+
+        if any(
+            not isinstance(value, str) or not value.strip() or value != value.strip()
+            for value in (decision_id, token, account_id, order_id, symbol, side)
+        ) or side not in {"BUY", "SELL"}:
+            return False
+        if isinstance(quantity, bool):
+            return False
+        try:
+            decimal_quantity = Decimal(str(quantity))
+            number = float(decimal_quantity)
+            if (
+                not decimal_quantity.is_finite()
+                or not math.isfinite(number)
+                or number <= 0
+                or Decimal(str(number)) != decimal_quantity
+            ):
+                return False
+            digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        except (InvalidOperation, TypeError, ValueError, OverflowError, UnicodeEncodeError):
+            return False
+        record = self._read(decision_id)
+        if record is None:
+            return False
+        snapshot, binding_digest = _capability_snapshot(record)
+        session = self._session()
+        try:
+            result = session.execute(
+                update(RiskDecision)
+                .where(
+                    *(getattr(RiskDecision, field) == value for field, value in snapshot.items()),
+                    RiskDecision.decision_id == decision_id,
+                    RiskDecision.decision == "approved",
+                    RiskDecision.account_id == account_id,
+                    RiskDecision.order_id == order_id,
+                    RiskDecision.symbol == symbol,
+                    RiskDecision.side == side,
+                    RiskDecision.quantity == number,
+                    RiskDecision.decision_expires_at > func.current_timestamp(),
+                    RiskDecision.capability_digest == digest,
+                    RiskDecision.capability_binding_digest == binding_digest,
+                    RiskDecision.capability_consumed_at.is_(None),
+                )
+                .values(capability_consumed_at=func.current_timestamp())
+            )
+            if result.rowcount != 1:
+                session.rollback()
+                return False
+            session.commit()
+            return True
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("execution capability consumption failed") from exc
         finally:
             session.close()
 
