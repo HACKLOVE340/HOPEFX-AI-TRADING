@@ -2103,3 +2103,10 @@ kind = "runtime_guard"
 runs = "finance/risk_decision.py:RiskDecisionService._issue_execution_capability; finance/risk_decision.py:RiskDecisionService._consume_execution_capability"
 evidence = "tests/unit/test_durable_capability_atomicity.py"
 injected = "Before the change there was no persisted single-use capability. The private storage primitive now refuses mismatched tokens and bindings, modified decisions, unbound or expired records, and a second consumption. SQLite tests run competing sessions in threads and separate processes and observe exactly one success; a legacy schema migration retains its prior row. The methods are not wired to execution and bind only part of an order. PostgreSQL concurrency, clock behavior, broker-account identity and real broker execution are unverified."
+
+[[gate]]
+id = "experimental_capability_expiry_precision"
+kind = "runtime_guard"
+runs = "finance/risk_decision.py:_capability_deadline_clock"
+evidence = "tests/unit/test_durable_capability_atomicity.py"
+injected = "SQLite CURRENT_TIMESTAMP truncates fractional seconds, so comparing an expiry directly could accept an expired record within the same second. The experimental issue/consume checks now use the following whole second on SQLite and wall-clock rather than transaction-start timestamp on PostgreSQL; unsupported dialects are refused. A deterministic SQLite regression and PostgreSQL SQL compilation test exercise the branches. PostgreSQL execution, clock integrity, update-to-commit timing and broker submission remain unverified; this primitive is not wired to execution."

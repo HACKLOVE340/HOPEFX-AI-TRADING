@@ -81,6 +81,25 @@ def _capability_snapshot(record: Any) -> tuple[dict[str, Any], str]:
     return values, hashlib.sha256(payload).hexdigest()
 
 
+def _capability_deadline_clock(session: Any) -> Any:
+    """Database-side conservative clock; reject dialects not reviewed here.
+
+    SQLite's CURRENT_TIMESTAMP is truncated to seconds. Its next second is
+    an upper bound for that clock sample, so near-expiry decisions may be
+    rejected early. PostgreSQL's CURRENT_TIMESTAMP is fixed at transaction
+    start, so use the wall-clock function instead. Neither protects against
+    a bad database clock or a delay between the update and a broker send.
+    """
+    from sqlalchemy import func
+
+    dialect = session.get_bind().dialect.name
+    if dialect == "sqlite":
+        return func.datetime(func.current_timestamp(), "+1 second")
+    if dialect == "postgresql":
+        return func.clock_timestamp()
+    raise RiskDecisionError(f"unsupported capability database dialect: {dialect}")
+
+
 class RiskDecisionService:
     """Persist and query risk authorization decisions."""
 
@@ -232,7 +251,7 @@ class RiskDecisionService:
         invoke this. Do not expose or wire it to execution; issuance must first
         be coupled securely to approved decision creation with full order binding.
         """
-        from sqlalchemy import func, update
+        from sqlalchemy import update
 
         from database.models import RiskDecision
 
@@ -265,7 +284,7 @@ class RiskDecisionService:
                 update(RiskDecision)
                 .where(
                     *(getattr(RiskDecision, field) == value for field, value in snapshot.items()),
-                    RiskDecision.decision_expires_at > func.current_timestamp(),
+                    RiskDecision.decision_expires_at > _capability_deadline_clock(session),
                     RiskDecision.capability_digest.is_(None),
                     RiskDecision.capability_binding_digest.is_(None),
                     RiskDecision.capability_consumed_at.is_(None),
@@ -333,7 +352,7 @@ class RiskDecisionService:
                     RiskDecision.symbol == symbol,
                     RiskDecision.side == side,
                     RiskDecision.quantity == number,
-                    RiskDecision.decision_expires_at > func.current_timestamp(),
+                    RiskDecision.decision_expires_at > _capability_deadline_clock(session),
                     RiskDecision.capability_digest == digest,
                     RiskDecision.capability_binding_digest == binding_digest,
                     RiskDecision.capability_consumed_at.is_(None),

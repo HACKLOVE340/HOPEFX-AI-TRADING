@@ -913,19 +913,15 @@ class ExecutionEngine:
         answers "may this process trade?" — kill switch, pause, risk-manager
         availability. `finance.risk_enforcement` answers "was *this order*
         approved, by whom, and is that approval still good?" and persists a
-        decision with an id, a token and a TTL.
+        decision with an id and expiry. This check is opt-in via
+        ``EXECUTION_REQUIRE_RISK_DECISION`` and refuses missing, unreadable,
+        expired or mismatched records when enabled.
 
-        The engine only ever called the first. That left the durable contract
-        unused: nothing downstream could name the decision behind an order, so
-        nothing could re-verify it before the broker call, and the audit trail
-        stopped at "the gate passed".
-
-        Enforcement is opt-in via ``EXECUTION_REQUIRE_RISK_DECISION`` because
-        turning it on in every environment at once would block existing paper
-        flows that do not yet mint decisions. It is FAIL-CLOSED when set: a
-        missing, expired or mismatched decision blocks the order rather than
-        degrading to the gate-only behaviour. Unset keeps today's behaviour, so
-        this cannot silently change a deployment.
+        It is NOT a complete durable authorization: the decision ID is not a
+        secret, the check is replayable, the order binding omits fields, and
+        the account is not authenticated against the actual broker. The
+        experimental single-use capability is not used here. Do not rely on
+        this gate alone to authorize live broker execution.
         """
         if os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() not in {"1", "true", "yes"}:
             return None

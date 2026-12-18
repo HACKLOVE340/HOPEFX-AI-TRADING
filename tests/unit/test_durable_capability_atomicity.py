@@ -282,3 +282,62 @@ def test_store_failure_never_reports_success(storage, monkeypatch):
 
     with pytest.raises(RiskDecisionStoreUnreadable):
         consume(service, key, token)
+
+
+def test_subsecond_expiry_never_issues_or_consumes_after_deadline(tmp_path):
+    from sqlalchemy import event
+
+    clock = ["2030-01-01 12:00:00"]
+    engine = create_engine(f"sqlite:///{tmp_path / 'clock.db'}")
+
+    @event.listens_for(engine, "connect")
+    def fixed_db_clock(connection, _):
+        connection.create_function("current_timestamp", 0, lambda: clock[0])
+
+    RiskDecision.__table__.create(engine)
+    sessions = sessionmaker(bind=engine)
+    service = RiskDecisionService(session_factory=sessions)
+    try:
+        expired = decision(service)
+        with sessions.begin() as session:
+            session.execute(
+                update(RiskDecision)
+                .where(RiskDecision.decision_id == expired)
+                .values(decision_expires_at=datetime(2030, 1, 1, 12, 0, 0, 100000, tzinfo=UTC))
+            )
+        # Simulated actual time is 12:00:00.900; SQLite CURRENT_TIMESTAMP
+        # truncates it to 12:00:00.  A conservative test must refuse.
+        assert service._issue_execution_capability(expired) is None
+
+        clock[0] = "2030-01-01 11:59:58"
+        key = decision(service)
+        with sessions.begin() as session:
+            session.execute(
+                update(RiskDecision)
+                .where(RiskDecision.decision_id == key)
+                .values(decision_expires_at=datetime(2030, 1, 1, 12, 0, 0, 100000, tzinfo=UTC))
+            )
+        token = service._issue_execution_capability(key)
+        assert token is not None
+        clock[0] = "2030-01-01 12:00:00"
+        assert consume(service, key, token) is False
+    finally:
+        engine.dispose()
+
+
+def test_only_reviewed_dialects_have_a_deadline_clock():
+    from types import SimpleNamespace
+
+    from sqlalchemy.dialects import postgresql, sqlite
+
+    from finance.risk_decision import RiskDecisionError, _capability_deadline_clock
+
+    def session_for(name):
+        return SimpleNamespace(get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name=name)))
+
+    sqlite_clock = str(_capability_deadline_clock(session_for("sqlite")).compile(dialect=sqlite.dialect()))
+    pg_clock = str(_capability_deadline_clock(session_for("postgresql")).compile(dialect=postgresql.dialect()))
+    assert "CURRENT_TIMESTAMP" in sqlite_clock
+    assert "clock_timestamp()" in pg_clock
+    with pytest.raises(RiskDecisionError, match="unsupported capability database dialect"):
+        _capability_deadline_clock(session_for("mysql"))
