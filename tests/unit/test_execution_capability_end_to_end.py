@@ -437,21 +437,27 @@ async def test_account_change_after_consume_is_refused_at_send(setup, monkeypatc
         return result
 
     monkeypatch.setattr(service, "_consume_execution_capability", change_after_consume)
-    with pytest.raises(RuntimeError, match="paper broker account changed"):
-        await engine._submit_to_broker(request, time.monotonic())
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
     assert not paper.orders
     with service._session() as session:
         assert session.query(RiskDecision).filter_by(decision_id=request.decision_id).one().capability_consumed_at
 
 
 @pytest.mark.asyncio
-async def test_cancellation_during_consumption_leaves_no_send_or_reusable_token(setup, monkeypatch):
+async def test_cancellation_during_consumption_can_still_send_but_cannot_replay(setup, monkeypatch):
     import threading
 
     service, paper, engine, gate, request = setup
     approved = authorize(gate, request)
     request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
-    consumed, release, finished = threading.Event(), threading.Event(), threading.Event()
+    consumed, release, finished, placed = (threading.Event() for _ in range(4))
+
+    class TrackingOrders(dict):
+        def __setitem__(self, key, value):
+            super().__setitem__(key, value)
+            placed.set()
+
+    paper.orders = TrackingOrders()
     original = service._consume_execution_capability
 
     def pause_after_commit(*args, **kwargs):
@@ -473,8 +479,9 @@ async def test_cancellation_during_consumption_leaves_no_send_or_reusable_token(
     finally:
         release.set()
         assert await asyncio.to_thread(finished.wait, 5)
+    assert await asyncio.to_thread(placed.wait, 5)
     monkeypatch.setattr(service, "_consume_execution_capability", original)
-    assert not paper.orders
+    assert len(paper.orders) == 1
     assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
 
 
@@ -532,3 +539,212 @@ async def test_capability_submission_with_consistent_redis_paper_store(setup):
     assert report.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED)
     assert len(paper.orders) == 1
     assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+
+
+@pytest.mark.asyncio
+async def test_cancelled_public_submission_latches_for_reconciliation(setup, monkeypatch):
+    import threading
+
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    consumed, release, finished, placed = (threading.Event() for _ in range(4))
+
+    class TrackingOrders(dict):
+        def __setitem__(self, key, value):
+            super().__setitem__(key, value)
+            placed.set()
+
+    paper.orders = TrackingOrders()
+    original = service._consume_execution_capability
+
+    def pause_after_commit(*args, **kwargs):
+        try:
+            result = original(*args, **kwargs)
+            consumed.set()
+            assert release.wait(5)
+            return result
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(service, "_consume_execution_capability", pause_after_commit)
+    task = asyncio.create_task(engine._submit_and_process(request, time.monotonic()))
+    try:
+        assert await asyncio.to_thread(consumed.wait, 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert engine._submission_unknown["request_id"] == request.request_id
+        assert "cancelled" in engine._submission_unknown["reason"]
+    finally:
+        release.set()
+        assert await asyncio.to_thread(finished.wait, 5)
+    assert await asyncio.to_thread(placed.wait, 5)
+    assert len(paper.orders) == 1
+    reason = await engine._check_pre_submission_guards(request, time.monotonic())
+    assert reason is not None
+    assert "SUBMISSION_UNKNOWN" in reason.message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["revoked", "expired"])
+async def test_revocation_or_expiry_while_waiting_for_breaker_prevents_send(setup, monkeypatch, change):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    import resilience.service_circuit_breakers as breaker_module
+
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    entered, resume = asyncio.Event(), asyncio.Event()
+
+    class DelayedBreaker:
+        async def call(self, fn):
+            entered.set()
+            await resume.wait()
+            return await fn()
+
+    monkeypatch.setattr(breaker_module, "broker_breaker", DelayedBreaker())
+    task = asyncio.create_task(engine._submit_to_broker(request, time.monotonic()))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        if change == "revoked":
+            assert service._suspend_decision_and_capability(request.decision_id)
+        else:
+            with service._session_factory.begin() as session:
+                session.execute(
+                    update(RiskDecision)
+                    .where(RiskDecision.decision_id == request.decision_id)
+                    .values(decision_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+                )
+    finally:
+        resume.set()
+    result = await task
+    assert result.status == ExecutionStatus.BLOCKED
+    assert not paper.orders
+
+
+@pytest.mark.asyncio
+async def test_open_broker_breaker_does_not_consume_paper_capability(setup, monkeypatch):
+    import resilience.service_circuit_breakers as breaker_module
+
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+
+    class OpenBreaker:
+        async def call(self, fn):
+            raise breaker_module.CircuitBreakerOpenError("open")
+
+    monkeypatch.setattr(breaker_module, "broker_breaker", OpenBreaker())
+    with pytest.raises(RuntimeError, match="circuit breaker OPEN"):
+        await engine._submit_to_broker(request, time.monotonic())
+    with service._session() as session:
+        assert (
+            session.query(RiskDecision).filter_by(decision_id=request.decision_id).one().capability_consumed_at is None
+        )
+    assert not paper.orders
+
+
+@pytest.mark.asyncio
+async def test_multiple_inflight_unknowns_each_require_reconciliation(setup):
+    _, _, engine, _, first = setup
+    second = replace(first, request_id="order-2")
+    engine._latch_submission_unknown(first, "first may have been sent")
+    engine._latch_submission_unknown(second, "second may have been sent")
+    assert engine.clear_submission_unknown(first.request_id, operator="ops", reason="first reconciled")
+    assert engine.submission_unknown["request_id"] == second.request_id
+    blocked = await engine._check_pre_submission_guards(first, time.monotonic())
+    assert blocked is not None and "SUBMISSION_UNKNOWN" in blocked.message
+    assert engine.clear_submission_unknown(second.request_id, operator="ops", reason="second reconciled")
+    assert engine.submission_unknown is None
+
+
+@pytest.mark.asyncio
+async def test_risk_refusal_is_not_counted_as_broker_success(setup, monkeypatch):
+    import resilience.service_circuit_breakers as breaker_module
+
+    _, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, "forged"
+
+    class CountingBreaker:
+        failures = 0
+
+        async def call(self, fn):
+            try:
+                return await fn()
+            except Exception:
+                self.failures += 1
+                raise
+
+    breaker = CountingBreaker()
+    monkeypatch.setattr(breaker_module, "broker_breaker", breaker)
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+    assert breaker.failures == 1
+    assert not paper.orders
+
+
+@pytest.mark.asyncio
+async def test_broker_timeout_latches_even_if_worker_later_sends(setup, monkeypatch):
+    import threading
+
+    import resilience.service_circuit_breakers as breaker_module
+
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    consumed, release, placed = (threading.Event() for _ in range(3))
+    original = service._consume_execution_capability
+
+    class TrackingOrders(dict):
+        def __setitem__(self, key, value):
+            super().__setitem__(key, value)
+            placed.set()
+
+    class TimeoutBreaker:
+        async def call(self, fn):
+            return await asyncio.wait_for(fn(), timeout=0.5)
+
+    def wait_after_consume(*args, **kwargs):
+        result = original(*args, **kwargs)
+        consumed.set()
+        assert release.wait(5)
+        return result
+
+    paper.orders = TrackingOrders()
+    monkeypatch.setattr(service, "_consume_execution_capability", wait_after_consume)
+    monkeypatch.setattr(breaker_module, "broker_breaker", TimeoutBreaker())
+    task = asyncio.create_task(engine._submit_and_process(request, time.monotonic()))
+    try:
+        assert await asyncio.to_thread(consumed.wait, 5)
+        report = await task
+        assert report.status == ExecutionStatus.UNKNOWN
+        assert engine.submission_unknown["request_id"] == request.request_id
+    finally:
+        release.set()
+    assert await asyncio.to_thread(placed.wait, 5)
+    assert len(paper.orders) == 1
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_post_fill_latches_successful_broker_effect(setup):
+    _, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    post_fill = asyncio.Event()
+
+    async def paused_post_fill(*args):
+        post_fill.set()
+        await asyncio.Event().wait()
+
+    engine._handle_fill_success = paused_post_fill
+    task = asyncio.create_task(engine._submit_and_process(request, time.monotonic()))
+    await asyncio.wait_for(post_fill.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert len(paper.orders) == 1
+    assert engine.submission_unknown["request_id"] == request.request_id

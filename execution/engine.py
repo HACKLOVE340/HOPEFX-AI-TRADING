@@ -1502,12 +1502,21 @@ class ExecutionEngine:
         return dict(latched) if latched is not None else None
 
     def _latch_submission_unknown(self, request: ExecutionRequest, reason: str) -> None:
-        self._submission_unknown = {
+        # Multiple submissions can already be in flight when the first one
+        # becomes unknown. Preserve each instead of overwriting the first latch.
+        pending = getattr(self, "_submission_unknowns", None)
+        if pending is None:
+            pending = self._submission_unknowns = {}
+            existing = getattr(self, "_submission_unknown", None)
+            if existing is not None:
+                pending[existing["request_id"]] = existing
+        pending[request.request_id] = {
             "request_id": request.request_id,
             "symbol": request.symbol,
             "reason": reason,
             "at": time.time(),
         }
+        self._submission_unknown = next(iter(pending.values()))
         logger.critical(
             "ExecutionEngine: outcome of %s (%s) is UNKNOWN (%s); new orders refused until reconciled",
             request.request_id,
@@ -1521,18 +1530,34 @@ class ExecutionEngine:
         Requires the latched request id (so a stale clear cannot release a newer
         unknown) and a named operator and reason. Returns True when released.
         """
+        pending = getattr(self, "_submission_unknowns", None)
         latched = getattr(self, "_submission_unknown", None)
-        if latched is None or request_id != latched["request_id"]:
+        if pending is None:
+            pending = {latched["request_id"]: latched} if latched is not None else {}
+        if request_id not in pending:
             return False
         if not str(operator or "").strip() or not str(reason or "").strip():
             return False
         logger.warning(
             "ExecutionEngine: submission-unknown latch for %s cleared by %s: %s", request_id, operator, reason
         )
-        self._submission_unknown = None
+        pending.pop(request_id)
+        self._submission_unknowns = pending
+        self._submission_unknown = next(iter(pending.values()), None)
         return True
 
     async def _submit_and_process(self, request: ExecutionRequest, t0: float) -> ExecutionReport:
+        """Latch uncertainty if cancellation interrupts any submission phase."""
+        try:
+            return await self._submit_and_process_inner(request, t0)
+        except asyncio.CancelledError:
+            # A worker thread can continue after cancellation, and cancellation
+            # can also interrupt fill persistence after a successful broker call.
+            # Both cases require reconciliation, not an assumed refusal.
+            self._latch_submission_unknown(request, "submission task cancelled")
+            raise
+
+    async def _submit_and_process_inner(self, request: ExecutionRequest, t0: float) -> ExecutionReport:
         """
         Submit to broker and run all post-fill processing.
 
@@ -1836,19 +1861,6 @@ class ExecutionEngine:
                 ):
                     raise ValueError("paper account does not match authorization")
                 expected = encode_intent(intent)
-                consumed = await asyncio.to_thread(
-                    risk_decision_service._consume_execution_capability,
-                    request.decision_id,
-                    request.approval_token,
-                    account_id=intent["account_id"],
-                    order_id=intent["order_id"],
-                    symbol=intent["symbol"],
-                    side=intent["side"],
-                    quantity=intent["quantity"],
-                    expected_inputs_json=expected,
-                )
-                if consumed is not True:
-                    raise ValueError("capability not valid or already used")
             except Exception as exc:
                 logger.warning("ExecutionEngine: durable authorization refused: %s", type(exc).__name__)
                 await self._inc_blocks()
@@ -1882,6 +1894,9 @@ class ExecutionEngine:
         except ImportError:
             broker_breaker = None
             _CBOpen = Exception
+
+        class _PaperAuthorityRefused(RuntimeError):
+            """No paper broker call was made because authority was unavailable."""
 
         async def _place_order_async():
             # Pass a stable client order id for idempotency to brokers that
@@ -1924,30 +1939,54 @@ class ExecutionEngine:
                 # calling it without client_order_id. Benign; log at debug.
                 logger.debug("place_order signature introspection failed: %s", _sig_err)
             if durable_required and paper:
-                # Recheck after the executor hop and inside the paper account's
-                # consistency operation, immediately before the selected call.
-                # The consumed capability remains spent even if this fails.
+                # Consume inside the executor and paper consistency operation,
+                # after circuit-breaker admission and immediately before send.
+                # A cancelled await cannot stop this worker; its caller must
+                # reconcile rather than assume either refusal or execution.
                 from types import MethodType
 
                 from execution.paper_authorization import paper_account_scope
 
                 def checked_submit(target, **kwargs):
-                    if self._broker is not target or paper_account_scope(target) != intent["broker_account_scope"]:
-                        raise RuntimeError("paper broker account changed before submission")
+                    try:
+                        if self._broker is not target or paper_account_scope(target) != intent["broker_account_scope"]:
+                            raise ValueError("paper broker account changed before submission")
+                        consumed = risk_decision_service._consume_execution_capability(
+                            request.decision_id,
+                            request.approval_token,
+                            account_id=intent["account_id"],
+                            order_id=intent["order_id"],
+                            symbol=intent["symbol"],
+                            side=intent["side"],
+                            quantity=intent["quantity"],
+                            expected_inputs_json=expected,
+                        )
+                        if consumed is not True:
+                            raise ValueError("capability not valid or already used")
+                        if self._broker is not target or paper_account_scope(target) != intent["broker_account_scope"]:
+                            raise ValueError("paper broker account changed before submission")
+                    except Exception as exc:
+                        raise _PaperAuthorityRefused("paper authorization refused or unavailable") from exc
                     return submit(**kwargs)
 
                 return await call_broker(MethodType(checked_submit, submission_broker), **_po_kwargs)
             return await call_broker(submit, **_po_kwargs)
 
-        if broker_breaker is not None:
-            try:
-                order = await broker_breaker.call(_place_order_async)
-            except _CBOpen as _cb_err:
-                raise RuntimeError(
-                    f"Broker circuit breaker OPEN — order rejected for {request.symbol}: {_cb_err}"
-                ) from _cb_err
-        else:
-            order = await _place_order_async()
+        try:
+            if broker_breaker is not None:
+                try:
+                    order = await broker_breaker.call(_place_order_async)
+                except _CBOpen as _cb_err:
+                    raise RuntimeError(
+                        f"Broker circuit breaker OPEN — order rejected for {request.symbol}: {_cb_err}"
+                    ) from _cb_err
+            else:
+                order = await _place_order_async()
+        except _PaperAuthorityRefused:
+            # A refusal must not count as broker success (which could reset an
+            # open/failing circuit). The current breaker counts it as failure.
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] durable authorization refused or unavailable", t0)
 
         latency_ms = (time.monotonic() - t0) * 1000.0
 

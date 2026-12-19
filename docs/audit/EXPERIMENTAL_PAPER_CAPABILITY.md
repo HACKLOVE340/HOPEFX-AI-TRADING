@@ -30,13 +30,23 @@ reissuance protocol.
 
 Issuance currently occurs before the engine's separate pre-trade, margin,
 leverage, Sharpe and algorithm checks. A later refusal can therefore leave an
-unused reservation. Cancellation while the database thread is committing can
-also leave a consumed token without a broker call. A broker call that times out
-or is cancelled may instead have executed: reconcile the durable journal and
-actual account before any subsequent order. These cases are not automatically
-resolved. Consumption and the broker effect are not one transaction, and an
-approval can expire or be revoked between consumption and a delayed broker
-call. Do not treat the capability as proof of a fill or of current risk state.
+unused reservation. The capability is consumed in the paper consistency worker after the broker
+circuit breaker admits the call, immediately before the broker call. This
+narrows, but does not eliminate, the gap between consumption and execution.
+The shared broker circuit currently counts a rejected capability as a failure;
+repeated invalid attempts can open it. They must not count as broker successes,
+which would incorrectly reset the breaker. A neutral refusal outcome is not
+implemented.
+A cancellation or timeout cannot stop a running worker: the order may still
+execute after its caller returns. The engine conservatively latches an unknown
+outcome on cancellation during write-ahead, submission or post-fill processing,
+preserving multiple in-flight unknown request IDs until individually cleared.
+The latch is in-process, not durable
+or shared across processes. Reconcile the durable journal and actual account
+before any subsequent order, including after restart. These cases are not
+automatically resolved. Consumption and the broker effect are not one
+transaction, and an approval can expire or be revoked after consumption. Do
+not treat the capability as proof of a fill or of current risk state.
 
 Tests exercise SQLite, concurrency, fake Redis, replay, mutations and selected
 cancellation outcomes. PostgreSQL runtime behavior, live credentials, actual
