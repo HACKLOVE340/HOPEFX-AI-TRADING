@@ -1253,6 +1253,7 @@ class RiskDecision(Base):
     # Optional, experimental single-use capability storage. Legacy decisions
     # have NULLs and cannot be consumed through this mechanism.
     capability_digest = Column(String(64), nullable=True)
+    capability_order_key = Column(String(64), nullable=True, unique=True)
     capability_binding_digest = Column(String(64), nullable=True)
     capability_consumed_at = Column(DateTime(timezone=True), nullable=True)
     capability_revoked_at = Column(DateTime(timezone=True), nullable=True)

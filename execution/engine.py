@@ -165,9 +165,11 @@ class ExecutionRequest:
     #: when enforcement is configured. A default is deliberately NOT generated:
     #: inventing an id here would fabricate the very evidence being checked.
     decision_id: str = ""
-    approval_token: str = ""
+    approval_token: str = field(default="", repr=False)
     #: The account the decision was issued against, when known.
     account_id: str = ""
+    #: Opaque paper-account scope, independently checked against the broker.
+    broker_account_scope: str = ""
 
     def __post_init__(self) -> None:
         if self.side not in ("BUY", "SELL"):
@@ -345,9 +347,11 @@ class ExecutionEngine:
         tca_recorder: Any = None,
         max_latency_ms: float = 50.0,
         position_manager: Any = None,
+        risk_authorizer: Any = None,
     ) -> None:
         self._broker = broker_manager
         self._risk = risk_manager
+        self._risk_authorizer = risk_authorizer
         # Durable SQL journal of intents and fills (EXEC-004/004e/007). None means
         # "use the process default", resolved on first use.
         self._execution_journal: Any = None
@@ -604,6 +608,10 @@ class ExecutionEngine:
                 except (TypeError, ValueError, AttributeError) as _span_exc:
                     logger.debug("OTel span error in %s: %s", __name__, _span_exc)
                 return block
+
+            request = await self._authorize_paper_request_if_configured(request, t0)
+            if isinstance(request, ExecutionReport):
+                return request
 
             # ── pre_trade_gate child span ─────────────────────────────────
             _gate_ctx = (
@@ -904,6 +912,56 @@ class ExecutionEngine:
         except (ImportError, AttributeError, RuntimeError) as exc:
             logger.debug("Spread spike check failed (non-fatal): %s", exc)
         return None
+
+    async def _authorize_paper_request_if_configured(
+        self, request: ExecutionRequest, t0: float
+    ) -> ExecutionRequest | ExecutionReport:
+        """Optionally issue a complete paper authorization using an injected policy.
+
+        No policy is installed by default. Live targets, ambiguous accounts and
+        partial pre-existing credentials are refused, not auto-approved.
+        """
+        required = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+        authorizer = getattr(self, "_risk_authorizer", None)
+        if not required or authorizer is None or (request.decision_id and request.approval_token):
+            return request
+        if request.decision_id or request.approval_token:
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] incomplete authorization", t0)
+        try:
+            import copy
+
+            from core.live_order_gate import is_paper_broker
+            from execution.paper_authorization import paper_account_scope
+            from finance.execution_authorization import intent_from_request
+            from finance.risk_enforcement import RiskEnforcementService
+
+            broker = self._broker
+            if not is_paper_broker(broker) or not isinstance(authorizer, RiskEnforcementService):
+                raise ValueError("paper broker or configured policy is not verified")
+            snapshot = copy.deepcopy(request)
+            actual_scope = paper_account_scope(broker)
+            if snapshot.broker_account_scope and snapshot.broker_account_scope != actual_scope:
+                raise ValueError("paper account scope does not match")
+            snapshot.broker_account_scope = actual_scope
+            intent = intent_from_request(snapshot)
+            account = await call_broker(broker.get_account_info)
+            if (
+                self._broker is not broker
+                or getattr(account, "account_id", None) != intent["account_id"]
+                or getattr(broker, "_user_id", None) != intent["account_id"]
+            ):
+                raise ValueError("paper account binding changed")
+            approval = await asyncio.to_thread(authorizer.authorize_execution, intent)
+            if approval.approved is not True or not approval.decision_id or not approval.approval_token:
+                raise ValueError("policy did not issue authorization")
+            snapshot.decision_id = approval.decision_id
+            snapshot.approval_token = approval.approval_token
+            return snapshot
+        except Exception as exc:
+            logger.warning("ExecutionEngine: paper authorization unavailable: %s", type(exc).__name__)
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] paper authorization refused or unavailable", t0)
 
     def _require_durable_authorisation(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """Refuse an order that does not carry a valid, matching risk decision.
@@ -1715,6 +1773,16 @@ class ExecutionEngine:
         """Submit order to broker and return ExecutionReport."""
         from brokers.base import OrderSide, OrderType
 
+        # The request may be shared with strategy code. Snapshot it before any
+        # await so the intent checked here is exactly what this send will use.
+        import copy
+
+        try:
+            request = copy.deepcopy(request)
+        except Exception:
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] request could not be snapshotted", t0)
+
         # Freeze the actual callable before the circuit breaker can await. A
         # manager or wrapper cannot claim a paper exemption on another object's
         # behalf, and rebinding self._broker during the await must not redirect
@@ -1742,6 +1810,49 @@ class ExecutionEngine:
             )
         if submit is None:
             raise RuntimeError("broker submission callable is unavailable")
+
+        durable_required = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+        if durable_required:
+            # Only a directly bound paper account has a verified implementation
+            # here. Live adapters and broker managers must fail closed until
+            # their independently authenticated account contract exists.
+            if not paper:
+                await self._inc_blocks()
+                return self._blocked_report(request, "[RISK_DECISION] broker account identity is not verified", t0)
+            try:
+                from execution.paper_authorization import paper_account_scope
+                from finance.execution_authorization import encode_intent, intent_from_request
+                from finance.risk_decision import risk_decision_service
+
+                intent = intent_from_request(request)
+                account = await call_broker(submission_broker.get_account_info)
+                actual_account = getattr(account, "account_id", None)
+                if (
+                    not isinstance(actual_account, str)
+                    or not actual_account
+                    or actual_account != intent["account_id"]
+                    or getattr(submission_broker, "_user_id", None) != actual_account
+                    or paper_account_scope(submission_broker) != intent["broker_account_scope"]
+                ):
+                    raise ValueError("paper account does not match authorization")
+                expected = encode_intent(intent)
+                consumed = await asyncio.to_thread(
+                    risk_decision_service._consume_execution_capability,
+                    request.decision_id,
+                    request.approval_token,
+                    account_id=intent["account_id"],
+                    order_id=intent["order_id"],
+                    symbol=intent["symbol"],
+                    side=intent["side"],
+                    quantity=intent["quantity"],
+                    expected_inputs_json=expected,
+                )
+                if consumed is not True:
+                    raise ValueError("capability not valid or already used")
+            except Exception as exc:
+                logger.warning("ExecutionEngine: durable authorization refused: %s", type(exc).__name__)
+                await self._inc_blocks()
+                return self._blocked_report(request, "[RISK_DECISION] durable authorization refused or unavailable", t0)
 
         side = OrderSide.BUY if request.side == "BUY" else OrderSide.SELL
         order_type_map = {
@@ -1787,6 +1898,11 @@ class ExecutionEngine:
                 "price": request.price,
                 "stop_price": request.stop_price,
             }
+            if durable_required and paper:
+                # Only the directly verified paper implementation is known to
+                # accept these fields. The signed intent must not lose them.
+                _po_kwargs["stop_loss"] = request.stop_loss
+                _po_kwargs["take_profit"] = request.take_profit
             try:
                 import inspect
 
@@ -1807,6 +1923,20 @@ class ExecutionEngine:
                 # Could not introspect place_order signature — fall back to
                 # calling it without client_order_id. Benign; log at debug.
                 logger.debug("place_order signature introspection failed: %s", _sig_err)
+            if durable_required and paper:
+                # Recheck after the executor hop and inside the paper account's
+                # consistency operation, immediately before the selected call.
+                # The consumed capability remains spent even if this fails.
+                from types import MethodType
+
+                from execution.paper_authorization import paper_account_scope
+
+                def checked_submit(target, **kwargs):
+                    if self._broker is not target or paper_account_scope(target) != intent["broker_account_scope"]:
+                        raise RuntimeError("paper broker account changed before submission")
+                    return submit(**kwargs)
+
+                return await call_broker(MethodType(checked_submit, submission_broker), **_po_kwargs)
             return await call_broker(submit, **_po_kwargs)
 
         if broker_breaker is not None:

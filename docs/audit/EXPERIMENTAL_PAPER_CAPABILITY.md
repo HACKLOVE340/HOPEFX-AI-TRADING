@@ -1,0 +1,46 @@
+# Experimental paper execution capability
+
+This is an opt-in experiment, **not live-trading authorization**. The direct
+`ExecutionEngine` paper submission path can issue a single-use capability after
+an injected synchronous, full-intent gate returns the literal `True`. There is
+no default trusted policy or authenticated caller wiring. A gate supplied by an
+untrusted in-process caller is not an authority. The asynchronous signal
+`risk.gatekeeper.Gatekeeper` has a different interface and is not wired here.
+Other broker and algorithm routes are not covered; enforced algorithm children
+remain blocked. Enabling the flag does not secure every route in the repository.
+
+The durable record binds the paper user and namespace, request ID, symbol,
+side, quantity, order type, prices, protections, strategy and permitted metadata.
+A database update consumes the token once. The paper scope is checked against
+the actual broker and Redis store namespace, including immediately before the
+selected broker call inside the paper consistency operation. This is not an
+identity credential: arbitrary in-process mutations, store internals and
+callable changes are not a defensible authentication boundary. Concurrent
+mutation is not completely eliminated. Live brokers fail closed in this path
+when enforcement is enabled; flag-off behavior is unchanged.
+
+Migration `e31f92a7c5b4` reserves an account/order key for every new full-intent
+capability. Reservations survive consumption, revocation and expiry: retrying
+an order with the same ID is deliberately refused and needs reconciliation,
+not a new token. Its downgrade refuses to discard the reservation. Existing
+legacy decisions have no reservation and cannot be upgraded into a full-intent
+capability through the legacy issuance primitive. Back up and plan an
+operator-controlled recovery before migrating; there is no automated cleanup or
+reissuance protocol.
+
+Issuance currently occurs before the engine's separate pre-trade, margin,
+leverage, Sharpe and algorithm checks. A later refusal can therefore leave an
+unused reservation. Cancellation while the database thread is committing can
+also leave a consumed token without a broker call. A broker call that times out
+or is cancelled may instead have executed: reconcile the durable journal and
+actual account before any subsequent order. These cases are not automatically
+resolved. Consumption and the broker effect are not one transaction, and an
+approval can expire or be revoked between consumption and a delayed broker
+call. Do not treat the capability as proof of a fill or of current risk state.
+
+Tests exercise SQLite, concurrency, fake Redis, replay, mutations and selected
+cancellation outcomes. PostgreSQL runtime behavior, live credentials, actual
+Redis failure/lease timing, cross-process revocation races and recovery from
+uncertain commits are not established. A production boundary requires trusted
+identity/policy, atomicity and reconciliation design across all routes and
+per-child authorizations, followed by real integration and adversarial tests.

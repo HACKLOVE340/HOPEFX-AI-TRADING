@@ -48,7 +48,7 @@ class RiskEnforcementResult:
 
     approved: bool
     decision_id: str
-    approval_token: str
+    approval_token: str = field(repr=False)
     policy_version: str
     reason_codes: list[str] = field(default_factory=list)
     limits_evaluated: dict[str, Any] = field(default_factory=dict)
@@ -87,6 +87,53 @@ class RiskEnforcementService:
         self._risk = risk_manager
         self._gate = gatekeeper
         self.policy_version = policy_version
+
+    def authorize_execution(self, intent: dict[str, Any], *, ttl_minutes: float = 2) -> RiskEnforcementResult:
+        """Approve and atomically issue a full-intent paper capability.
+
+        Requires a configured synchronous full-intent gatekeeper. Legacy
+        validators alone are insufficient because they do not see every order
+        field. The caller must obtain the account identity independently; this
+        method does not prove ownership of the supplied account label.
+        """
+        import copy
+        import inspect
+
+        from finance.execution_authorization import MAX_EXECUTION_TTL_MINUTES, canonical_intent, encode_intent
+        from finance.risk_decision import risk_decision_service
+
+        if self._gate is None or not callable(getattr(self._gate, "evaluate", None)):
+            raise RiskEnforcementError("a full-intent gatekeeper is required")
+        if inspect.iscoroutinefunction(self._gate.evaluate):
+            raise RiskEnforcementError("full-intent gatekeeper must be synchronous")
+        try:
+            order = canonical_intent(intent)
+            if not _valid_decision_ttl(ttl_minutes) or float(ttl_minutes) > MAX_EXECUTION_TTL_MINUTES:
+                raise ValueError("authorization TTL must be positive and at most two minutes")
+            evaluated_order = copy.deepcopy(order)
+            verdict = self._gate.evaluate(evaluated_order)
+            if inspect.isawaitable(verdict):
+                if inspect.iscoroutine(verdict):
+                    verdict.close()
+                raise ValueError("asynchronous verdict cannot be used here")
+            if encode_intent(evaluated_order) != encode_intent(order):
+                raise ValueError("gatekeeper changed the order being evaluated")
+            if verdict is not True:
+                raise ValueError("full-intent gatekeeper did not explicitly approve")
+            if self._risk is not None:
+                risk = self._evaluate_risk_manager(
+                    order["account_id"], order["symbol"], order["side"], order["quantity"], None, order["order_id"]
+                )
+                if not isinstance(risk, dict) or risk.get("approved") is not True:
+                    raise ValueError("risk manager did not explicitly approve")
+            decision_id, token = risk_decision_service._record_authorized_execution(
+                order, policy_version=self.policy_version, ttl_minutes=float(ttl_minutes), decided_by="risk_enforcement"
+            )
+        except Exception as exc:
+            raise RiskEnforcementError("full-intent authorization refused or unavailable") from exc
+        return RiskEnforcementResult(
+            approved=True, decision_id=decision_id, approval_token=token, policy_version=self.policy_version
+        )
 
     def enforce(
         self,

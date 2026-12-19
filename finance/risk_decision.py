@@ -163,6 +163,8 @@ class RiskDecisionService:
         -------
         dict with decision_id and details.
         """
+        if isinstance(inputs, dict) and "execution_intent_v1" in inputs:
+            raise RiskDecisionError("reserved execution intent must be issued through the authorization service")
         if decision not in ("approved", "rejected", "suspended"):
             raise RiskDecisionError(f"Invalid decision: {decision!r}")
 
@@ -215,6 +217,65 @@ class RiskDecisionService:
         finally:
             session.close()
 
+    def _record_authorized_execution(
+        self, intent: dict[str, Any], *, policy_version: str, ttl_minutes: float, decided_by: str
+    ) -> tuple[str, str]:
+        """Persist the approved intent and its secret in one transaction.
+
+        Internal to the risk enforcer: callers must first evaluate the complete
+        intent. A commit error is ambiguous and never returns a usable token.
+        """
+        from database.models import RiskDecision
+        from finance.execution_authorization import MAX_EXECUTION_TTL_MINUTES, canonical_intent, encode_intent
+
+        order = canonical_intent(intent)
+        if (
+            isinstance(ttl_minutes, bool)
+            or not math.isfinite(float(ttl_minutes))
+            or not 0 < float(ttl_minutes) <= MAX_EXECUTION_TTL_MINUTES
+        ):
+            raise RiskDecisionError("execution authorization needs a TTL of at most two minutes")
+        if not isinstance(policy_version, str) or not policy_version.strip():
+            raise RiskDecisionError("execution authorization needs a policy version")
+        token = "rda-" + secrets.token_urlsafe(32)
+        decision_id = str(uuid.uuid4())
+        now = datetime.now(UTC)
+        session = self._session()
+        try:
+            record = RiskDecision(
+                decision_id=decision_id,
+                account_id=order["account_id"],
+                order_id=order["order_id"],
+                symbol=order["symbol"],
+                side=order["side"],
+                quantity=order["quantity"],
+                decision="approved",
+                policy_version=policy_version,
+                inputs_json=encode_intent(order),
+                reason_codes="[]",
+                limits_evaluated="{}",
+                decided_by=decided_by,
+                decided_at=now,
+                decision_expires_at=now + timedelta(minutes=float(ttl_minutes)),
+                capability_digest=hashlib.sha256(token.encode("ascii")).hexdigest(),
+                capability_order_key=hashlib.sha256(
+                    json.dumps(
+                        [order["account_id"], order["order_id"]], ensure_ascii=True, separators=(",", ":")
+                    ).encode("utf-8")
+                ).hexdigest(),
+            )
+            session.add(record)
+            session.flush()
+            session.refresh(record)
+            _, record.capability_binding_digest = _capability_snapshot(record)
+            session.commit()
+            return decision_id, token
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("execution decision persistence failed") from exc
+        finally:
+            session.close()
+
     def _read(self, decision_id: str) -> Any:
         """The stored record for ``decision_id``, or ``None`` when the store has none.
 
@@ -260,6 +321,11 @@ class RiskDecisionService:
         record = self._read(decision_id)
         if record is None or record.decision != "approved" or record.decision_expires_at is None:
             return None
+        try:
+            if "execution_intent_v1" in json.loads(record.inputs_json or "{}"):
+                return None
+        except (TypeError, ValueError):
+            return None
         if any(
             not isinstance(value, str) or not value.strip() or value != value.strip()
             for value in (record.account_id, record.order_id, record.symbol)
@@ -304,7 +370,16 @@ class RiskDecisionService:
             session.close()
 
     def _consume_execution_capability(
-        self, decision_id: str, token: str, *, account_id: str, order_id: str, symbol: str, side: str, quantity: Any
+        self,
+        decision_id: str,
+        token: str,
+        *,
+        account_id: str,
+        order_id: str,
+        symbol: str,
+        side: str,
+        quantity: Any,
+        expected_inputs_json: str | None = None,
     ) -> bool:
         """Atomically consume the matching capability, once, in the database.
 
@@ -340,6 +415,8 @@ class RiskDecisionService:
         if record is None:
             return False
         snapshot, binding_digest = _capability_snapshot(record)
+        if expected_inputs_json is not None and record.inputs_json != expected_inputs_json:
+            return False
         session = self._session()
         try:
             result = session.execute(

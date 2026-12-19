@@ -1,0 +1,534 @@
+"""Risk-approved, durable single-use capabilities for the direct paper path."""
+
+import asyncio
+import time
+from dataclasses import replace
+from unittest.mock import AsyncMock
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from brokers.paper_trading import PaperTradingBroker
+from database.models import RiskDecision
+from execution.engine import ExecutionEngine, ExecutionRequest, ExecutionStatus
+from execution.paper_authorization import paper_account_scope
+from finance.execution_authorization import intent_from_request
+from finance.risk_decision import RiskDecisionService
+from finance.risk_enforcement import RiskEnforcementError, RiskEnforcementService
+
+pytestmark = pytest.mark.unit
+
+
+class Gate:
+    def __init__(self, answer=True):
+        self.answer = answer
+        self.received = []
+
+    def evaluate(self, order):
+        self.received.append(order)
+        return self.answer
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    import finance.risk_decision as module
+
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
+    db = create_engine(f"sqlite:///{tmp_path / 'decisions.db'}", connect_args={"timeout": 10})
+    RiskDecision.__table__.create(db)
+    service = RiskDecisionService(session_factory=sessionmaker(bind=db))
+    monkeypatch.setattr(module, "risk_decision_service", service)
+    paper = PaperTradingBroker({"slippage_model": "zero"}, user_id="alice")
+    paper.connected = True
+    paper.update_market_price("XAUUSD", 2000)
+    engine = ExecutionEngine(paper, None)
+    engine._running = True
+    engine._write_ahead_intent = AsyncMock(return_value=None)
+    engine._handle_fill_success = AsyncMock()
+    gate = Gate()
+    request = ExecutionRequest(
+        symbol="XAUUSD",
+        side="BUY",
+        quantity=1,
+        price=2000,
+        account_id="alice",
+        broker_account_scope=paper_account_scope(paper),
+        request_id="order-1",
+        strategy_id="strategy",
+    )
+    yield service, paper, engine, gate, request
+    db.dispose()
+
+
+def authorize(gate, request):
+    return RiskEnforcementService(gatekeeper=gate).authorize_execution(intent_from_request(request))
+
+
+@pytest.mark.asyncio
+async def test_approved_order_reaches_paper_once_and_survives_service_restart(setup, monkeypatch):
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    assert approved.approval_token not in repr(approved)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    assert approved.approval_token not in repr(request)
+    assert gate.received == [intent_from_request(request)]
+    import finance.risk_decision as module
+
+    monkeypatch.setattr(module, "risk_decision_service", RiskDecisionService(session_factory=service._session_factory))
+    report = await engine._submit_to_broker(request, time.monotonic())
+    assert report.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED)
+    again = await engine._submit_to_broker(request, time.monotonic())
+    assert again.status == ExecutionStatus.BLOCKED
+    assert len(paper.orders) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"account_id": "bob"},
+        {"request_id": "other"},
+        {"symbol": "EURUSD"},
+        {"side": "SELL"},
+        {"quantity": 2},
+        {"order_type": "LIMIT"},
+        {"price": 2001},
+        {"stop_price": 1900},
+        {"stop_loss": 1900},
+        {"take_profit": 2100},
+        {"strategy_id": "other"},
+        {"metadata": {"model_version": "other"}},
+        {"approval_token": "forged"},
+    ],
+)
+async def test_modified_order_or_forged_token_cannot_consume(setup, changes):
+    _, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    result = await engine._submit_to_broker(replace(request, **changes), time.monotonic())
+    assert result.status == ExecutionStatus.BLOCKED
+    assert len(paper.orders) == 0
+    assert (await engine._submit_to_broker(request, time.monotonic())).status in (
+        ExecutionStatus.FILLED,
+        ExecutionStatus.SUBMITTED,
+    )
+
+
+@pytest.mark.asyncio
+async def test_competing_submissions_only_send_one(setup):
+    _, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    reports = await asyncio.gather(*(engine._submit_to_broker(request, time.monotonic()) for _ in range(8)))
+    assert sum(r.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED) for r in reports) == 1
+    assert len(paper.orders) == 1
+
+
+def test_risk_denial_or_missing_full_gate_never_mints(setup):
+    service, _, _, _, request = setup
+    for gate in (None, Gate(False), Gate(1)):
+        with pytest.raises(RiskEnforcementError):
+            authorize(gate, request)
+    with service._session() as session:
+        assert session.query(RiskDecision).count() == 0
+
+
+@pytest.mark.asyncio
+async def test_wrong_paper_account_and_live_targets_fail_closed(setup):
+    _, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    paper._user_id = "bob"
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+    engine._broker = object()
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+
+
+@pytest.mark.asyncio
+async def test_real_execute_path_spends_capability_and_rejects_replay(setup, monkeypatch):
+    from types import SimpleNamespace
+
+    _, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    engine._kill_switch = SimpleNamespace(is_active=lambda: False)
+    engine._enrich_price_from_data_layer = AsyncMock(side_effect=lambda req, _: req)
+    engine._check_spread_spike = AsyncMock(return_value=None)
+    engine._run_pre_trade_gate = AsyncMock(return_value=None)
+    engine._check_self_trade = lambda req: None
+    engine._check_margin = AsyncMock(return_value=None)
+    engine._check_leverage = AsyncMock(return_value=None)
+    engine._check_sharpe_circuit_breaker = AsyncMock(return_value=None)
+    engine._journal = lambda: SimpleNamespace(mark_intent=lambda *args: None)
+    first = await engine.execute(request)
+    assert first.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED)
+    second = await engine.execute(request)
+    assert second.status == ExecutionStatus.BLOCKED
+    assert len(paper.orders) == 1
+
+
+@pytest.mark.asyncio
+async def test_legacy_secret_and_public_decision_id_cannot_mint_v1_authority(setup):
+    service, paper, engine, _, request = setup
+    record = service.record_decision(
+        account_id="alice",
+        order_id="order-1",
+        decision="approved",
+        policy_version="v1",
+        symbol="XAUUSD",
+        side="BUY",
+        quantity=1,
+        decision_ttl_minutes=2,
+    )
+    request.decision_id = record["decision_id"]
+    request.approval_token = service._issue_execution_capability(request.decision_id)
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+    assert len(paper.orders) == 0
+
+
+def test_rejected_or_mutating_gate_never_issue(setup):
+    service, _, _, _, request = setup
+
+    class MutatingGate:
+        def evaluate(self, value):
+            value["quantity"] = True
+            return True
+
+    for invalid in (RiskEnforcementService(gatekeeper=MutatingGate()), RiskEnforcementService(gatekeeper=Gate(False))):
+        with pytest.raises(RiskEnforcementError):
+            invalid.authorize_execution(intent_from_request(request))
+    with service._session() as session:
+        assert session.query(RiskDecision).count() == 0
+
+
+@pytest.mark.asyncio
+async def test_store_outage_refuses_before_send(setup, monkeypatch):
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    monkeypatch.setattr(
+        service, "_consume_execution_capability", lambda *args, **kwargs: (_ for _ in ()).throw(OSError("offline"))
+    )
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+    assert not paper.orders
+
+
+@pytest.mark.asyncio
+async def test_unverified_live_target_is_blocked_even_with_confirmation_and_enforcement(setup, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    _, _, engine, _, request = setup
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    broker = type("Live", (), {})()
+    broker.place_order = AsyncMock()
+    engine._broker = broker
+    engine._live_mode_confirmed = True
+    result = await engine._submit_to_broker(request, time.monotonic())
+    assert result.status == ExecutionStatus.BLOCKED
+    assert "identity is not verified" in result.message
+    broker.place_order.assert_not_awaited()
+
+
+def _paper_send_in_process(args):
+    import os
+    import time
+
+    import finance.risk_decision as module
+
+    url, request = args
+    os.environ["EXECUTION_REQUIRE_RISK_DECISION"] = "1"
+    os.environ["PAPER_RAISE_ON_STALE"] = "false"
+    db = create_engine(url, connect_args={"timeout": 10})
+    module.risk_decision_service = RiskDecisionService(session_factory=sessionmaker(bind=db))
+    paper = PaperTradingBroker({"slippage_model": "zero"}, user_id="alice")
+    paper.connected = True
+    paper.update_market_price("XAUUSD", 2000)
+    engine = ExecutionEngine(paper, None)
+    try:
+        report = asyncio.run(engine._submit_to_broker(request, time.monotonic()))
+        return report.status.value, len(paper.orders)
+    finally:
+        db.dispose()
+
+
+@pytest.mark.asyncio
+async def test_restart_and_concurrent_processes_send_at_most_once(setup):
+    from concurrent.futures import ProcessPoolExecutor
+
+    service, _, _, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    url = str(service._session_factory.kw["bind"].url)
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(_paper_send_in_process, [(url, request)] * 8))
+    assert sum(count for _, count in results) == 1
+    assert sum(status in ("filled", "submitted") for status, _ in results) == 1
+
+
+@pytest.mark.asyncio
+async def test_revocation_and_expiry_prevent_send(setup):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    assert service._suspend_decision_and_capability(request.decision_id)
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+    request.request_id = "order-2"
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    with service._session_factory.begin() as session:
+        session.execute(
+            update(RiskDecision)
+            .where(RiskDecision.decision_id == request.decision_id)
+            .values(decision_expires_at=datetime.now(UTC) - timedelta(minutes=1))
+        )
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+    assert not paper.orders
+
+
+@pytest.mark.asyncio
+async def test_approved_paper_brackets_are_forwarded_not_silently_dropped(setup):
+    _, paper, engine, gate, request = setup
+    request.stop_loss = 1900
+    request.take_profit = 2100
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    report = await engine._submit_to_broker(request, time.monotonic())
+    assert report.status == ExecutionStatus.FILLED
+    order = paper.orders[report.order_id]
+    assert order.brackets_requested is True and order.brackets_applied is True
+    assert paper.positions["XAUUSD"].stop_loss == 1900
+    assert paper.positions["XAUUSD"].take_profit == 2100
+
+
+def test_same_account_and_order_cannot_be_issued_twice_even_if_revoked(setup):
+    service, _, _, gate, request = setup
+    first = authorize(gate, request)
+    with pytest.raises(RiskEnforcementError):
+        authorize(gate, request)
+    assert service._suspend_decision_and_capability(first.decision_id)
+    with pytest.raises(RiskEnforcementError):
+        authorize(gate, request)
+    # A fresh explicit order identity can be considered independently.
+    assert authorize(gate, replace(request, request_id="new-order")).approved
+
+
+def test_concurrent_issuers_reserve_order_exactly_once(setup):
+    from concurrent.futures import ThreadPoolExecutor
+
+    _, _, _, gate, request = setup
+
+    def issue(_):
+        try:
+            return authorize(gate, request)
+        except RiskEnforcementError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(issue, range(12)))
+    assert sum(result is not None for result in results) == 1
+
+
+@pytest.mark.asyncio
+async def test_injected_policy_authorizes_execute_and_same_order_cannot_be_reissued(setup):
+    from types import SimpleNamespace
+
+    _, paper, engine, gate, request = setup
+    engine._risk_authorizer = RiskEnforcementService(gatekeeper=gate)
+    engine._kill_switch = SimpleNamespace(is_active=lambda: False)
+    engine._enrich_price_from_data_layer = AsyncMock(side_effect=lambda req, _: req)
+    engine._check_spread_spike = AsyncMock(return_value=None)
+    engine._run_pre_trade_gate = AsyncMock(return_value=None)
+    engine._check_self_trade = lambda req: None
+    engine._check_margin = AsyncMock(return_value=None)
+    engine._check_leverage = AsyncMock(return_value=None)
+    engine._check_sharpe_circuit_breaker = AsyncMock(return_value=None)
+    first = await engine.execute(request)
+    assert first.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED)
+    assert not request.decision_id and not request.approval_token
+    assert (await engine.execute(request)).status == ExecutionStatus.BLOCKED
+    assert len(paper.orders) == 1
+
+
+@pytest.mark.asyncio
+async def test_injected_policy_cannot_auto_authorize_another_paper_account(setup):
+    _, paper, engine, gate, request = setup
+    engine._risk_authorizer = RiskEnforcementService(gatekeeper=gate)
+    request.account_id = "bob"
+    result = await engine._authorize_paper_request_if_configured(request, time.monotonic())
+    assert result.status == ExecutionStatus.BLOCKED
+    assert gate.received == []
+    assert not paper.orders
+
+
+@pytest.mark.asyncio
+async def test_same_user_different_paper_namespace_cannot_consume(setup):
+    _, _, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    other = PaperTradingBroker({"slippage_model": "zero"}, user_id="alice", namespace="other-account")
+    other.connected = True
+    engine._broker = other
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+    assert not other.orders
+
+
+def test_pending_orders_with_brackets_are_not_authorized(setup):
+    _, _, _, gate, request = setup
+    with pytest.raises(ValueError, match="pending paper orders"):
+        authorize(gate, replace(request, order_type="LIMIT", stop_loss=1900))
+    assert gate.received == []
+
+
+def test_order_reservation_migration_preserves_legacy_rows_and_enforces_uniqueness(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import inspect, text
+    from sqlalchemy.exc import IntegrityError
+
+    path = Path(__file__).resolve().parents[2] / "alembic/versions/e31f92a7c5b4_unique_execution_intent.py"
+    spec = importlib.util.spec_from_file_location("order_key_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    db = create_engine(f"sqlite:///{tmp_path / 'migration.db'}")
+    try:
+        with db.begin() as conn:
+            conn.execute(text("CREATE TABLE risk_decisions (id INTEGER PRIMARY KEY, decision_id TEXT)"))
+            conn.execute(text("INSERT INTO risk_decisions VALUES (1, 'legacy')"))
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+                migration.upgrade()
+                with pytest.raises(RuntimeError, match="reissuance"):
+                    migration.downgrade()
+            assert "capability_order_key" in {col["name"] for col in inspect(conn).get_columns("risk_decisions")}
+            assert conn.execute(text("SELECT decision_id, capability_order_key FROM risk_decisions")).one() == (
+                "legacy",
+                None,
+            )
+            conn.execute(text("INSERT INTO risk_decisions (id, capability_order_key) VALUES (2, 'key')"))
+            with pytest.raises(IntegrityError), conn.begin_nested():
+                conn.execute(text("INSERT INTO risk_decisions (id, capability_order_key) VALUES (3, 'key')"))
+    finally:
+        db.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mutation", ["namespace", "broker"])
+async def test_account_change_after_consume_is_refused_at_send(setup, monkeypatch, mutation):
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    consume = service._consume_execution_capability
+
+    def change_after_consume(*args, **kwargs):
+        result = consume(*args, **kwargs)
+        if mutation == "namespace":
+            paper._redis_namespace = "changed"
+        else:
+            engine._broker = object()
+        return result
+
+    monkeypatch.setattr(service, "_consume_execution_capability", change_after_consume)
+    with pytest.raises(RuntimeError, match="paper broker account changed"):
+        await engine._submit_to_broker(request, time.monotonic())
+    assert not paper.orders
+    with service._session() as session:
+        assert session.query(RiskDecision).filter_by(decision_id=request.decision_id).one().capability_consumed_at
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_consumption_leaves_no_send_or_reusable_token(setup, monkeypatch):
+    import threading
+
+    service, paper, engine, gate, request = setup
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    consumed, release, finished = threading.Event(), threading.Event(), threading.Event()
+    original = service._consume_execution_capability
+
+    def pause_after_commit(*args, **kwargs):
+        try:
+            result = original(*args, **kwargs)
+            consumed.set()
+            assert release.wait(5)
+            return result
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(service, "_consume_execution_capability", pause_after_commit)
+    task = asyncio.create_task(engine._submit_to_broker(request, time.monotonic()))
+    try:
+        assert await asyncio.to_thread(consumed.wait, 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        release.set()
+        assert await asyncio.to_thread(finished.wait, 5)
+    monkeypatch.setattr(service, "_consume_execution_capability", original)
+    assert not paper.orders
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
+
+
+def test_reservation_migration_does_not_trust_partial_unique_index(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+
+    path = Path(__file__).resolve().parents[2] / "alembic/versions/e31f92a7c5b4_unique_execution_intent.py"
+    spec = importlib.util.spec_from_file_location("partial_index_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    db = create_engine(f"sqlite:///{tmp_path / 'partial.db'}")
+    try:
+        with db.begin() as conn:
+            conn.execute(text("CREATE TABLE risk_decisions (id INTEGER PRIMARY KEY, capability_order_key TEXT)"))
+            conn.execute(text("CREATE UNIQUE INDEX partial_key ON risk_decisions(capability_order_key) WHERE id < 0"))
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+            conn.execute(text("INSERT INTO risk_decisions VALUES (1, 'same')"))
+            with pytest.raises(IntegrityError), conn.begin_nested():
+                conn.execute(text("INSERT INTO risk_decisions VALUES (2, 'same')"))
+    finally:
+        db.dispose()
+
+
+def test_scope_rejects_a_paper_store_for_another_namespace(setup):
+    import fakeredis
+
+    from execution.redis_state import RedisStateStore
+
+    _, paper, _, _, _ = setup
+    paper._redis_state = RedisStateStore(fakeredis.FakeRedis(), namespace="other")
+    with pytest.raises(ValueError, match="namespace does not match"):
+        paper_account_scope(paper)
+    paper._redis_state = RedisStateStore(fakeredis.FakeRedis(), namespace=paper._redis_namespace)
+    assert paper_account_scope(paper).startswith("paper-")
+
+
+@pytest.mark.asyncio
+async def test_capability_submission_with_consistent_redis_paper_store(setup):
+    import fakeredis
+
+    from execution.redis_state import RedisStateStore
+
+    _, paper, engine, gate, request = setup
+    paper._redis_state = RedisStateStore(fakeredis.FakeRedis(), namespace=paper._redis_namespace, state_ttl=None)
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    report = await engine._submit_to_broker(request, time.monotonic())
+    assert report.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED)
+    assert len(paper.orders) == 1
+    assert (await engine._submit_to_broker(request, time.monotonic())).status == ExecutionStatus.BLOCKED
