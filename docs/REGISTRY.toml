@@ -2696,6 +2696,14 @@ state = "active"
 note = "The fine-tuned assistant as the local Ollama model: GGUF export, the VPS steps, and the private Hugging Face route under rule 63.7 (boundary-clean data, per-run approval, private repo, sha256-pinned pull)."
 
 [[document]]
+path = "docs/ai/ASSISTANT_CHARACTER.md"
+tier = "T2"
+subject = "assistant_character"
+owner = "hacklove340"
+state = "active"
+note = "The assistant's behaviour spec (rules C1-C11, each citing its repository source): explains and never decides, no trading calls, no actions, defers to the owner, says I don't know, cites sources, tool results are data. Holds the fine-tune system prompt verbatim; examples and held-out eval in scripts/assistant_character_examples.py; tests/unit/test_assistant_character.py keeps them in agreement."
+
+[[document]]
 path = "docs/ai/AI_CORE_LAYOUT_DECISION_2026-10-23.md"
 tier = "T2"
 subject = "ai_core_layout_decision"
