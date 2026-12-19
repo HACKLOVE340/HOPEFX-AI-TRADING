@@ -36,24 +36,38 @@ def test_redis_operation_failure_never_uses_local_store(failed_redis, operation)
 
 
 def test_missing_record_after_failed_reservation_does_not_overwrite_competing_claim(monkeypatch):
-    overwrite = Mock()
-    monkeypatch.setattr(idem, "_set_if_absent", lambda *_: False)
-    monkeypatch.setattr(idem, "_get", lambda *_: None)
-    monkeypatch.setattr(idem, "_overwrite", overwrite)
+    class RacingStore:
+        def __init__(self):
+            self.records = {}
+
+        def set(self, key, value, *, nx=False, ex=None):
+            if nx:
+                return False  # previous claim disappears before read
+            self.records[key] = value
+            return True
+
+        def get(self, key):
+            # Another worker wins just after the missing read is observed.
+            self.records[key] = "new owner"
+
+    store = RacingStore()
+    monkeypatch.setattr(idem, "_redis", lambda: store)
     with pytest.raises(idem.IdempotencyConflict):
         idem.begin("user", "key", {})
-    overwrite.assert_not_called()
+    assert store.records[idem._full_key("user", "key")] == "new owner"
 
 
 @pytest.mark.parametrize("value", ["not json", "null", "[]", json.dumps(1)])
 def test_corrupt_entry_never_becomes_a_new_claim(monkeypatch, value):
-    overwrite = Mock()
-    monkeypatch.setattr(idem, "_set_if_absent", lambda *_: False)
-    monkeypatch.setattr(idem, "_get", lambda *_: value)
-    monkeypatch.setattr(idem, "_overwrite", overwrite)
+    import fakeredis
+
+    store = fakeredis.FakeRedis(decode_responses=True)
+    full = idem._full_key("user", "key")
+    store.set(full, value)
+    monkeypatch.setattr(idem, "_redis", lambda: store)
     with pytest.raises(idem.IdempotencyConflict):
         idem.begin("user", "key", {})
-    overwrite.assert_not_called()
+    assert store.get(full) == value
 
 
 def test_reservation_timeout_after_server_write_does_not_create_local_claim(monkeypatch):

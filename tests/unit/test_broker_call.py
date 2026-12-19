@@ -62,11 +62,11 @@ async def test_paper_subclass_keeps_its_consistency_hook():
         def invoke_consistent(self, method, *args, **kwargs):
             return ("instrumented", method(*args, **kwargs))
 
-        def test_operation(self):
+        def operation(self):
             return "paper"
 
     broker = Instrumented({})
-    assert await call_broker(broker.test_operation) == ("instrumented", "paper")
+    assert await call_broker(broker.operation) == ("instrumented", "paper")
 
 
 @pytest.mark.parametrize(

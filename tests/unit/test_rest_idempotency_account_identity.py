@@ -54,14 +54,21 @@ async def test_unknown_paper_identity_refuses_redis_fallback(monkeypatch, result
 async def test_verified_direct_paper_account_can_reach_local_idempotency(monkeypatch):
     broker = PaperTradingBroker(user_id="alice")
     resolve = AsyncMock(return_value=SimpleNamespace(broker=broker))
-    monkeypatch.setattr(trading._idem, "redis_available", lambda: False)
-    begin = Mock(side_effect=RuntimeError("local store reached"))
-    monkeypatch.setattr(trading._idem, "begin", begin)
+    monkeypatch.setattr(trading._idem, "_redis", lambda: None)
+    monkeypatch.setattr(trading._idem, "_local", {})
     monkeypatch.setattr(account_registry, "get_account_registry", lambda: SimpleNamespace(resolve=resolve))
     order, user = _inputs()
-    with pytest.raises(RuntimeError, match="local store reached"):
+    full = trading._idem._full_key(user.sub, "request-key")
+
+    async def stop_after_claim(*args):
+        assert full in trading._idem._local
+        raise RuntimeError("local claim observed")
+
+    monkeypatch.setattr(trading, "_run_gate_async", stop_after_claim)
+    with pytest.raises(RuntimeError, match="local claim observed"):
         await trading._run_order_lifecycle(order, user, idempotency_key="request-key", source="test")
-    begin.assert_called_once()
+    assert full not in trading._idem._local  # pre-submit failure releases only this claim
+    resolve.assert_awaited_once_with("alice")
 
 
 @pytest.mark.asyncio

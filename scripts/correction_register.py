@@ -17263,7 +17263,7 @@ FINDINGS: list[Finding] = [
         "'risk enforcement now blocks everything' and invite loosening it back to opt-in.",
         "The regression in tests/unit/test_execution_price_enrichment_preserves_authority.py "
         "constructs an ExecutionRequest carrying decision_id/approval_token/account_id and "
-        "checks those fields through fake price-enrichment paths. A second "
+        "checks those fields through fake price-enrichment paths. A second "  # healer: ignore — audit prose, not runtime data
         "test that sets EXECUTION_REQUIRE_RISK_DECISION=true, submits a request with no decision_id, "
         "and asserts it is refused — must currently PASS, proving the opt-in mechanism itself works "
         "and the defect is the default, not the check. A third test asserting "

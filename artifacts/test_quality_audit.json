@@ -1,5 +1,5 @@
 {
- "audited_files": 2375,
+ "audited_files": 2384,
  "by_file": {
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
@@ -468,7 +468,7 @@
   "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 64,
   "RANGE-OK-5XX": 34,
-  "SKIP-SKIPIF": 29,
+  "SKIP-SKIPIF": 32,
   "SKIP-XFAIL": 1,
   "TAUTOLOGY": 92,
   "VACUOUS": 472
@@ -667,7 +667,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 421,
+   "line": 427,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_price_broadcaster_task_can_be_created"
@@ -676,7 +676,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 436,
+   "line": 442,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_sharpe_circuit_breaker_runnable"
@@ -685,7 +685,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 461,
+   "line": 467,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_startup_validator_runs_in_test_mode(self):",
    "test": "test_startup_validator_runs_in_test_mode"
@@ -694,7 +694,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 554,
+   "line": 560,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_outbox_write_event_degrades_gracefully_without_db(self):",
    "test": "test_outbox_write_event_degrades_gracefully_without_db"
@@ -703,7 +703,7 @@
    "extra": {},
    "file": "tests/system/test_core_system.py",
    "kind": "VACUOUS",
-   "line": 584,
+   "line": 590,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_metrics_registry_record_trade(self):",
    "test": "test_metrics_registry_record_trade"
@@ -7111,7 +7111,7 @@
    },
    "file": "tests/unit/test_finance_foundation.py",
    "kind": "MOCK-ONLY",
-   "line": 892,
+   "line": 893,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "self._mock_decision.record_decision.assert_called_once()",
    "test": "test_enforce_persists_decision"
@@ -9853,7 +9853,7 @@
    "line": 41,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, ast, dataclasses",
-   "test": "10 test(s)"
+   "test": "11 test(s)"
   },
   {
    "extra": {
@@ -11258,7 +11258,7 @@
    },
    "file": "tests/unit/test_paper_trading_lifecycle.py",
    "kind": "RANGE-OK-4XX",
-   "line": 467,
+   "line": 475,
    "note": "passing on [401, 403]",
    "snippet": "getattr(client, method)(path).status_code in (401, 403)",
    "test": "test_paper_http_endpoints_require_authentication"
@@ -11746,7 +11746,34 @@
    "note": "no Redis protocol server on 127.0.0.1:6379 \u2014 start one, or the emulated stand-in at audit-2026-10/redis_protocol_standin.py",
    "snippet": "pytest.mark.skipif(not _redis_reachable(), reason='no Redis protocol server on 127.0.0.1:6379 \u2014 start one, or the emulat",
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_target_trimmer.py",
+   "kind": "SKIP-SKIPIF",
+   "line": 567,
+   "note": "POSIX flock and fork required",
+   "snippet": "pytest.mark.skipif(sys.platform == 'win32', reason='POSIX flock and fork required')",
+   "test": "test_cross_process_same_position_admission_has_one_winner"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_target_trimmer.py",
+   "kind": "SKIP-SKIPIF",
+   "line": 575,
+   "note": "POSIX flock and fork required",
+   "snippet": "pytest.mark.skipif(sys.platform == 'win32', reason='POSIX flock and fork required')",
+   "test": "test_cross_process_daily_cap_and_suspensions_are_preserved"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_target_trimmer.py",
+   "kind": "SKIP-SKIPIF",
+   "line": 588,
+   "note": "POSIX flock required",
+   "snippet": "pytest.mark.skipif(sys.platform == 'win32', reason='POSIX flock required')",
+   "test": "test_lock_failure_refuses_state_and_health_does_not_report_clean"
   }
  ],
- "test_functions": 39103
+ "test_functions": 39248
 }
