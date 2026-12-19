@@ -238,14 +238,24 @@ def test_old_schema_refuses_reads_until_migrated_without_losing_decision(tmp_pat
     spec = importlib.util.spec_from_file_location("capability_upgrade", migration_path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
+    revocation_path = migration_path.with_name("d02c7e49b815_capability_revocation.py")
+    revocation_spec = importlib.util.spec_from_file_location("revocation_upgrade", revocation_path)
+    revocation_migration = importlib.util.module_from_spec(revocation_spec)
+    revocation_spec.loader.exec_module(revocation_migration)
     try:
         with engine.begin() as conn:
-            for column in ("capability_digest", "capability_binding_digest", "capability_consumed_at"):
+            for column in (
+                "capability_digest",
+                "capability_binding_digest",
+                "capability_consumed_at",
+                "capability_revoked_at",
+            ):
                 conn.execute(text(f"ALTER TABLE risk_decisions DROP COLUMN {column}"))
         with pytest.raises(RiskDecisionStoreUnreadable):
             service.get_decision(key)
         with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
             migration.upgrade()
+            revocation_migration.upgrade()
         assert service.get_decision(key)["account_id"] == "acct"
         assert service.is_decision_valid(key) is True
         assert service._issue_execution_capability(key) is not None
@@ -341,3 +351,163 @@ def test_only_reviewed_dialects_have_a_deadline_clock():
     assert "clock_timestamp()" in pg_clock
     with pytest.raises(RiskDecisionError, match="unsupported capability database dialect"):
         _capability_deadline_clock(session_for("mysql"))
+
+
+def test_suspension_permanently_invalidates_previously_issued_capability(storage):
+    service, sessions = storage
+    key = decision(service)
+    token = service._issue_execution_capability(key)
+    assert service._suspend_decision_and_capability(key) is True
+    assert service.is_decision_valid(key) is False
+    assert consume(service, key, token) is False
+    assert service._suspend_decision_and_capability(key) is False
+    # An accidental restoration of the approved value cannot resurrect the
+    # capability or allow a replacement for this same decision.
+    with sessions.begin() as session:
+        session.execute(update(RiskDecision).where(RiskDecision.decision_id == key).values(decision="approved"))
+    assert consume(service, key, token) is False
+    assert service.is_decision_valid(key) is False
+    assert service._issue_execution_capability(key) is None
+
+
+def test_suspension_before_issuance_prevents_later_issue_even_after_restore(storage):
+    service, sessions = storage
+    key = decision(service)
+    assert service._suspend_decision_and_capability(key) is True
+    with sessions.begin() as session:
+        session.execute(update(RiskDecision).where(RiskDecision.decision_id == key).values(decision="approved"))
+    assert service._issue_execution_capability(key) is None
+
+
+def test_suspension_unknown_and_invalid_decisions_fail_closed(storage):
+    service, _ = storage
+    rejected = decision(service, decision="rejected")
+    assert service._suspend_decision_and_capability(rejected) is False
+    assert service._suspend_decision_and_capability("unknown") is False
+    assert service._suspend_decision_and_capability("") is False
+
+
+def test_suspension_after_consumption_blocks_decision_and_reissue(storage):
+    service, _ = storage
+    key = decision(service)
+    token = service._issue_execution_capability(key)
+    assert consume(service, key, token) is True
+    assert service._suspend_decision_and_capability(key) is True
+    assert service.is_decision_valid(key) is False
+    assert service._issue_execution_capability(key) is None
+
+
+def test_revocation_migration_retains_capability_data_and_forbids_downgrade(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import inspect, text
+
+    path = Path(__file__).resolve().parents[2] / "alembic/versions/d02c7e49b815_capability_revocation.py"
+    spec = importlib.util.spec_from_file_location("capability_revocation_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    engine = create_engine(f"sqlite:///{tmp_path / 'revocation-migration.db'}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE risk_decisions (id INTEGER PRIMARY KEY, capability_digest TEXT)"))
+            conn.execute(text("INSERT INTO risk_decisions VALUES (1, 'existing-digest')"))
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+                migration.upgrade()
+                with pytest.raises(RuntimeError, match="cannot safely be downgraded"):
+                    migration.downgrade()
+            assert "capability_revoked_at" in {col["name"] for col in inspect(conn).get_columns("risk_decisions")}
+            row = conn.execute(text("SELECT capability_digest, capability_revoked_at FROM risk_decisions")).one()
+            assert tuple(row) == ("existing-digest", None)
+    finally:
+        engine.dispose()
+
+
+def test_concurrent_suspension_and_consumption_leave_revoked_state(storage):
+    from threading import Barrier
+
+    service, sessions = storage
+    key = decision(service)
+    token = service._issue_execution_capability(key)
+    barrier = Barrier(9)
+
+    def competitor(index):
+        worker = RiskDecisionService(session_factory=sessions)
+        barrier.wait(timeout=10)
+        return worker._suspend_decision_and_capability(key) if index == 0 else consume(worker, key, token)
+
+    with ThreadPoolExecutor(max_workers=9) as pool:
+        results = list(pool.map(competitor, range(9)))
+    assert results[0] is True
+    # A consume may win the database race before suspension commits, but not
+    # more than once. Suspension is not a retroactive cancellation.
+    assert sum(results[1:]) <= 1
+    assert consume(service, key, token) is False
+    assert service.is_decision_valid(key) is False
+    with sessions() as session:
+        record = session.query(RiskDecision).filter_by(decision_id=key).one()
+        assert record.decision == "suspended"
+        assert record.capability_revoked_at is not None
+
+
+def test_suspension_store_failure_is_not_reported_as_success(storage, monkeypatch):
+    from finance.risk_decision import RiskDecisionError
+
+    service, sessions = storage
+    key = decision(service)
+    token = service._issue_execution_capability(key)
+
+    class FailingSession:
+        def execute(self, statement):
+            raise OSError("store unavailable")
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(service, "_session", lambda: FailingSession())
+    with pytest.raises(RiskDecisionError, match="suspension failed"):
+        service._suspend_decision_and_capability(key)
+    # The failure means revocation is unknown, not that it occurred.
+    assert consume(RiskDecisionService(session_factory=sessions), key, token) is True
+
+
+def test_concurrent_suspension_and_issuance_never_leave_a_usable_token(storage):
+    from threading import Barrier
+
+    service, sessions = storage
+    key = decision(service)
+    barrier = Barrier(2)
+
+    def issue():
+        barrier.wait(timeout=10)
+        return RiskDecisionService(session_factory=sessions)._issue_execution_capability(key)
+
+    def suspend():
+        barrier.wait(timeout=10)
+        return RiskDecisionService(session_factory=sessions)._suspend_decision_and_capability(key)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        issued = pool.submit(issue)
+        suspended = pool.submit(suspend)
+        token = issued.result()
+        assert suspended.result() is True
+    if token is not None:
+        assert consume(service, key, token) is False
+    assert service._issue_execution_capability(key) is None
+    assert service.is_decision_valid(key) is False
+
+
+def test_revocation_is_seen_by_a_fresh_process(storage):
+    service, sessions = storage
+    key = decision(service)
+    token = service._issue_execution_capability(key)
+    assert service._suspend_decision_and_capability(key) is True
+    url = str(sessions.kw["bind"].url)
+    with ProcessPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(_consume_in_process, (url, key, token)).result(timeout=10) is False

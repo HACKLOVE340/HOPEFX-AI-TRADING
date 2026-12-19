@@ -2110,3 +2110,10 @@ kind = "runtime_guard"
 runs = "finance/risk_decision.py:_capability_deadline_clock"
 evidence = "tests/unit/test_durable_capability_atomicity.py"
 injected = "SQLite CURRENT_TIMESTAMP truncates fractional seconds, so comparing an expiry directly could accept an expired record within the same second. The experimental issue/consume checks now use the following whole second on SQLite and wall-clock rather than transaction-start timestamp on PostgreSQL; unsupported dialects are refused. A deterministic SQLite regression and PostgreSQL SQL compilation test exercise the branches. PostgreSQL execution, clock integrity, update-to-commit timing and broker submission remain unverified; this primitive is not wired to execution."
+
+[[gate]]
+id = "experimental_capability_revocation_marker"
+kind = "runtime_guard"
+runs = "finance/risk_decision.py:RiskDecisionService._suspend_decision_and_capability"
+evidence = "tests/unit/test_durable_capability_atomicity.py"
+injected = "A temporary change from approved to suspended and back could leave an old capability usable because a snapshot does not record intervening state changes. The private experimental suspension operation records a persistent revocation marker atomically with suspension, and issuance, consumption and decision validity refuse the marker. SQLite thread-race tests cover concurrent issuance and consumption; migration preserves existing rows and forbids downgrade that would discard revocation state. This is not wired to an operational control or any execution route; arbitrary database writes can bypass it, prior consumption cannot be cancelled retroactively, and PostgreSQL and concurrent cross-process revocation remain unverified."

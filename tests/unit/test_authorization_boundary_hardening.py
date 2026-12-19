@@ -57,7 +57,11 @@ def test_sizing_token_cannot_be_reconstructed_from_public_lineage():
 )
 def test_only_expiring_approved_decisions_are_valid(monkeypatch, expiry, valid):
     service = RiskDecisionService()
-    monkeypatch.setattr(service, "_read", lambda _id: SimpleNamespace(decision="approved", decision_expires_at=expiry))
+    monkeypatch.setattr(
+        service,
+        "_read",
+        lambda _id: SimpleNamespace(decision="approved", decision_expires_at=expiry, capability_revoked_at=None),
+    )
     assert service.is_decision_valid("decision") is valid
 
 

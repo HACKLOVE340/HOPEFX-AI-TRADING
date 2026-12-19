@@ -288,6 +288,7 @@ class RiskDecisionService:
                     RiskDecision.capability_digest.is_(None),
                     RiskDecision.capability_binding_digest.is_(None),
                     RiskDecision.capability_consumed_at.is_(None),
+                    RiskDecision.capability_revoked_at.is_(None),
                 )
                 .values(capability_digest=digest, capability_binding_digest=binding_digest)
             )
@@ -356,6 +357,7 @@ class RiskDecisionService:
                     RiskDecision.capability_digest == digest,
                     RiskDecision.capability_binding_digest == binding_digest,
                     RiskDecision.capability_consumed_at.is_(None),
+                    RiskDecision.capability_revoked_at.is_(None),
                 )
                 .values(capability_consumed_at=func.current_timestamp())
             )
@@ -370,6 +372,42 @@ class RiskDecisionService:
         finally:
             session.close()
 
+    def _suspend_decision_and_capability(self, decision_id: str) -> bool:
+        """Experimentally suspend an approval and permanently revoke its capability.
+
+        A single conditional update serializes this transition against issue and
+        consumption. A consumer which already committed may have acted; this
+        cannot cancel an order. This private storage method is not wired to any
+        public risk control, broker route, or distributed revocation protocol.
+        Direct database writes can bypass it and require separate controls.
+        """
+        from sqlalchemy import func, update
+
+        from database.models import RiskDecision
+
+        if not isinstance(decision_id, str) or not decision_id.strip() or decision_id != decision_id.strip():
+            return False
+        session = self._session()
+        try:
+            result = session.execute(
+                update(RiskDecision)
+                .where(RiskDecision.decision_id == decision_id, RiskDecision.decision == "approved")
+                .values(
+                    decision="suspended",
+                    capability_revoked_at=func.coalesce(RiskDecision.capability_revoked_at, func.current_timestamp()),
+                )
+            )
+            if result.rowcount != 1:
+                session.rollback()
+                return False
+            session.commit()
+            return True
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("decision suspension failed") from exc
+        finally:
+            session.close()
+
     def is_decision_valid(self, decision_id: str) -> bool:
         """Check whether a risk decision is still valid (not expired).
 
@@ -380,7 +418,7 @@ class RiskDecisionService:
         record = self._read(decision_id)
         if not record:
             return False
-        if record.decision != "approved":
+        if record.decision != "approved" or record.capability_revoked_at is not None:
             return False
         if record.decision_expires_at is None:
             return False

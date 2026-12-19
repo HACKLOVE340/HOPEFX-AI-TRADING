@@ -1255,6 +1255,7 @@ class RiskDecision(Base):
     capability_digest = Column(String(64), nullable=True)
     capability_binding_digest = Column(String(64), nullable=True)
     capability_consumed_at = Column(DateTime(timezone=True), nullable=True)
+    capability_revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class EventOutbox(Base):
