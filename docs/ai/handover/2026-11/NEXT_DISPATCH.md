@@ -466,3 +466,36 @@ Note for the log reader: `c9124c89e` ("x") is an empty commit this session creat
 guard after `8253f1b53`. It changes no file and hides nothing; it stays in the history rather than
 being removed with a force-push, because this branch is append-only by rule. Nothing downstream
 depends on it.
+## Register work order: two fixes are not yet ledger entries — 2026-11-28
+
+Both landed in `63c0e2aef` and both are tested. Neither is a `FINDINGS` entry, which means the
+ratchet cannot see them and a future refactor can undo either one with only a test failure to say
+so — no gate, no register line, no queue. Fix this first once `venv_rebuild.sh` reports
+`DONE_RC=0`, and add both entries in ONE edit so `--write` runs once (~10 min) rather than twice.
+
+**1. `REVOCATION-REDACTION-MISSED-THE-QUERY-STRING-CREDENTIAL` (was FIXED, unrecorded).**
+`auth/service.py::_redacted` knew the `:password@` and `user:pass@` grammars only, so
+`redis://host:6379?password=…` — accepted by redis-py, emitted by managed providers — reached
+`logger.debug` and the readiness payload whole while every `user:pass@` test passed for months.
+Probe design (`_p_revocation_redaction_covers_every_spelling`): read the `_redacted` source segment
+out of the file by AST and require three things in it — a `[?&](?:password|auth|token|secret)=`
+style substitution, a `sub(` call, and a by-value replacement of `REDIS_PASSWORD`. Report UNVERIFIED
+when the source is unreadable, never a silent pass: a probe that greps nothing passes vacuously,
+which is the defect class this register was built to catch. Keep asserting the HOST survives in the
+companion tests — an operator shown only `***` cannot say which of two hosts failed.
+
+**2. `POSITION-ROUTE-OWNERSHIP-ANSWER-BEHIND-THE-RISK-REFUSAL` (was FIXED, unrecorded).**
+`PATCH /api/trading/positions/{id}` ran `_run_modify_risk_check`, whose first act is to resolve the
+account's risk authority, so a probe of another user's position id got 503 "risk manager
+unavailable" — confirming the request reached a risk gate while hiding the truth that the id is not
+in the caller's book. Now: an exposure the venue's own book does not contain answers 404 on the
+position route, and the authority 503 is reclassified to 404 ONLY when the read proves absence, so a
+failed read can never invent a 404 and an ambiguous book keeps the gate's refusal. The order route
+still answers 503, where an unidentified exposure is a measurement problem and not an ownership
+claim. Probe design: AST-walk `api/trading.py` and assert (a) `modify_position` passes
+`position_route=True`, (b) `_run_modify_risk_check` raises 404 on the `position is None and
+position_route` branch, and (c) the reclassification branch is guarded by the absence-proof helper —
+the third is the one that fails loudly if someone "simplifies" the 404 into an unconditional one.
+
+Neither entry should carry a status the probes did not measure. If a probe cannot read the tree,
+the answer is UNVERIFIED with the reason in the evidence field.
