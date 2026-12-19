@@ -106,8 +106,14 @@ writing an unknown idempotency outcome, including after cancellation or failure
 to persist a confirmed result. If the suspension write fails it also latches
 the account in that process and reports degraded health. This latch is neither
 durable nor cross-process: stop other workers, reconcile the venue and repair
-and verify the persisted suspension before restarting. The JSON state file's
-locks are per instance; concurrent writers and cross-process recovery are not
-established. The operator release route does not verify worker quiescence and an
+and verify the persisted suspension before restarting. The JSON state file now
+uses a stable POSIX lock file and combines suspension, rate checks and attempt
+recording under one lock. This works only for cooperating workers sharing a
+filesystem with reliable flock and atomic rename; isolated volumes, network
+filesystem behavior, mixed-version workers, lock-file deletion, and power-loss
+recovery are not established. Lock acquisition is blocking and a stalled lock
+holder can stall the async caller; availability under filesystem failure is not
+established. A worker admitted before a suspension can still send. The operator
+release route does not verify worker quiescence and an
 already-running close may finish after cancellation; do not release until all
 workers are stopped, quiescence is verified and the venue is reconciled.

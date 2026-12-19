@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import sys
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -522,3 +523,103 @@ async def test_refused_trim_with_replaced_claim_cannot_release_the_new_owner(mon
     assert len(fake.sent) == 1
     with pytest.raises(idempotency.IdempotencyConflict):
         begin("acct-1", claim["key"], claim["body"])
+
+
+def _process_admit(path, position, now, barrier, results):
+    try:
+        barrier.wait(timeout=10)
+        results.put(("ok", tr.TrimState(path).admit_attempt("same-account", position, now)))
+    except Exception as exc:
+        results.put(("error", repr(exc)))
+
+
+def _process_suspend(path, account, barrier, results):
+    try:
+        barrier.wait(timeout=10)
+        tr.TrimState(path).suspend(account, "unknown_outcome", "p", "key")
+        results.put(("ok", account))
+    except Exception as exc:
+        results.put(("error", repr(exc)))
+
+
+def _concurrent_processes(target, arguments, tmp_path):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("fork")
+    barrier = ctx.Barrier(len(arguments))
+    results = ctx.Queue()
+    workers = [
+        ctx.Process(target=target, args=(str(tmp_path / "state.json"), *args, barrier, results)) for args in arguments
+    ]
+    for worker in workers:
+        worker.start()
+    output = [results.get(timeout=15) for _ in workers]
+    for worker in workers:
+        worker.join(timeout=15)
+        assert worker.exitcode == 0
+    assert all(kind == "ok" for kind, _ in output), output
+    return [value for _, value in output]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock and fork required")
+def test_cross_process_same_position_admission_has_one_winner(tmp_path):
+    now = datetime.now(UTC)
+    outcomes = _concurrent_processes(_process_admit, [("p1", now)] * 8, tmp_path)
+    assert outcomes.count(None) == 1
+    assert outcomes.count("rate_limited:position_interval") == 7
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock and fork required")
+def test_cross_process_daily_cap_and_suspensions_are_preserved(tmp_path):
+    now = datetime.now(UTC)
+    outcomes = _concurrent_processes(_process_admit, [(f"p{i}", now) for i in range(8)], tmp_path)
+    assert outcomes.count(None) == 3
+    assert outcomes.count("rate_limited:daily_cap") == 5
+    accounts = [f"account-{i}" for i in range(8)]
+    _concurrent_processes(_process_suspend, [(account,) for account in accounts], tmp_path)
+    state = tr.TrimState(tmp_path / "state.json")
+    assert state.suspended_accounts() == sorted(accounts)
+    assert state.admit_attempt(accounts[0], "new-position", now) == "suspended"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock required")
+def test_lock_failure_refuses_state_and_health_does_not_report_clean(tmp_path, monkeypatch):
+    import fcntl
+
+    state = tr.TrimState(tmp_path / "state.json")
+
+    def unavailable(*_args):
+        raise OSError("lock unavailable")
+
+    monkeypatch.setattr(fcntl, "flock", unavailable)
+    with pytest.raises(tr.TrimStateUnreadable):
+        state.admit_attempt("acct", "p1", datetime.now(UTC))
+    assert state.suspended_accounts() == ["<state unreadable>"]
+
+
+@pytest.mark.parametrize("bad_account", [[], {"last_trim": []}, {"count": -1}, {"count": True}, {"count": "2"}])
+def test_corrupt_account_state_refuses_admission(tmp_path, bad_account):
+    import json
+
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps({"accounts": {"acct": bad_account}}))
+    with pytest.raises(tr.TrimStateUnreadable):
+        tr.TrimState(path).admit_attempt("acct", "p", datetime.now(UTC))
+
+
+async def test_suspension_after_initial_check_but_before_admission_prevents_close(monkeypatch):
+    monkeypatch.setattr(idempotency, "_redis", lambda: None)
+    monkeypatch.setattr(idempotency, "_local", {})
+    fake = Fake(LONG)
+    begin = idempotency.begin
+
+    def claim_then_suspend(account, key, body, claim_id=None):
+        result = begin(account, key, body, claim_id)
+        tr.TrimState().suspend(account, "unknown_outcome", "other-position", "other-key")
+        return result
+
+    monkeypatch.setattr(idempotency, "begin", claim_then_suspend)
+    result = await tr.run_cycle("acct-1", fake.gates())
+    assert result[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert not fake.sent
+    assert tr.TrimState().suspended("acct-1")["key"] == "other-key"

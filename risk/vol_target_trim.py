@@ -19,8 +19,9 @@ book on a data outage is itself a risk event.
 
 Every decision is written to the decision ledger. Rate limits (one trim per
 position per ``VOL_TARGET_TRIM_MIN_INTERVAL``, at most ``VOL_TARGET_TRIM_MAX_PER_DAY``
-per account per UTC day) and suspensions live in a JSON state file, so a restart
-cannot double them. Each trim carries the deterministic idempotency key
+per account per UTC day) and suspensions live in a JSON state file. Cooperating
+workers must share a filesystem with reliable POSIX locking and atomic rename;
+this does not guarantee recovery after storage loss or power failure. Each trim carries the deterministic idempotency key
 ``trim:<account>:<position_id>:<estimate_bar_ts>``; an unknown broker outcome
 marks the key unknown, sends nothing more on any key, and suspends that
 account's trimmer until an operator releases it.
@@ -37,7 +38,8 @@ import logging
 import math
 import os
 import threading
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
@@ -189,12 +191,34 @@ class TrimStateUnreadable(RuntimeError):
 
 
 class TrimState:
-    """A small JSON file; every write is atomic (write, fsync, rename). Unreadable = no trims."""
+    """A JSON file with cooperating POSIX file locks. Unreadable = no trims.
+
+    All writers must share a filesystem with reliable flock and atomic rename.
+    This is not a distributed lock for isolated volumes or unverified network filesystems.
+    """
 
     def __init__(self, path: str | Path | None = None) -> None:
         default = os.getenv("VOL_TARGET_TRIM_STATE") or "data/vol_target_trim_state.json"
         self.path = Path(path) if path else Path(default)
         self._lock = threading.Lock()
+
+    @contextmanager
+    def _guard(self) -> Iterator[None]:
+        """Lock a stable sidecar, not the state inode replaced on each write."""
+        with self._lock:
+            try:
+                import fcntl
+
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+                with open(lock_path, "a+") as handle:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                    try:
+                        yield
+                    finally:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            except (OSError, ImportError) as exc:
+                raise TrimStateUnreadable("state lock or state write unavailable") from exc
 
     def _load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -203,7 +227,11 @@ class TrimState:
             data = json.loads(self.path.read_text())
         except (OSError, ValueError) as exc:
             raise TrimStateUnreadable(str(exc)) from exc
-        if not isinstance(data, dict) or not isinstance(data.get("accounts"), dict):
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("accounts"), dict)
+            or any(not isinstance(value, dict) for value in data["accounts"].values())
+        ):
             raise TrimStateUnreadable("malformed state document")
         return data
 
@@ -217,14 +245,14 @@ class TrimState:
         os.replace(tmp, self.path)
 
     def account(self, account: str) -> dict[str, Any]:
-        with self._lock:
+        with self._guard():
             return dict(self._load()["accounts"].get(account) or {})
 
     def suspended(self, account: str) -> dict[str, Any] | None:
         return self.account(account).get("suspended")
 
     def suspend(self, account: str, reason: str, position_id: str, key: str) -> None:
-        with self._lock:
+        with self._guard():
             data = self._load()
             acct = data["accounts"].setdefault(account, {})
             acct["suspended"] = {
@@ -236,7 +264,7 @@ class TrimState:
             self._save(data)
 
     def release(self, account: str, actor: str) -> bool:
-        with self._lock:
+        with self._guard():
             data = self._load()
             acct = data["accounts"].get(account)
             if not acct or not acct.get("suspended"):
@@ -245,37 +273,53 @@ class TrimState:
             self._save(data)
             return True
 
-    def rate_limited(self, account: str, position_id: str, now: datetime) -> str | None:
-        acct = self.account(account)
-        last = (acct.get("last_trim") or {}).get(position_id)
+    @staticmethod
+    def _rate_limit_reason(acct: dict[str, Any], position_id: str, now: datetime) -> str | None:
+        last_trim = acct.get("last_trim", {})
+        if not isinstance(last_trim, dict):
+            raise TrimStateUnreadable("bad last-trim record")
+        last = last_trim.get(position_id)
         if last:
             try:
                 if now - datetime.fromisoformat(last) < min_interval():
                     return "position_interval"
-            except ValueError as exc:
+            except (TypeError, ValueError) as exc:
                 raise TrimStateUnreadable("bad timestamp") from exc
-        if acct.get("day") == now.date().isoformat() and int(acct.get("count", 0)) >= max_per_day():
+        count = acct.get("count", 0)
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise TrimStateUnreadable("bad attempt count")
+        if acct.get("day") == now.date().isoformat() and count >= max_per_day():
             return "daily_cap"
         return None
 
-    def record_attempt(self, account: str, position_id: str, now: datetime) -> None:
-        with self._lock:
+    def rate_limited(self, account: str, position_id: str, now: datetime) -> str | None:
+        return self._rate_limit_reason(self.account(account), position_id, now)
+
+    def admit_attempt(self, account: str, position_id: str, now: datetime) -> str | None:
+        """Check suspension and limits, then record the attempt under one file lock."""
+        with self._guard():
             data = self._load()
             acct = data["accounts"].setdefault(account, {})
+            if acct.get("suspended"):
+                return "suspended"
+            limited = self._rate_limit_reason(acct, position_id, now)
+            if limited:
+                return f"rate_limited:{limited}"
             acct.setdefault("last_trim", {})[position_id] = now.isoformat()
             day = now.date().isoformat()
             if acct.get("day") != day:
                 acct["day"], acct["count"] = day, 0
             acct["count"] = int(acct.get("count", 0)) + 1
             self._save(data)
+            return None
 
     def suspended_accounts(self) -> list[str]:
-        with self._lock:
-            try:
+        try:
+            with self._guard():
                 accounts = self._load()["accounts"]
-            except TrimStateUnreadable:
-                return ["<state unreadable>"]
-        return sorted(a for a, v in accounts.items() if isinstance(v, dict) and v.get("suspended"))
+        except TrimStateUnreadable:
+            return ["<state unreadable>"]
+        return sorted(a for a, v in accounts.items() if v.get("suspended"))
 
 
 # ── Execution ───────────────────────────────────────────────────────────────
@@ -468,10 +512,13 @@ async def run_cycle(
             skip("vol_target_trim:skipped:already_sent", plan)
             continue
         try:
-            state.record_attempt(account, plan.position_id, now)
+            denied = state.admit_attempt(account, plan.position_id, now)
         except (TrimStateUnreadable, OSError):
             idem.release(account, key, claim_id)
             return skip("vol_target_trim:skipped:state_unwritable", plan)
+        if denied:
+            idem.release(account, key, claim_id)
+            return skip(f"vol_target_trim:skipped:{denied}", plan)
         try:
             outcome = await asyncio.wait_for(gates.partial_close(account, plan.position_id, plan.trim), timeout_s)
         except asyncio.CancelledError:
