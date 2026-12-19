@@ -373,12 +373,11 @@ class SmartRouter:
         direction = order_request.get("direction", "long")
 
         # ── Pre-routing gates ──────────────────────────────────────────────
-        # Unwind orders bypass sentiment/impact gates — they are unconditional.
-        is_unwind = bool(order_request.get("is_unwind", False))
-        if not is_unwind:
-            gate_result = self._pre_route_gate(spread_bps, sentiment_score, impact_score, direction, ofi)
-            if gate_result is not None:
-                return {"status": "rejected", "reason": gate_result, "broker": "none"}
+        # A caller's unwind label is not proof of a broker-enforced reduce-only
+        # order. Until that proof exists, it grants no risk-control exemptions.
+        gate_result = self._pre_route_gate(spread_bps, sentiment_score, impact_score, direction, ofi)
+        if gate_result is not None:
+            return {"status": "rejected", "reason": gate_result, "broker": "none"}
 
         # ── FIA 3.4 message throttle ───────────────────────────────────────
         # Cancellations are never throttled (MessageThrottler enforces this).
@@ -401,22 +400,21 @@ class SmartRouter:
 
         # ── Standing limits on a live engine order (owner decision 2026-12-13) ──
         # With live-order approvals on, an order that could reach a live broker must
-        # fit the limits in force for its strategy, or nothing is sent. An unwind only
-        # reduces exposure and is not checked. The refusal reason starts with
-        # "engine_limit:", which is a policy denial: terminal for every caller.
-        if not is_unwind:
-            from core.live_order_gate import engine_order_refusal
+        # fit the limits in force for its strategy, or nothing is sent. An
+        # unverified unwind label is not sufficient to exempt the request.
+        # "engine_limit:" is a policy denial: terminal for every caller.
+        from core.live_order_gate import engine_order_refusal
 
-            limit_refusal = await engine_order_refusal(
-                source=str(order_request.get("strategy") or "smart_router"),
-                brokers=self._brokers,
-                symbol=order_request.get("symbol"),
-                side=direction,
-                quantity=order_request.get("quantity"),
-                risk_manager=self._algo_context.risk_manager if self._algo_context else None,
-            )
-            if limit_refusal is not None:
-                return {"status": "rejected", "reason": limit_refusal, "broker": "none"}
+        limit_refusal = await engine_order_refusal(
+            source=str(order_request.get("strategy") or "smart_router"),
+            brokers=self._brokers,
+            symbol=order_request.get("symbol"),
+            side=direction,
+            quantity=order_request.get("quantity"),
+            risk_manager=self._algo_context.risk_manager if self._algo_context else None,
+        )
+        if limit_refusal is not None:
+            return {"status": "rejected", "reason": limit_refusal, "broker": "none"}
 
         # ── Large orders: an algo only when fully wired, else refused ──────
         # Owner decision. A large order runs as TWAP/VWAP/Iceberg only when the
@@ -425,7 +423,7 @@ class SmartRouter:
         # wired. Otherwise it is refused (step 0). Nothing is sent, so the
         # refusal is terminal for every caller.
         quantity = float(order_request.get("quantity", 0.0))
-        if not is_unwind and quantity >= _ALGO_LARGE_THRESHOLD:
+        if quantity >= _ALGO_LARGE_THRESHOLD:
             if self._algo_fully_wired():
                 return await self._route_via_algo(order_request, quantity, direction)
             reason = f"algo_delegation_disabled:large_order:qty={quantity:.2f}"
@@ -915,17 +913,47 @@ class SmartRouter:
         ranked: list[tuple[str, float]],
         decision: RoutingDecision,
     ) -> dict[str, Any]:
-        # ── Order-authorization gate (feature-flagged, fail-safe) ────────────
-        # No order may reach a broker without a risk-approval token + decision id.
-        # MONITOR logs; ENFORCE refuses. Facade never raises into this path.
+        # Keep the authorization fields stable while broker calls await; each
+        # venue also receives its own mapping, not one it can alter for another.
+        order_request = dict(order_request)
+        # A chain that can reach a live venue must atomically consume an actual
+        # approval, independent of the invariant facade's monitor/off setting.
+        # An unrecognized or missing broker is treated as live.
         try:
-            from invariants.enforcement import enforce_order_authorization
+            from core.live_order_gate import is_paper_broker
 
-            # The broker send: the approval token is used up here (RISK-AUD-04).
-            _auth = enforce_order_authorization(order_request, consume=True)
-            if not _auth.allowed:
-                logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), _auth.reason)
-                return {"status": "rejected", "reason": f"unauthorized:{_auth.reason}", "broker": "none"}
+            # Freeze venues: another task can reconfigure the router while a
+            # prior broker call is awaiting its acknowledgement.
+            venues = {broker_id: self._brokers.get(broker_id) for broker_id, _ in ranked}
+            if any(not is_paper_broker(venue) for venue in venues.values()):
+                from risk import approval_tokens
+
+                token = order_request.get("risk_approval_token")
+                decision_id = order_request.get("decision_id")
+                if (
+                    not isinstance(token, str)
+                    or not token.strip()
+                    or not isinstance(decision_id, str)
+                    or not decision_id.strip()
+                ):
+                    return {"status": "rejected", "reason": "unauthorized:missing_token_or_decision", "broker": "none"}
+                problem = approval_tokens.consume(
+                    token,
+                    order_request.get("symbol"),
+                    order_request.get("side") or order_request.get("direction"),
+                    order_request.get("quantity"),
+                )
+                if problem is not None:
+                    logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), problem)
+                    return {"status": "rejected", "reason": f"unauthorized:{problem}", "broker": "none"}
+            else:
+                # Preserve the existing mode-aware behavior for paper-only chains.
+                from invariants.enforcement import enforce_order_authorization
+
+                _auth = enforce_order_authorization(order_request, consume=True)
+                if _auth.allowed is not True:
+                    logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), _auth.reason)
+                    return {"status": "rejected", "reason": f"unauthorized:{_auth.reason}", "broker": "none"}
         except Exception as _auth_exc:
             # An unavailable control is not permission to submit, in any mode.
             logger.error("Router: authorization check raised %s — blocking order", type(_auth_exc).__name__)
@@ -936,7 +964,7 @@ class SmartRouter:
             t0 = time.monotonic()
             try:
                 result = await asyncio.wait_for(
-                    self._brokers[broker_id].place_order(order_request),
+                    venues[broker_id].place_order(dict(order_request)),
                     timeout=_ORDER_TIMEOUT_S,
                 )
                 latency_ms = (time.monotonic() - t0) * 1000

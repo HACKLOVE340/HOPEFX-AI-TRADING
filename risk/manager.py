@@ -41,6 +41,7 @@ import contextlib
 import logging
 import math
 import os
+import secrets
 import signal as _signal
 import threading
 import uuid
@@ -294,7 +295,7 @@ class PositionSizingResult:
     lineage_id: str = ""
     # Proof this sizing passed the full risk gate — copied onto the Order so the
     # OMS can refuse any order that never went through risk (No Unauthorized Trade).
-    risk_approval_token: str = ""
+    risk_approval_token: str = field(default="", repr=False)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     # Convenience: allow attribute access as .size (legacy callers)
@@ -1631,19 +1632,23 @@ class RiskManager:
             # Mint the risk-approval token: this sizing passed every gate above.
             # Downstream order builders copy it onto the Order; the OMS refuses
             # any order lacking it (No Unauthorized Trade).
-            risk_approval_token=f"rat-{lineage_id}",
+            risk_approval_token=f"rat-{secrets.token_urlsafe(32)}",
         )
 
         # Register what this token approves (RISK-AUD-04): symbol, side, quantity
         # and issue time, checked by every enforce_order_authorization call.
         from risk import approval_tokens
 
-        if not approval_tokens.issue(sized.risk_approval_token, symbol, direction, sized.quantity):
-            logger.error(
-                "size_order: could not bind approval token for %s %s qty=%s; the order will be refused in enforce mode",
-                direction,
-                symbol,
-                sized.quantity,
+        try:
+            token_registered = approval_tokens.issue(sized.risk_approval_token, symbol, direction, sized.quantity)
+        except Exception as exc:
+            logger.error("size_order: approval token registration failed: %s", type(exc).__name__)
+            token_registered = False
+        if token_registered is not True:
+            logger.error("size_order: approval token was not registered for %s %s; refusing sizing", direction, symbol)
+            return self._with_vol(
+                self._zero_sizing(symbol, direction, lineage_id, "approval_token:registration_failed"),
+                vol_details,
             )
 
         self._sizing_history.append(

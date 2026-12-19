@@ -63,14 +63,16 @@ async def call_broker(method: Callable[..., Any], *args: Any, **kwargs: Any) -> 
         PaperTradingBroker = ()  # type: ignore[assignment,misc]
 
     if isinstance(owner, PaperTradingBroker):
-        method_name = getattr(method, "__name__", "")
-        if not method_name:
-            raise RuntimeError("paper broker call has no method name")
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(
-            None,
-            lambda: owner.invoke_consistent(method_name, *args, **kwargs),
+        # Keep the selected bound operation across the thread hop. Resolving a
+        # name again inside invoke_consistent would allow an instance method to
+        # change after the caller checked which submission would be used.
+        invoke = (
+            PaperTradingBroker.invoke_consistent.__get__(owner, type(owner))
+            if type(owner) is PaperTradingBroker
+            else owner.invoke_consistent
         )
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, lambda: invoke(method, *args, **kwargs))
 
     if inspect.iscoroutinefunction(method):
         # Awaiting directly is correct *and* cheaper than a thread hop: an

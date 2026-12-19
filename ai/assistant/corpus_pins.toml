@@ -9,10 +9,10 @@ reason = "initial pin of the text approved into the corpus manifest in a5002a8d0
 approved_at = "2026-11-24T22:34:53.011148+00:00"
 
 [pins."hopefx.assistant:docs/AI_PROVIDER.md"]
-sha256 = "0088cacafd6c6c9578808f13ca4bd47b69ab2044b89292289ebff1a173da0709"  # pragma: allowlist secret
-approved_by = "claude-session:w-corpus"
-reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
-approved_at = "2026-11-24T22:34:53.011148+00:00"
+sha256 = "a0ba5af0b09d97a6162b8bc0d8aebbc7bf8a54672cae53e0fdb62e4466a5a630"  # pragma: allowlist secret
+approved_by = "audit-session:2026-12-17"
+reason = "document_registry updated for 13 newly registered docs in docs/REGISTRY.toml; docs/AI_PROVIDER.md verified unchanged except benign 5-line export_assistant_gguf.py reference from b4ded8c8"
+approved_at = "2026-12-17T14:03:03.978556+00:00"
 
 [pins."hopefx.assistant:docs/BACKTESTING_GUIDE.md"]
 sha256 = "5f7b1293613a9736c02b8c8cfdc889bd664474c2b51736ea066480cfa3acaf03"  # pragma: allowlist secret
@@ -75,10 +75,10 @@ reason = "initial pin of the text approved into the corpus manifest in a5002a8d0
 approved_at = "2026-11-24T22:34:53.011148+00:00"
 
 [pins."hopefx.assistant:document_registry"]
-sha256 = "dccc2a3b46cd6b4fa1bdf97e0fbe1f21465b8b4f46e760ba29f98ccf792c542e"  # pragma: allowlist secret
-approved_by = "owner:hacklove340 (approved in session 2026-12-07, applied by the orchestrating agent)"
-reason = "Owner reviewed 2026-12-07: PR #423 adds /assistant and /admin/assistant, regroups pages for ADR 0073, adds the T1 page standard; no instructions, URLs, secrets or trading claims"
-approved_at = "2026-12-07T09:05:31.496085+00:00"
+sha256 = "a24560954997194f6e4a62108f19854d1b8fab6596ee021035a29af53771c9d3"  # pragma: allowlist secret
+approved_by = "audit-session:2026-12-17"
+reason = "document_registry updated for 13 newly registered docs in docs/REGISTRY.toml; docs/AI_PROVIDER.md verified unchanged except benign 5-line export_assistant_gguf.py reference from b4ded8c8"
+approved_at = "2026-12-17T14:03:03.978556+00:00"
 
 [pins."hopefx.assistant:page_catalogue"]
 sha256 = "b639136fe038b93289b83d65ff58da8aa50c722849c75a6394ceca2334287831"  # pragma: allowlist secret

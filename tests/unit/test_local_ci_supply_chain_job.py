@@ -186,8 +186,8 @@ def test_the_shipped_scan_code_is_unmeasured_when_ai_cannot_be_imported(tmp_path
     import subprocess
 
     fake = _fake_repo_with(tmp_path, bad_pickle=False)
-    proc = subprocess.run(  # nosec B603 - deliberately no PYTHONPATH to ai/
-        [sys.executable, "-c", local_ci.SUPPLY_CHAIN_SCAN_CODE],
+    proc = subprocess.run(  # nosec B603 - deliberately no PYTHONPATH or site-packages to ai/
+        [sys.executable, "-S", "-c", local_ci.SUPPLY_CHAIN_SCAN_CODE],
         cwd=fake,
         capture_output=True,
         text=True,

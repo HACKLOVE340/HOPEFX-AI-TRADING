@@ -68,7 +68,11 @@ def _make_engine(max_latency_ms: float = 50.0) -> ExecutionEngine:
     risk.config.max_open_positions = 5
     risk._returns_history = [0.001] * 20
 
-    engine = ExecutionEngine(broker, risk, max_latency_ms=max_latency_ms)
+    # These unit tests choose their own switch state; do not inherit the
+    # process singleton or a persisted halt from an unrelated test run.
+    kill_switch = MagicMock()
+    kill_switch.is_active.return_value = False
+    engine = ExecutionEngine(broker, risk, kill_switch=kill_switch, max_latency_ms=max_latency_ms)
     engine._running = True
     return engine
 
@@ -477,6 +481,11 @@ class TestSharpeCircuitBreaker:
 
 
 class TestAlgoRouting:
+    @pytest.fixture(autouse=True)
+    def paper_mode(self, monkeypatch):
+        monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "0")
+        monkeypatch.setattr(ExecutionEngine, "_is_live_broker", lambda self: False)
+
     @pytest.mark.asyncio
     async def test_small_order_not_routed_returns_none(self):
         """submit_auto returns None for small orders."""

@@ -338,6 +338,7 @@ class TestRiskDecisionService(unittest.TestCase):
         record = MagicMock()
         record.decision = "approved"
         record.decision_expires_at = datetime.now(UTC) + timedelta(hours=1)
+        record.capability_revoked_at = None
         self._mock_session.query.return_value.filter.return_value.first.return_value = record
         self.assertTrue(self.service.is_decision_valid("active-id"))
 

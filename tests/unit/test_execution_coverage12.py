@@ -4,6 +4,7 @@ _route_via_algo, _submit_child_order, _explain_selection, metrics."""
 
 from __future__ import annotations
 
+import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -27,7 +28,13 @@ def _router_with_broker(fill_status="filled", fill_price=2350.0, raise_exc=None)
 
 
 def _order(qty=0.01, direction="long", symbol="XAUUSD", **kwargs):
+    from risk import approval_tokens
+
+    token = f"rat-coverage-{uuid.uuid4()}"
+    assert approval_tokens.issue(token, symbol, direction, qty)
     base = {
+        "risk_approval_token": token,
+        "decision_id": "coverage-decision",
         "symbol": symbol,
         "direction": direction,
         "quantity": qty,
@@ -171,9 +178,9 @@ class TestPreRouteGate:
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_unwind_bypasses_gate(self):
+    async def test_unverified_unwind_does_not_bypass_gate(self):
         r = _router_with_broker(fill_status="filled")
-        # High spread + high impact but is_unwind=True → should not be rejected by gate
+        # A caller-provided label cannot establish a reduce-only order.
         result = await r.route_and_execute(
             _order(
                 spread=100.0,
@@ -181,7 +188,8 @@ class TestPreRouteGate:
                 is_unwind=True,
             )
         )
-        assert result["status"] == "filled"
+        assert result["status"] == "rejected"
+        assert result["reason"].startswith("spread_too_wide:")
 
 
 class TestRouteViaAlgo:

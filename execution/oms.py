@@ -57,7 +57,7 @@ class Order:
     """Complete order representation"""
 
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    client_order_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
+    client_order_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     symbol: str = "XAUUSD"
     side: str = "BUY"  # BUY or SELL
     order_type: str = "LIMIT"  # MARKET, LIMIT, STOP, STOP_LIMIT

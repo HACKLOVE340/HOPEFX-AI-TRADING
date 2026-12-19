@@ -774,12 +774,22 @@ jobs:
             -p scripts.ci.shard_tests \
             --shard-count 8 --shard-index ${{ matrix.shard }} \
             --shard-manifest coverage-data/shard-manifest-${{ matrix.shard }}.json \
+            --junitxml="$RUNNER_TEMP/hopefx-shard-results.xml" \
             -m "not slow and not e2e" \
             --cov --cov-config=.coveragerc \
             --cov-report= --cov-fail-under=0 \
             --asyncio-mode=auto \
             --timeout=120 \
             -q
+
+      # Publish test identifiers only (not captured output or tracebacks), even
+      # when pytest fails. An absent/incomplete report is explicitly unmeasured;
+      # this diagnostic step never changes the test job's exit status.
+      - name: Summarize shard test failures
+        if: always()
+        run: |
+          python scripts/ci/summarize_junit.py "$RUNNER_TEMP/hopefx-shard-results.xml" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/ci/summarize_junit.py --annotations "$RUNNER_TEMP/hopefx-shard-results.xml"
 
       # The coverage data file is hidden (`.coverage.*`); upload-artifact v4.4+
       # skips hidden files unless told otherwise.

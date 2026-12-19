@@ -5372,6 +5372,14 @@ state = "draft"
 note = "Dated record (2026-12-04): the document_registry corpus pin drifted by reordering only; prepared for owner re-approval, nothing approved."
 
 [[document]]
+path = "docs/audit/EXPERIMENTAL_PAPER_CAPABILITY.md"
+tier = "T2"
+subject = "experimental_paper_capability_threat_model"
+owner = "hacklove340"
+state = "draft"
+note = "Experimental paper-only execution capability limitations and verification boundaries; not live authorization evidence."
+
+[[document]]
 path = "docs/audit/DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md"
 tier = "T3"
 owner = ""
@@ -7827,3 +7835,186 @@ subject = "anthropic_research_gap_map_2026_12_17"
 owner = "hacklove340"
 state = "active"
 note = "Dated verification ledger and HOPEFX gap map for the user-supplied 9-draft Anthropic research compendium (checked at 6c00f46, 2026-12-17; updated after Steps B, C, and D). Separates primary-source, secondary, reconstruction, and corrected items; patterns only."
+
+[[document]]
+path = "docs/ai/ASSISTANT_LOCAL_MODEL.md"
+tier = "T2"
+subject = "assistant_local_model"
+owner = "hacklove340"
+state = "active"
+note = "Local assistant model runbook and configuration reference (registered 2026-12-17 after docs_registry audit)."
+
+[[document]]
+path = "docs/decisions/0081-owner-decisions-d1-d7.md"
+tier = "T1"
+subject = "0081_owner_decisions_d1_d7"
+owner = "hacklove340"
+state = "active"
+note = "ADR 0081 recording owner decisions D1–D7 (registered 2026-12-17 after docs_registry audit)."
+
+[[document]]
+path = "docs/decisions/outcomes/0081.md"
+tier = "T2"
+subject = "0081"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC1_00_INDEX_AND_BOUNDARIES.md"
+tier = "T3"
+subject = "doc1_00_index_and_boundaries_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Index and verification boundaries for Document 1 audit capture (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC1_01_REPO_AUDIT_TOPICS.md"
+tier = "T3"
+subject = "doc1_01_repo_audit_topics_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "23 per-topic repository audit notes derived from Document 1 (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/raw/DOC2_RAW.md"
+tier = "T3"
+subject = "doc2_raw_2026_12_17"
+owner = "hacklove340"
+state = "archived"
+note = "Verbatim raw capture of user-supplied Document 2 (2026-12-17). Do not edit; SHA-256 preserved."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_00_MASTER_REPORT_AND_CHECKLIST.md"
+tier = "T3"
+subject = "doc2_00_master_report_and_checklist_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Master ecosystem audit report (§9) and tracking checklist (§10) for Document 2 (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_01_PHASE1_ACCESS_AND_REPOS.md"
+tier = "T3"
+subject = "doc2_01_phase1_access_and_repos_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Document 2 Phase 1 audit: GitHub access, sibling repositories, and workspace inventory (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_02_PHASE2_INSTRUCTIONS_AND_DOCS.md"
+tier = "T3"
+subject = "doc2_02_phase2_instructions_and_docs_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Document 2 Phase 2 audit: instruction files, governance hierarchy, and documentation drift (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_03_PHASE3_ARCHITECTURE_MAPS.md"
+tier = "T3"
+subject = "doc2_03_phase3_architecture_maps_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Document 2 Phase 3 audit: system architecture, boundaries, and runtime maps (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_04_AI_ORCHESTRATION_TOOLS_CHAT.md"
+tier = "T3"
+subject = "doc2_04_ai_orchestration_tools_chat_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Document 2 Phase 4 audit: AI gateway, orchestration, tool execution, MCP, and chat stack (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_05_DATA_ML_RISK_EXECUTION.md"
+tier = "T3"
+subject = "doc2_05_data_ml_risk_execution_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Document 2 Phase 5 audit: data, ML models, risk controls, and order execution paths (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_06_SECURITY_RELIABILITY_TESTS.md"
+tier = "T3"
+subject = "doc2_06_security_reliability_tests_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Document 2 Phase 6 audit: security, reliability, CI gates, and test coverage (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/DOC2_07_FINDINGS_AND_FIX_PLAN.md"
+tier = "T3"
+subject = "doc2_07_findings_and_fix_plan_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Document 2 findings register (F-01–F-18) and four-batch remediation plan (2026-12-17)."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/raw/anthropic-research-deep-dive.md"
+tier = "T3"
+subject = "anthropic_research_deep_dive_raw_2026_12_17"
+owner = "hacklove340"
+state = "archived"
+note = "User-supplied attachment preserved verbatim; SHA-256 recorded in attachment index."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/raw/text.txt"
+tier = "T3"
+subject = "anthropic_compendium_raw_2026_12_17"
+owner = "hacklove340"
+state = "archived"
+note = "User-supplied attachment preserved verbatim; SHA-256 recorded in attachment index."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/ATTACHMENTS_AND_WORKING_COPIES.md"
+tier = "T3"
+subject = "anthropic_attachments_preservation_2026_12_17"
+owner = "hacklove340"
+state = "active"
+note = "Attachment checksums, links, and conservative deduplication boundary."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/working/anthropic-research-deep-dive-working.md"
+tier = "T4"
+subject = "anthropic_research_dossier_working_copy"
+owner = "hacklove340"
+state = "draft"
+note = "Derived working copy with exact duplicate prose paragraphs cross-referenced."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/working/compendium-working.md"
+tier = "T4"
+subject = "anthropic_compendium_working_copy"
+owner = "hacklove340"
+state = "draft"
+note = "Derived working copy; similar material remains until reviewed."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/ROADMAP_COVERAGE_PROGRESS.md"
+tier = "T4"
+subject = "claude_research_roadmap_coverage_progress"
+owner = "hacklove340"
+state = "draft"
+note = "Initial traceable roadmap mapping; full source coverage and implementation remain in progress."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/CHECKLIST_SOURCE_EXTRACTS.md"
+tier = "T4"
+subject = "claude_roadmap_checklist_source_extracts"
+owner = "hacklove340"
+state = "draft"
+note = "Selected literal source checklist extracts with line ranges; not complete coverage."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/CHECKLIST_TRACE_FIRST_PASS.md"
+tier = "T4"
+subject = "claude_roadmap_checklist_trace_first_pass"
+owner = "hacklove340"
+state = "draft"
+note = "First-pass evidence and conflict mapping for selected supplied checklists."
+
+[[document]]
+path = "docs/ai/research/2026-12-17/SOURCE_HEADING_INVENTORY.md"
+tier = "T4"
+subject = "claude_research_source_heading_inventory"
+owner = "hacklove340"
+state = "draft"
+note = "Mechanical, source-referenced heading inventory; not a complete requirements audit."

@@ -523,6 +523,10 @@ class PaperTradingBroker(BrokerConnector):
         # restarts.  Without this, a restart (deploy, crash, OOM) silently
         # loses all open paper positions, making P&L tracking unreliable.
         self._redis_state: Any | None = None
+        # Two non-persistent brokers with the same user/namespace hold different
+        # ledgers. A per-instance nonce scopes experimental authorizations to
+        # this particular in-memory account, not to those labels alone.
+        self._local_authorization_scope = uuid.uuid4().hex
         self._suspend_redis_writes = False
         self._persistence_failed = False
         self._consistency_depth = threading.local()
@@ -764,10 +768,19 @@ class PaperTradingBroker(BrokerConnector):
             "market_state": market_state,
         }
 
-    def invoke_consistent(self, method_name: str, *args, **kwargs):
-        """Run one account operation against the latest shared Redis snapshot."""
+    def invoke_consistent(self, method_name: Any, *args, **kwargs):
+        """Run one account operation against the latest shared Redis snapshot.
+
+        A bound callable retains the method selected before the thread hop;
+        string names remain supported for existing callers.
+        """
         depth = int(getattr(self._consistency_depth, "value", 0) or 0)
-        method = getattr(self, method_name)
+        if isinstance(method_name, str):
+            method = getattr(self, method_name)
+        elif callable(method_name) and getattr(method_name, "__self__", None) is self:
+            method = method_name
+        else:
+            raise ValueError("paper operation must be a method bound to this broker")
         if depth:
             result = method(*args, **kwargs)
             return asyncio.run(result) if inspect.isawaitable(result) else result  # type: ignore[arg-type]
@@ -1197,10 +1210,24 @@ class PaperTradingBroker(BrokerConnector):
         # simulator has to implement it, because the executor under test is what
         # decides whether a strategy's results are real.
         client_order_id = kwargs.get("client_order_id")
+        order_intent = {
+            "symbol": symbol,
+            "side": getattr(side, "value", side),
+            "type": getattr(order_type, "value", order_type),
+            "quantity": quantity,
+            "price": price,
+            "stop_price": stop_price,
+            "stop_loss": stop_loss,
+            "take_profit": take_profit,
+            "model_version": model_version,
+        }
         if client_order_id is not None:
             client_order_id = str(client_order_id)
             existing = self._order_for_client_id(client_order_id)
             if existing is not None:
+                metadata = getattr(existing, "metadata", None)
+                if not isinstance(metadata, dict) or metadata.get("paper_order_intent") != order_intent:
+                    raise ValueError("Paper client order ID already exists with different or unverifiable intent")
                 logger.warning(
                     "duplicate client_order_id %r: returning the existing order %s (%s) "
                     "instead of executing a second fill",
@@ -1330,7 +1357,9 @@ class PaperTradingBroker(BrokerConnector):
             # after a restart would have executed a second fill. Carrying the id in
             # metadata means there is exactly one place to look and it survives the
             # round trip.
-            metadata={"client_order_id": client_order_id} if client_order_id is not None else None,
+            metadata={"client_order_id": client_order_id, "paper_order_intent": order_intent}
+            if client_order_id is not None
+            else None,
         )
 
         # Process order
@@ -2334,6 +2363,7 @@ class PaperTradingBroker(BrokerConnector):
             stop_loss=stop_loss,
             take_profit=take_profit,
             model_version=model_version,
+            client_order_id=kwargs.get("client_order_id"),
         )
 
     async def close_all_positions(self) -> list[str]:
@@ -2646,3 +2676,21 @@ class PaperTradingBroker(BrokerConnector):
             get_monitor().replace_paper_outcomes(self._redis_namespace, self._closed_trades)
         except Exception as exc:
             logger.warning("Paper model outcomes unavailable: %s", type(exc).__name__)
+
+
+def verified_paper_market_entry(broker: Any) -> Any | None:
+    """Inspect both order entry points; this does not call or authorize them.
+
+    This cannot defend against arbitrary in-process class or broker mutation.
+    """
+    from core.live_order_gate import is_paper_broker
+
+    if not is_paper_broker(broker):
+        return None
+    method = getattr(broker, "place_market_order", None)
+    if (
+        getattr(method, "__self__", None) is broker
+        and getattr(method, "__func__", None) is PaperTradingBroker.place_market_order
+    ):
+        return method
+    return None

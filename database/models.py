@@ -1250,6 +1250,13 @@ class RiskDecision(Base):
     symbol = Column(String(32), nullable=True, index=True)
     side = Column(String(10), nullable=True)
     quantity = Column(Float, nullable=True)
+    # Optional, experimental single-use capability storage. Legacy decisions
+    # have NULLs and cannot be consumed through this mechanism.
+    capability_digest = Column(String(64), nullable=True)
+    capability_order_key = Column(String(64), nullable=True, unique=True)
+    capability_binding_digest = Column(String(64), nullable=True)
+    capability_consumed_at = Column(DateTime(timezone=True), nullable=True)
+    capability_revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class EventOutbox(Base):

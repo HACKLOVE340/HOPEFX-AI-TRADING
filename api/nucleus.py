@@ -166,9 +166,9 @@ def _save_approval_store(store: dict[str, dict]) -> bool:
             try:
                 ok = True
                 for token_str, record in store.items():
-                    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+                    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is not True:
                         ok = False
-                if _config_store.set(_APPROVAL_STORE_INDEX_KEY, list(store.keys())) is False:
+                if _config_store.set(_APPROVAL_STORE_INDEX_KEY, list(store.keys())) is not True:
                     ok = False
             finally:
                 if lock_acquired and hasattr(_config_store, "release_lock"):
@@ -180,7 +180,8 @@ def _save_approval_store(store: dict[str, dict]) -> bool:
                 )
             return ok
         except Exception as exc:
-            logger.warning("approval store: distributed write failed, using the file store: %s", exc)
+            logger.error("approval store: distributed write failed; refusing: %s", exc)
+            return False
     return _save_approval_file(store)
 
 
@@ -231,18 +232,16 @@ def _store_approval(user: TokenPayload, token: ApprovalToken) -> bool:
             try:
                 return _store_one_distributed(token.token, record)
             except Exception as exc:
-                logger.warning("approval store: distributed issue failed, using the file store: %s", exc)
-        store = _load_approval_store()
-        if len(store) >= _APPROVAL_STORE_MAX:
-            # Evict oldest token (by created_at)
-            oldest_key = min(store, key=lambda k: store[k].get("created_at", 0))
-            del store[oldest_key]
-        store[token.token] = record
-        return _save_approval_file(store)
+                logger.error("approval store: distributed issue failed; refusing: %s", exc)
+                return False
+        # A process-local file lock cannot provide single-use guarantees across
+        # workers. Do not issue an approval that cannot be safely consumed.
+        logger.error("approval store: no atomic distributed store; refusing issuance")
+        return False
 
 
 def _store_one_distributed(token_str: str, record: dict) -> bool:
-    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is not True:
         logger.error("approval store: ConfigStore refused token %s; it is not durable", token_str[:8])
         return False
     index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
@@ -259,7 +258,7 @@ def _store_one_distributed(token_str: str, record: dict) -> bool:
         _created, evicted = live.pop(0)
         _config_store.delete(f"{_APPROVAL_TOKEN_PREFIX}{evicted}")
     new_index = [t for _c, t in live] + [token_str]
-    if _config_store.set(_APPROVAL_STORE_INDEX_KEY, new_index) is False:
+    if _config_store.set(_APPROVAL_STORE_INDEX_KEY, new_index) is not True:
         logger.error("approval store: ConfigStore refused the index write for token %s", token_str[:8])
         return False
     return True
@@ -306,14 +305,10 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
     with ``delete()`` while claiming the same guarantee; a second worker between
     the two read the token as well.
 
-    What that does *not* cover is a deployment whose database offers no row lock
-    and no ``RETURNING`` (an exotic dialect, or a store that cannot be reached at
-    all): there the read and the delete are two statements, protected only within
-    this process. That used to be the normal path, and the code described it as
-    "the first delete wins, the second finds nothing" — a two-thread probe handed
-    the record to 2 of 2 workers. The honest response to a store that cannot do
-    this is a deployment error surfaced at readiness, not a lock here pretending;
-    `_read_and_retire` logs when it falls back.
+    If no atomic distributed store is configured or an error occurs after the
+    take, consumption is refused. In the latter case the approval may already be
+    spent, so an operator must obtain a fresh approval; a stale file copy must
+    never be used to authorize a retry.
 
     A token presented by a different operator is retired all the same, and None
     is returned: it is destroyed rather than left live to be guessed at.
@@ -349,20 +344,13 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
                 return None
             return record
         except Exception as exc:
-            # Fall through to file-based path on ConfigStore error
-            logger.warning("approval store: distributed consume failed, using the file store: %s", exc)
-
-        # ── Fallback: JSON file, same lock ────────────────────────────────
-        store = _load_approval_store()
-        record = store.get(token_str)
-        if record is None:
+            # The token may already have been retired. Never authorize from a
+            # stale, separately stored copy after any distributed-store error.
+            logger.error("approval store: distributed consume failed; refusing: %s", exc)
             return None
-        del store[token_str]
-        if not _save_approval_store(store):
-            logger.error("approval store: could not retire token %s; it may be replayable", token_str[:8])
-        if record.get("operator_id") != user.sub:
-            return None
-        return record
+    # The legacy file backend cannot atomically consume across processes.
+    logger.error("approval store: no atomic distributed store; refusing consumption")
+    return None
 
 
 # Authority gate: per-request context, never process-wide.

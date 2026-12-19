@@ -1,7 +1,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Platform Engineering — three read actions, and one that stays declared.
+"""Platform Engineering — audit actions and approval-gated test execution.
 
 Spec §4 Cluster A, third department. `scan_secrets`, `check_broken_imports` and
 `run_tests` are implemented; `propose_fix` is not, for the same reason
@@ -9,13 +9,10 @@ Spec §4 Cluster A, third department. `scan_secrets`, `check_broken_imports` and
 reviews, and inventing that under time pressure is how a proposal becomes an
 action nobody approved.
 
-**`run_tests` is bounded, and the bound is a safety property rather than
-tidiness.** An agent that can spawn the full suite on a box that also executes
-trades can starve the trading engine of CPU — the same argument that makes the
-local model runtime refuse an oversized tier. So it requires an explicit target
-and enforces a timeout, and it will not run the whole suite by omission. A tool
-that does something enormous when you forget an argument is a tool that will
-eventually do something enormous.
+`run_tests` requires an explicit target and passes a timeout to the runner.
+These constraints are not a sandbox or a hard bound on total work: a target
+may select the full suite, pytest executes code, the timeout is caller-supplied,
+and subprocess descendants may survive. The bus requires approval.
 
 `check_broken_imports` is deliberately AST-based rather than a grep. F255 in
 this repository was a checker that read docstrings as if they were source; a
@@ -37,11 +34,15 @@ pytestmark = pytest.mark.unit
 # ── what is wired ────────────────────────────────────────────────────────────
 
 
-def test_the_three_read_actions_are_implemented():
-    for name in ("scan_secrets", "check_broken_imports", "run_tests"):
+def test_the_actions_are_implemented_with_execution_approval_gated():
+    for name in ("scan_secrets", "check_broken_imports"):
         action = departments.action_by_name(f"platform_engineering.{name}")
         assert action.handler is not None, name
         assert action.risk is ToolRisk.READ_ONLY, name
+    runner = departments.action_by_name("platform_engineering.run_tests")
+    assert runner.handler is not None
+    assert runner.risk is ToolRisk.IRREVERSIBLE
+    assert runner.requires_approval is True
 
 
 def test_propose_fix_is_now_implemented():
@@ -52,9 +53,7 @@ def test_propose_fix_is_now_implemented():
 
 
 def test_propose_fix_creates_a_proposal_record():
-    result = platform_engineering.propose_fix(
-        file_path="src/app.py", summary="Fix import path"
-    )
+    result = platform_engineering.propose_fix(file_path="src/app.py", summary="Fix import path")
     assert result["available"] is True
     assert result["proposed"] is True
     assert "proposal_id" in result

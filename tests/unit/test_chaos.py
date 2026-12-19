@@ -270,6 +270,9 @@ class TestExecutionEngineBrokerFaultInjection:
             max_latency_ms=500.0,
         )
         engine._running = True
+        # This fake is intentionally treated as live; these cases exercise
+        # later broker and circuit-breaker faults, not live-mode consent.
+        engine._live_mode_confirmed = True
         return engine, broker
 
     @pytest.mark.asyncio

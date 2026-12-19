@@ -24,6 +24,15 @@ from tests.unit.test_execution_engine import (  # noqa: F401 - autouse safety fi
 from execution.engine import ExecutionEngine
 
 
+@pytest.fixture(autouse=True)
+def _confirm_local_subclass(monkeypatch):
+    # These tests use a submit-overriding in-memory subclass to reach later
+    # refusal paths; it is not entitled to the paper exemption.
+    import execution.engine as execution_module
+
+    monkeypatch.setattr(execution_module, "_LIVE_MODE_CONFIRMED", True)
+
+
 def _spy_broker():
     broker = _make_broker_manager()
     calls = []
@@ -156,6 +165,7 @@ async def test_live_broker_without_confirmation_is_refused(monkeypatch):
     monkeypatch.delenv("LIVE_MODE_CONFIRMED", raising=False)
     broker, calls = _spy_broker()
     engine = ExecutionEngine(broker, _make_risk_manager())
+    engine._live_mode_confirmed = False
     await engine.start()
     monkeypatch.setattr(engine, "_is_live_broker", lambda: True)
 

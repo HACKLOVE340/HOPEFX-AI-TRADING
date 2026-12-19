@@ -33,7 +33,7 @@ import traceback
 import uuid
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -165,27 +165,35 @@ class ExecutionRequest:
     #: when enforcement is configured. A default is deliberately NOT generated:
     #: inventing an id here would fabricate the very evidence being checked.
     decision_id: str = ""
-    approval_token: str = ""
+    approval_token: str = field(default="", repr=False)
     #: The account the decision was issued against, when known.
     account_id: str = ""
+    #: Opaque paper-account scope, independently checked against the broker.
+    broker_account_scope: str = ""
 
     def __post_init__(self) -> None:
         if self.side not in ("BUY", "SELL"):
             raise ValueError(f"side must be 'BUY' or 'SELL', got {self.side!r}")
-        if self.quantity <= 0:
-            raise ValueError(f"quantity must be > 0, got {self.quantity}")
+
+        def require_positive_finite(name: str, value: Any) -> None:
+            try:
+                valid = not isinstance(value, bool) and math.isfinite(value) and value > 0
+            except (TypeError, ValueError, OverflowError):
+                valid = False
+            if not valid:
+                raise ValueError(f"{name} must be > 0 and finite")
+
+        require_positive_finite("quantity", self.quantity)
         if self.order_type not in ("MARKET", "LIMIT", "STOP"):
             raise ValueError(f"order_type must be MARKET/LIMIT/STOP, got {self.order_type!r}")
-        if self.order_type == "LIMIT":
-            if self.price is None:
-                raise ValueError("price required for LIMIT orders")
-            if self.price <= 0:
-                raise ValueError(f"price must be > 0 for LIMIT orders, got {self.price}")
-        if self.order_type == "STOP":
-            if self.stop_price is None:
-                raise ValueError("stop_price required for STOP orders")
-            if self.stop_price <= 0:
-                raise ValueError(f"stop_price must be > 0 for STOP orders, got {self.stop_price}")
+        if self.order_type == "LIMIT" and self.price is None:
+            raise ValueError("price required for LIMIT orders")
+        if self.order_type == "STOP" and self.stop_price is None:
+            raise ValueError("stop_price required for STOP orders")
+        if self.price is not None:
+            require_positive_finite("price", self.price)
+        if self.stop_price is not None:
+            require_positive_finite("stop_price", self.stop_price)
 
 
 @dataclass
@@ -339,9 +347,11 @@ class ExecutionEngine:
         tca_recorder: Any = None,
         max_latency_ms: float = 50.0,
         position_manager: Any = None,
+        risk_authorizer: Any = None,
     ) -> None:
         self._broker = broker_manager
         self._risk = risk_manager
+        self._risk_authorizer = risk_authorizer
         # Durable SQL journal of intents and fills (EXEC-004/004e/007). None means
         # "use the process default", resolved on first use.
         self._execution_journal: Any = None
@@ -489,24 +499,16 @@ class ExecutionEngine:
         Validates the tick through the LiveTradingGuard to reject future-dated
         or stale ticks before they can influence order pricing.
         """
-        # Live trading guard: reject future-dated or stale ticks
+        # The cache supplies order prices: a refusal or broken guard must not
+        # admit the new tick or leave an old price looking current.
         try:
-            from risk.lookahead_guard import live_guard, FutureTimestampError, StaleDataError
+            from risk.lookahead_guard import live_guard
 
             live_guard.validate_tick(tick, symbol=symbol)
-        except (FutureTimestampError, StaleDataError) as _guard_err:
-            logger.warning(
-                "ExecutionEngine: tick rejected by LiveTradingGuard for %s: %s",
-                symbol,
-                _guard_err,
-            )
-            return  # Do not update last tick with invalid data
-        except Exception:  # guard is non-fatal if unavailable — but make it visible
-            logger.warning(
-                "ExecutionEngine: LiveTradingGuard unavailable for %s (tick accepted)",
-                symbol,
-                exc_info=True,
-            )
+        except Exception:
+            self._last_ticks.pop(symbol, None)
+            logger.warning("ExecutionEngine: tick not validated for %s; cache cleared", symbol, exc_info=True)
+            return
 
         self._last_ticks[symbol] = tick
         # Feed spread monitor for real-time spike detection (non-fatal, now visible)
@@ -575,6 +577,15 @@ class ExecutionEngine:
             t0 = time.monotonic()
             await self._inc_orders()
 
+            # Requests are mutable after construction. Validate again before
+            # enrichment, gates, or submission even when durable decisions
+            # are not enabled.
+            try:
+                ExecutionRequest.__post_init__(request)
+            except (TypeError, ValueError, OverflowError) as exc:
+                await self._inc_blocks()
+                return self._blocked_report(request, f"[INVALID_REQUEST] {exc}", t0)
+
             _enriched = await self._enrich_price_from_data_layer(request, t0)
             if isinstance(_enriched, ExecutionReport):
                 try:
@@ -597,6 +608,10 @@ class ExecutionEngine:
                 except (TypeError, ValueError, AttributeError) as _span_exc:
                     logger.debug("OTel span error in %s: %s", __name__, _span_exc)
                 return block
+
+            request = await self._authorize_paper_request_if_configured(request, t0)
+            if isinstance(request, ExecutionReport):
+                return request
 
             # ── pre_trade_gate child span ─────────────────────────────────
             _gate_ctx = (
@@ -765,38 +780,49 @@ class ExecutionEngine:
         if request.price is not None or request.order_type != "MARKET":
             return request
         tf_tick = self._last_ticks.get(request.symbol)
-        if tf_tick is None or not hasattr(tf_tick, "mid") or tf_tick.mid <= 0:
+        if tf_tick is None:
             return request
-        mid = tf_tick.mid
+        try:
+            from risk.lookahead_guard import _extract_tick_ts, _fmt, live_guard
+
+            # A timestamp-less tick passes LiveTradingGuard by design, but it
+            # cannot prove freshness for order pricing. Require strict checking
+            # again at the point of use because a cached tick can age out.
+            if live_guard.strict is not True:
+                raise ValueError("live guard is not strict")
+            ts = _extract_tick_ts(tf_tick)
+            if ts is None or not math.isfinite(ts):
+                raise ValueError("missing or invalid tick timestamp")
+            live_guard.validate_tick(tf_tick, symbol=request.symbol)
+            mid = float(tf_tick.mid)
+            if not math.isfinite(mid) or mid <= 0:
+                raise ValueError("invalid tick mid price")
+            timestamp = getattr(tf_tick, "timestamp", None)
+            ts_text = timestamp.isoformat() if isinstance(timestamp, datetime) else _fmt(ts)
+        except Exception:
+            # Avoid discarding a different tick that replaced this one while
+            # validation was in progress; cache access is not otherwise locked.
+            if self._last_ticks.get(request.symbol) is tf_tick:
+                self._last_ticks.pop(request.symbol, None)
+            logger.warning("ExecutionEngine: cached tick unusable for %s", request.symbol, exc_info=True)
+            return request
         logger.debug("ExecutionEngine: price enriched from TickFeed — %s mid=%.5f", request.symbol, mid)
         return self._clone_request_with_price(
             request,
             mid,
-            {
-                "tf_mid": mid,
-                "tf_source": getattr(tf_tick, "source", "tick_feed"),
-                "tf_ts": tf_tick.timestamp.isoformat() if hasattr(tf_tick, "timestamp") else "",
-            },
+            {"tf_mid": mid, "tf_source": getattr(tf_tick, "source", "tick_feed"), "tf_ts": ts_text},
         )
 
     @staticmethod
     def _clone_request_with_price(
         request: ExecutionRequest, price: float, extra_meta: dict[str, Any]
     ) -> ExecutionRequest:
-        """Return a new ExecutionRequest with the given price and merged metadata."""
-        return ExecutionRequest(
-            symbol=request.symbol,
-            side=request.side,
-            quantity=request.quantity,
-            order_type=request.order_type,
-            price=price,
-            stop_price=request.stop_price,
-            stop_loss=request.stop_loss,
-            take_profit=request.take_profit,
-            strategy_id=request.strategy_id,
-            request_id=request.request_id,
-            metadata={**request.metadata, **extra_meta},
-        )
+        """Copy the request, changing only price and a new metadata mapping.
+
+        Authorization and account bindings must survive enrichment, including
+        any future dataclass fields that callers attach to the order contract.
+        """
+        return replace(request, price=price, metadata={**request.metadata, **extra_meta})
 
     async def _check_pre_submission_guards(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """
@@ -818,7 +844,8 @@ class ExecutionEngine:
             return self._blocked_report(
                 request,
                 f"[SUBMISSION_UNKNOWN] order {unknown['request_id']} ({unknown['symbol']}) has an unknown "
-                f"outcome: {unknown['reason']}. Reconcile with the broker, then clear_submission_unknown().",
+                f"outcome: {unknown['reason']}. Reconcile with the broker; a possibly running worker "
+                "requires process quiescence before recovery.",
                 t0,
             )
 
@@ -845,16 +872,19 @@ class ExecutionEngine:
         return None
 
     def _is_live_broker(self) -> bool:
-        """Return True when the current broker is NOT paper trading."""
-        if self._broker is None:
-            return False
-        # BrokerManager exposes current_broker; fall back to checking broker directly
-        broker = getattr(self._broker, "current_broker", self._broker)
-        # Paper trading detection: class name contains 'Paper', or .paper_trading attr
-        if hasattr(broker, "paper_trading") and broker.paper_trading:
-            return False
-        broker_name = type(broker).__name__.lower()
-        return not ("paper" in broker_name or "mock" in broker_name or "fake" in broker_name)
+        """Treat anything not proven to be a paper broker as live.
+
+        Names, flags, or a wrapper's ``current_broker`` attribute are not
+        evidence about where the wrapper's ``place_order`` sends. Only the
+        actual submission object can qualify for the paper exemption.
+        """
+        try:
+            from core.live_order_gate import is_paper_broker
+
+            return not is_paper_broker(self._broker)
+        except Exception as exc:
+            logger.error("Could not determine broker mode (%s); treating it as live", type(exc).__name__)
+            return True
 
     async def _check_spread_spike(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """
@@ -884,6 +914,56 @@ class ExecutionEngine:
             logger.debug("Spread spike check failed (non-fatal): %s", exc)
         return None
 
+    async def _authorize_paper_request_if_configured(
+        self, request: ExecutionRequest, t0: float
+    ) -> ExecutionRequest | ExecutionReport:
+        """Optionally issue a complete paper authorization using an injected policy.
+
+        No policy is installed by default. Live targets, ambiguous accounts and
+        partial pre-existing credentials are refused, not auto-approved.
+        """
+        required = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+        authorizer = getattr(self, "_risk_authorizer", None)
+        if not required or authorizer is None or (request.decision_id and request.approval_token):
+            return request
+        if request.decision_id or request.approval_token:
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] incomplete authorization", t0)
+        try:
+            import copy
+
+            from core.live_order_gate import is_paper_broker
+            from execution.paper_authorization import paper_account_scope
+            from finance.execution_authorization import intent_from_request
+            from finance.risk_enforcement import RiskEnforcementService
+
+            broker = self._broker
+            if not is_paper_broker(broker) or not isinstance(authorizer, RiskEnforcementService):
+                raise ValueError("paper broker or configured policy is not verified")
+            snapshot = copy.deepcopy(request)
+            actual_scope = paper_account_scope(broker)
+            if snapshot.broker_account_scope and snapshot.broker_account_scope != actual_scope:
+                raise ValueError("paper account scope does not match")
+            snapshot.broker_account_scope = actual_scope
+            intent = intent_from_request(snapshot)
+            account = await call_broker(broker.get_account_info)
+            if (
+                self._broker is not broker
+                or getattr(account, "account_id", None) != intent["account_id"]
+                or getattr(broker, "_user_id", None) != intent["account_id"]
+            ):
+                raise ValueError("paper account binding changed")
+            approval = await authorizer.authorize_execution_async(intent)
+            if approval.approved is not True or not approval.decision_id or not approval.approval_token:
+                raise ValueError("policy did not issue authorization")
+            snapshot.decision_id = approval.decision_id
+            snapshot.approval_token = approval.approval_token
+            return snapshot
+        except Exception as exc:
+            logger.warning("ExecutionEngine: paper authorization unavailable: %s", type(exc).__name__)
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] paper authorization refused or unavailable", t0)
+
     def _require_durable_authorisation(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """Refuse an order that does not carry a valid, matching risk decision.
 
@@ -891,19 +971,15 @@ class ExecutionEngine:
         answers "may this process trade?" — kill switch, pause, risk-manager
         availability. `finance.risk_enforcement` answers "was *this order*
         approved, by whom, and is that approval still good?" and persists a
-        decision with an id, a token and a TTL.
+        decision with an id and expiry. This check is opt-in via
+        ``EXECUTION_REQUIRE_RISK_DECISION`` and refuses missing, unreadable,
+        expired or mismatched records when enabled.
 
-        The engine only ever called the first. That left the durable contract
-        unused: nothing downstream could name the decision behind an order, so
-        nothing could re-verify it before the broker call, and the audit trail
-        stopped at "the gate passed".
-
-        Enforcement is opt-in via ``EXECUTION_REQUIRE_RISK_DECISION`` because
-        turning it on in every environment at once would block existing paper
-        flows that do not yet mint decisions. It is FAIL-CLOSED when set: a
-        missing, expired or mismatched decision blocks the order rather than
-        degrading to the gate-only behaviour. Unset keeps today's behaviour, so
-        this cannot silently change a deployment.
+        It is NOT a complete durable authorization: the decision ID is not a
+        secret, the check is replayable, the order binding omits fields, and
+        the account is not authenticated against the actual broker. The
+        experimental single-use capability is not used here. Do not rely on
+        this gate alone to authorize live broker execution.
         """
         if os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() not in {"1", "true", "yes"}:
             return None
@@ -938,10 +1014,9 @@ class ExecutionEngine:
             still_valid = risk_decision_service.is_decision_valid(decision_id)
         except Exception as exc:
             return self._blocked_report(request, f"[RISK_DECISION] validity unreadable: {exc}", t0)
-        if not still_valid:
-            return self._blocked_report(
-                request, f"[RISK_DECISION] decision {decision_id} has expired or been revoked", t0
-            )
+        if still_valid is not True:
+            reason = "has expired or been revoked" if still_valid is False else "returned an invalid validity result"
+            return self._blocked_report(request, f"[RISK_DECISION] decision {decision_id} {reason}", t0)
 
         # Bind the decision to THIS order. A NULL binding is not a match: a
         # decision recorded before the binding existed cannot confirm this order,
@@ -957,21 +1032,54 @@ class ExecutionEngine:
                     t0,
                 )
             if field_name == "quantity":
-                if abs(float(decided) - float(requested)) > 1e-9:
+                try:
+                    if isinstance(decided, bool) or isinstance(requested, bool):
+                        raise ValueError("boolean quantity")
+                    approved_qty, order_qty = float(decided), float(requested)
+                    if not (math.isfinite(approved_qty) and math.isfinite(order_qty)):
+                        raise ValueError("non-finite quantity")
+                    if approved_qty <= 0 or order_qty <= 0:
+                        raise ValueError("non-positive quantity")
+                except (TypeError, ValueError, OverflowError):
+                    return self._blocked_report(
+                        request, f"[RISK_DECISION] decision {decision_id} has an invalid quantity binding", t0
+                    )
+                # The stored schema is floating point. Compare the same
+                # representation exactly: an absolute tolerance can authorize
+                # orders hundreds of times larger than a tiny approval.
+                if approved_qty != requested:
                     return self._blocked_report(
                         request,
                         f"[RISK_DECISION] decision {decision_id} approved quantity {decided}, order is {requested}",
                         t0,
                     )
-            elif str(decided).strip().upper() != str(requested).strip().upper():
-                return self._blocked_report(
-                    request,
-                    f"[RISK_DECISION] decision {decision_id} approved {field_name} {decided!r}, order is {requested!r}",
-                    t0,
-                )
+            else:
+                if (
+                    not isinstance(decided, str)
+                    or not decided.strip()
+                    or not isinstance(requested, str)
+                    or not requested.strip()
+                    or (field_name == "side" and requested not in {"BUY", "SELL"})
+                ):
+                    return self._blocked_report(
+                        request, f"[RISK_DECISION] decision {decision_id} has an invalid {field_name} binding", t0
+                    )
+                if decided.strip().upper() != requested.strip().upper():
+                    return self._blocked_report(
+                        request,
+                        f"[RISK_DECISION] decision {decision_id} approved {field_name} {decided!r}, order is {requested!r}",
+                        t0,
+                    )
 
-        account = str(getattr(request, "account_id", "") or "").strip()
-        if account and str(record.get("account_id") or "").strip() != account:
+        account = getattr(request, "account_id", None)
+        decided_account = record.get("account_id")
+        if not isinstance(account, str) or not account.strip():
+            return self._blocked_report(request, "[RISK_DECISION] order has no valid account binding", t0)
+        if not isinstance(decided_account, str) or not decided_account.strip():
+            return self._blocked_report(
+                request, f"[RISK_DECISION] decision {decision_id} has no valid account binding", t0
+            )
+        if decided_account.strip() != account.strip():
             return self._blocked_report(
                 request,
                 f"[RISK_DECISION] decision {decision_id} was issued for another account",
@@ -1040,9 +1148,11 @@ class ExecutionEngine:
         try:
             from risk.self_trade_prevention import Order as STPOrder, SelfTradePrevention
 
-            # Lazy-init singleton (account-level, cancel resting by default)
+            # Account labels in requests and metadata are not independently
+            # authenticated here. Use the conservative firm scope within this
+            # engine's local book rather than trusting those labels to split it.
             if self._stp is None:
-                self._stp = SelfTradePrevention(prevention_level="account")
+                self._stp = SelfTradePrevention(prevention_level="firm")
 
             stp_order = STPOrder(
                 id=request.request_id,
@@ -1053,17 +1163,16 @@ class ExecutionEngine:
                 timestamp=datetime.now(UTC),
                 account_id=request.metadata.get("account_id", "default"),
                 strategy_id=request.strategy_id,
+                unbounded_price=request.order_type in ("MARKET", "STOP"),
             )
             result = self._stp.check_self_trade(stp_order)
             if result is not None:
                 action = result.get("action", "unknown")
-                if action in ("reject", "cancel_both"):
-                    return f"[SELF_TRADE_PREVENTION] Order would self-match with resting order (action={action})"
-                # For cancel_resting: allow the new order, log the resting cancel
-                logger.info(
-                    "STP: cancelling resting order %s to allow new order %s",
-                    result.get("order_to_cancel"),
-                    request.request_id,
+                # This path cannot confirm broker cancellation or decrement of
+                # the resting order. A proposed action is not an executed one.
+                return (
+                    "[SELF_TRADE_PREVENTION] Potential self-match; "
+                    f"blocking new order because action={action} is not executed here"
                 )
             # Register the new order as a resting order after the check
             # (it becomes resting until filled or cancelled)
@@ -1270,6 +1379,23 @@ class ExecutionEngine:
         Returns a SUBMITTED report when the order is handed off, None for
         small orders that should proceed as plain market orders.
         """
+        # This engine's algo callback bypasses the parent's durable decision,
+        # intent journal and per-child risk checks. Do not start a live-capable
+        # or durable-enforced algo until those checks are wired for each child.
+        require_decision = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+        if require_decision or self._is_live_broker():
+            try:
+                from execution.algo_orders import AlgoOrderManager
+
+                thresholds = (float(AlgoOrderManager.LARGE_ORDER_THRESHOLD), float(AlgoOrderManager.ICEBERG_THRESHOLD))
+                if any(not math.isfinite(value) or value <= 0 for value in thresholds):
+                    raise ValueError("invalid algo threshold")
+            except (ImportError, AttributeError, TypeError, ValueError, OverflowError):
+                return self._blocked_report(request, "[ALGO_AUTH] Cannot determine safe algo threshold", t0)
+            if request.quantity >= min(thresholds):
+                return self._blocked_report(request, "[ALGO_AUTH] Per-child authorization is not wired", t0)
+            return None
+
         try:
             from execution.algo_orders import get_algo_manager
 
@@ -1300,6 +1426,11 @@ class ExecutionEngine:
         """Return an async broker-submit callable for the algo manager."""
 
         async def _broker_fn(**kwargs: Any) -> Any:
+            # A previously created callback can outlive a mode or broker change.
+            # Recheck on every child; it has no independently authorized decision.
+            require_decision = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+            if require_decision or self._is_live_broker():
+                return {"success": False, "reason": "[ALGO_AUTH] Per-child authorization is not wired"}
             req = ExecutionRequest(
                 symbol=kwargs["symbol"],
                 side=kwargs["side"],
@@ -1371,13 +1502,28 @@ class ExecutionEngine:
         latched = getattr(self, "_submission_unknown", None)
         return dict(latched) if latched is not None else None
 
-    def _latch_submission_unknown(self, request: ExecutionRequest, reason: str) -> None:
-        self._submission_unknown = {
+    def _latch_submission_unknown(
+        self, request: ExecutionRequest, reason: str, *, worker_may_continue: bool = False
+    ) -> None:
+        # Multiple submissions can already be in flight when the first one
+        # becomes unknown. Preserve each instead of overwriting the first latch.
+        pending = getattr(self, "_submission_unknowns", None)
+        if pending is None:
+            pending = self._submission_unknowns = {}
+            existing = getattr(self, "_submission_unknown", None)
+            if existing is not None:
+                pending[existing["request_id"]] = existing
+        # Once cancellation/timeout could have left a worker running, a later
+        # latch for the same ID must not erase that uncertainty.
+        sticky = worker_may_continue or pending.get(request.request_id, {}).get("worker_may_continue", False)
+        pending[request.request_id] = {
             "request_id": request.request_id,
             "symbol": request.symbol,
             "reason": reason,
             "at": time.time(),
+            "worker_may_continue": sticky,
         }
+        self._submission_unknown = next(iter(pending.values()))
         logger.critical(
             "ExecutionEngine: outcome of %s (%s) is UNKNOWN (%s); new orders refused until reconciled",
             request.request_id,
@@ -1390,19 +1536,37 @@ class ExecutionEngine:
 
         Requires the latched request id (so a stale clear cannot release a newer
         unknown) and a named operator and reason. Returns True when released.
+        A possibly still-running worker cannot be proven quiescent here, so its
+        latch cannot be cleared in this engine instance, even after a lookup.
         """
+        pending = getattr(self, "_submission_unknowns", None)
         latched = getattr(self, "_submission_unknown", None)
-        if latched is None or request_id != latched["request_id"]:
+        if pending is None:
+            pending = {latched["request_id"]: latched} if latched is not None else {}
+        if request_id not in pending or pending[request_id].get("worker_may_continue", False):
             return False
         if not str(operator or "").strip() or not str(reason or "").strip():
             return False
         logger.warning(
             "ExecutionEngine: submission-unknown latch for %s cleared by %s: %s", request_id, operator, reason
         )
-        self._submission_unknown = None
+        pending.pop(request_id)
+        self._submission_unknowns = pending
+        self._submission_unknown = next(iter(pending.values()), None)
         return True
 
     async def _submit_and_process(self, request: ExecutionRequest, t0: float) -> ExecutionReport:
+        """Latch uncertainty if cancellation interrupts any submission phase."""
+        try:
+            return await self._submit_and_process_inner(request, t0)
+        except asyncio.CancelledError:
+            # A worker thread can continue after cancellation, and cancellation
+            # can also interrupt fill persistence after a successful broker call.
+            # Both cases require reconciliation, not an assumed refusal.
+            self._latch_submission_unknown(request, "submission task cancelled", worker_may_continue=True)
+            raise
+
+    async def _submit_and_process_inner(self, request: ExecutionRequest, t0: float) -> ExecutionReport:
         """
         Submit to broker and run all post-fill processing.
 
@@ -1428,7 +1592,9 @@ class ExecutionEngine:
             await self._inc_errors()
             # The exception may have come after the venue accepted the order, so
             # this is not a refusal (F0-04J). Latch until reconciled.
-            self._latch_submission_unknown(request, f"broker call raised {type(exc).__name__}")
+            self._latch_submission_unknown(
+                request, f"broker call raised {type(exc).__name__}", worker_may_continue=True
+            )
             return ExecutionReport(
                 request_id=request.request_id,
                 status=ExecutionStatus.UNKNOWN,
@@ -1436,6 +1602,20 @@ class ExecutionEngine:
                 message="[SUBMISSION_UNKNOWN] The broker call failed after it may have been sent; "
                 "reconcile before retry",
             )
+
+        if report.status == ExecutionStatus.BLOCKED:
+            # The final target check refused before any send, after the intent
+            # was written. Do not count this as a broker failure or unknown
+            # outcome. If updating the journal fails, leave its conservative
+            # pending row for operator reconciliation.
+            try:
+                journal = self._journal()
+                await asyncio.get_running_loop().run_in_executor(
+                    None, lambda: journal.mark_intent(request.request_id, "blocked")
+                )
+            except Exception as exc:
+                logger.error("ExecutionEngine: refused intent could not be marked blocked: %s", exc)
+            return report
 
         if report.status == ExecutionStatus.SUBMITTED:
             # Broker acceptance is a successful submission, but no trade has
@@ -1629,6 +1809,74 @@ class ExecutionEngine:
         """Submit order to broker and return ExecutionReport."""
         from brokers.base import OrderSide, OrderType
 
+        # The request may be shared with strategy code. Snapshot it before any
+        # await so the intent checked here is exactly what this send will use.
+        import copy
+
+        try:
+            request = copy.deepcopy(request)
+        except Exception:
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] request could not be snapshotted", t0)
+
+        # Freeze the actual callable before the circuit breaker can await. A
+        # manager or wrapper cannot claim a paper exemption on another object's
+        # behalf, and rebinding self._broker during the await must not redirect
+        # this submission to an unchecked venue.
+        submission_broker = self._broker
+        try:
+            submit = submission_broker.place_order
+            from core.live_order_gate import is_paper_broker
+
+            paper = is_paper_broker(submission_broker)
+            if paper:
+                from brokers.paper_trading import PaperTradingBroker
+
+                paper = (
+                    getattr(submit, "__self__", None) is submission_broker
+                    and getattr(submit, "__func__", None) is PaperTradingBroker.place_order
+                )
+        except Exception:
+            submit = None
+            paper = False
+        if getattr(self, "_live_mode_confirmed", False) is not True and not paper:
+            await self._inc_blocks()
+            return self._blocked_report(
+                request, "[LIVE_MODE_NOT_CONFIRMED] Submission target is not verified as paper", t0
+            )
+        if submit is None:
+            raise RuntimeError("broker submission callable is unavailable")
+
+        durable_required = os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() in {"1", "true", "yes"}
+        if durable_required:
+            # Only a directly bound paper account has a verified implementation
+            # here. Live adapters and broker managers must fail closed until
+            # their independently authenticated account contract exists.
+            if not paper:
+                await self._inc_blocks()
+                return self._blocked_report(request, "[RISK_DECISION] broker account identity is not verified", t0)
+            try:
+                from execution.paper_authorization import paper_account_scope
+                from finance.execution_authorization import encode_intent, intent_from_request
+                from finance.risk_decision import risk_decision_service
+
+                intent = intent_from_request(request)
+                account = await call_broker(submission_broker.get_account_info)
+                actual_account = getattr(account, "account_id", None)
+                if (
+                    not isinstance(actual_account, str)
+                    or not actual_account
+                    or actual_account != intent["account_id"]
+                    or getattr(submission_broker, "_user_id", None) != actual_account
+                    or paper_account_scope(submission_broker) != intent["broker_account_scope"]
+                ):
+                    raise ValueError("paper account does not match authorization")
+                expected = encode_intent(intent)
+            except Exception as exc:
+                logger.warning("ExecutionEngine: durable authorization refused: %s", type(exc).__name__)
+                await self._inc_blocks()
+                return self._blocked_report(request, "[RISK_DECISION] durable authorization refused or unavailable", t0)
+
         side = OrderSide.BUY if request.side == "BUY" else OrderSide.SELL
         order_type_map = {
             "MARKET": OrderType.MARKET,
@@ -1658,6 +1906,9 @@ class ExecutionEngine:
             broker_breaker = None
             _CBOpen = Exception
 
+        class _PaperAuthorityRefused(RuntimeError):
+            """No paper broker call was made because authority was unavailable."""
+
         async def _place_order_async():
             # Pass a stable client order id for idempotency to brokers that
             # accept it (e.g. Binance -> newClientOrderId), so a retried
@@ -1673,10 +1924,15 @@ class ExecutionEngine:
                 "price": request.price,
                 "stop_price": request.stop_price,
             }
+            if durable_required and paper:
+                # Only the directly verified paper implementation is known to
+                # accept these fields. The signed intent must not lose them.
+                _po_kwargs["stop_loss"] = request.stop_loss
+                _po_kwargs["take_profit"] = request.take_profit
             try:
                 import inspect
 
-                _params = inspect.signature(self._broker.place_order).parameters
+                _params = inspect.signature(submit).parameters
                 model_version = request.metadata.get("model_version")
                 if (
                     "model_version" in _params
@@ -1693,17 +1949,55 @@ class ExecutionEngine:
                 # Could not introspect place_order signature — fall back to
                 # calling it without client_order_id. Benign; log at debug.
                 logger.debug("place_order signature introspection failed: %s", _sig_err)
-            return await call_broker(self._broker.place_order, **_po_kwargs)
+            if durable_required and paper:
+                # Consume inside the executor and paper consistency operation,
+                # after circuit-breaker admission and immediately before send.
+                # A cancelled await cannot stop this worker; its caller must
+                # reconcile rather than assume either refusal or execution.
+                from types import MethodType
 
-        if broker_breaker is not None:
-            try:
-                order = await broker_breaker.call(_place_order_async)
-            except _CBOpen as _cb_err:
-                raise RuntimeError(
-                    f"Broker circuit breaker OPEN — order rejected for {request.symbol}: {_cb_err}"
-                ) from _cb_err
-        else:
-            order = await _place_order_async()
+                from execution.paper_authorization import paper_account_scope
+
+                def checked_submit(target, **kwargs):
+                    try:
+                        if self._broker is not target or paper_account_scope(target) != intent["broker_account_scope"]:
+                            raise ValueError("paper broker account changed before submission")
+                        consumed = risk_decision_service._consume_execution_capability(
+                            request.decision_id,
+                            request.approval_token,
+                            account_id=intent["account_id"],
+                            order_id=intent["order_id"],
+                            symbol=intent["symbol"],
+                            side=intent["side"],
+                            quantity=intent["quantity"],
+                            expected_inputs_json=expected,
+                        )
+                        if consumed is not True:
+                            raise ValueError("capability not valid or already used")
+                        if self._broker is not target or paper_account_scope(target) != intent["broker_account_scope"]:
+                            raise ValueError("paper broker account changed before submission")
+                    except Exception as exc:
+                        raise _PaperAuthorityRefused("paper authorization refused or unavailable") from exc
+                    return submit(**kwargs)
+
+                return await call_broker(MethodType(checked_submit, submission_broker), **_po_kwargs)
+            return await call_broker(submit, **_po_kwargs)
+
+        try:
+            if broker_breaker is not None:
+                try:
+                    order = await broker_breaker.call(_place_order_async)
+                except _CBOpen as _cb_err:
+                    raise RuntimeError(
+                        f"Broker circuit breaker OPEN — order rejected for {request.symbol}: {_cb_err}"
+                    ) from _cb_err
+            else:
+                order = await _place_order_async()
+        except _PaperAuthorityRefused:
+            # A refusal must not count as broker success (which could reset an
+            # open/failing circuit). The current breaker counts it as failure.
+            await self._inc_blocks()
+            return self._blocked_report(request, "[RISK_DECISION] durable authorization refused or unavailable", t0)
 
         latency_ms = (time.monotonic() - t0) * 1000.0
 
@@ -1761,8 +2055,8 @@ class ExecutionEngine:
     async def _write_ahead_intent(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """Durably record the order intent BEFORE the broker is asked (EXEC-004).
 
-        A failure refuses the order: nothing has been sent, and an order with no
-        durable trace is exactly what a crash would leave unreconcilable.
+        A failure refuses this attempt. An existing ID may represent an earlier
+        submission and must be reconciled rather than assumed unsent.
         """
         try:
             journal = self._journal()
@@ -1782,7 +2076,7 @@ class ExecutionEngine:
         except Exception as exc:
             msg = (
                 f"[INTENT_JOURNAL_UNAVAILABLE] Order intent could not be recorded durably "
-                f"({type(exc).__name__}) — blocking order, nothing was sent (fail-closed)"
+                f"({type(exc).__name__}) — this attempt was not sent; reconcile any earlier attempt"
             )
             logger.error("%s: %s", msg, exc)
             await self._inc_blocks()
@@ -1968,7 +2262,7 @@ class ExecutionEngine:
     ) -> ExecutionReport:
         latency_ms = (time.monotonic() - t0) * 1000.0
         logger.warning(
-            "ExecutionEngine: ORDER BLOCKED | request_id=%s symbol=%s side=%s qty=%.4f reason=%s",
+            "ExecutionEngine: ORDER BLOCKED | request_id=%s symbol=%s side=%s qty=%s reason=%s",
             request.request_id,
             request.symbol,
             request.side,

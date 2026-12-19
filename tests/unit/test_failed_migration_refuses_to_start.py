@@ -25,7 +25,8 @@ Held here, with the owner's decision (2026-09-25: refuse to start):
   found it, with no ``create_all()``;
 * what it raises is a ``SystemExit``, because ``ComponentRegistry`` and
   ``app.startup_event`` catch ``Exception`` and would otherwise leave a pod
-  serving on a broken schema. ``app._on_startup_task_done`` turns a
+  serving on a broken schema. The app lifespan's
+  ``core.startup_failure.on_startup_task_done`` callback turns a
   non-``Exception`` into ``os._exit`` so the pod is reported failed;
 * development and test keep ``create_all()`` as the schema source when the
   upgrade fails, but still never stamp;
@@ -165,7 +166,7 @@ class TestAFailedUpgradeRefusesToStartInProduction:
         """ComponentRegistry.start_all and app.startup_event both `except Exception`.
 
         Anything that IS an Exception leaves the API up with initialized=False
-        (app._on_startup_task_done says so), which is a pod serving on a broken
+        (the startup completion callback says so), which is a pod serving on a broken
         schema. A SystemExit reaches os._exit and k8s sees a failed pod.
         """
         _seed_version_table(sqlite_url, UNKNOWN)

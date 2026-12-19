@@ -64,10 +64,11 @@ class CopyTradingEngine:
     AdvancedCopyTradingEngine.
     """
 
-    def __init__(self, broker=None, config=None):
+    def __init__(self, broker=None, config=None, pre_trade_gate=None):
         self.relationships: dict[str, CopyRelationship] = {}
         self.broker = broker
         self.config = config or {}
+        self.pre_trade_gate = pre_trade_gate
 
     def set_broker(self, broker) -> None:
         """Inject the live broker after construction (called by startup_factories)."""
@@ -145,6 +146,15 @@ class CopyTradingEngine:
                 results[rel.follower_id] = {"status": "broker_offline", "reason": "broker not injected"}
             return results
 
+        if self.pre_trade_gate is None:
+            _logger.warning(
+                "CopyTradingEngine.broadcast_trade: pre_trade_gate not injected — refusing %d follower(s)",
+                len(active),
+            )
+            for rel in active:
+                results[rel.follower_id] = {"status": "rejected", "reason": "pre_trade_gate not injected"}
+            return results
+
         for rel in active:
             copy_qty = round(quantity * rel.copy_ratio, 4)
             if rel.max_per_trade is not None:
@@ -153,6 +163,21 @@ class CopyTradingEngine:
                 results[rel.follower_id] = {"status": "skipped", "reason": "copy_qty <= 0"}
                 continue
             try:
+                gate_order = {
+                    "symbol": symbol,
+                    "side": direction,
+                    "quantity": copy_qty,
+                    "price": fill_price,
+                    "strategy_id": "copy_trading",
+                    "follower_id": rel.follower_id,
+                    "leader_id": leader_id,
+                }
+                if hasattr(self.pre_trade_gate, "check"):
+                    self.pre_trade_gate.check(gate_order)
+                elif callable(self.pre_trade_gate):
+                    self.pre_trade_gate(gate_order)
+                else:
+                    raise TypeError("pre_trade_gate must expose .check() or be callable")
                 order_result = self.broker.place_order(
                     symbol=symbol,
                     direction=direction,
@@ -164,7 +189,10 @@ class CopyTradingEngine:
                         "follower_id": rel.follower_id,
                     },
                 )
-                results[rel.follower_id] = {"status": "filled", "order": order_result}
+                order_status = (
+                    order_result.get("status", "submitted") if isinstance(order_result, dict) else "submitted"
+                )
+                results[rel.follower_id] = {"status": order_status, "order": order_result}
                 _logger.info(
                     "copy_trade: follower=%s leader=%s symbol=%s dir=%s qty=%.4f",
                     rel.follower_id,

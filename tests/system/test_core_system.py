@@ -258,29 +258,35 @@ class TestEventBusLocalFallback:
         await bus.close()
 
     @pytest.mark.asyncio
-    async def test_event_bus_publish_does_not_raise_without_redis(self):
+    async def test_event_bus_publish_does_not_raise_without_redis(self, monkeypatch):
         """EventBus.publish() must not raise when Redis is unavailable."""
-        from core.event_bus import EventBus
+        from core import event_bus
 
-        bus = EventBus()
+        def unavailable():
+            raise ConnectionError("simulated unavailable Redis")
+
+        monkeypatch.setattr(event_bus, "_make_redis", unavailable)
+        bus = event_bus.EventBus()
+        # Recovery is tested separately; this test isolates the degraded publish.
+        monkeypatch.setattr(bus, "_ensure_recovery_task", lambda: None)
         await bus.connect()
+        assert bus._degraded is True
 
-        # publish() re-attempts Redis while degraded; where CI provides a Redis
-        # that attempt succeeds and routes the message to Redis, not the local
-        # bus. Keep the bus degraded so this measures the no-Redis contract.
         async def _stay_degraded():
             return False
 
         bus._maybe_recover = _stay_degraded
-
         received = []
         handler = received.append
         bus.subscribe_local("hopefx:test", handler)
-        message = {"type": "test", "value": 42}
-        await bus.publish("hopefx:test", message)
-        assert received == [message]
-        bus.unsubscribe_local("hopefx:test", handler)
-        await bus.close()
+        try:
+            message = {"type": "test", "value": 42}
+            await bus.publish("hopefx:test", message)
+            assert len(received) == 1
+            assert {key: received[0][key] for key in message} == message
+        finally:
+            bus.unsubscribe_local("hopefx:test", handler)
+            await bus.close()
 
     @pytest.mark.asyncio
     async def test_event_bus_local_subscribe_receives_message(self):

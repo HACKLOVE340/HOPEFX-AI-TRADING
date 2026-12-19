@@ -735,8 +735,12 @@ def run_backtest(
     p = pooled
     gate = "PASSED ✓" if p["sharpe_gate_passed"] else "BLOCKED ✗"
     logger.info(f"  Pooled N trades : {p['n_total_trades']}")
-    logger.info(f"  Pooled Sharpe   : {p['pooled_sharpe']:.3f}")
-    logger.info(f"  Sharpe SE       : {p['pooled_sharpe_se']:.3f}")
+    # An empty/insufficient pool has no measured standard error. Do not
+    # format None as a float or print the no-trades placeholder as a result.
+    sharpe = f"{p['pooled_sharpe']:.3f}" if p["n_total_trades"] else "unmeasured"
+    se = f"{p['pooled_sharpe_se']:.3f}" if p["pooled_sharpe_se"] is not None else "unmeasured"
+    logger.info("  Pooled Sharpe   : %s", sharpe)
+    logger.info("  Sharpe SE       : %s", se)
     logger.info(f"  Sharpe gate     : {gate}")
     logger.info(f"  {p['message']}")
     logger.info("=" * 65)

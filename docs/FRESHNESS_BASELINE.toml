@@ -10,4 +10,6 @@
 adopted = "2026-11-15"
 known = [
   "stale_path|docs/completion/MISSION001_UNIFIED_SYSTEM_AUDIT.md|`frontend/design-system` does not exist, but `frontend/` does",
+  # Verbatim pasted source archive — preserved untouched per owner instruction; references a prompt-suggested output path.
+  "stale_path|docs/ai/research/2026-12-17/raw/DOC2_RAW.md|`docs/ai-ecosystem-audit.md` does not exist, but `docs/` does",
 ]

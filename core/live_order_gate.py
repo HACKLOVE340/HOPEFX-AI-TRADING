@@ -61,15 +61,23 @@ def queue_on() -> bool:
 
 
 def is_paper_broker(broker: Any) -> bool:
-    """True only for the paper broker. Anything else, ``None`` included, is live."""
+    """Recognize only an unwrapped, unmodified paper submit entry point.
+
+    A subclass or an instance-level replacement can route to a real venue;
+    neither may inherit the paper exemption. This is not a security boundary
+    against arbitrary code that mutates the class or paper broker internals.
+    """
     if broker is None:
         return False
     try:
         from brokers.paper_trading import PaperTradingBroker
+
+        if type(broker) is not PaperTradingBroker:
+            return False
+        return broker.place_order.__self__ is broker and broker.place_order.__func__ is PaperTradingBroker.place_order
     except Exception as exc:  # cannot prove it is paper, so it is not
-        logger.error("engine limits: paper broker class unavailable (%s); treating the broker as live", exc)
+        logger.error("engine limits: paper broker identity unavailable (%s); treating the broker as live", exc)
         return False
-    return isinstance(broker, PaperTradingBroker)
 
 
 def candidates(brokers: Any) -> list[Any]:

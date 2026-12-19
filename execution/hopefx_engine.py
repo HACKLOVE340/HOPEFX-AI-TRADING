@@ -904,7 +904,7 @@ class HopeFXEngine:
             "bid": 0.0,
             "ask": 0.0,
             "spread": 0.0,
-            "confidence": 1.0,  # unwind is unconditional
+            "confidence": 1.0,  # the router still applies its ordinary safety gates
             "sentiment": 0.0,
             "impact": 0.0,
             "features": {},

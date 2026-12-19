@@ -44,6 +44,8 @@ Usage
 from __future__ import annotations
 
 import logging
+import math
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -104,9 +106,37 @@ class FeatureTimestampGuard:
         Raises:
             LookAheadBiasError: when features_ts > decision_ts (strict mode).
         """
-        # Normalise to epoch floats
-        f_epoch = _to_epoch(features_ts)
-        d_epoch = _to_epoch(decision_ts)
+
+        # NaN compares false in both directions; accepting it would make an
+        # unmeasurable timestamp look like a successful temporal check.
+        def checked_epoch(value: datetime | float) -> float | None:
+            if isinstance(value, bool):
+                return None
+            try:
+                epoch = _to_epoch(value)
+            except (TypeError, ValueError, OverflowError, OSError):
+                return None
+            return epoch if math.isfinite(epoch) else None
+
+        f_epoch = checked_epoch(features_ts)
+        d_epoch = checked_epoch(decision_ts)
+        if f_epoch is None or d_epoch is None:
+            msg = "Invalid feature or decision timestamp; temporal order cannot be verified"
+            self.violations.append(
+                {
+                    "ts": datetime.now(UTC).isoformat(),
+                    "features_ts": _fmt(f_epoch) if f_epoch is not None else "invalid",
+                    "decision_ts": _fmt(d_epoch) if d_epoch is not None else "invalid",
+                    "delta_ms": None,
+                    "context": context,
+                }
+            )
+            self.violations = self.violations[-1000:]
+            if self.strict:
+                logger.error("LookAheadBiasError: %s", msg)
+                raise LookAheadBiasError(msg)
+            logger.warning("LookAheadBias (non-strict): %s", msg)
+            return
 
         if f_epoch > d_epoch + 1e-3:  # 1 ms tolerance for float precision
             delta_ms = (f_epoch - d_epoch) * 1000
@@ -223,56 +253,88 @@ class BacktestBarGuard:
 # ── DataFrame shift guard (context manager) ───────────────────────────────────
 
 
+# pandas methods are process-wide. A lock protects patch installation and
+# restoration, and the refcount keeps the same wrappers installed until the
+# last overlapping (or nested) guard exits. The lock is not held while a
+# strategy runs, so unrelated backtests do not serialize or deadlock.
+_SHIFT_PATCH_LOCK = threading.RLock()
+_SHIFT_GUARDS = 0
+_SHIFT_ORIGINALS: tuple[Any, Any] | None = None
+_SHIFT_ATTRIBUTE = "shift"
+
+
+@dataclass(eq=False)
+class ShiftGuardObservation:
+    """A negative shift observed anywhere while this guard was active."""
+
+    violation: str | None = None
+
+
+_SHIFT_OBSERVATIONS: list[ShiftGuardObservation] = []
+
+
+def _record_shift_violation(message: str) -> None:
+    # Attribution is unavailable for arbitrary spawned threads. Fail closed:
+    # a process-wide patch violation invalidates every currently guarded run.
+    with _SHIFT_PATCH_LOCK:
+        for observation in _SHIFT_OBSERVATIONS:
+            if observation.violation is None:
+                observation.violation = message
+
+
 @contextmanager
-def no_lookahead_context(label: str = "") -> Generator[None, None, None]:
+def no_lookahead_context(label: str = "") -> Generator[ShiftGuardObservation, None, None]:
+    """Refuse negative pandas shifts while any backtest guard is active.
+
+    The patch is process-wide, including for unrelated threads, as in the
+    original guard. Overlapping guards share a reference-counted patch; one
+    exiting cannot disable another or leave a stale wrapper behind. Since
+    arbitrary threads cannot be attributed to one strategy, a violation in any
+    thread marks every active observation; unrelated work may invalidate a run.
+    This detects negative shifts only, and not work after the guard has exited.
     """
-    Context manager that intercepts pandas DataFrame.shift() calls and
-    raises LookAheadBiasError for any negative shift outside of explicitly
-    allowed label-creation contexts.
+    global _SHIFT_GUARDS, _SHIFT_ORIGINALS
+    observation = ShiftGuardObservation()
+    with _SHIFT_PATCH_LOCK:
+        if _SHIFT_GUARDS == 0:
+            original_df, original_series = pd.DataFrame.shift, pd.Series.shift
 
-    Usage::
+            def _guarded_df_shift(self: pd.DataFrame, periods: int = 1, *args: Any, **kwargs: Any) -> pd.DataFrame:
+                if periods < 0:
+                    message = f"DataFrame.shift({periods}) uses future data"
+                    _record_shift_violation(message)
+                    raise LookAheadBiasError(message)
+                return original_df(self, periods, *args, **kwargs)
 
-        with no_lookahead_context("feature_engineering"):
-            features = compute_features(df)  # shift(-N) raises here  # noqa: lookahead-ok
+            def _guarded_series_shift(self: pd.Series, periods: int = 1, *args: Any, **kwargs: Any) -> pd.Series:
+                if periods < 0:
+                    message = f"Series.shift({periods}) uses future data"
+                    _record_shift_violation(message)
+                    raise LookAheadBiasError(message)
+                return original_series(self, periods, *args, **kwargs)
 
-        # Label creation is allowed outside the guard:
-        labels = df["close"].shift(-1) > df["close"]
-    """
-    original_shift = pd.DataFrame.shift
-    original_series_shift = pd.Series.shift
-
-    def _guarded_df_shift(self: pd.DataFrame, periods: int = 1, *args: Any, **kwargs: Any) -> pd.DataFrame:
-        if periods < 0:
-            msg = (
-                f"LookAheadBiasError{' in ' + label if label else ''}: "
-                f"DataFrame.shift({periods}) uses future data. "
-                "Use shift(+N) to lag. If this is intentional label creation, "
-                "use it outside the no_lookahead_context() guard."
-            )
-            logger.error(msg)
-            raise LookAheadBiasError(msg)
-        return original_shift(self, periods, *args, **kwargs)
-
-    def _guarded_series_shift(self: pd.Series, periods: int = 1, *args: Any, **kwargs: Any) -> pd.Series:
-        if periods < 0:
-            msg = (
-                f"LookAheadBiasError{' in ' + label if label else ''}: "
-                f"Series.shift({periods}) uses future data. "
-                "Use shift(+N) to lag. If this is intentional label creation, "
-                "use it outside the no_lookahead_context() guard."
-            )
-            logger.error(msg)
-            raise LookAheadBiasError(msg)
-        return original_series_shift(self, periods, *args, **kwargs)
-
-    shift_attribute = "shift"
-    setattr(pd.DataFrame, shift_attribute, _guarded_df_shift)
-    setattr(pd.Series, shift_attribute, _guarded_series_shift)
+            _SHIFT_ORIGINALS = (original_df, original_series)
+            setattr(pd.DataFrame, _SHIFT_ATTRIBUTE, _guarded_df_shift)
+            try:
+                setattr(pd.Series, _SHIFT_ATTRIBUTE, _guarded_series_shift)
+            except BaseException:
+                setattr(pd.DataFrame, _SHIFT_ATTRIBUTE, original_df)
+                _SHIFT_ORIGINALS = None
+                raise
+        _SHIFT_OBSERVATIONS.append(observation)
+        _SHIFT_GUARDS += 1
     try:
-        yield
+        yield observation
     finally:
-        setattr(pd.DataFrame, shift_attribute, original_shift)
-        setattr(pd.Series, shift_attribute, original_series_shift)
+        with _SHIFT_PATCH_LOCK:
+            _SHIFT_OBSERVATIONS.remove(observation)
+            _SHIFT_GUARDS -= 1
+            if _SHIFT_GUARDS == 0:
+                assert _SHIFT_ORIGINALS is not None
+                original_df, original_series = _SHIFT_ORIGINALS
+                setattr(pd.DataFrame, _SHIFT_ATTRIBUTE, original_df)
+                setattr(pd.Series, _SHIFT_ATTRIBUTE, original_series)
+                _SHIFT_ORIGINALS = None
 
 
 # ── Live trading guard ────────────────────────────────────────────────────────
@@ -314,12 +376,19 @@ class LiveTradingGuard:
         Raises:
             FutureTimestampError: tick timestamp is in the future
             StaleDataError: tick is older than max_staleness_seconds
-            LookAheadBiasError: tick contains NaN or invalid prices
+            LookAheadBiasError: tick contains a non-finite timestamp or invalid prices
         """
         now = time.time()
 
         # Extract timestamp
         ts = _extract_tick_ts(tick)
+        if ts is not None and not math.isfinite(ts):
+            msg = f"Invalid tick timestamp (NaN/Inf){' for ' + symbol if symbol else ''}"
+            self._record_violation("invalid_timestamp", symbol, msg, ts)
+            if self.strict:
+                raise LookAheadBiasError(msg)
+            logger.warning(msg)
+            ts = None  # Continue checking the price in non-strict mode.
         if ts is not None:
             age = now - ts
             future_delta = ts - now
@@ -350,8 +419,6 @@ class LiveTradingGuard:
         # Validate price fields
         price = _extract_price(tick)
         if price is not None:
-            import math
-
             if math.isnan(price) or math.isinf(price):
                 msg = f"Invalid price (NaN/Inf) in tick{' for ' + symbol if symbol else ''}"
                 self._record_violation("invalid_price", symbol, msg, ts or now)

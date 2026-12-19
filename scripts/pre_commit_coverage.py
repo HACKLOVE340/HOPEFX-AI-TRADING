@@ -104,8 +104,13 @@ _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600")
 #: files because every superadmin route test imports it; timed out at 180 s in the
 #: hosted pre-commit job on 2026-12-14 (PR #448 adds two routers to it). Added at
 #: the coordinator's request; the 80% floor is unchanged.
+#: ai/departments/__init__.py: 78 paired files timed out at 180 s locally;
+#: the same selection completed in about 240 s with a 600 s diagnostic budget
+#: and measured 97% after installing the CI-pinned psutil dependency. No tests
+#: or coverage thresholds are changed. Hosted timing remains unverified.
 LARGE_MODULES: frozenset[str] = frozenset(
     {
+        "ai/departments/__init__.py",
         "api/community_chat.py",
         "api/superadmin/__init__.py",
         "auth/jwt.py",

@@ -24,12 +24,14 @@ before a language model is anywhere near the tool bus.
 ## Why the planner is not "any action that needs no arguments"
 
 That was the first design, and it is wrong in a way worth recording. Measured
-against the live registry, **every** READ_ONLY handler defaults all of its
-parameters — so "callable with no arguments" admits
+against the registry at the time, **every** READ_ONLY handler defaulted all of
+its parameters — so "callable with no arguments" admitted
 `markets_execution.shadow_place_order`, `platform_engineering.run_tests`,
 `research_intelligence.run_backtest` and `walk_forward_validate`. A sweep on a
 timer would then place shadow orders into the audit trail every interval, and
 run the test suite and a backtest on the same box that is executing trades.
+`run_tests` and `run_backtest` have since been reclassified as approval-required;
+the other exclusions and the sweep's explicit narrowing are still needed.
 
 So the sweep names the *health checks* it wants, by the action's suffix, and
 **intersects that with `context.permitted`** — the allowlist the loop computed

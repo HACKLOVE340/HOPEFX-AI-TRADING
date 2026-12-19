@@ -1,14 +1,13 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Research & Intelligence — the first department, and the read-only one.
+"""Research & Intelligence — observations and governed backtest execution.
 
-Spec §4 Cluster A. Implemented before the other three because all four of its
-actions move no money: a backtest, a regime read, a news fetch and a
-walk-forward validation are all questions, not instructions. That makes it the
-safe way to prove the whole path — permission tier, scope gate, handler, audit —
-before Markets & Execution, whose `place_order` is the one action in Cluster A
-that can lose money.
+Backtests do not place broker orders through this handler, but they execute in
+process and temporarily patch pandas globally. The ToolBus therefore requires
+approval for this action. The wrapper limits dataset selection to one fixed
+historical path, but does not attest or isolate the file. Direct Python calls
+bypass the approval gate; neither approval nor this wrapper provides isolation.
 
 **Every handler delegates to code that already exists.** A handler that computes
 a plausible-looking number itself would be the defect this audit keeps finding:
@@ -40,6 +39,11 @@ def _unavailable(reason: str, **extra: Any) -> dict[str, Any]:
 #: council and the router cannot disagree about whether a symbol had enough.
 _MIN_BARS_ENV = "REGIME_MIN_BARS"
 _UNIVERSE_BARS = 200
+
+# This governed tool currently exposes only the CLI runner's historical default.
+# The string is not an attestation of the file's contents or provenance.
+_RESEARCH_BACKTEST_DATA_FILE = "data/XAUUSD_5Y.csv"
+_RESEARCH_BACKTEST_SYMBOLS = frozenset({"XAUUSD", "XAU/USD", "XAU_USD"})
 
 
 def _universe_regimes() -> dict[str, Any]:
@@ -194,17 +198,34 @@ def run_backtest(*, strategy: str = "", symbol: str = "XAUUSD", **kwargs: Any) -
 
     Refuses without a strategy name rather than picking one: a backtest of
     something the caller did not ask for is a result they will read as theirs.
+    The governed wrapper only accepts the fixed historical gold dataset and
+    three gold symbol spellings; it does not attest that dataset, verify model
+    coverage, or isolate the in-process global guard. Direct calls bypass
+    ToolBus approval and kill-switch checks.
     """
+    if not isinstance(strategy, str):
+        return _unavailable("unsupported_strategy")
     if not strategy.strip():
         return _unavailable("strategy_required", symbol=symbol)
 
+    data_file = kwargs.pop("data_file", _RESEARCH_BACKTEST_DATA_FILE)
+    if type(data_file) is not str or data_file != _RESEARCH_BACKTEST_DATA_FILE:
+        # Do not pass a caller-controlled path to the loader or echo it back.
+        return _unavailable("unsupported_data_file")
+
     try:
-        from backtesting.cli_runner import run_backtest as _run
+        from backtesting.cli_runner import SUPPORTED_STRATEGIES, run_backtest as _run
     except Exception as exc:
         return _unavailable(f"backtesting_unavailable: {exc}", strategy=strategy)
 
+    if strategy not in SUPPORTED_STRATEGIES:
+        return _unavailable("unsupported_strategy")
+    if type(symbol) is not str or symbol not in _RESEARCH_BACKTEST_SYMBOLS:
+        # The fixed historical file is for gold, not an arbitrary requested market.
+        return _unavailable("unsupported_symbol")
+
     try:
-        report = _run(strategy=strategy, symbol=symbol, **kwargs)
+        report = _run(strategy=strategy, symbol=symbol, data_file=_RESEARCH_BACKTEST_DATA_FILE, **kwargs)
     except TypeError as exc:
         # A signature this handler does not match is a wiring fault, not a
         # backtest result. Saying so beats passing whatever it accepted.

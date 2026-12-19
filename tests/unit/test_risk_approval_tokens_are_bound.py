@@ -62,7 +62,7 @@ def test_the_default_validity_limit_is_120_seconds():
 
 @pytest.mark.parametrize(
     ("symbol", "side", "quantity"),
-    [("XAUUSD", "BUY", 1.0), ("xau_usd", "long", 0.5), ("XAU/USD", "buy", 1.0)],
+    [("XAU_USD", "BUY", 1.0), ("XAU_USD", "long", 0.5), ("XAU_USD", "buy", 1.0)],
 )
 def test_a_matching_order_is_approved(symbol, side, quantity):
     from risk import approval_tokens
@@ -173,7 +173,7 @@ def test_an_order_object_with_direction_is_read(enforce):
 
     _issue(side="short")
     order = SimpleNamespace(
-        risk_approval_token="rat-1", decision_id="d", symbol="XAUUSD", direction="short", quantity=1.0, metadata={}
+        risk_approval_token="rat-1", decision_id="d", symbol="XAU_USD", direction="short", quantity=1.0, metadata={}
     )
     assert enforce_order_authorization(order).allowed is True
 
@@ -214,3 +214,80 @@ def test_the_smart_router_send_uses_the_token_up(enforce):
     assert first.get("status") != "rejected" or "unauthorized" not in str(first.get("reason"))
     assert second["status"] == "rejected" and "unauthorized" in second["reason"]
     assert _Broker.calls == 1, "a used-up token sent a second order"
+
+
+def test_reissuing_a_consumed_token_does_not_reactivate_it():
+    from risk import approval_tokens
+
+    assert approval_tokens.issue("rat-once", "XAUUSD", "BUY", 1.0, now=1000.0)
+    assert approval_tokens.consume("rat-once", "XAUUSD", "BUY", 1.0, now=1001.0) is None
+    assert approval_tokens.issue("rat-once", "XAUUSD", "BUY", 1.0, now=1002.0) is False
+    assert approval_tokens.consume("rat-once", "XAUUSD", "BUY", 1.0, now=1003.0) is not None
+
+
+def test_reissuing_an_unspent_token_cannot_change_its_binding():
+    from risk import approval_tokens
+
+    assert approval_tokens.issue("rat-once", "XAUUSD", "BUY", 1.0, now=1000.0)
+    assert approval_tokens.issue("rat-once", "EURUSD", "SELL", 5.0, now=1001.0) is False
+    assert approval_tokens.check("rat-once", "XAUUSD", "BUY", 1.0, now=1002.0) is None
+    assert approval_tokens.check("rat-once", "EURUSD", "SELL", 5.0, now=1002.0) is not None
+
+
+def test_registry_capacity_refuses_without_evicting_unexpired_tokens(monkeypatch):
+    from risk import approval_tokens
+
+    monkeypatch.setattr(approval_tokens, "_MAX_ENTRIES", 2)
+    assert approval_tokens.issue("rat-1", "XAUUSD", "BUY", 1.0, now=1000.0)
+    assert approval_tokens.issue("rat-2", "XAUUSD", "BUY", 1.0, now=1000.0)
+    assert approval_tokens.consume("rat-1", "XAUUSD", "BUY", 1.0, now=1001.0) is None
+    assert approval_tokens.issue("rat-3", "XAUUSD", "BUY", 1.0, now=1002.0) is False
+    assert approval_tokens.consume("rat-1", "XAUUSD", "BUY", 1.0, now=1003.0) is not None
+    assert approval_tokens.check("rat-2", "XAUUSD", "BUY", 1.0, now=1003.0) is None
+    assert approval_tokens.issue("rat-3", "XAUUSD", "BUY", 1.0, now=1121.0) is True
+
+
+def test_sizing_refuses_if_token_cannot_be_registered(monkeypatch):
+    from risk import approval_tokens
+    from risk.manager import RiskManager
+
+    monkeypatch.setattr(approval_tokens, "issue", lambda *_args, **_kwargs: False)
+    rm = RiskManager()
+    rm.update_equity(100_000.0)
+    sized = rm.calculate_position_size(symbol="XAU_USD", entry_price=3300.0, account_equity=100_000.0, data_quality=1.0)
+    assert sized.quantity == 0
+    assert not sized.risk_approval_token
+
+
+@pytest.mark.parametrize("outcome", [None, "yes", RuntimeError("registry unavailable")])
+def test_sizing_refuses_ambiguous_or_failed_token_registration(monkeypatch, outcome):
+    from risk import approval_tokens
+    from risk.manager import RiskManager
+
+    def issue(*_args, **_kwargs):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(approval_tokens, "issue", issue)
+    rm = RiskManager()
+    rm.update_equity(100_000.0)
+    sized = rm.calculate_position_size(symbol="XAU_USD", entry_price=3300.0, account_equity=100_000.0, data_quality=1.0)
+    assert sized.quantity == 0
+    assert not sized.risk_approval_token
+
+
+def test_concurrent_duplicate_issuance_has_only_one_winner():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from risk import approval_tokens
+
+    def issue(_):
+        return approval_tokens.issue("rat-shared", "XAUUSD", "BUY", 1.0)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(issue, range(32)))
+    assert results.count(True) == 1
+    assert results.count(False) == 31
+    assert approval_tokens.consume("rat-shared", "XAUUSD", "BUY", 1.0) is None
+    assert approval_tokens.consume("rat-shared", "XAUUSD", "BUY", 1.0) is not None

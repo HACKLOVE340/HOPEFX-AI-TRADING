@@ -337,15 +337,27 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
     branches shipped a redirect to a two-week-old bundle for that reason.
     """
 
+    # FastAPI may mount the UIs somewhere other than their default paths. A
+    # redirect from /docs/ to /docs alone loops when the actual UI is mounted
+    # at /api/docs: Starlette redirects /docs straight back to /docs/.
+    def _docs_alias(target: str | None) -> Response:
+        if not target or not app.openapi_url:
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return RedirectResponse(url=target, status_code=301)
+
     @app.get("/docs/", include_in_schema=False)
-    async def docs_trailing_slash() -> RedirectResponse:
-        """Redirect /docs/ → /docs so the Swagger UI loads correctly."""
-        return RedirectResponse(url="/docs", status_code=301)
+    async def docs_trailing_slash() -> Response:
+        return _docs_alias(app.docs_url)
+
+    if app.docs_url != "/docs" or not app.openapi_url:
+        app.add_api_route("/docs", docs_trailing_slash, methods=["GET"], include_in_schema=False)
 
     @app.get("/redoc/", include_in_schema=False)
-    async def redoc_trailing_slash() -> RedirectResponse:
-        """Redirect /redoc/ → /redoc so the ReDoc UI loads correctly."""
-        return RedirectResponse(url="/redoc", status_code=301)
+    async def redoc_trailing_slash() -> Response:
+        return _docs_alias(app.redoc_url)
+
+    if app.redoc_url != "/redoc" or not app.openapi_url:
+        app.add_api_route("/redoc", redoc_trailing_slash, methods=["GET"], include_in_schema=False)
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon() -> Response:

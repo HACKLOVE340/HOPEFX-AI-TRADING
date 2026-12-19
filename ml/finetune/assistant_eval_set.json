@@ -96,7 +96,7 @@
    "key": "RISK_MAX_TICK_STALENESS_S",
    "source": {
     "path": "risk/manager.py",
-    "line": 245,
+    "line": 246,
     "text": "_MAX_TICK_STALENESS_S = float(os.getenv(\"RISK_MAX_TICK_STALENESS_S\", \"5.0\"))"
    }
   },
@@ -1266,7 +1266,7 @@
    "key": "cancel_order_for_user",
    "source": {
     "path": "api/trading.py",
-    "line": 5408,
+    "line": 5465,
     "text": "async def cancel_order_for_user(order_id: str, user_sub: str) -> dict[str, Any]:"
    }
   },
@@ -1476,8 +1476,8 @@
    "key": "mark_unknown",
    "source": {
     "path": "core/idempotency.py",
-    "line": 298,
-    "text": "def mark_unknown(user_id: str, key: str, body: Any) -> None:"
+    "line": 376,
+    "text": "def mark_unknown(user_id: str, key: str, body: Any, claim_id: str | None = None) -> None:"
    }
   },
   {
@@ -1551,7 +1551,7 @@
    "key": "add_threshold_listener",
    "source": {
     "path": "risk/manager.py",
-    "line": 173,
+    "line": 174,
     "text": "def add_threshold_listener(listener: Any) -> None:"
    }
   },

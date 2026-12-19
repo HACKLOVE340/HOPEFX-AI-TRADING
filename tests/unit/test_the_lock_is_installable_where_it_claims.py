@@ -24,9 +24,9 @@ build the environment is not a clean audit.
 
 The cause is not a typo. `.github/workflows/lockfile.yml` regenerates this file
 on Python 3.12, and `pip-compile` resolves to whatever that interpreter can
-install. `numpy 2.5.4`, `scipy 1.18.1`, `xgboost 3.4.1`, `shap 0.54.1`,
-`contourpy 1.4.0`, `networkx 3.7` and `deprecated 3.0.1` all declare
-`Requires-Python >=3.12` upstream. Seven of 300 pins.
+install. `numpy 2.5.5`, `scipy 1.18.1`, `xgboost 3.4.1`, `shap 0.54.1`,
+`contourpy 1.4.0`, `networkx 3.7`, `scikit-learn 1.10.0` and
+`deprecated 3.0.1` declare `Requires-Python >=3.12` upstream. Eight of 301 pins.
 
 Nothing is broken in production: `Dockerfile` is `FROM python:3.12-slim`, and
 CI at 3.11 installs `requirements-ci.lock.txt` (contourpy 1.3.3, numpy 2.4.6,
@@ -51,14 +51,15 @@ DOCKERFILE = REPO / "Dockerfile"
 CI_LOCK = REPO / "requirements-ci.lock.txt"
 
 #: Pins in `requirements.lock` whose upstream metadata declares Requires-Python
-#: >=3.12 (queried from the PyPI JSON API on 2026-11-14, one call per pin).
+#: >=3.12 (queried from the PyPI JSON API on 2026-12-17, one call per pin).
 #: Recorded here because the test must run offline; `test_the_recorded_312_pins
 #: _are_real_312_pins` is the network-marked test that re-checks them.
 THREE_TWELVE_ONLY = {
     "contourpy": "1.4.0",
     "deprecated": "3.0.1",
     "networkx": "3.7",
-    "numpy": "2.5.4",
+    "numpy": "2.5.5",
+    "scikit-learn": "1.10.0",
     "scipy": "1.18.1",
     "shap": "0.54.1",
     "xgboost": "3.4.1",

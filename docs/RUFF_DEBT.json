@@ -1,7 +1,7 @@
 {
  "_comment": "`ruff check .` findings per file and per rule, measured by scripts/ruff_ratchet.py under the ruff version below. A file's count may only fall; a file reaching zero must be DELETED from `files`. Per-rule counts are recorded for reading, the gate is per file.",
- "_files": 34,
- "_total": 86,
+ "_files": 33,
+ "_total": 84,
  "files": {
   "tests/integration/test_chat_inference.py": 5,
   "tests/unit/test_a_bar_carries_its_own_timestamp.py": 2,
@@ -35,7 +35,6 @@
   "tests/unit/test_the_dataset_finding_is_judged_by_the_file_that_trains.py": 2,
   "tests/unit/test_the_dataset_freezer_refuses_a_degraded_source.py": 2,
   "tests/unit/test_the_five_execution_paths_hold.py": 1,
-  "tests/unit/test_toolcalling.py": 2,
   "tests/unit/test_unified_gateway.py": 1
  },
  "ruff_version": "0.16.0",
@@ -43,7 +42,7 @@
   "B007": 1,
   "B011": 4,
   "B017": 7,
-  "F401": 45,
+  "F401": 43,
   "F841": 3,
   "PLR0402": 2,
   "PLW1510": 8,

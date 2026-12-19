@@ -9,7 +9,9 @@ Fails on the tree before ``risk/vol_target_trim.py`` existed: nothing trimmed.
 from __future__ import annotations
 
 import asyncio
+import json
 import random
+import sys
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -217,7 +219,8 @@ class TestUnknownOutcome:
     def test_release_restores_the_trimmer(self):
         fake = Fake(LONG, outcome=tr.UNKNOWN)
         _run(fake)
-        assert tr.TrimState().release("acct-1", "ops")
+        state = tr.TrimState()
+        assert state.release("acct-1", "ops", state.suspended("acct-1"))
         assert tr.TrimState().suspended("acct-1") is None
 
     def test_a_broker_refusal_is_recorded_and_not_retried_in_the_cycle(self):
@@ -322,3 +325,348 @@ def _now() -> float:
     import time
 
     return time.time()
+
+
+class _FailingIdempotency:
+    def __init__(self, *, fail_complete=False, fail_unknown=False):
+        self.fail_complete = fail_complete
+        self.fail_unknown = fail_unknown
+
+    def begin(self, *args):
+        return idempotency.begin(*args)
+
+    def complete(self, *args):
+        if self.fail_complete:
+            raise idempotency.IdempotencyUnavailable("write failed")
+        return idempotency.complete(*args)
+
+    def mark_unknown(self, *args):
+        if self.fail_unknown:
+            raise idempotency.IdempotencyUnavailable("write failed")
+        return idempotency.mark_unknown(*args)
+
+    def release(self, *args):
+        return idempotency.release(*args)
+
+
+async def test_unknown_marker_failure_still_suspends_account(monkeypatch):
+    fake = Fake(LONG, outcome=tr.UNKNOWN)
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_unknown=True)
+    out = await tr.run_cycle("acct-1", gates)
+    assert out[-1]["outcome"] == "unknown"
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    later = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert len(fake.sent) == 1
+
+
+async def test_confirmation_write_failure_suspends_before_further_trims():
+    fake = Fake(LONG, outcome=tr.CONFIRMED)
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_complete=True, fail_unknown=True)
+    out = await tr.run_cycle("acct-1", gates)
+    assert out[-1]["reason"] == "vol_target_trim:confirmation_unrecorded"
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    later = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert len(fake.sent) == 1
+
+
+async def test_cancelled_submission_suspends_even_if_unknown_write_fails():
+    fake = Fake(LONG)
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_unknown=True)
+    started = asyncio.Event()
+
+    async def blocked(account, pid, qty):
+        fake.sent.append((account, pid, qty))
+        started.set()
+        await asyncio.Event().wait()
+
+    gates.partial_close = blocked
+    task = asyncio.create_task(tr.run_cycle("acct-1", gates))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    later = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert len(fake.sent) == 1
+
+
+async def test_failed_suspension_write_latches_account_in_current_process(monkeypatch):
+    monkeypatch.setattr(tr, "_SUSPENSION_FAILURES", set())
+    fake = Fake(LONG, outcome=tr.UNKNOWN)
+    state = tr.TrimState()
+    monkeypatch.setattr(state, "suspend", lambda *_: (_ for _ in ()).throw(OSError("disk unavailable")))
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_unknown=True)
+    out = await tr.run_cycle("acct-1", gates, state=state)
+    assert out[-1]["outcome"] == "unknown"
+    assert state.suspended("acct-1") is None
+    assert tr.health_status(state) == "on:paper:suspension_unpersisted:1"
+    later = await tr.run_cycle("acct-1", gates, state=state, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspension_unpersisted"
+    assert len(fake.sent) == 1
+
+
+def test_successful_suspension_does_not_clear_an_earlier_write_failure(monkeypatch):
+    monkeypatch.setattr(tr, "_SUSPENSION_FAILURES", {"acct-1"})
+    [plan], refusal = tr.plan_trims(
+        positions=LONG, equity=10_000.0, bars_by_symbol={"XAUUSD": _bars(0.40)}, config=CFG, now=_now()
+    )
+    assert refusal is None
+    state = tr.TrimState()
+    tr._suspend_uncertain(state, "acct-1", plan, "key")
+    assert state.suspended("acct-1") is not None
+    assert tr.health_status(state) == "on:paper:suspension_unpersisted:1"
+
+
+async def test_cancelled_threaded_close_may_finish_after_account_is_suspended():
+    import threading
+
+    fake = Fake(LONG)
+    gates = fake.gates()
+    started = threading.Event()
+    proceed = threading.Event()
+    finished = threading.Event()
+
+    def venue_worker(account, pid, qty):
+        fake.sent.append((account, pid, qty))
+        started.set()
+        try:
+            if not proceed.wait(5):
+                raise TimeoutError("test worker not released")
+            return tr.CONFIRMED
+        finally:
+            finished.set()
+
+    async def threaded_close(account, pid, qty):
+        return await asyncio.to_thread(venue_worker, account, pid, qty)
+
+    gates.partial_close = threaded_close
+    task = asyncio.create_task(tr.run_cycle("acct-1", gates))
+    try:
+        assert await asyncio.to_thread(started.wait, 2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not finished.is_set()
+        assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+        next_run = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+        assert next_run[-1]["reason"] == "vol_target_trim:skipped:suspended"
+        assert len(fake.sent) == 1
+    finally:
+        proceed.set()
+        assert await asyncio.to_thread(finished.wait, 2)
+
+
+@pytest.mark.parametrize("outcome", [tr.CONFIRMED, tr.UNKNOWN])
+async def test_stale_trim_cannot_mutate_replacement_claim_and_suspends(monkeypatch, outcome):
+    monkeypatch.setattr(idempotency, "_redis", lambda: None)
+    monkeypatch.setattr(idempotency, "_local", {})
+    fake = Fake(LONG, outcome=outcome)
+    gates = fake.gates()
+    original = gates.partial_close
+    claim = {}
+    begin = idempotency.begin
+
+    def remember(account, key, body, claim_id=None):
+        claim.update(account=account, key=key, body=body)
+        return begin(account, key, body, claim_id)
+
+    monkeypatch.setattr(idempotency, "begin", remember)
+
+    async def replace_during_close(account, position, quantity):
+        result = await original(account, position, quantity)
+        full = idempotency._full_key(account, claim["key"])
+        with idempotency._LOCAL_LOCK:
+            idempotency._local.pop(full)
+        assert begin(account, claim["key"], claim["body"], "replacement") is None
+        return result
+
+    gates.partial_close = replace_during_close
+    result = await tr.run_cycle("acct-1", gates)
+    assert result[-1]["outcome"] == "unknown"
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    assert len(fake.sent) == 1
+    with pytest.raises(idempotency.IdempotencyConflict):
+        begin("acct-1", claim["key"], claim["body"])
+    idempotency.complete("acct-1", claim["key"], claim["body"], {"outcome": "replacement"}, "replacement")
+    assert begin("acct-1", claim["key"], claim["body"]) == {"outcome": "replacement"}
+
+
+async def test_refused_trim_with_replaced_claim_cannot_release_the_new_owner(monkeypatch):
+    monkeypatch.setattr(idempotency, "_redis", lambda: None)
+    monkeypatch.setattr(idempotency, "_local", {})
+    fake = Fake(LONG, outcome=tr.REFUSED)
+    gates = fake.gates()
+    claim = {}
+    begin = idempotency.begin
+
+    def remember(account, key, body, claim_id=None):
+        claim.update(account=account, key=key, body=body)
+        return begin(account, key, body, claim_id)
+
+    monkeypatch.setattr(idempotency, "begin", remember)
+
+    async def replace_during_close(account, position, quantity):
+        fake.sent.append((account, position, quantity))
+        with idempotency._LOCAL_LOCK:
+            idempotency._local.pop(idempotency._full_key(account, claim["key"]))
+        assert begin(account, claim["key"], claim["body"], "replacement") is None
+        return tr.REFUSED
+
+    gates.partial_close = replace_during_close
+    with pytest.raises(idempotency.IdempotencyUnavailable):
+        await tr.run_cycle("acct-1", gates)
+    assert len(fake.sent) == 1
+    with pytest.raises(idempotency.IdempotencyConflict):
+        begin("acct-1", claim["key"], claim["body"])
+
+
+def _process_admit(path, position, now, barrier, results):
+    try:
+        barrier.wait(timeout=10)
+        results.put(("ok", tr.TrimState(path).admit_attempt("same-account", position, now)))
+    except Exception as exc:
+        results.put(("error", repr(exc)))
+
+
+def _process_suspend(path, account, barrier, results):
+    try:
+        barrier.wait(timeout=10)
+        tr.TrimState(path).suspend(account, "unknown_outcome", "p", "key")
+        results.put(("ok", account))
+    except Exception as exc:
+        results.put(("error", repr(exc)))
+
+
+def _concurrent_processes(target, arguments, tmp_path):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("fork")
+    barrier = ctx.Barrier(len(arguments))
+    results = ctx.Queue()
+    workers = [
+        ctx.Process(target=target, args=(str(tmp_path / "state.json"), *args, barrier, results)) for args in arguments
+    ]
+    for worker in workers:
+        worker.start()
+    output = [results.get(timeout=15) for _ in workers]
+    for worker in workers:
+        worker.join(timeout=15)
+        assert worker.exitcode == 0
+    assert all(kind == "ok" for kind, _ in output), output
+    return [value for _, value in output]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock and fork required")
+def test_cross_process_same_position_admission_has_one_winner(tmp_path):
+    now = datetime.now(UTC)
+    outcomes = _concurrent_processes(_process_admit, [("p1", now)] * 8, tmp_path)
+    assert outcomes.count(None) == 1
+    assert outcomes.count("rate_limited:position_interval") == 7
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock and fork required")
+def test_cross_process_daily_cap_and_suspensions_are_preserved(tmp_path):
+    now = datetime.now(UTC)
+    outcomes = _concurrent_processes(_process_admit, [(f"p{i}", now) for i in range(8)], tmp_path)
+    assert outcomes.count(None) == 3
+    assert outcomes.count("rate_limited:daily_cap") == 5
+    accounts = [f"account-{i}" for i in range(8)]
+    _concurrent_processes(_process_suspend, [(account,) for account in accounts], tmp_path)
+    state = tr.TrimState(tmp_path / "state.json")
+    assert state.suspended_accounts() == sorted(accounts)
+    assert state.admit_attempt(accounts[0], "new-position", now) == "suspended"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock required")
+def test_lock_failure_refuses_state_and_health_does_not_report_clean(tmp_path, monkeypatch):
+    import fcntl
+
+    state = tr.TrimState(tmp_path / "state.json")
+
+    def unavailable(*_args):
+        raise OSError("lock unavailable")
+
+    monkeypatch.setattr(fcntl, "flock", unavailable)
+    with pytest.raises(tr.TrimStateUnreadable):
+        state.admit_attempt("acct", "p1", datetime.now(UTC))
+    assert state.suspended_accounts() == ["<state unreadable>"]
+
+
+@pytest.mark.parametrize("bad_account", [[], {"last_trim": []}, {"count": -1}, {"count": True}, {"count": "2"}])
+def test_corrupt_account_state_refuses_admission(tmp_path, bad_account):
+    import json
+
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps({"accounts": {"acct": bad_account}}))
+    with pytest.raises(tr.TrimStateUnreadable):
+        tr.TrimState(path).admit_attempt("acct", "p", datetime.now(UTC))
+
+
+async def test_suspension_after_initial_check_but_before_admission_prevents_close(monkeypatch):
+    monkeypatch.setattr(idempotency, "_redis", lambda: None)
+    monkeypatch.setattr(idempotency, "_local", {})
+    fake = Fake(LONG)
+    begin = idempotency.begin
+
+    def claim_then_suspend(account, key, body, claim_id=None):
+        result = begin(account, key, body, claim_id)
+        tr.TrimState().suspend(account, "unknown_outcome", "other-position", "other-key")
+        return result
+
+    monkeypatch.setattr(idempotency, "begin", claim_then_suspend)
+    result = await tr.run_cycle("acct-1", fake.gates())
+    assert result[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert not fake.sent
+    assert tr.TrimState().suspended("acct-1")["key"] == "other-key"
+
+
+def test_release_fences_replaced_suspension_even_for_same_incident(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    state.suspend("acct", "unknown_outcome", "p1", "key")
+    original = state.suspended("acct")
+    state.suspend("acct", "unknown_outcome", "p1", "key")
+    current = state.suspended("acct")
+    assert original["suspension_id"] != current["suspension_id"]
+    assert current["prior_suspensions"] == [original]
+    assert not state.release("acct", "ops", original)
+    assert state.suspended("acct") == current
+    assert state.release("acct", "ops", current)
+
+
+def test_release_requires_an_exact_nonempty_snapshot_and_supports_legacy_records(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    legacy = {"reason": "unknown_outcome", "position_id": "p1", "key": "key", "at": "old"}
+    state.path.write_text(json.dumps({"accounts": {"acct": {"suspended": legacy}}}))
+    assert not state.release("acct", "ops", {})
+    assert not state.release("acct", "ops", {"reason": "unknown_outcome"})
+    assert state.suspended("acct") == legacy
+    assert state.release("acct", "ops", legacy)
+
+
+def test_multiple_suspensions_retain_every_incident_for_review(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    for i in range(4):
+        state.suspend("acct", "unknown_outcome", f"p{i}", f"key-{i}")
+    current = state.suspended("acct")
+    assert [entry["key"] for entry in current["prior_suspensions"]] == ["key-0", "key-1", "key-2"]
+    assert current["key"] == "key-3"
+    assert all("prior_suspensions" not in entry for entry in current["prior_suspensions"])
+    assert state.release("acct", "ops", current)
+    saved = json.loads(state.path.read_text())["accounts"]["acct"]["released"]["was"]
+    assert saved == current
+
+
+def test_malformed_existing_suspension_history_is_not_overwritten(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    bad = {"key": "old", "prior_suspensions": "corrupt"}
+    state.path.write_text(json.dumps({"accounts": {"acct": {"suspended": bad}}}))
+    with pytest.raises(tr.TrimStateUnreadable):
+        state.suspend("acct", "unknown_outcome", "new", "new-key")
+    assert state.suspended("acct") == bad

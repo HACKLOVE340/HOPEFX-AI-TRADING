@@ -121,14 +121,17 @@ class TestExecutorRouting:
         assert res.result == {"live_trading_enabled": False}
         assert fetched == [path]
 
-    def test_read_failure_degrades_to_none_result(self, monkeypatch):
+    def test_read_failure_is_reported_and_audited_as_unavailable(self, monkeypatch):
         def boom(path, token=""):
             raise OSError("unreachable")
 
         monkeypatch.setattr("ai.assistant.operational._fetch", boom)
-        res = ToolCaller(registry=FakeRegistry()).call("get_account_balance", {})
-        assert res.success is True
+        registry = FakeRegistry()
+        res = ToolCaller(registry=registry).call("get_account_balance", {})
+        assert res.success is False
         assert res.result is None
+        assert res.error == "Backend data unavailable"
+        assert registry.audited[0]["success"] is False
 
     def test_spec_without_executor_fails_cleanly(self, monkeypatch):
         spec = ToolSpec(
@@ -200,3 +203,104 @@ class TestAudit:
 
     def test_hash_is_order_independent(self):
         assert ToolCaller._hash_args({"a": 1, "b": 2}) == ToolCaller._hash_args({"b": 2, "a": 1})
+
+
+class TestInvalidArgumentsFailClosed:
+    @pytest.mark.parametrize("args", [None, [], "not-an-object", 42])
+    def test_non_object_arguments_are_refused_without_execution(self, monkeypatch, args):
+        caller = ToolCaller(registry=FakeRegistry())
+        executed = []
+        monkeypatch.setattr(caller, "_execute", lambda *a: executed.append(a))
+        result = caller.call("get_trading_status", args)
+        assert not result.success
+        assert result.error == "Invalid arguments: Arguments must be an object"
+        assert executed == []
+
+    @pytest.mark.parametrize("quantity", [True, False, float("nan"), float("inf"), float("-inf")])
+    def test_invalid_quantity_is_refused_before_authorization_or_execution(self, monkeypatch, quantity):
+        registry = FakeRegistry()
+        caller = ToolCaller(registry=registry)
+        executed = []
+        monkeypatch.setattr(caller, "_execute", lambda *a: executed.append(a))
+        result = caller.call("place_order", {"symbol": "XAUUSD", "side": "buy", "quantity": quantity}, agent_id="a")
+        assert not result.success
+        assert result.error.startswith("Invalid arguments:")
+        assert registry.authorized == []
+        assert executed == []
+
+    @pytest.mark.parametrize("field,value", [("side", "hold"), ("order_type", "unknown")])
+    def test_order_enum_is_enforced_before_authorization_or_execution(self, monkeypatch, field, value):
+        registry = FakeRegistry()
+        caller = ToolCaller(registry=registry)
+        executed = []
+        monkeypatch.setattr(caller, "_execute", lambda *a: executed.append(a))
+        args = {"symbol": "XAUUSD", "side": "buy", "quantity": 1, field: value}
+        result = caller.call("place_order", args, agent_id="a")
+        assert not result.success
+        assert "allowed values" in result.error
+        assert registry.authorized == []
+        assert executed == []
+
+    def test_boolean_is_not_an_integer_argument(self):
+        spec = toolcalling.get_tool_spec("get_recent_orders")
+        assert spec is not None
+        assert spec.validate_args({"limit": True}) == (False, "Parameter 'limit' must be integer")
+        assert spec.validate_args({"limit": 5}) == (True, "")
+
+
+@pytest.mark.parametrize(
+    "symbol",
+    [
+        "../admin",
+        "XAUUSD/../../admin",
+        "XAUUSD?next=/admin",
+        "XAUUSD#fragment",
+        "XAUUSD%2fadmin",
+        "XAUUSD\\admin",
+        "XAUUSD\n",
+        "",
+        "X" * 41,
+    ],
+)
+def test_market_symbol_cannot_change_backend_url(symbol, monkeypatch):
+    caller = ToolCaller(registry=FakeRegistry())
+    fetched = []
+    monkeypatch.setattr(caller, "_read_backend", lambda path: fetched.append(path))
+    result = caller.call("get_market_price", {"symbol": symbol})
+    assert not result.success
+    assert "Invalid arguments" in result.error
+    assert fetched == []
+    with pytest.raises(ValueError, match="Invalid market symbol"):
+        caller._execute("get_market_price", {"symbol": symbol})
+    assert fetched == []
+
+
+@pytest.mark.parametrize("symbol", ["XAUUSD", "EUR_USD", "BTC-USD", "BRK.B"])
+def test_safe_market_symbols_remain_single_path_segments(symbol, monkeypatch):
+    caller = ToolCaller(registry=FakeRegistry())
+    fetched = []
+    monkeypatch.setattr(caller, "_read_backend", lambda path: fetched.append(path) or {"ok": True})
+    result = caller.call("get_market_price", {"symbol": symbol})
+    assert result.success
+    assert fetched == [f"/api/market/price/{symbol}"]
+
+
+@pytest.mark.parametrize("value", [{}, [], 0, False, ""])
+def test_falsy_but_present_backend_data_is_not_reported_as_missing(monkeypatch, value):
+    registry = FakeRegistry()
+    caller = ToolCaller(registry=registry)
+    monkeypatch.setattr(caller, "_read_backend", lambda path: value)
+    result = caller.call("get_trading_status", {})
+    assert result.success is True
+    assert result.result == value
+    assert registry.audited[0]["success"] is True
+
+
+def test_explicit_null_backend_data_is_unavailable_and_does_not_claim_success(monkeypatch):
+    registry = FakeRegistry()
+    caller = ToolCaller(registry=registry)
+    monkeypatch.setattr(caller, "_read_backend", lambda path: None)
+    result = caller.call("get_trading_status", {})
+    assert result.success is False
+    assert result.error == "Backend data unavailable"
+    assert registry.audited[0]["success"] is False

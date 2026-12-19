@@ -148,9 +148,19 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
   }, [tabGroup, activeCrisis, activeRegion, activeGold, data]);
 
   const iframeUrl = useMemo(() => {
-    if (!baseUrl || activeLayers.size === 0) return baseUrl;
-    const layerStr = [...activeLayers].join(',');
-    return baseUrl.replace(/layers=[^&]*/i, `layers=${layerStr}`);
+    const raw =
+      !baseUrl || activeLayers.size === 0
+        ? baseUrl
+        : baseUrl.replace(/layers=[^&]*/i, `layers=${[...activeLayers].join(',')}`);
+    if (!raw) return '';
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'https:') return '';
+      if (typeof window !== 'undefined' && parsed.origin === window.location.origin) return '';
+      return parsed.toString();
+    } catch {
+      return '';
+    }
   }, [baseUrl, activeLayers]);
 
   const crisisKeys = Object.keys(data.crisis_views ?? {});
@@ -225,15 +235,21 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
 
       {/* ── Embedded iframe ── */}
       <div style={s.iframeWrap}>
-        <iframe
-          key={iframeUrl}
-          src={iframeUrl}
-          style={s.iframe}
-          title="World Monitor — Live Geopolitical Intelligence"
-          sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-        />
+        {iframeUrl ? (
+          <iframe
+            key={iframeUrl}
+            src={iframeUrl}
+            style={s.iframe}
+            title="World Monitor — Live Geopolitical Intelligence"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+            loading="lazy"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>
+            World Monitor embed blocked — URL must be a cross-origin HTTPS address.
+          </div>
+        )}
       </div>
 
       {/* ── Layer selector ── */}
@@ -263,9 +279,11 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
       {/* ── Open in new tab ── */}
       <div style={s.openRow}>
         <span style={s.sectionLabel}>OPEN IN NEW TAB →</span>
-        <a href={iframeUrl} target="_blank" rel="noopener noreferrer" style={s.openBtn}>
-          Current View ↗
-        </a>
+        {iframeUrl && (
+          <a href={iframeUrl} target="_blank" rel="noopener noreferrer" style={s.openBtn}>
+            Current View ↗
+          </a>
+        )}
         <a href={data.full_global_url} target="_blank" rel="noopener noreferrer" style={s.openBtn}>
           Full Global ↗
         </a>

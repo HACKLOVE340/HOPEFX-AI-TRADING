@@ -7,3 +7,11 @@ frontend/vendor/braces/upstream-test/bash-compiled-sets.js whitespace=-blank-at-
 
 # Retain the same attested upstream EOF in the minimally patched runtime.
 frontend/vendor/braces/lib/stringify.js whitespace=-blank-at-eof
+
+# The user-supplied source and its conservative copy intentionally preserve
+# original whitespace and EOF; do not normalize or flag those bytes.
+docs/ai/research/2026-12-17/raw/text.txt -text whitespace=-blank-at-eol,-blank-at-eof
+docs/ai/research/2026-12-17/working/compendium-working.md -text whitespace=-blank-at-eol,-blank-at-eof
+# Preserve bytes in the other supplied source and its conservative copy too.
+docs/ai/research/2026-12-17/raw/anthropic-research-deep-dive.md -text
+docs/ai/research/2026-12-17/working/anthropic-research-deep-dive-working.md -text

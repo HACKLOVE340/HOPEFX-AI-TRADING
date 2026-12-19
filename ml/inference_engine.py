@@ -769,6 +769,7 @@ class InferenceEngine:
                     horizon=1,
                     use_filtered_target=False,
                     drop_unlabelled=False,  # A0 D1: keep the newest bar, whose label is unknowable
+                    compute_target=False,  # inference does not build future labels
                     min_move_atr=0.0,
                 )
                 logger.debug(
@@ -799,6 +800,7 @@ class InferenceEngine:
                     horizon=1,
                     use_filtered_target=False,
                     drop_unlabelled=False,  # A0 D1: keep the newest bar, whose label is unknowable
+                    compute_target=False,  # inference does not build future labels
                     min_move_atr=0.0,
                 )
 

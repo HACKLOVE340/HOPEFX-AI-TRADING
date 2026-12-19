@@ -186,12 +186,12 @@ class _ConnectedPaperBroker(PaperTradingBroker):
     The broker is synchronously connected (bypasses the async connect() call)
     so it can be used in synchronous test setup.
 
-    The class name contains "Paper" so ExecutionEngine._is_live_broker()
-    correctly identifies it as a paper broker and does not block orders
-    with the LIVE_MODE_CONFIRMED guard.
+    This overridden subclass is intentionally classified as unverified, not
+    automatically paper. Flow tests below explicitly confirm live mode for
+    this local test double; classifier tests exercise the real safety gate.
     """
 
-    paper_trading: bool = True  # explicit flag for ExecutionEngine._is_live_broker()
+    paper_trading: bool = True
 
     def __init__(self, order_status: OrderStatus = OrderStatus.FILLED) -> None:
         super().__init__(initial_balance=100_000.0, commission_per_lot=0.0)
@@ -265,6 +265,14 @@ def _bounded_market_request(side: str = "BUY") -> ExecutionRequest:
 
 
 class TestExecutionEngine:
+    @pytest.fixture(autouse=True)
+    def _confirm_test_double(self, monkeypatch):
+        # This module's subclass overrides submit and must not inherit the
+        # paper exemption. Tests here use it solely as a local broker double.
+        import execution.engine as execution_module
+
+        monkeypatch.setattr(execution_module, "_LIVE_MODE_CONFIRMED", True)
+
     @pytest.mark.asyncio
     async def test_successful_execution(self):
         broker = _make_broker_manager(OrderStatus.FILLED)

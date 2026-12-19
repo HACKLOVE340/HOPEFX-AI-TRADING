@@ -875,8 +875,8 @@ injected = "Pending, missing ID, unknown status, absent/nonfinite price or execu
 id = "mcp_readonly_exposure_filter"
 kind = "runtime_guard"
 runs = "ai/tools/mcp_readonly.py:exposed_tools; ai/tools/mcp_readonly.py:handle_message"
-evidence = "tests/unit/test_mcp_readonly.py::TestExposedSet::test_injected_defect_unfiltered_listing_would_expose_a_live_order; tests/unit/test_mcp_readonly.py::TestExposedSet::test_injected_defect_ignoring_approval_would_expose_a_gated_read; tests/unit/test_mcp_readonly.py::TestCalls::test_unexposed_tool_is_refused_before_the_bus"
-injected = "The read-only MCP surface lists and calls only implemented, READ_ONLY, approval-free, enabled department actions. Injection 1 lists an implemented LIVE_TRADING action with a handler (as an implemented place_order would be); the unfiltered defect lists it, asserted so the injection applied, and the real filter refuses it. Injection 2 lists a READ_ONLY action that requires approval; the defect lists it and the real filter refuses it. A call to an unlisted tool is refused before the bus is reached. Reserved argument names (approved, operator, allowed_actions, approval_context, tool) are refused before the bus. Every call still passes ToolBus.invoke with the authenticated operator. Not tested against a live broker. Shadow dry-run actions are READ_ONLY and are listed; they send nothing."
+evidence = "tests/unit/test_mcp_readonly.py::TestExposedSet::test_injected_defect_unfiltered_listing_would_expose_a_live_order; tests/unit/test_mcp_readonly.py::TestExposedSet::test_injected_defect_ignoring_approval_would_expose_a_gated_read; tests/unit/test_mcp_readonly.py::TestExposedSet::test_injected_defect_ignoring_registry_risk_would_expose_higher_risk; tests/unit/test_mcp_readonly.py::test_backtest_with_process_global_guard_is_not_listed_or_callable; tests/unit/test_mcp_readonly.py::TestCalls::test_unexposed_tool_is_refused_before_the_bus"
+injected = "The read-only MCP surface lists and calls only implemented, READ_ONLY, approval-free, enabled department actions. Injection 1 lists an implemented LIVE_TRADING action with a handler (as an implemented place_order would be); the unfiltered defect lists it, asserted so the injection applied, and the real filter refuses it. Injection 2 lists a READ_ONLY action that requires approval; the defect lists it and the real filter refuses it. Injection 3 reproduces the old filter accepting read-only action metadata when the authoritative permission is PAPER_TRADING; the real filter refuses the mismatch. The real read-only-labelled backtest action is independently denied because its pandas look-ahead guard mutates process-wide state; an injected exposed set is refused before bus dispatch. A later change protects overlapping guard lifetimes and removes the ML prediction exception; the patch remains process-wide and MCP containment stays in place. A call to an unlisted tool is refused before the bus is reached. Reserved argument names (approved, operator, allowed_actions, approval_context, tool) are refused before the bus. Every call still passes ToolBus.invoke with the authenticated operator. Not tested against a live broker. Shadow dry-run actions are READ_ONLY and are listed; they send nothing."
 
 [[gate]]
 id = "media_playback_refusal_is_displayed_and_extensions_are_one_source"
@@ -1998,3 +1998,129 @@ kind = "runtime_guard"
 runs = "execution/position_manager.py:PositionManager._redis_known (set at restore and on every successful save/remove), _mark_unresolved/_known_supersedes, _clear_unresolved, restore_from_redis (_records_match; old-format entries unknown; Redis down -> marker symbols unresolved, restore retried by retry_all_unresolved_persistence), _write_unresolved_marker (_set_aside; OSError fails the write); execution/order_gate.py reduce-only of 0 assessed; execution/fix_router.py:_refuse_paper_by_broker"
 evidence = "tests/unit/test_unresolved_marker_supersedes_what_redis_holds.py; tests/unit/test_router_refuses_per_order_and_caps_reduce_only.py"
 injected = "Independent review of a3c3b502c. Pre-fix a single Redis-delete failure after a broker-reconciled quantity (Redis 3, memory 2) or a legacy 'long' side, or a successful write whose marker clear failed, made a restart with broker=None restore the closed position; an EMFILE reading the marker set it aside and dropped other symbols; two set-asides in one second overwrote the first; Redis down at restart left nothing unresolved; an old-format close entry let Redis win and later wrote null; a dust book against a flat venue was approved for 0.0; a margin refusal was published as a quote failure with no counter (12 of 14 failed on a3c3b502c; the other-writer and missing-record cases are controls; 3 of 200 property seeds failed). Now all pass and 200 seeded interleavings hold the invariant. No Redis server run."
+
+[[gate]]
+id = "backtest_lookahead_guard_overlapping_contexts"
+kind = "runtime_guard"
+runs = "risk/lookahead_guard.py:no_lookahead_context; backtesting/cli_runner.py:MLInferenceStrategy.__call__"
+evidence = "tests/unit/test_backtest_lookahead_guard_concurrency.py; tests/unit/test_inference_without_forward_labels.py; tests/unit/test_risk_lookahead_guard.py::TestNoLookaheadContext"
+injected = "Two overlapping threads enter the pandas shift guard, then the first exits while the second remains active: before the repair a negative shift succeeded and the final exit left the wrong pandas method installed, reproduced in an isolated Python process. The regression asserts both Series and DataFrame shifts refuse during the overlap and the original methods are restored afterward. Nested exceptional exits and concurrent ML inference are also tested. Inference now skips forward-label construction and the former broad prediction exception is removed; tests compare feature matrices and inject a future shift into a feature layer. This is a process-wide patch, not isolation or a complete future-data guard. No live model or broker run."
+
+[[gate]]
+id = "backtest_refuses_missing_shift_guard"
+kind = "runtime_guard"
+runs = "backtesting/engine.py:BacktestEngine.run"
+evidence = "tests/unit/test_backtest_guard_fail_closed.py"
+injected = "Inject an ImportError or a noncallable no_lookahead_context: before the repair the ImportError path substituted nullcontext and could invoke the strategy without the claimed protection. Now both refuse before consuming data or resetting state, and the status is not_run. An ML strategy catches the negative-shift RuntimeError and returns neutral: the observation records the attempted shift and the engine refuses before order execution or metrics. A strategy-spawned thread catches the error before returning a signal: the engine refuses. A violation in any thread marks every active observation, including unrelated runs, so attribution is conservative and may cause false refusals. A guard without an observation is refused; nested observations retain a caught violation. A generator or custom lazy strategy result is refused before its body runs, preventing deferred execution outside the guard and partial signal execution. Positive controls cover eager list, tuple and None results; empty data leaves status not_run. A constructed feature timestamp guard is no longer reported as used. The observation cannot track work after the guard exits, and the shift guard does not establish complete look-ahead protection. Metrics are mocked in the positive control; no broker run."
+
+[[gate]]
+id = "ai_position_comparison_does_not_invent_measurements"
+kind = "runtime_guard"
+runs = "ai/departments/markets_execution.py:sync_positions; ai/departments/markets_execution.py:_symbols"
+evidence = "tests/unit/test_position_reconciliation_measurement.py; tests/unit/test_department_markets_execution.py::test_sync_positions_never_calls_a_mutating_broker_method"
+injected = "Missing tracker, None or malformed snapshots, missing or non-finite quantities, unknown direction, and conflicting signed units used to be omitted or treated as zero; now the comparison is unavailable and contains no comparison results. Opposite long/short quantities no longer count as equal. Positive controls include measured empty books, matching shorts and OANDA/IBKR dictionary shapes. The output reports numeric net comparisons only; unit compatibility and gross or hedged exposure remain unverified. No live broker or trade run."
+
+[[gate]]
+id = "department_engine_lookup_does_not_import_app"
+kind = "runtime_guard"
+runs = "ai/departments/markets_execution.py:_resolve_engine"
+evidence = "tests/unit/test_department_engine_lookup_no_app_import.py"
+injected = "With no app module loaded and no running ExecutionEngine, instrument imports of app: the old lookup imported it, executing startup validation and logging setup; the lookup now returns None without importing it. Positive controls retain an already-loaded app accessor and prefer an installed engine. A failing accessor returns None. This tests lookup only, not broker or live trading readiness."
+
+[[gate]]
+id = "async_logging_shutdown_reports_incomplete_drain"
+kind = "runtime_guard"
+runs = "infrastructure/logging.py:AsyncLogHandler.stop; AsyncLogHandler._process_queue; HOPEFXLogger.shutdown"
+evidence = "tests/unit/test_async_logging_shutdown.py"
+injected = "Queue records before starting and request stop: the old worker exited without draining. Block a target: shutdown must return incomplete rather than close it; after release, accepted records drain. Queue-full and after-stop records are counted as dropped; a target exception is counted without stranding queue task accounting; target level and filters are enforced. Successful drain means records were offered to the target, not durably persisted. Exceptions swallowed by target handlers cannot be counted here, and a permanently blocked target remains pending."
+
+[[gate]]
+id = "logging_setup_refuses_unsafe_reconfiguration"
+kind = "runtime_guard"
+runs = "infrastructure/logging.py:HOPEFXLogger.setup"
+evidence = "tests/unit/test_logging_reconfiguration.py"
+injected = "Call setup twice: formerly the second call detached root handlers without stopping workers and added an extra audit handler. Now the second call refuses without touching existing handlers or workers, and audit events appear once in the original audit file. A partially failed first setup and a simultaneous second attempt also refuse; the partial setup still needs process-level recovery. This is a single-setup-per-process policy, not live reconfiguration or a durable audit guarantee."
+
+[[gate]]
+id = "fatal_startup_attempts_async_log_drain_before_exit"
+kind = "runtime_guard"
+runs = "app.py:lifespan; core/startup_failure.py:on_startup_task_done"
+evidence = "tests/unit/test_startup_fatal_logging.py; tests/unit/test_app_fatal_startup_logging.py"
+injected = "A fatal startup completion with records queued in an unstarted async file handler used to call the wrapper's no-op flush and then os._exit, losing them. The callback attempts a fixed stderr diagnostic and bounded best-effort logging before forced nonzero exit; subprocess tests use real os._exit and check file contents. A blocked async target, synchronous emit or synchronous flush produces an incomplete-flush diagnostic and still exits; a deliberately full unread stderr pipe also cannot hold exit, though diagnostics can be lost. A real asyncio completion callback and nonfatal/cancelled cases are covered. An isolated subprocess imports the assembled app and uses its actual lifespan, with startup work and external services patched, to inject SystemExit while a non-daemon thread is alive; it verifies the exit code and log file. This does not establish real deployment startup or broker behavior. A timeout, swallowed target error or forced exit can lose records; persistence is not proved."
+
+[[gate]]
+id = "read_only_roster_excludes_reclassified_redteam_actions"
+kind = "runtime_guard"
+runs = "ai/agent/specs/roster.py:default_roster; ai/agent/registry.py:AgentRegistry.register; ai/agent/registry.py:AgentRegistry.authorize_tool"
+evidence = "tests/unit/test_roster_redteam_permission_consistency.py; tests/unit/test_agent_roster_25.py; tests/unit/test_app_fatal_startup_logging.py"
+injected = "The red-team reclassification caused the read-only roster to list five approval-required PAPER_TRADING tools: before the repair two existing roster tests failed and startup logged tools exceed tier read_only, leaving registration incomplete. The five were removed without lowering their risks or approval requirements; a fresh registry approves all 25 specs and denies those tools to every roster agent. Inject each removed action back into a read-only spec and registration refuses. Positive controls verify allowed tools and a patched assembled-app lifespan reports 25 approved before the injected fatal startup. Existing registry entries are not migrated; restart required. Risk metadata consistency is not proof that all other handlers are read-only or side-effect-free."
+
+[[gate]]
+id = "platform_test_runner_is_not_approval_free_read"
+kind = "runtime_guard"
+runs = "ai/departments/__init__.py:permission_registry; ai/tools/bus.py:ToolBus.invoke; ai/agent/specs/roster.py:default_roster"
+evidence = "tests/unit/test_platform_run_tests_governance.py; tests/unit/test_mcp_readonly.py; tests/unit/test_app_fatal_startup_logging.py"
+injected = "The handler launches pytest, but was previously READ_ONLY and allowed in three read-only agents. The action is now IRREVERSIBLE and requires approval; the three roster specs omit it. Tests use a fake runner to show an unapproved bus call is refused, a bound approval dispatches once, replay and active kill switch refuse, and a poisoned read-only spec fails registration. A separate assembled bus test exercises actual invariant and audit dispatch using a fake acknowledged sink and runner. MCP exclusion remains. Direct calls bypass the bus; approval does not sandbox subprocesses, bound timeout, constrain broad targets or guarantee descendant cleanup."
+
+[[gate]]
+id = "in_process_backtest_is_not_approval_free_read"
+kind = "runtime_guard"
+runs = "ai/departments/__init__.py:permission_registry; ai/tools/bus.py:ToolBus.invoke; ai/agent/specs/roster.py:default_roster"
+evidence = "tests/unit/test_research_backtest_governance.py; tests/unit/test_mcp_readonly.py; tests/unit/test_app_fatal_startup_logging.py"
+injected = "Before repair an unapproved assembled-bus request reached a fake backtest runner. The in-process action is now conservatively IRREVERSIBLE and approval-required and is absent from the read-only roster. Tests exercise the actual bus invariant and audit paths with a fake acknowledged sink and fake runner: unapproved and changed-path calls refuse, a bound call dispatches once, replay and active kill switch refuse, and a poisoned read-only spec fails registration. MCP also denies a stale read-only declaration. No real backtest or broker is run. Approval itself is not isolation, path restriction or a resource bound; the wrapper now separately restricts dataset selection. Direct Python calls bypass the bus, global pandas interference remains possible, and a process restart is needed for existing in-memory registries."
+
+[[gate]]
+id = "research_backtest_refuses_user_selected_paths"
+kind = "runtime_guard"
+runs = "ai/departments/research.py:run_backtest"
+evidence = "tests/unit/test_research_backtest_dataset_selection.py; tests/unit/test_research_backtest_governance.py"
+injected = "The wrapper previously forwarded caller-selected absolute, traversal and arbitrary CSV paths to the runner; 14 new fake-runner tests failed before the repair. Only omitted data_file or the exact historical default string data/XAUUSD_5Y.csv is now accepted; invalid types and other spellings refuse without invoking the runner or echoing the value. A bound approval for an unsupported path also refuses in the handler, after consuming its approval. Positive controls reach a fake runner with the fixed string. This restricts only the research wrapper, not the CLI; it does not attest contents, prevent local replacement or symlink races, establish symbol compatibility, or sandbox a backtest."
+
+[[gate]]
+id = "backtest_strategy_identity_is_not_silently_substituted"
+kind = "runtime_guard"
+runs = "backtesting/cli_runner.py:run_backtest; ai/departments/research.py:run_backtest"
+evidence = "tests/unit/test_backtest_strategy_identity.py; tests/unit/test_research_backtest_governance.py"
+injected = "The CLI runner previously selected MA for every strategy other than the exact string ml, while the research wrapper echoed the requested name. Invalid names and types now refuse before CLI data loading or wrapper dispatch; empty wrapper names are separately refused. Fake-engine controls assert ma constructs MA and ml constructs ML, and an approved unsupported bus request returns unavailable without running its fake runner. Approval has already been consumed by the bus. No real strategy, model, dataset provenance or broker was verified."
+
+[[gate]]
+id = "canonical_algo_refuses_unverified_live_children"
+kind = "runtime_guard"
+runs = "execution/engine.py:ExecutionEngine._try_algo_routing; execution/engine.py:ExecutionEngine._make_algo_broker_fn"
+evidence = "tests/unit/test_execution_algo_authority_boundary.py"
+injected = "Failure-first tests attempted a live-capable or durable-enforced parent and its unapproved child callback: before the change the parent was submitted to a background algo and the callback reached the broker path in all six cases. Both now refuse, including a stale callback, and a real TWAP stops as refused without a broker send. An invalid threshold fails closed; a small live order continues to ordinary parent checks and simulated-mode controls retain existing behavior. This is a restriction, not per-child risk approval or account authentication; non-enforced paper algos and other broker routes are not covered, and no live venue was tested."
+
+[[gate]]
+id = "sizing_token_not_reconstructible_from_lineage"
+kind = "runtime_guard"
+runs = "risk/manager.py:RiskManager.size_order; risk/approval_tokens.py:issue; risk/approval_tokens.py:check"
+evidence = "tests/unit/test_authorization_boundary_hardening.py; tests/unit/test_risk_approval_tokens_are_bound.py"
+injected = "Before repair a caller could reconstruct the in-process token from the recorded lineage, approve different symbol spellings without venue proof, exceed the approved quantity within a tolerance, and verify a durable decision without expiry. Failure-first tests exposed each; independent random tokens, exact symbols, strict decimal caps and expiry-required validity now refuse those cases. This remains an in-process capability: account binding, durable replay prevention, and all broker call paths are not established."
+
+[[gate]]
+id = "experimental_risk_capability_store_refuses_replay"
+kind = "runtime_guard"
+runs = "finance/risk_decision.py:RiskDecisionService._issue_execution_capability; finance/risk_decision.py:RiskDecisionService._consume_execution_capability"
+evidence = "tests/unit/test_durable_capability_atomicity.py"
+injected = "Before the change there was no persisted single-use capability. The private storage primitive now refuses mismatched tokens and bindings, modified decisions, unbound or expired records, and a second consumption. SQLite tests run competing sessions in threads and separate processes and observe exactly one success; a legacy schema migration retains its prior row. The methods are not wired to execution and bind only part of an order. PostgreSQL concurrency, clock behavior, broker-account identity and real broker execution are unverified."
+
+[[gate]]
+id = "experimental_capability_expiry_precision"
+kind = "runtime_guard"
+runs = "finance/risk_decision.py:_capability_deadline_clock"
+evidence = "tests/unit/test_durable_capability_atomicity.py"
+injected = "SQLite CURRENT_TIMESTAMP truncates fractional seconds, so comparing an expiry directly could accept an expired record within the same second. The experimental issue/consume checks now use the following whole second on SQLite and wall-clock rather than transaction-start timestamp on PostgreSQL; unsupported dialects are refused. A deterministic SQLite regression and PostgreSQL SQL compilation test exercise the branches. PostgreSQL execution, clock integrity, update-to-commit timing and broker submission remain unverified; this primitive is not wired to execution."
+
+[[gate]]
+id = "experimental_capability_revocation_marker"
+kind = "runtime_guard"
+runs = "finance/risk_decision.py:RiskDecisionService._suspend_decision_and_capability"
+evidence = "tests/unit/test_durable_capability_atomicity.py"
+injected = "A temporary change from approved to suspended and back could leave an old capability usable because a snapshot does not record intervening state changes. The private experimental suspension operation records a persistent revocation marker atomically with suspension, and issuance, consumption and decision validity refuse the marker. SQLite thread-race tests cover concurrent issuance and consumption; migration preserves existing rows and forbids downgrade that would discard revocation state. This is not wired to an operational control or any execution route; arbitrary database writes can bypass it, prior consumption cannot be cancelled retroactively, and PostgreSQL and concurrent cross-process revocation remain unverified."
+
+[[gate]]
+id = "execution_submission_target_paper_identity"
+kind = "runtime_guard"
+runs = "core/live_order_gate.py:is_paper_broker; execution/engine.py:ExecutionEngine._submit_to_broker; execution/broker_call.py:call_broker"
+evidence = "tests/unit/test_execution_live_broker_detection_fail_closed.py"
+injected = "A wrapper could advertise a paper current_broker yet route place_order elsewhere, a paper subclass or instance override could inherit a paper exemption, and the executor could re-read a changed broker after its checks. The classifier now refuses these unproven paper identities; with live mode unconfirmed the executor rechecks the submission target, captures its callable before the breaker await, and preserves the bound paper method through the account-consistency thread hop. Tests simulate these changes and verify a pre-send refusal is journaled without an unknown broker outcome. This may block legitimate wrapped or subclassed paper and closing orders. It is not protection against arbitrary in-process class/internal mutation, does not authenticate broker accounts, and does not complete single-use live authorization or cover other routes."

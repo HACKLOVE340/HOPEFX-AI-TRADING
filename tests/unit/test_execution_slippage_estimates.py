@@ -1457,12 +1457,18 @@ class TestSmartRouterFull:
 
     @pytest.mark.asyncio
     async def test_route_broker_error_requires_reconciliation(self):
+        from risk import approval_tokens
+
+        approval_tokens.reset_for_testing()
+        assert approval_tokens.issue("rat-slippage-error", "XAUUSD", "long", 1.0)
         b1 = AsyncMock()
         b1.place_order = AsyncMock(side_effect=RuntimeError("broker down"))
         b2 = self._broker()
         r = self._router({"primary": b1, "secondary": b2})
         result = await r.route_and_execute(
             {
+                "risk_approval_token": "rat-slippage-error",
+                "decision_id": "slippage-decision",
                 "symbol": "XAUUSD",
                 "direction": "long",
                 "quantity": 1.0,

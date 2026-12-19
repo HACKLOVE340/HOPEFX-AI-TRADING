@@ -5,9 +5,9 @@
 * `risk/enforcement.py` — the *gate*: kill switch, trading pause, risk-manager
   availability. It answers "may this process trade at all?"
 * `finance/risk_enforcement.py` — the *durable decision service*: it evaluates
-  policy, persists a decision record with a `decision_id` and an
-  `approval_token`, applies a TTL, and exposes `verify_approval()` so a caller
-  can re-check the decision immediately before submission.
+  policy, persists a decision record with a `decision_id`, applies a TTL,
+  and exposes `verify_approval()` to check its status. The legacy token is not
+  a verifiable capability; it is now empty rather than falsely implying one.
 
 `ExecutionEngine` calls the first (`risk.pre_trade_gate.PreTradeGate`) and never
 the second. So the durable contract — a decision that can be named, re-verified
@@ -409,6 +409,18 @@ def test_a_decision_recorded_by_the_real_service_authorises_its_own_order(monkey
     report = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1"))
 
     assert report is None, report.message
+
+
+def test_real_stored_tiny_approval_cannot_authorize_larger_order(monkeypatch, decision_service):
+    import finance.risk_decision as rd
+
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    monkeypatch.setattr(rd, "risk_decision_service", decision_service)
+    decision_id = _record(decision_service, quantity=1e-12)
+    same = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1", quantity=1e-12))
+    larger = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1", quantity=5e-10))
+    assert same is None
+    assert larger is not None and "quantity" in larger.message
 
 
 @pytest.mark.parametrize(

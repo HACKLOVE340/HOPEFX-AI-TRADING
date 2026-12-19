@@ -12,14 +12,14 @@ collaborators and cover four of its paths; these use small purpose-built fakes s
 answering in each of the shapes the code accepts (object with ``passed``, bool, dict, bare
 truthy object, ``None``, coroutine, exception) is a separate, named case.
 
-Behaviour pinned here that a reader may not expect (none of it is changed by this file):
+Important limitations and checks:
 
-* the ``approval_token`` is ``"rd-" + <local uuid>[:16]`` and is built BEFORE the persisted
-  decision id replaces ``decision_id``, so it never matches the stored decision;
-* ``enforce`` (sync) never awaits an async gatekeeper: it logs at DEBUG and the order is
-  rejected as ``validator_not_evaluated`` — callers must use ``enforce_async``;
-* a ``TypeError`` raised INSIDE a risk-manager method is indistinguishable from a signature
-  mismatch, so the method is called a second time with positional arguments.
+* the legacy ``approval_token`` is empty because no persisted/verifiable token
+  has yet been implemented; a decision ID alone is not a single-use capability;
+* ``enforce`` (sync) never awaits an async gatekeeper: the order is rejected as
+  ``validator_not_evaluated`` — callers must use ``enforce_async``;
+* a validator's ambiguous response is not affirmative approval, and an internal
+  ``TypeError`` must not cause a second call.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def test_no_validator_rejects_and_still_records_the_rejection(store):
     assert call["symbol"] == "XAUUSD" and call["side"] == "buy" and call["quantity"] == 1.5
     assert call["inputs"]["order_type"] == "limit" and call["inputs"]["reference_price"] == 2000.0
     assert call["inputs"]["correlation_id"] == "c-1" and call["inputs"]["caller"] == "engine"
-    assert call["decided_by"] == "risk_enforcement" and call["decision_ttl_minutes"] == 0
+    assert call["decided_by"] == "risk_enforcement" and call["decision_ttl_minutes"] == 2
 
 
 def test_async_with_no_validator_rejects_and_forwards_every_option(store):
@@ -172,9 +172,9 @@ def test_a_gatekeeper_object_that_rejects_contributes_its_reasons_and_message(st
 
 @pytest.mark.parametrize(
     ("answer", "approved"),
-    [(True, True), (1, True), (False, False), (0, False), (None, False), ("", False)],
+    [(True, True), (1, False), (False, False), (0, False), (None, False), ("", False)],
 )
-def test_a_gatekeeper_that_answers_with_a_bare_value_is_judged_on_its_truthiness(store, answer, approved):
+def test_a_gatekeeper_bare_value_requires_literal_true(store, answer, approved):
     result = RiskEnforcementService(gatekeeper=_Gate(answer)).enforce(**ORDER)
 
     assert result.approved is approved
@@ -293,7 +293,7 @@ def test_a_risk_manager_bool(store, answer, approved, codes):
     assert result.approved is approved and result.reason_codes == codes
 
 
-def test_a_risk_manager_object_is_judged_on_truthiness(store):
+def test_a_risk_manager_unknown_object_is_rejected_regardless_of_truthiness(store):
     class _Truthy:
         def __bool__(self):
             return True
@@ -302,7 +302,7 @@ def test_a_risk_manager_object_is_judged_on_truthiness(store):
         def __bool__(self):
             return False
 
-    assert RiskEnforcementService(risk_manager=_RM(check=_Truthy())).enforce(**ORDER).approved is True
+    assert RiskEnforcementService(risk_manager=_RM(check=_Truthy())).enforce(**ORDER).approved is False
     rejected = RiskEnforcementService(risk_manager=_RM(check=_Falsy())).enforce(**ORDER)
     assert rejected.approved is False and rejected.reason_codes == ["risk_manager_rejected"]
 
@@ -367,7 +367,7 @@ def test_a_positional_only_risk_manager_is_called_again_with_three_positional_ar
     assert calls == [("acc-1", "XAUUSD", "buy")] and result.approved is True
 
 
-def test_the_positional_fallback_reads_a_bool_or_any_other_answer(store):
+def test_the_positional_fallback_rejects_false_and_ambiguous_answers(store):
     class _LegacyFalse:
         def check(self, account_id, symbol, side):
             return False
@@ -378,7 +378,7 @@ def test_the_positional_fallback_reads_a_bool_or_any_other_answer(store):
 
     rejected = RiskEnforcementService(risk_manager=_LegacyFalse()).enforce(**ORDER)
     assert rejected.approved is False and rejected.reason_codes == ["risk_manager_rejected"]
-    assert RiskEnforcementService(risk_manager=_LegacyObject()).enforce(**ORDER).approved is True
+    assert RiskEnforcementService(risk_manager=_LegacyObject()).enforce(**ORDER).approved is False
 
 
 def test_the_positional_fallback_failing_too_leaves_the_order_unevaluated(store):
@@ -395,8 +395,8 @@ def test_the_positional_fallback_failing_too_leaves_the_order_unevaluated(store)
     assert RiskEnforcementService(risk_manager=_BrokenKw()).enforce(**ORDER).reason_codes == ["validator_not_evaluated"]
 
 
-def test_a_type_error_inside_a_risk_manager_method_causes_a_second_call(store):
-    # Pinned, not endorsed: a real TypeError in the body is read as a signature mismatch.
+def test_a_type_error_inside_a_risk_manager_method_is_not_retried(store):
+    # An internal failure is not evidence that a second signature should be tried.
     class _Counting:
         calls = 0
 
@@ -406,7 +406,7 @@ def test_a_type_error_inside_a_risk_manager_method_causes_a_second_call(store):
 
     result = RiskEnforcementService(risk_manager=_Counting()).enforce(**ORDER)
 
-    assert _Counting.calls == 2  # keyword call, then the positional retry
+    assert _Counting.calls == 1
     assert result.approved is False and result.reason_codes == ["validator_not_evaluated"]
 
 
@@ -498,13 +498,13 @@ def test_the_persisted_decision_id_is_what_the_caller_receives(store):
     assert store.calls[0]["order_id"] == "ord-1"
 
 
-def test_the_approval_token_is_not_derived_from_the_persisted_decision_id(store):
-    # Pinned current behaviour: the token is minted from a local uuid, the id from the store.
+def test_no_fabricated_token_is_returned_for_an_approved_decision(store):
     store.decision_id = "11111111-2222-3333-4444-555555555555"
     result = RiskEnforcementService(gatekeeper=_Gate(_verdict(True))).enforce(**ORDER)
 
-    assert result.approval_token.startswith("rd-") and len(result.approval_token) == 3 + 16
-    assert result.approval_token != f"rd-{result.decision_id[:16]}"
+    assert result.approved is True
+    assert result.decision_id == store.decision_id
+    assert result.approval_token == ""
 
 
 def test_a_failure_to_persist_is_an_error_never_an_approval(store):
@@ -590,3 +590,22 @@ def test_a_decimal_quantity_cannot_be_recorded_so_enforcement_raises_instead_of_
         RiskEnforcementService(gatekeeper=_Gate(_verdict(True))).enforce(**{**ORDER, "quantity": Decimal("1.5")})
     assert maker().query(RiskDecision).count() == 0  # nothing was stored, so nothing can be verified later
     engine.dispose()
+
+
+def test_real_store_approvals_expire_by_default(tmp_path, monkeypatch):
+    from database.models import RiskDecision
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'risk-ttl.db'}")
+    RiskDecision.__table__.create(engine)
+    try:
+        actual = RiskDecisionService(session_factory=sessionmaker(bind=engine))
+        monkeypatch.setattr(risk_decision_module, "risk_decision_service", actual)
+        result = RiskEnforcementService(gatekeeper=_Gate(_verdict(True))).enforce(**ORDER)
+        record = actual.get_decision(result.decision_id)
+        assert result.approved is True
+        assert record["decision_expires_at"] is not None
+        assert actual.is_decision_valid(result.decision_id) is True
+        historical = actual.record_decision(account_id="acc-1", decision="approved", policy_version="v1")
+        assert actual.is_decision_valid(historical["decision_id"]) is False
+    finally:
+        engine.dispose()

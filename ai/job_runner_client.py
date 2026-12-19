@@ -78,27 +78,28 @@ def _expected_commit(value: str | None = None) -> str | None:
 def runner_wiring_from_env() -> tuple[str, str, str]:
     """Read the runner endpoint wiring, in exactly one place (the bridge).
 
-    api/devices.py used to read AI_JOB_RUNNER_BASE_URL/SECRET itself — a second
-    consumer of the runner endpoint outside this reviewed module. The wiring
-    (where the runner is, what proves it, and what an operator is told when it
-    is absent) now has one owner: callers wire the executor from what this
-    function returns. Returns ``(base_url, secret, remedy)``; base_url and
-    secret are "" when unset, and the remedy is the operator-facing sentence
-    for that state.
+    Matches ``RunnerClient.__init__`` (``AI_JOB_RUNNER_URL``,
+    ``AI_JOB_RUNNER_SECRET``, and the 40-char hex
+    ``AI_JOB_RUNNER_EXPECTED_COMMIT``) declared in ``.env.example`` and the
+    Compose files. Returns ``(base_url, secret, remedy)``; ``base_url`` and
+    ``secret`` are ``""`` when any required value is unset/invalid, and
+    ``remedy`` is the operator-facing sentence for that state.
     """
-    import os
-
-    base_url = os.environ.get("AI_JOB_RUNNER_BASE_URL", "").strip()
+    base_url = os.environ.get("AI_JOB_RUNNER_URL", "").strip()
     secret = os.environ.get("AI_JOB_RUNNER_SECRET", "").strip()
-    available = bool(base_url and secret)
+    commit = _expected_commit()
+    available = bool(base_url and secret and commit)
     remedy = (
         ""
         if available
         else (
-            "Set AI_JOB_RUNNER_BASE_URL and AI_JOB_RUNNER_SECRET to a reviewed runner and restart; "
+            "Set AI_JOB_RUNNER_URL, AI_JOB_RUNNER_SECRET, and a 40-character lowercase hex "
+            "AI_JOB_RUNNER_EXPECTED_COMMIT to a reviewed runner and restart; "
             "until then this deployment can describe and refuse, but not operate."
         )
     )
+    if not available:
+        return "", "", remedy
     return base_url, secret, remedy
 
 

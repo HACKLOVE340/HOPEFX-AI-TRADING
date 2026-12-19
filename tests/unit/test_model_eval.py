@@ -16,7 +16,7 @@ import pytest
 
 from ai.evals import model_eval as me
 from ai.evals import model_eval_set as ds
-from ai.evals import model_eval_set_2026_12_14 as refrozen
+from ai.evals import model_eval_set_2026_12_17 as refrozen
 from ai.gateway.tiers import CPU, ModelTier, TierModel, TierRegistry
 from ai.reasoning.arithmetic import evaluate
 

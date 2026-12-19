@@ -27,6 +27,7 @@ import math
 import os
 import time
 from datetime import datetime, timezone
+from contextvars import ContextVar
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
@@ -993,28 +994,34 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
 
     The REST order route submits through the broker adapter directly, which
     bypasses TradeExecutor._journal_intent. This mirrors the executor's
-    write-ahead pattern so every execution route has the same durable
-    guarantee: a crash between broker ack and position tracking leaves a
-    recoverable intent record rather than an untracked live order.
+    write-ahead pattern so this route records an intent before submission.
+    That record is evidence to reconcile, not proof of broker outcome or
+    coverage of other routes.
 
-    Best-effort on write failure for paper mode; for live mode the refusal
-    is logged but the caller continues — the idempotency key and the broker's
-    own reconciliation are the last lines of defence. A hard refusal here
-    would need to be wired through the same fail-closed path as the executor.
+    A failed SQL write or an already-recorded intent refuses submission.
+    The separate Redis copy below remains best-effort and does not establish
+    automatic recovery or broker reconciliation.
     """
     # EXEC-004: the durable SQL write-ahead record, written and committed before
     # this function returns, so before the broker is asked. If it cannot be
-    # written the order is refused: nothing has been sent yet.
+    # written this attempt is refused; an earlier attempt may still exist.
+    from finance.order_journal import JournalIntentAlreadyRecorded
+
     intent_id = str(intent.get("client_order_id") or intent.get("id") or "")
     try:
         payload = {k: v for k, v in intent.items() if k != "source"}
         payload["route_source"] = intent.get("source")
         _execution_journal().record_intent(intent_id, source="rest_order_route", user_id=user_id, **payload)
+    except JournalIntentAlreadyRecorded as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This order ID already has a journal record. Do not resubmit until it is reconciled at the broker.",
+        ) from exc
     except Exception as exc:
         logger.error("api.trading: durable order-intent journal write failed for %s: %s", intent_id, exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Order not sent: its intent could not be recorded durably. Nothing was submitted.",
+            detail="This attempt was not sent: its intent could not be recorded. Reconcile any prior attempt before retrying.",
         ) from exc
 
     try:
@@ -1023,9 +1030,8 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
         store = getattr(_pm, "_redis_store", None)
         if store is None:
             logger.warning(
-                "api.trading: no durable order-intent store — intent %s for user=%s "
-                "will NOT be journalled. A crash between broker ack and position "
-                "tracking leaves this order untracked.",
+                "api.trading: optional Redis intent copy unavailable for %s user=%s; "
+                "the SQL intent is recorded but automatic reconciliation is not established.",
                 intent.get("client_order_id"),
                 user_id,
             )
@@ -1062,24 +1068,34 @@ async def _resolve_account(user_id: str) -> Any:
     return await get_account_registry().resolve(user_id)
 
 
+def _paper_market_entry(broker: Any) -> Any | None:
+    """Return the exact market entry only for an unwrapped paper broker."""
+    from brokers.paper_trading import verified_paper_market_entry
+
+    return verified_paper_market_entry(broker)
+
+
+# Set only around a locally-idempotent submission; ContextVar keeps concurrent
+# async requests separate and reset in finally avoids leaking across requests.
+_LOCAL_PAPER_SUBMISSION: ContextVar[tuple[Any, Any] | None] = ContextVar("local_paper_submission", default=None)
+
+
 async def _account_is_live(user_id: str) -> bool:
     """True when this user's order would reach anything other than the paper broker.
 
     Decided from the broker the account registry resolves, not from ``BROKER_TYPE`` /
     ``LIVE_TRADING_ENABLED``: the env can say "paper" while resolution falls back to a
-    shared live broker. An adapter that is not a ``PaperTradingBroker`` is live, and an
-    account that cannot be resolved is treated as live (fail closed: the stricter gates
+    shared live broker. Only the exact paper broker and its original order entry
+    points qualify as paper; an account that cannot be resolved is treated as live (fail closed: the stricter gates
     run, and the order could not be placed without an account anyway).
     """
-    from brokers.paper_trading import PaperTradingBroker
-
     try:
         resolution = await _resolve_account(user_id)
     except Exception as exc:
         logger.error("account resolution failed for %s — treating the order as live: %s", user_id, exc)
         return True
     # No broker on the resolution is not a paper broker: treated as live.
-    return not isinstance(getattr(resolution, "broker", None), PaperTradingBroker)
+    return _paper_market_entry(getattr(resolution, "broker", None)) is None
 
 
 async def _user_broker_call(user_id: str, method_name: str, *args: Any, **kwargs: Any) -> Any:
@@ -1094,13 +1110,21 @@ async def _user_broker_call(user_id: str, method_name: str, *args: Any, **kwargs
     """
     resolution = await _resolve_account(user_id)
     if method_name == "place_market_order":
-        from brokers.paper_trading import PaperTradingBroker
+        from execution.broker_call import call_broker
 
-        # The configured broker can say 'paper' while account resolution falls
-        # back to a shared live broker. Check the effective object at the last
-        # boundary before submission; an unknown adapter is treated as live.
-        if not isinstance(resolution.broker, PaperTradingBroker):
+        broker = resolution.broker
+        paper_entry = _paper_market_entry(broker)
+        expected = _LOCAL_PAPER_SUBMISSION.get()
+        if expected is not None and (broker is not expected[0] or paper_entry != expected[1]):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Order not sent: the locally idempotent paper account or its submission method changed.",
+            )
+        if paper_entry is None:
             _check_live_deployment_gates(force_live=True)
+            return await _call_on(broker, method_name, *args, **kwargs)
+        # Use the entry point just checked, rather than resolving the name again.
+        return await call_broker(paper_entry, *args, **kwargs)
     return await _call_on(resolution.broker, method_name, *args, **kwargs)
 
 
@@ -1111,10 +1135,8 @@ async def _admit_order_safety(order: "OrderRequest", user_id: str, idempotency_k
     limits.  This adapter supplies the typed snapshot so every API alias has
     the same mode/freshness/quality/protection/reconciliation contract.
     """
-    from brokers.paper_trading import PaperTradingBroker
-
     resolution = await _resolve_account(user_id)
-    mode = TradingMode.PAPER if isinstance(resolution.broker, PaperTradingBroker) else TradingMode.LIVE
+    mode = TradingMode.PAPER if _paper_market_entry(resolution.broker) is not None else TradingMode.LIVE
     reference_price = _order_reference_price(order.symbol)
     if resolution.isolated and hasattr(resolution.broker, "get_market_price"):
         try:
@@ -3160,6 +3182,14 @@ async def _check_position_state_resolved(order: "OrderRequest") -> str:
     )
 
 
+def _preserve_unknown_idempotency(user_id: str, key: str, body: Any, claim_id: str) -> None:
+    """Best effort only: a failed write must not hide the unknown broker outcome."""
+    try:
+        _idem.mark_unknown(user_id, key, body, claim_id)
+    except _idem.IdempotencyUnavailable:
+        logger.exception("Could not persist unknown idempotency outcome; broker reconciliation is required")
+
+
 async def _run_order_lifecycle(
     order: "OrderRequest",
     user: TokenPayload,
@@ -3187,20 +3217,27 @@ async def _run_order_lifecycle(
     """
     gates = [] if gates is None else gates
     body = order.model_dump()
+    local_paper_submission = None
+    # Unique per invocation, never derived from the client-supplied key.
+    import secrets
+
+    claim_id = secrets.token_hex(16)
     if idempotency_key:
         # P0-D: Live execution must not proceed with a per-worker idempotency
         # fallback. Without a durable store, two workers could each admit one
         # copy of the same order — a duplicate position. Fail closed.
         if not _idem.redis_available():
-            from brokers.paper_trading import PaperTradingBroker as _PTB
-
             try:
                 from core.account_registry import get_account_registry as _get_reg
 
                 resolution = await _get_reg().resolve(user.sub)
-                is_paper = isinstance(resolution.broker, _PTB)
+                entry = _paper_market_entry(resolution.broker)
+                is_paper = entry is not None
+                if is_paper:
+                    local_paper_submission = (resolution.broker, entry)
             except Exception:
-                is_paper = True
+                # An unreadable account is not evidence of a paper broker.
+                is_paper = False
             if not is_paper:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -3212,7 +3249,12 @@ async def _run_order_lifecycle(
                     ),
                 )
         try:
-            replayed = _idem.begin(user.sub, idempotency_key, body)
+            replayed = _idem.begin(user.sub, idempotency_key, body, claim_id)
+        except _idem.IdempotencyUnavailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Idempotency store unavailable; order was not submitted. Check the key before retrying.",
+            ) from exc
         except _idem.IdempotencyKeyReused as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
         except _idem.IdempotencyConflict as exc:
@@ -3235,15 +3277,15 @@ async def _run_order_lifecycle(
         # retryable with the same key, otherwise the client is locked out of
         # ever placing it.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
     except RiskDecisionStorageUnavailable:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
     except Exception:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
 
     # The gates permitted. Record that before the broker is asked, so the
@@ -3252,7 +3294,7 @@ async def _run_order_lifecycle(
         decision_id = _record_decision(user.sub, order, gates, outcome="permitted", request_ref=idempotency_key)
     except RiskDecisionStorageUnavailable as exc:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
@@ -3270,7 +3312,7 @@ async def _run_order_lifecycle(
         _log_compliance(order, user.sub)
     except Exception:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
 
     # ── Durable order-intent journal (P0-C) ──────────────────────────────────
@@ -3300,7 +3342,7 @@ async def _run_order_lifecycle(
     except HTTPException:
         # Refused before the broker was asked: nothing was submitted.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
 
     # Read the pre-order position BEFORE the broker is asked (Lane 2 item 9):
@@ -3314,19 +3356,23 @@ async def _run_order_lifecycle(
 
     reconcile_by = f" Reconcile it at the broker by client order id {client_order_id}."
     try:
-        result = await _route_to_broker(order, user.sub, client_order_id=client_order_id)
+        token = _LOCAL_PAPER_SUBMISSION.set(local_paper_submission)
+        try:
+            result = await _route_to_broker(order, user.sub, client_order_id=client_order_id)
+        finally:
+            _LOCAL_PAPER_SUBMISSION.reset(token)
     except OrderOutcomeUnknown as exc:
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         raise OrderOutcomeUnknown(detail=f"{exc.detail}{reconcile_by}") from exc
     except HTTPException:
         # A refusal raised before the venue was asked: nothing was submitted.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
     except Exception as exc:
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker was asked and the order's outcome is unknown: do not resubmit it, with "
@@ -3341,13 +3387,13 @@ async def _run_order_lifecycle(
         # (status rejected/error/cancelled): the broker answered "no", so the
         # order is not live and the key may be reused.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
     except Exception as exc:
         # The broker already answered, so the order may exist even though
         # recording it failed.
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker answered but the order could not be recorded, so it may exist: do not "
@@ -3364,7 +3410,7 @@ async def _run_order_lifecycle(
     # caller gets a 502 naming the id to check.
     if str(placed.get("status") or "") == "uncertain":
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         logger.error(
             "Order outcome UNKNOWN: user=%s client_order_id=%s symbol=%s side=%s qty=%s — %s",
             user.sub,
@@ -3405,7 +3451,13 @@ async def _run_order_lifecycle(
     if response is not None:
         response.headers["X-Risk-Decision"] = decision_id
     if idempotency_key:
-        _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
+        try:
+            _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed), claim_id)
+        except _idem.IdempotencyUnavailable as exc:
+            raise OrderOutcomeUnknown(
+                detail="The broker answered but the idempotency result could not be stored. "
+                "Do not resubmit until the broker order is reconciled." + reconcile_by
+            ) from exc
     return placed
 
 
@@ -5119,8 +5171,13 @@ async def partial_close_position(
     req: PartialCloseRequest,
     user: TokenPayload = Depends(require_role("trader")),
 ) -> Any:
-    """Close a portion of an open position. Requires: role >= 'trader'."""
-    _check_kill_switch()
+    """Close a portion of an open position. Requires: role >= 'trader'.
+
+    Intentionally does NOT call ``_check_kill_switch()``: like
+    ``close_position`` and ``close_all_positions``, a partial close strictly
+    reduces an existing isolated position (``0 < quantity < position.quantity``)
+    and must remain available during an emergency halt.
+    """
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

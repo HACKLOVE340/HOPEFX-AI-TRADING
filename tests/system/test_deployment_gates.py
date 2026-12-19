@@ -433,17 +433,19 @@ class TestGateBypass:
         from brokers.paper_trading import PaperTradingBroker
 
         monkeypatch.setenv("BROKER_TYPE", "paper")
-        paper = object.__new__(PaperTradingBroker)
+        from execution import broker_call
+
+        paper = PaperTradingBroker(user_id="alice")
 
         async def resolve(_user):
             return SimpleNamespace(broker=paper, isolated=True)
 
-        async def submit(broker, _method_name, *_args, **_kwargs):
-            assert broker is paper
+        async def submit(method, *_args, **_kwargs):
+            assert method == paper.place_market_order
             return "paper fill"
 
         monkeypatch.setattr(trading_mod, "_resolve_account", resolve)
-        monkeypatch.setattr(trading_mod, "_call_on", submit)
+        monkeypatch.setattr(broker_call, "call_broker", submit)
         assert await trading_mod._user_broker_call("alice", "place_market_order") == "paper fill"
 
 

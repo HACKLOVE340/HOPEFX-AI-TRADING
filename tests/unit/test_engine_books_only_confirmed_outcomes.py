@@ -29,6 +29,20 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _authorized_and_isolated(monkeypatch, tmp_path):
+    """Reach the broker path with a real local token and an isolated halt flag."""
+    from risk import approval_tokens
+
+    monkeypatch.setenv("KILL_SWITCH_FLAG_FILE", str(tmp_path / "kill-switch.flag"))
+    monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
+    monkeypatch.delenv("HOPEFX_INVARIANT_MONITOR_KINDS", raising=False)
+    approval_tokens.reset_for_testing()
+    assert approval_tokens.issue("rat-fill-test", "XAUUSD", "BUY", 1.0)
+    yield
+    approval_tokens.reset_for_testing()
+
+
 class _Router:
     def __init__(self, result: dict) -> None:
         self._result = result
@@ -70,7 +84,13 @@ def _engine(router, broker):
     e.closed: list[str] = []
     e.opened: list[str] = []
     e._risk_manager = SimpleNamespace(
-        size_order=lambda d: SimpleNamespace(quantity=1.0, stop_loss_usd=0.9, take_profit_usd=1.1, reject_reason=None),
+        size_order=lambda d: SimpleNamespace(
+            quantity=1.0,
+            stop_loss_usd=0.9,
+            take_profit_usd=1.1,
+            reject_reason=None,
+            risk_approval_token="rat-fill-test",
+        ),
         notify_position_opened=lambda s, *a, **k: e.opened.append(s),
         notify_position_closed=lambda s, *a, **k: e.closed.append(s),
     )
@@ -82,7 +102,7 @@ def _engine(router, broker):
 
 
 def _decide(engine, action="long"):
-    decision = SimpleNamespace(action=action, confidence=0.9, reason="test")
+    decision = SimpleNamespace(action=action, confidence=0.9, reason="test", decision_id="fill-test-decision")
     asyncio.run(engine._execute_decision(decision, price=1.0, symbol="XAUUSD"))
 
 
@@ -116,6 +136,7 @@ class TestTheExecutedSizeIsBooked:
 
         _decide(engine)
 
+        assert len(broker.orders) == 1
         assert engine.fills == []
 
     def test_a_direct_fill_with_its_executed_size_is_booked(self):
@@ -161,3 +182,53 @@ class TestTheCloseBeforeAReversalIsRead:
 
         assert engine.closed == ["XAUUSD"]
         assert len(broker.orders) == 1
+
+
+@pytest.mark.parametrize("case", ["missing_token", "missing_decision", "spent_token", "monitor", "checker_error"])
+def test_reversal_does_not_close_when_opening_authorization_is_not_valid(case, monkeypatch):
+    from risk import approval_tokens
+
+    broker = _Broker(positions=[_short()], close=True)
+    engine = _engine(_Router(_NO_VENUE), broker)
+    decision_id = "fill-test-decision"
+    if case == "missing_token":
+        engine._risk_manager.size_order = lambda _: SimpleNamespace(
+            quantity=1.0, stop_loss_usd=0.9, take_profit_usd=1.1, risk_approval_token=None
+        )
+    elif case == "missing_decision":
+        decision_id = None
+    elif case == "spent_token":
+        assert approval_tokens.consume("rat-fill-test", "XAUUSD", "BUY", 1.0) is None
+    elif case == "monitor":
+        monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "monitor")
+        monkeypatch.delenv("HOPEFX_INVARIANT_ENFORCE_KINDS", raising=False)
+    else:
+
+        def unavailable(*_args, **_kwargs):
+            raise RuntimeError("registry unavailable")
+
+        monkeypatch.delenv("HOPEFX_INVARIANT_FAIL_CLOSED", raising=False)
+        monkeypatch.setattr(approval_tokens, "check", unavailable)
+    decision = SimpleNamespace(action="long", confidence=0.9, reason="test", decision_id=decision_id)
+    asyncio.run(engine._execute_decision(decision, price=1.0, symbol="XAUUSD"))
+    assert broker.closes == []
+    assert broker.orders == []
+    assert engine.closed == []
+
+
+def test_reversal_does_not_open_if_token_is_spent_during_confirmed_close():
+    from risk import approval_tokens
+
+    class RacingBroker(_Broker):
+        def close_position(self, symbol):
+            self.closes.append(symbol)
+            assert approval_tokens.consume("rat-fill-test", "XAUUSD", "BUY", 1.0) is None
+            return True
+
+    broker = RacingBroker(positions=[_short()], place={"status": "filled", "filled_quantity": 1.0, "fill_price": 1.0})
+    engine = _engine(_Router(_NO_VENUE), broker)
+    _decide(engine)
+    assert broker.closes == ["XAUUSD"]
+    assert engine.closed == ["XAUUSD"]
+    assert broker.orders == []
+    assert engine.opened == []

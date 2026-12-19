@@ -23,6 +23,12 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _isolated_kill_switch_file(tmp_path, monkeypatch):
+    """Earlier tests' persisted halts must not decide these authorization cases."""
+    monkeypatch.setenv("KILL_SWITCH_FLAG_FILE", str(tmp_path / "kill-switch.flag"))
+
+
 class _Spy:
     def __init__(self) -> None:
         self.orders: list[dict] = []
@@ -124,6 +130,49 @@ def test_an_authorization_check_that_raises_refuses(monkeypatch):
         raise RuntimeError("checker unavailable")
 
     monkeypatch.setattr(enf, "enforce_order_authorization", boom)
+    broker = _Spy()
+    _run(_engine(_Router(NO_VENUE), broker, token="rat-1"))
+    assert broker.orders == []
+
+
+@pytest.mark.parametrize("mode", ["off", "monitor"])
+def test_direct_live_fallback_refuses_when_authorization_is_not_enforced(monkeypatch, mode):
+    from risk import approval_tokens
+
+    monkeypatch.setenv("HOPEFX_INVARIANT_MODE", mode)
+    monkeypatch.delenv("HOPEFX_INVARIANT_ENFORCE_KINDS", raising=False)
+    approval_tokens.reset_for_testing()
+    assert approval_tokens.issue("rat-1", "XAUUSD", "long", 1.0)
+    broker = _Spy()
+    _run(_engine(_Router(NO_VENUE), broker, token="rat-1"))
+    assert broker.orders == []
+    approval_tokens.reset_for_testing()
+
+
+def test_direct_live_fallback_refuses_a_fail_open_checker_error(monkeypatch):
+    from invariants import enforcement
+
+    monkeypatch.setattr(
+        enforcement,
+        "enforce_order_authorization",
+        lambda *_args, **_kwargs: enforcement.EnforcementResult(
+            allowed=True, should_halt=False, mode="enforce", reason="checker_error"
+        ),
+    )
+    broker = _Spy()
+    _run(_engine(_Router(NO_VENUE), broker, token="rat-1"))
+    assert broker.orders == []
+
+
+def test_direct_live_fallback_refuses_a_real_swallowed_checker_error(monkeypatch, enforce):
+    from risk import approval_tokens
+
+    monkeypatch.delenv("HOPEFX_INVARIANT_FAIL_CLOSED", raising=False)
+
+    def unavailable(*_args, **_kwargs):
+        raise RuntimeError("token registry failed")
+
+    monkeypatch.setattr(approval_tokens, "consume", unavailable)
     broker = _Spy()
     _run(_engine(_Router(NO_VENUE), broker, token="rat-1"))
     assert broker.orders == []

@@ -398,9 +398,16 @@ class BacktestEngine:
 
         # Data
         self.data_handler: Any | None = None
+        # A constructible feature guard is not proof it has been consulted.
+        self.feature_guard: Any | None = None
+        self.lookahead_protection = "not_run"
 
     def set_strategy(self, strategy: Callable, symbols: list[str]):
-        """Set the trading strategy function"""
+        """Set a strategy returning an eager list or tuple of signals, or None.
+
+        Lazy iterables are refused: strategy evaluation must finish under the
+        look-ahead guard before any signal is executed.
+        """
         self.strategy = strategy
         self.symbols = symbols
 
@@ -412,14 +419,25 @@ class BacktestEngine:
         """
         Run backtest over date range.
 
-        The look-ahead bias guard is active throughout: any attempt by the
-        strategy to access future bars or use future-dated features raises
-        LookAheadBiasError immediately, preventing silent result corruption.
+        The strategy is wrapped in the negative-shift guard. This is not a
+        complete future-data boundary; feature timestamp validation is
+        available to strategies but is not automatically invoked here.
         """
+        self.lookahead_protection = "not_run"
+        self.feature_guard = None
         if self.strategy is None:
             raise ValueError("Strategy not set. Call set_strategy() first.")
         if self.data_handler is None:
             raise ValueError("Data handler not set. Call set_data_handler() first.")
+
+        # Fail before consuming data or resetting state if the guard is absent.
+        # Running with nullcontext made an unprotected run look protected.
+        try:
+            from risk.lookahead_guard import LookAheadBiasError, ShiftGuardObservation, no_lookahead_context
+        except ImportError as exc:
+            raise RuntimeError("Backtest refused: look-ahead guard unavailable") from exc
+        if not callable(no_lookahead_context):
+            raise RuntimeError("Backtest refused: look-ahead guard unavailable")
 
         logger.info(f"Starting backtest from {start_date} to {end_date}")
         logger.info(f"Initial capital: ${self.initial_capital:,.2f}")
@@ -443,16 +461,12 @@ class BacktestEngine:
         #
         # It is kept and made reachable rather than deleted: a strategy or
         # feature builder that wants per-feature timestamp validation can now
-        # call `engine.feature_guard.validate(...)`, and `lookahead_protection`
-        # records what was actually in force. "not_run" until this point, so a
-        # report taken before a run cannot read as protected.
-        self.feature_guard = None
-        self.lookahead_protection = "no_lookahead_context"
+        # call `engine.feature_guard.validate(...)`. Its presence is not proof
+        # that a strategy consulted it, so do not report it as active protection.
         try:
             from risk.lookahead_guard import FeatureTimestampGuard
 
             self.feature_guard = FeatureTimestampGuard(strict=True)
-            self.lookahead_protection = "no_lookahead_context+feature_guard"
         except ImportError as _fg_exc:
             logger.warning(
                 "FeatureTimestampGuard unavailable (%s) — this run is protected by no_lookahead_context only",
@@ -475,18 +489,11 @@ class BacktestEngine:
             # Record equity
             self._record_equity(timestamp)
 
-            # Call strategy — wrap in no_lookahead_context to block shift(-N)
-            # inside feature computation called by the strategy
-            try:
-                from risk.lookahead_guard import no_lookahead_context
-
-                _ctx = no_lookahead_context(f"backtest:{symbol}")
-            except ImportError:
-                from contextlib import nullcontext
-
-                _ctx = nullcontext()  # type: ignore[assignment]
-
-            with _ctx:
+            # Report the guard only after its context actually enters.
+            with no_lookahead_context(f"backtest:{symbol}") as guard_observation:
+                if not isinstance(guard_observation, ShiftGuardObservation):
+                    raise RuntimeError("Backtest refused: look-ahead guard did not report its status")
+                self.lookahead_protection = "no_lookahead_context"
                 signals = self.strategy(
                     timestamp=timestamp,
                     symbol=symbol,
@@ -494,6 +501,22 @@ class BacktestEngine:
                     positions=self.positions,
                     capital=self.capital,
                     history=self.equity_history,
+                )
+                # Do not accept generators or custom lazy iterables: their
+                # strategy code would otherwise run after this guard exits,
+                # potentially after earlier yielded signals were executed.
+                if signals is None:
+                    signals = ()
+                elif type(signals) not in (list, tuple):
+                    raise TypeError("Backtest strategy must return a list, tuple, or None; lazy signals are refused")
+                else:
+                    signals = tuple(signals)
+
+            # A nested model/feature handler may catch RuntimeError and return a
+            # neutral result. It must not turn a guard violation into valid metrics.
+            if guard_observation.violation is not None:
+                raise LookAheadBiasError(
+                    f"Backtest refused after caught guard violation: {guard_observation.violation}"
                 )
 
             # Execute signals

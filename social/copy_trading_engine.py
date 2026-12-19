@@ -137,7 +137,7 @@ class SignalMessage:
 class AdvancedCopyTradingEngine:
     """Enterprise-grade copy trading system"""
 
-    def __init__(self, db_session=None, risk_manager=None, broker=None):
+    def __init__(self, db_session=None, risk_manager=None, broker=None, pre_trade_gate=None):
         """
         Initialize copy trading engine
 
@@ -145,10 +145,12 @@ class AdvancedCopyTradingEngine:
             db_session: Database session
             risk_manager: Risk management system
             broker: Broker connection
+            pre_trade_gate: Required pre-trade gate (fail-closed if absent)
         """
         self.db_session = db_session
         self.risk_manager = risk_manager
         self.broker = broker
+        self.pre_trade_gate = pre_trade_gate
 
         # In-memory tracking
         self.active_signals: dict[str, SignalMessage] = {}
@@ -266,8 +268,28 @@ class AdvancedCopyTradingEngine:
                 # Adjust risk
                 adjusted_signal = self._adjust_signal_for_follower(signal, follower, lot_size)
 
-                # Place order via broker
+                # Place order via broker only when pre_trade_gate approves (fail-closed)
                 if self.broker:
+                    if self.pre_trade_gate is None:
+                        results[follower.follower_id] = {
+                            "status": "rejected",
+                            "reason": "pre_trade_gate_not_injected",
+                        }
+                        continue
+                    gate_order = {
+                        "symbol": adjusted_signal.symbol,
+                        "side": adjusted_signal.side,
+                        "quantity": lot_size,
+                        "price": adjusted_signal.entry_price,
+                        "strategy_id": "advanced_copy_trading",
+                        "follower_id": follower.follower_id,
+                    }
+                    if hasattr(self.pre_trade_gate, "check"):
+                        self.pre_trade_gate.check(gate_order)
+                    elif callable(self.pre_trade_gate):
+                        self.pre_trade_gate(gate_order)
+                    else:
+                        raise TypeError("pre_trade_gate must expose .check() or be callable")
                     order_result = self.broker.place_order(
                         symbol=adjusted_signal.symbol,
                         side=adjusted_signal.side,

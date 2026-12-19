@@ -5,33 +5,37 @@
 # No commercial use without explicit permission.
 """finance/risk_enforcement.py
 =============================
-Unified risk enforcement for all execution routes.
+Risk decision evaluation and persistence.
 
-Every execution route (engine, async_engine, trade_executor,
-hopefx_engine) must call :meth:`RiskEnforcementService.enforce`
-before an order is submitted to a broker. This service:
-
-1. Evaluates the order against the existing risk manager / gatekeeper.
-2. Records a :class:`~database.models.RiskDecision` in the database,
-   binding the specific order to a specific policy version and a
-   list of reason codes.
-3. Returns an approval token + decision_id that the OMS stores on the
-   order, so the approval is auditable and can be revoked or expired.
-
-A rejected or expired decision blocks submission. This is the
-"no production financial operation without independent authorization
-and verified controls" principle enforced at the execution boundary.
+This service evaluates configured validators and stores an auditable risk
+decision. It is not wired to every execution route. Its durable decision is
+not yet a single-use broker authorization, and the legacy approval_token field
+is empty until a persisted, verifiable token contract is implemented. A stored
+approval alone is not proof that an order was submitted or safely authorized.
 """
 
 from __future__ import annotations
 
 import logging
-import uuid
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Matches the existing 120-second in-process approval lifetime.
+DEFAULT_DECISION_TTL_MINUTES = 2
+
+
+def _valid_decision_ttl(value: Any) -> bool:
+    if isinstance(value, bool):
+        return False
+    try:
+        ttl = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return math.isfinite(ttl) and ttl > 0
 
 
 class RiskEnforcementError(Exception):
@@ -44,7 +48,7 @@ class RiskEnforcementResult:
 
     approved: bool
     decision_id: str
-    approval_token: str
+    approval_token: str = field(repr=False)
     policy_version: str
     reason_codes: list[str] = field(default_factory=list)
     limits_evaluated: dict[str, Any] = field(default_factory=dict)
@@ -65,13 +69,11 @@ class RiskEnforcementResult:
 
 
 class RiskEnforcementService:
-    """Enforces risk policy on every order across all execution routes.
+    """Evaluate risk policy and persist a decision when called.
 
-    The service is stateless — it delegates evaluation to the risk
-    manager and gatekeeper that the execution engine already wires in,
-    then persists a decision record. Execution routes call
-    :meth:`enforce` and must reject the order if the result is not
-    approved.
+    The service delegates evaluation to configured validators and persists a
+    decision. Execution routes must reject unapproved results; existing route
+    wiring and broker-side enforcement must be verified separately.
     """
 
     DEFAULT_POLICY_VERSION = "hopefx-risk-v1"
@@ -86,6 +88,107 @@ class RiskEnforcementService:
         self._gate = gatekeeper
         self.policy_version = policy_version
 
+    def authorize_execution(self, intent: dict[str, Any], *, ttl_minutes: float = 2) -> RiskEnforcementResult:
+        """Approve and atomically issue a full-intent paper capability.
+
+        Requires a configured synchronous full-intent gatekeeper. Legacy
+        validators alone are insufficient because they do not see every order
+        field. The caller must obtain the account identity independently; this
+        method does not prove ownership of the supplied account label.
+        """
+        import copy
+        import inspect
+
+        from finance.execution_authorization import MAX_EXECUTION_TTL_MINUTES, canonical_intent, encode_intent
+        from finance.risk_decision import risk_decision_service
+
+        if self._gate is None or not callable(getattr(self._gate, "evaluate", None)):
+            raise RiskEnforcementError("a full-intent gatekeeper is required")
+        if inspect.iscoroutinefunction(self._gate.evaluate):
+            raise RiskEnforcementError("full-intent gatekeeper must be synchronous")
+        try:
+            order = canonical_intent(intent)
+            if not _valid_decision_ttl(ttl_minutes) or float(ttl_minutes) > MAX_EXECUTION_TTL_MINUTES:
+                raise ValueError("authorization TTL must be positive and at most two minutes")
+            evaluated_order = copy.deepcopy(order)
+            verdict = self._gate.evaluate(evaluated_order)
+            if inspect.isawaitable(verdict):
+                if inspect.iscoroutine(verdict):
+                    verdict.close()
+                raise ValueError("asynchronous verdict cannot be used here")
+            if encode_intent(evaluated_order) != encode_intent(order):
+                raise ValueError("gatekeeper changed the order being evaluated")
+            if verdict is not True:
+                raise ValueError("full-intent gatekeeper did not explicitly approve")
+            if self._risk is not None:
+                risk = self._evaluate_risk_manager(
+                    order["account_id"], order["symbol"], order["side"], order["quantity"], None, order["order_id"]
+                )
+                if not isinstance(risk, dict) or risk.get("approved") is not True:
+                    raise ValueError("risk manager did not explicitly approve")
+            decision_id, token = risk_decision_service._record_authorized_execution(
+                order, policy_version=self.policy_version, ttl_minutes=float(ttl_minutes), decided_by="risk_enforcement"
+            )
+        except Exception as exc:
+            raise RiskEnforcementError("full-intent authorization refused or unavailable") from exc
+        return RiskEnforcementResult(
+            approved=True, decision_id=decision_id, approval_token=token, policy_version=self.policy_version
+        )
+
+    async def authorize_execution_async(
+        self, intent: dict[str, Any], *, ttl_minutes: float = 2
+    ) -> RiskEnforcementResult:
+        """Issue for an explicitly approving full-intent async or sync policy.
+
+        Async policies must accept the same complete intent and return literal
+        True. This is not an adapter for signal-oriented gatekeepers and does
+        not establish a trusted caller or authenticate the account.
+        """
+        import asyncio
+        import copy
+        import inspect
+
+        from finance.execution_authorization import MAX_EXECUTION_TTL_MINUTES, canonical_intent, encode_intent
+        from finance.risk_decision import risk_decision_service
+
+        gate = self._gate
+        evaluate = getattr(gate, "evaluate", None)
+        if not callable(evaluate):
+            raise RiskEnforcementError("a full-intent gatekeeper is required")
+        if not inspect.iscoroutinefunction(evaluate):
+            return await asyncio.to_thread(self.authorize_execution, intent, ttl_minutes=ttl_minutes)
+        try:
+            order = canonical_intent(intent)
+            if not _valid_decision_ttl(ttl_minutes) or float(ttl_minutes) > MAX_EXECUTION_TTL_MINUTES:
+                raise ValueError("authorization TTL must be positive and at most two minutes")
+            evaluated_order = copy.deepcopy(order)
+            verdict = await evaluate(evaluated_order)
+            if encode_intent(evaluated_order) != encode_intent(order):
+                raise ValueError("gatekeeper changed the order being evaluated")
+            if verdict is not True:
+                raise ValueError("full-intent gatekeeper did not explicitly approve")
+
+            def persist_approved() -> tuple[str, str]:
+                if self._risk is not None:
+                    risk = self._evaluate_risk_manager(
+                        order["account_id"], order["symbol"], order["side"], order["quantity"], None, order["order_id"]
+                    )
+                    if not isinstance(risk, dict) or risk.get("approved") is not True:
+                        raise ValueError("risk manager did not explicitly approve")
+                return risk_decision_service._record_authorized_execution(
+                    order,
+                    policy_version=self.policy_version,
+                    ttl_minutes=float(ttl_minutes),
+                    decided_by="risk_enforcement",
+                )
+
+            decision_id, token = await asyncio.to_thread(persist_approved)
+        except Exception as exc:
+            raise RiskEnforcementError("full-intent authorization refused or unavailable") from exc
+        return RiskEnforcementResult(
+            approved=True, decision_id=decision_id, approval_token=token, policy_version=self.policy_version
+        )
+
     def enforce(
         self,
         account_id: str,
@@ -98,7 +201,7 @@ class RiskEnforcementService:
         order_type: str = "market",
         reference_price: float | None = None,
         correlation_id: str | None = None,
-        decision_ttl_minutes: int = 0,
+        decision_ttl_minutes: int = DEFAULT_DECISION_TTL_MINUTES,
         decided_by: str = "risk_enforcement",
         caller: str = "engine",
     ) -> RiskEnforcementResult:
@@ -180,13 +283,13 @@ class RiskEnforcementService:
                 else:
                     result = self._gate.evaluate(gate_input)
                     if hasattr(result, "passed"):
-                        gate_passed = bool(result.passed)
+                        gate_passed = result.passed is True
                         if not gate_passed:
                             reason_codes.extend(getattr(result, "reasons", []) or [])
                             message = getattr(result, "message", "gatekeeper rejected")
                         limits["gatekeeper"] = self._extract_gate_limits(result)
                     else:
-                        gate_passed = bool(result)
+                        gate_passed = result is True
                         if not gate_passed:
                             reason_codes.append("gatekeeper_rejected")
                             message = "gatekeeper rejected"
@@ -202,7 +305,7 @@ class RiskEnforcementService:
             try:
                 rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
                 if rm_result is not None:
-                    rm_passed = bool(rm_result.get("approved", False))
+                    rm_passed = rm_result.get("approved") is True
                     reason_codes.extend(rm_result.get("reason_codes", []))
                     limits.update(rm_result.get("limits", {}))
                     if not rm_passed and not message:
@@ -237,9 +340,12 @@ class RiskEnforcementService:
             seen: set[str] = set()
             reason_codes = [c for c in reason_codes if not (c in seen or seen.add(c))]
 
+        if approved and not _valid_decision_ttl(decision_ttl_minutes):
+            approved = False
+            reason_codes.append("invalid_decision_ttl")
+            message = "Approval requires a positive finite expiry"
+
         # ── Persist the decision ──────────────────────────────────────────
-        decision_id = str(uuid.uuid4())
-        approval_token = f"rd-{decision_id[:16]}"
 
         try:
             record = risk_decision_service.record_decision(
@@ -265,10 +371,13 @@ class RiskEnforcementService:
                 },
                 limits_evaluated=limits,
                 order_id=order_id,
-                decision_ttl_minutes=decision_ttl_minutes,
+                decision_ttl_minutes=float(decision_ttl_minutes) if _valid_decision_ttl(decision_ttl_minutes) else 0,
                 decided_by=decided_by,
             )
-            decision_id = record.get("decision_id", decision_id)
+            persisted_id = record.get("decision_id") if isinstance(record, dict) else None
+            if not isinstance(persisted_id, str) or not persisted_id.strip():
+                raise ValueError("decision store returned no valid decision id")
+            decision_id = persisted_id
         except Exception as exc:
             # If we cannot persist the decision, we must NOT approve —
             # an unrecorded approval is not an approval.
@@ -278,7 +387,7 @@ class RiskEnforcementService:
         result = RiskEnforcementResult(
             approved=approved,
             decision_id=decision_id,
-            approval_token=approval_token,
+            approval_token="",  # No persisted, verifiable token is issued yet.
             policy_version=self.policy_version,
             reason_codes=reason_codes,
             limits_evaluated=limits,
@@ -318,9 +427,6 @@ class RiskEnforcementService:
         """Persist a decision record and build the enforcement result."""
         from finance.risk_decision import risk_decision_service
 
-        decision_id = str(uuid.uuid4())
-        approval_token = f"rd-{decision_id[:16]}"
-
         try:
             record = risk_decision_service.record_decision(
                 account_id=account_id,
@@ -345,17 +451,20 @@ class RiskEnforcementService:
                 },
                 limits_evaluated=limits,
                 order_id=order_id,
-                decision_ttl_minutes=decision_ttl_minutes,
+                decision_ttl_minutes=float(decision_ttl_minutes) if _valid_decision_ttl(decision_ttl_minutes) else 0,
                 decided_by=decided_by,
             )
-            decision_id = record.get("decision_id", decision_id)
+            persisted_id = record.get("decision_id") if isinstance(record, dict) else None
+            if not isinstance(persisted_id, str) or not persisted_id.strip():
+                raise ValueError("decision store returned no valid decision id")
+            decision_id = persisted_id
         except Exception as exc:
             raise RiskEnforcementError(f"Risk decision persistence failed: {exc}") from exc
 
         result = RiskEnforcementResult(
             approved=approved,
             decision_id=decision_id,
-            approval_token=approval_token,
+            approval_token="",  # No persisted, verifiable token is issued yet.
             policy_version=self.policy_version,
             reason_codes=reason_codes,
             limits_evaluated=limits,
@@ -412,7 +521,7 @@ class RiskEnforcementService:
                 kwargs.get("order_type", "market"),
                 kwargs.get("reference_price"),
                 kwargs.get("correlation_id"),
-                kwargs.get("decision_ttl_minutes", 0),
+                kwargs.get("decision_ttl_minutes", DEFAULT_DECISION_TTL_MINUTES),
                 kwargs.get("decided_by", "risk_enforcement"),
                 kwargs.get("caller", "engine"),
             )
@@ -432,13 +541,13 @@ class RiskEnforcementService:
                 }
                 result = await self._gate.evaluate(gate_input)
                 if hasattr(result, "passed"):
-                    gate_passed = bool(result.passed)
+                    gate_passed = result.passed is True
                     if not gate_passed:
                         reason_codes.extend(getattr(result, "reasons", []) or [])
                         message = getattr(result, "message", "gatekeeper rejected")
                     limits["gatekeeper"] = self._extract_gate_limits(result)
                 else:
-                    gate_passed = bool(result)
+                    gate_passed = result is True
                     if not gate_passed:
                         reason_codes.append("gatekeeper_rejected")
                         message = "gatekeeper rejected"
@@ -453,7 +562,7 @@ class RiskEnforcementService:
             try:
                 rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
                 if rm_result is not None:
-                    rm_passed = bool(rm_result.get("approved", False))
+                    rm_passed = rm_result.get("approved") is True
                     reason_codes.extend(rm_result.get("reason_codes", []))
                     limits.update(rm_result.get("limits", {}))
                     if not rm_passed and not message:
@@ -482,6 +591,11 @@ class RiskEnforcementService:
             seen: set[str] = set()
             reason_codes = [c for c in reason_codes if not (c in seen or seen.add(c))]
 
+        if approved and not _valid_decision_ttl(kwargs.get("decision_ttl_minutes", DEFAULT_DECISION_TTL_MINUTES)):
+            approved = False
+            reason_codes.append("invalid_decision_ttl")
+            message = "Approval requires a positive finite expiry"
+
         # ── Persist via helper ───────────────────────────────────────────
         return self._persist_and_build(
             account_id,
@@ -497,7 +611,7 @@ class RiskEnforcementService:
             kwargs.get("order_type", "market"),
             kwargs.get("reference_price"),
             kwargs.get("correlation_id"),
-            kwargs.get("decision_ttl_minutes", 0),
+            kwargs.get("decision_ttl_minutes", DEFAULT_DECISION_TTL_MINUTES),
             kwargs.get("decided_by", "risk_enforcement"),
             kwargs.get("caller", "engine"),
         )
@@ -523,14 +637,27 @@ class RiskEnforcementService:
                     if inspect.iscoroutinefunction(method):
                         logger.debug("Risk enforcement: risk manager method %s is async", method_name)
                         return None
-                    result = method(
-                        account_id=account_id,
-                        symbol=symbol,
-                        side=side,
-                        quantity=quantity,
-                        notional=notional,
-                        order_id=order_id,
-                    )
+                    kwargs = {
+                        "account_id": account_id,
+                        "symbol": symbol,
+                        "side": side,
+                        "quantity": quantity,
+                        "notional": notional,
+                        "order_id": order_id,
+                    }
+                    # Choose the legacy signature before invoking the validator.
+                    # A TypeError raised inside it must never trigger a second call.
+                    signature = inspect.signature(method)
+                    try:
+                        signature.bind(**kwargs)
+                    except TypeError:
+                        signature.bind(account_id, symbol, side)
+                        result = method(account_id, symbol, side)
+                    else:
+                        result = method(**kwargs)
+                    if inspect.iscoroutine(result):
+                        result.close()
+                        return None
                     if result is None:
                         return None
                     if isinstance(result, bool):
@@ -542,25 +669,7 @@ class RiskEnforcementService:
                         }
                     if isinstance(result, dict):
                         return result
-                    # Some other object — treat truthiness
-                    return {
-                        "approved": bool(result),
-                        "reason_codes": [] if result else ["risk_manager_rejected"],
-                        "limits": {},
-                    }
-                except TypeError:
-                    # Method signature doesn't accept kwargs
-                    try:
-                        result = method(account_id, symbol, side)
-                        if isinstance(result, bool):
-                            return {
-                                "approved": result,
-                                "reason_codes": [] if result else ["risk_manager_rejected"],
-                                "limits": {},
-                            }
-                        return {"approved": bool(result), "reason_codes": [], "limits": {}}
-                    except Exception:
-                        return None
+                    return {"approved": False, "reason_codes": ["risk_manager_rejected"], "limits": {}}
                 except Exception:
                     return None
         return None
@@ -581,14 +690,13 @@ class RiskEnforcementService:
     def verify_approval(self, decision_id: str) -> bool:
         """Check whether a previously issued decision is still valid.
 
-        Returns True only if the decision was approved and has not
-        expired. Used by the OMS to re-verify an order's risk
-        approval before submission.
+        Returns True only if the stored decision is approved and unexpired.
+        This is not a token check or an atomic single-use authorization.
         """
         from finance.risk_decision import risk_decision_service
 
         try:
-            return risk_decision_service.is_decision_valid(decision_id)
+            return risk_decision_service.is_decision_valid(decision_id) is True
         except Exception as exc:
             logger.error("Risk enforcement: verify_approval failed: %s", exc)
             return False

@@ -122,6 +122,17 @@ pins the reverse: a `core -> persistence` import is a violation.
   *decided*. The decision is this document's job.
 
 
+## 2026-12-17 — `ml` may import `ai`, for signed artifact manifest verification
+
+`ml/__init__.py` (`_verify_optional_supply_chain_manifest`, line 308) lazily imports
+`Manifest` and `verify_manifest` from `ai.supply_chain.manifest` so model loading can
+verify HMAC-signed manifests when `MODEL_MANIFEST_VERIFY` is enabled or a manifest
+and key are present. `ai/supply_chain/manifest.py` imports only the Python standard
+library, and the import runs lazily inside the helper (so `gate_j_circular_imports.py`
+remains clean). Duplicating the verification helper inside `ml` would fork the signed
+manifest format. This register entry covers that single verification helper, not
+arbitrary imports from `ai`.
+
 ## 2026-11-05 — `ai` may import `strategies`, for one call
 
 The research department reports the market regime for the approved universe, and the

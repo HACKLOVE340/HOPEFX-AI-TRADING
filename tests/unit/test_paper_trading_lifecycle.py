@@ -114,11 +114,19 @@ async def test_history_and_orders_restore_with_brackets_and_fees(paper):
     redis = Redis()
     paper._redis_state = RedisStateStore(redis, namespace="alice")
     paper._commission_per_lot = 100  # $1 per oz: 100 per 100-oz lot (D6/D7)
-    order = paper.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, stop_loss=1900, take_profit=2200)
+    order = paper.place_order(
+        "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, stop_loss=1900, take_profit=2200, client_order_id="restart-id"
+    )
     restored = PaperTradingBroker()
     restored._redis_state = RedisStateStore(redis, namespace="alice")
     await restored.connect()
     assert restored.get_orders()[0].id == order.id
+    replay = restored.place_order(
+        "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, stop_loss=1900, take_profit=2200, client_order_id="restart-id"
+    )
+    assert replay.id == order.id
+    with pytest.raises(ValueError, match="different or unverifiable"):
+        restored.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 3, client_order_id="restart-id")
     assert restored.positions["XAUUSD"].stop_loss == pytest.approx(1900)
     assert restored.positions["XAUUSD"].entry_commission == pytest.approx(2)
     restored._commission_per_lot = 100  # $1 per oz: 100 per 100-oz lot (D6/D7)
@@ -588,3 +596,42 @@ async def test_position_modification_uses_owner_account(http_app, monkeypatch):
     assert broker.positions["XAUUSD"].stop_loss == pytest.approx(3150)
     bob = (await get_account_registry().resolve("bob")).broker
     assert not bob.positions
+
+
+@pytest.mark.asyncio
+async def test_market_order_forwards_client_id_to_paper_duplicate_guard(paper):
+    first = await paper.place_market_order("XAUUSD", "buy", 1, client_order_id="rest-id")
+    replay = await paper.place_market_order("XAUUSD", "buy", 1, client_order_id="rest-id")
+    assert replay.id == first.id
+    assert paper.positions["XAUUSD"].quantity == pytest.approx(1)
+    assert len(paper.orders) == 1
+    assert first.metadata["client_order_id"] == "rest-id"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"quantity": 2},
+        {"side": "sell"},
+        {"stop_loss": 1900},
+        {"take_profit": 2100},
+        {"model_version": "other"},
+    ],
+)
+async def test_paper_client_id_never_replays_a_different_order(paper, overrides):
+    args = {"symbol": "XAUUSD", "side": "buy", "quantity": 1, "client_order_id": "bound"}
+    first = await paper.place_market_order(**args)
+    with pytest.raises(ValueError, match="different or unverifiable"):
+        await paper.place_market_order(**{**args, **overrides})
+    assert paper.positions["XAUUSD"].quantity == pytest.approx(1)
+    assert list(paper.orders) == [first.id]
+
+
+@pytest.mark.asyncio
+async def test_legacy_client_id_without_intent_cannot_be_replayed_as_verified(paper):
+    first = await paper.place_market_order("XAUUSD", "buy", 1, client_order_id="legacy")
+    first.metadata.pop("paper_order_intent")
+    with pytest.raises(ValueError, match="different or unverifiable"):
+        await paper.place_market_order("XAUUSD", "buy", 1, client_order_id="legacy")
+    assert paper.positions["XAUUSD"].quantity == pytest.approx(1)

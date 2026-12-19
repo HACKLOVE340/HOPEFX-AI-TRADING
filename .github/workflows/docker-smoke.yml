@@ -322,7 +322,9 @@ jobs:
           CODE=$(curl_retry "${BASE}/api/auth/login" \
             -X POST -H "Content-Type: application/json" -d "$LOGIN_BODY")
           BODY=$(cat /tmp/smoke_body)
-          echo "HTTP $CODE  body: ${BODY:0:200}"
+          # A successful response contains access and refresh tokens. Never
+          # print any of the login body, including on unexpected HTTP statuses.
+          echo "HTTP $CODE  login response body withheld"
           ACCESS_TOKEN=""
           if [ "$CODE" != "200" ]; then
             echo "FAIL: expected 200, got $CODE"; FAIL=1
@@ -372,7 +374,9 @@ jobs:
             echo "$BODY" | python3 -c "
           import sys,json
           d=json.load(sys.stdin)
-          assert 'phase2_ready' in d, f'missing phase2_ready: {d}'
+          assert 'error' not in d, f'paper-trading gate unavailable: {d}'
+          assert isinstance(d.get('phase2_ready'), bool), f'invalid phase2_ready: {d}'
+          assert isinstance(d.get('phase3_ready'), bool), f'invalid phase3_ready: {d}'
           print(f'PASS: paper-trading gate (phase2_ready={d[\"phase2_ready\"]})')
           " || FAIL=1
           fi

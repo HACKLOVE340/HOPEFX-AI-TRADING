@@ -10,8 +10,8 @@ the position with the broker first, then release:
     python scripts/vol_target_trim_release.py --list
     python scripts/vol_target_trim_release.py --release <account> --actor <you>
 
-The idempotency key of the unknown trim stays reserved; free it with
-``core.idempotency.release`` only after the position's real state is known.
+The idempotency key of the unknown trim stays reserved. Release does not verify
+broker reconciliation, worker quiescence, or an authenticated operator identity.
 """
 
 from __future__ import annotations
@@ -38,7 +38,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.actor.strip():
             print("--actor is required: the release is recorded with who made it", file=sys.stderr)
             return 2
-        released = state.release(args.release, args.actor.strip())
+        observed = state.suspended(args.release)
+        released = bool(observed) and state.release(args.release, args.actor.strip(), observed)
         print(json.dumps({"account": args.release, "released": released}))
         return 0 if released else 1
     print(json.dumps({"suspended": state.suspended_accounts()}))

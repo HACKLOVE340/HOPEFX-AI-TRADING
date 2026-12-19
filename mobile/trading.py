@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import uuid
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -44,9 +43,11 @@ class MobileTradingEngine:
         self,
         app_state: Any | None = None,
         broker: Any | None = None,
+        pre_trade_gate: Any | None = None,
     ) -> None:
         self._app_state = app_state
         self._broker = broker
+        self._pre_trade_gate = pre_trade_gate
         # In-memory preset store (persisted externally by caller if needed)
         self._presets: dict[str, dict[str, Any]] = {}
 
@@ -103,6 +104,73 @@ class MobileTradingEngine:
                 "error": f"price required for {order_type} orders",
             }
 
+        pre_trade_gate = self._pre_trade_gate
+        if pre_trade_gate is None and self._app_state is not None:
+            pre_trade_gate = getattr(self._app_state, "pre_trade_gate", None)
+        if pre_trade_gate is None:
+            logger.warning("MobileTradingEngine: pre_trade_gate not wired — order rejected (fail-closed)")
+            return {
+                "order_id": None,
+                "status": "rejected",
+                "error": "Pre-trade gate not available",
+                "user_id": user_id,
+                "symbol": symbol,
+            }
+
+        try:
+            gate_order = {
+                "symbol": symbol,
+                "side": side,
+                "quantity": quantity,
+                "price": price,
+                "strategy_id": "mobile_trading",
+                "user_id": user_id,
+            }
+            if hasattr(pre_trade_gate, "check"):
+                pre_trade_gate.check(gate_order)
+            elif callable(pre_trade_gate):
+                pre_trade_gate(gate_order)
+            else:
+                raise TypeError("pre_trade_gate must expose .check() or be callable")
+        except Exception as exc:
+            logger.warning("MobileTradingEngine: order blocked by pre_trade_gate: %s", exc)
+            return {
+                "order_id": None,
+                "status": "rejected",
+                "error": "Order refused by pre-trade gate",
+                "user_id": user_id,
+                "symbol": symbol,
+            }
+
+        try:
+            from core.live_order_gate import engine_order_refusal
+
+            standing_refusal = await engine_order_refusal(
+                source="mobile_trading",
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
+                brokers=(broker,),
+            )
+            if standing_refusal:
+                logger.warning("MobileTradingEngine: order refused by standing limits: %s", standing_refusal)
+                return {
+                    "order_id": None,
+                    "status": "rejected",
+                    "error": "Order refused by standing limits",
+                    "user_id": user_id,
+                    "symbol": symbol,
+                }
+        except Exception:
+            logger.exception("MobileTradingEngine: standing-limits gate error — failing closed")
+            return {
+                "order_id": None,
+                "status": "rejected",
+                "error": "Standing-limits gate unavailable",
+                "user_id": user_id,
+                "symbol": symbol,
+            }
+
         try:
             result = await broker.place_order(
                 user_id=user_id,
@@ -115,7 +183,12 @@ class MobileTradingEngine:
                 take_profit=take_profit,
                 comment=comment,
             )
-            order_id = result.get("order_id") or str(uuid.uuid4())
+            order_id = result.get("order_id") if isinstance(result, dict) else None
+            order_status = (
+                result.get("status", "submitted" if order_id else "outcome_unknown")
+                if isinstance(result, dict)
+                else "outcome_unknown"
+            )
             logger.info(
                 "MobileTradingEngine: order placed user=%s symbol=%s side=%s qty=%s id=%s",
                 user_id,
@@ -126,11 +199,11 @@ class MobileTradingEngine:
             )
             return {
                 "order_id": order_id,
-                "status": result.get("status", "submitted"),
+                "status": order_status,
                 "symbol": symbol,
                 "side": side,
                 "quantity": quantity,
-                "price": price or result.get("entry_price"),
+                "price": price or (result.get("entry_price") if isinstance(result, dict) else None),
                 "stop_loss": stop_loss,
                 "take_profit": take_profit,
                 "timestamp": datetime.now(UTC).isoformat(),

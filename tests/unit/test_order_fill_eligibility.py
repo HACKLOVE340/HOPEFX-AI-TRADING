@@ -486,13 +486,14 @@ class TestSmartRouter:
         assert result["status"] == "rejected"
 
     @pytest.mark.asyncio
-    async def test_unwind_bypasses_sentiment(self):
+    async def test_unverified_unwind_does_not_bypass_sentiment(self):
         from execution.smart_router import _SENT_BLACKOUT_THRESH
 
         r = self._router()
         r.add_broker("oanda", self._broker("filled"))
         result = await r.route_and_execute(self._req(sentiment=_SENT_BLACKOUT_THRESH + 0.05, is_unwind=True))
-        assert result.get("reason") != "sentiment_blackout"
+        assert result["status"] == "rejected"
+        assert result["reason"].startswith("sentiment_blackout:")
 
     @pytest.mark.asyncio
     async def test_open_circuit_skips_broker(self):

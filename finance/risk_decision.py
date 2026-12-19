@@ -16,10 +16,14 @@ immediately before submission.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import math
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -50,6 +54,50 @@ def _as_utc(moment: datetime) -> datetime:
     naive one is read as UTC rather than as local time.
     """
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+# The private capability is tied to this stored snapshot, not only its ID.
+_CAPABILITY_SNAPSHOT_FIELDS = (
+    "decision_id",
+    "decision",
+    "account_id",
+    "order_id",
+    "symbol",
+    "side",
+    "quantity",
+    "policy_version",
+    "inputs_json",
+    "limits_evaluated",
+    "reason_codes",
+    "decided_by",
+    "decided_at",
+    "decision_expires_at",
+)
+
+
+def _capability_snapshot(record: Any) -> tuple[dict[str, Any], str]:
+    values = {field: getattr(record, field) for field in _CAPABILITY_SNAPSHOT_FIELDS}
+    payload = json.dumps(values, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    return values, hashlib.sha256(payload).hexdigest()
+
+
+def _capability_deadline_clock(session: Any) -> Any:
+    """Database-side conservative clock; reject dialects not reviewed here.
+
+    SQLite's CURRENT_TIMESTAMP is truncated to seconds. Its next second is
+    an upper bound for that clock sample, so near-expiry decisions may be
+    rejected early. PostgreSQL's CURRENT_TIMESTAMP is fixed at transaction
+    start, so use the wall-clock function instead. Neither protects against
+    a bad database clock or a delay between the update and a broker send.
+    """
+    from sqlalchemy import func
+
+    dialect = session.get_bind().dialect.name
+    if dialect == "sqlite":
+        return func.datetime(func.current_timestamp(), "+1 second")
+    if dialect == "postgresql":
+        return func.clock_timestamp()
+    raise RiskDecisionError(f"unsupported capability database dialect: {dialect}")
 
 
 class RiskDecisionService:
@@ -101,7 +149,8 @@ class RiskDecisionService:
             Optional order this decision applies to.
         decision_ttl_minutes
             If > 0, the decision expires after this many minutes.
-            Approved decisions should not remain valid indefinitely.
+            A record without an expiry is retained for audit but cannot verify
+            as an authorization.
         decided_by
             The identity (user or system) that made the decision.
         symbol, side, quantity
@@ -114,6 +163,8 @@ class RiskDecisionService:
         -------
         dict with decision_id and details.
         """
+        if isinstance(inputs, dict) and "execution_intent_v1" in inputs:
+            raise RiskDecisionError("reserved execution intent must be issued through the authorization service")
         if decision not in ("approved", "rejected", "suspended"):
             raise RiskDecisionError(f"Invalid decision: {decision!r}")
 
@@ -166,6 +217,65 @@ class RiskDecisionService:
         finally:
             session.close()
 
+    def _record_authorized_execution(
+        self, intent: dict[str, Any], *, policy_version: str, ttl_minutes: float, decided_by: str
+    ) -> tuple[str, str]:
+        """Persist the approved intent and its secret in one transaction.
+
+        Internal to the risk enforcer: callers must first evaluate the complete
+        intent. A commit error is ambiguous and never returns a usable token.
+        """
+        from database.models import RiskDecision
+        from finance.execution_authorization import MAX_EXECUTION_TTL_MINUTES, canonical_intent, encode_intent
+
+        order = canonical_intent(intent)
+        if (
+            isinstance(ttl_minutes, bool)
+            or not math.isfinite(float(ttl_minutes))
+            or not 0 < float(ttl_minutes) <= MAX_EXECUTION_TTL_MINUTES
+        ):
+            raise RiskDecisionError("execution authorization needs a TTL of at most two minutes")
+        if not isinstance(policy_version, str) or not policy_version.strip():
+            raise RiskDecisionError("execution authorization needs a policy version")
+        token = "rda-" + secrets.token_urlsafe(32)
+        decision_id = str(uuid.uuid4())
+        now = datetime.now(UTC)
+        session = self._session()
+        try:
+            record = RiskDecision(
+                decision_id=decision_id,
+                account_id=order["account_id"],
+                order_id=order["order_id"],
+                symbol=order["symbol"],
+                side=order["side"],
+                quantity=order["quantity"],
+                decision="approved",
+                policy_version=policy_version,
+                inputs_json=encode_intent(order),
+                reason_codes="[]",
+                limits_evaluated="{}",
+                decided_by=decided_by,
+                decided_at=now,
+                decision_expires_at=now + timedelta(minutes=float(ttl_minutes)),
+                capability_digest=hashlib.sha256(token.encode("ascii")).hexdigest(),
+                capability_order_key=hashlib.sha256(
+                    json.dumps(
+                        [order["account_id"], order["order_id"]], ensure_ascii=True, separators=(",", ":")
+                    ).encode("utf-8")
+                ).hexdigest(),
+            )
+            session.add(record)
+            session.flush()
+            session.refresh(record)
+            _, record.capability_binding_digest = _capability_snapshot(record)
+            session.commit()
+            return decision_id, token
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("execution decision persistence failed") from exc
+        finally:
+            session.close()
+
     def _read(self, decision_id: str) -> Any:
         """The stored record for ``decision_id``, or ``None`` when the store has none.
 
@@ -193,20 +303,202 @@ class RiskDecisionService:
         finally:
             session.close()
 
+    def _issue_execution_capability(self, decision_id: str) -> str | None:
+        """Experimental storage primitive, not yet an execution authorization.
+
+        Issue once, only for a currently approved, expiring, fully bound record.
+        A lost token is deliberately not recoverable or reissued. Privacy is not
+        an authorization boundary: any in-process caller with a decision ID can
+        invoke this. Do not expose or wire it to execution; issuance must first
+        be coupled securely to approved decision creation with full order binding.
+        """
+        from sqlalchemy import update
+
+        from database.models import RiskDecision
+
+        if not isinstance(decision_id, str) or not decision_id.strip():
+            return None
+        record = self._read(decision_id)
+        if record is None or record.decision != "approved" or record.decision_expires_at is None:
+            return None
+        try:
+            if "execution_intent_v1" in json.loads(record.inputs_json or "{}"):
+                return None
+        except (TypeError, ValueError):
+            return None
+        if any(
+            not isinstance(value, str) or not value.strip() or value != value.strip()
+            for value in (record.account_id, record.order_id, record.symbol)
+        ):
+            return None
+        if record.side not in {"BUY", "SELL"}:
+            return None
+        try:
+            quantity = float(record.quantity)
+            if not math.isfinite(quantity) or quantity <= 0:
+                return None
+        except (TypeError, ValueError, OverflowError):
+            return None
+        snapshot, binding_digest = _capability_snapshot(record)
+        token = "rda-" + secrets.token_urlsafe(32)
+        digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        session = self._session()
+        try:
+            # Match the snapshot too: a concurrent policy or binding change
+            # must not get a capability minted for the earlier record.
+            result = session.execute(
+                update(RiskDecision)
+                .where(
+                    *(getattr(RiskDecision, field) == value for field, value in snapshot.items()),
+                    RiskDecision.decision_expires_at > _capability_deadline_clock(session),
+                    RiskDecision.capability_digest.is_(None),
+                    RiskDecision.capability_binding_digest.is_(None),
+                    RiskDecision.capability_consumed_at.is_(None),
+                    RiskDecision.capability_revoked_at.is_(None),
+                )
+                .values(capability_digest=digest, capability_binding_digest=binding_digest)
+            )
+            if result.rowcount != 1:
+                session.rollback()
+                return None
+            session.commit()
+            return token
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("execution capability issuance failed") from exc
+        finally:
+            session.close()
+
+    def _consume_execution_capability(
+        self,
+        decision_id: str,
+        token: str,
+        *,
+        account_id: str,
+        order_id: str,
+        symbol: str,
+        side: str,
+        quantity: Any,
+        expected_inputs_json: str | None = None,
+    ) -> bool:
+        """Atomically consume the matching capability, once, in the database.
+
+        This private primitive binds only the listed fields. It does not bind
+        broker identity, order type, prices or the full execution intent; it
+        MUST NOT be used to authorize a broker send without those checks.
+        """
+        from sqlalchemy import func, update
+
+        from database.models import RiskDecision
+
+        if any(
+            not isinstance(value, str) or not value.strip() or value != value.strip()
+            for value in (decision_id, token, account_id, order_id, symbol, side)
+        ) or side not in {"BUY", "SELL"}:
+            return False
+        if isinstance(quantity, bool):
+            return False
+        try:
+            decimal_quantity = Decimal(str(quantity))
+            number = float(decimal_quantity)
+            if (
+                not decimal_quantity.is_finite()
+                or not math.isfinite(number)
+                or number <= 0
+                or Decimal(str(number)) != decimal_quantity
+            ):
+                return False
+            digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        except (InvalidOperation, TypeError, ValueError, OverflowError, UnicodeEncodeError):
+            return False
+        record = self._read(decision_id)
+        if record is None:
+            return False
+        snapshot, binding_digest = _capability_snapshot(record)
+        if expected_inputs_json is not None and record.inputs_json != expected_inputs_json:
+            return False
+        session = self._session()
+        try:
+            result = session.execute(
+                update(RiskDecision)
+                .where(
+                    *(getattr(RiskDecision, field) == value for field, value in snapshot.items()),
+                    RiskDecision.decision_id == decision_id,
+                    RiskDecision.decision == "approved",
+                    RiskDecision.account_id == account_id,
+                    RiskDecision.order_id == order_id,
+                    RiskDecision.symbol == symbol,
+                    RiskDecision.side == side,
+                    RiskDecision.quantity == number,
+                    RiskDecision.decision_expires_at > _capability_deadline_clock(session),
+                    RiskDecision.capability_digest == digest,
+                    RiskDecision.capability_binding_digest == binding_digest,
+                    RiskDecision.capability_consumed_at.is_(None),
+                    RiskDecision.capability_revoked_at.is_(None),
+                )
+                .values(capability_consumed_at=func.current_timestamp())
+            )
+            if result.rowcount != 1:
+                session.rollback()
+                return False
+            session.commit()
+            return True
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("execution capability consumption failed") from exc
+        finally:
+            session.close()
+
+    def _suspend_decision_and_capability(self, decision_id: str) -> bool:
+        """Experimentally suspend an approval and permanently revoke its capability.
+
+        A single conditional update serializes this transition against issue and
+        consumption. A consumer which already committed may have acted; this
+        cannot cancel an order. This private storage method is not wired to any
+        public risk control, broker route, or distributed revocation protocol.
+        Direct database writes can bypass it and require separate controls.
+        """
+        from sqlalchemy import func, update
+
+        from database.models import RiskDecision
+
+        if not isinstance(decision_id, str) or not decision_id.strip() or decision_id != decision_id.strip():
+            return False
+        session = self._session()
+        try:
+            result = session.execute(
+                update(RiskDecision)
+                .where(RiskDecision.decision_id == decision_id, RiskDecision.decision == "approved")
+                .values(
+                    decision="suspended",
+                    capability_revoked_at=func.coalesce(RiskDecision.capability_revoked_at, func.current_timestamp()),
+                )
+            )
+            if result.rowcount != 1:
+                session.rollback()
+                return False
+            session.commit()
+            return True
+        except Exception as exc:
+            session.rollback()
+            raise RiskDecisionError("decision suspension failed") from exc
+        finally:
+            session.close()
+
     def is_decision_valid(self, decision_id: str) -> bool:
         """Check whether a risk decision is still valid (not expired).
 
         ``False`` means the store answered and the decision is unknown, not
-        approved, or expired. An unreadable store raises
+        approved, lacks an expiry, or is expired. An unreadable store raises
         :class:`RiskDecisionStoreUnreadable`; it never reads as ``False`` or ``True``.
         """
         record = self._read(decision_id)
         if not record:
             return False
-        if record.decision != "approved":
+        if record.decision != "approved" or record.capability_revoked_at is not None:
             return False
         if record.decision_expires_at is None:
-            return True
+            return False
         return _as_utc(record.decision_expires_at) > datetime.now(UTC)
 
     def get_decision(self, decision_id: str) -> dict[str, Any] | None:

@@ -87,7 +87,7 @@ const unconfiguredCatalog: OperativeCatalog = {
   runner_version: null,
   reason: 'no job runner is configured for this deployment',
   job_types: { declared_by_the_runner_contract: ['report'], offered_by_the_live_runner: null },
-  remedy: 'Set AI_JOB_RUNNER_BASE_URL and AI_JOB_RUNNER_SECRET to a reviewed runner and restart; until then this deployment can describe and refuse, but not operate.',
+  remedy: 'Set AI_JOB_RUNNER_URL, AI_JOB_RUNNER_SECRET, and a 40-character lowercase hex AI_JOB_RUNNER_EXPECTED_COMMIT to a reviewed runner and restart; until then this deployment can describe and refuse, but not operate.',
 };
 
 let catalog: OperativeCatalog = configuredCatalog;
@@ -242,7 +242,7 @@ describe('the operative surface', () => {
     renderSection();
     const notice = await screen.findByTestId('devices-section').then(() => screen.getByText(/not configured to operate/i));
     expect(notice).toBeTruthy();
-    expect(screen.getByText(/AI_JOB_RUNNER_BASE_URL/)).toBeTruthy();
+    expect(screen.getByText(/AI_JOB_RUNNER_URL/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /submit job/i })).toBeNull();
     // The controls are absent, not disabled: an operator cannot press a button
     // whose only outcome is a refusal.

@@ -1,7 +1,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Platform Engineering — the Code Auditor's read tools. Spec §4 Cluster A.
+"""Platform Engineering — Code Auditor tools. Spec §4 Cluster A.
 
 Three actions here; `propose_fix` is declared without a handler for the same
 reason `propose_derisk` is — a proposal needs somewhere to land that a human
@@ -10,12 +10,12 @@ nobody approved.
 
 Two design points that are safety properties rather than style:
 
-**`run_tests` is bounded by construction.** An agent that can spawn the full
-suite on a box that also executes trades starves the trading engine of CPU —
-the same argument that makes the local model runtime refuse an oversized tier.
-It requires an explicit target, refuses one that escapes the repository, and
-enforces a timeout. A tool that does something enormous when you forget an
-argument will eventually do something enormous.
+**`run_tests` executes code.** It launches pytest with an explicit target and
+a subprocess timeout, but a target can select broad work and test code can have
+side effects. The caller can supply the timeout, relative-path checks are not a
+sandbox, and a timeout does not guarantee cleanup of subprocess descendants.
+The governed bus classifies this action as irreversible and requires approval;
+direct Python calls bypass that gate.
 
 **`check_broken_imports` walks the parse tree.** F255 in this repository was a
 checker that read docstrings as source; a regex over import lines would flag
@@ -211,11 +211,10 @@ def run_tests(
     run: Callable[[list[str], float], dict[str, Any]] | None = None,
     **_: Any,
 ) -> dict[str, Any]:
-    """Run a BOUNDED selection of the test suite and report the result.
+    """Run a selected pytest target; the caller must govern code execution.
 
-    Refuses without a target rather than running everything: this box also
-    executes trades, and a full suite started by an agent that forgot an
-    argument is CPU the trading engine no longer has.
+    An explicit target and timeout do not make pytest read-only or sandboxed.
+    Direct calls bypass the ToolBus approval and kill-switch checks.
     """
     if not target.strip():
         return _unavailable("target_required: name a test file, directory or -k expression")

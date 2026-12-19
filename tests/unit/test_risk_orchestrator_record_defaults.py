@@ -25,17 +25,18 @@ import pytest
 # ---------------------------------------------------------------------------
 
 
-def _ok_broker(order_id: str = "hedge-ok"):
-    """A broker that accepts the order.
+class _SignedUnitsBroker:
+    """Test-only adapter with the explicit signed-units order contract."""
 
-    Most of these tests used to call `_make_orch(tmp_path)` with **no broker**
-    and still assert a hedge was opened, because `activate_hedge_mode` recorded
-    one regardless (F81). A hedge now requires a venue that took the order, so
-    the tests supply one.
-    """
-    broker = MagicMock()
-    broker.place_order = AsyncMock(return_value={"id": order_id})
-    return broker
+    def __init__(self, order_id: str = "hedge-ok"):
+        self.orders = AsyncMock(return_value={"id": order_id})
+
+    async def place_order(self, *, symbol, units, order_type, label):
+        return await self.orders(symbol=symbol, units=units, order_type=order_type, label=label)
+
+
+def _ok_broker(order_id: str = "hedge-ok"):
+    return _SignedUnitsBroker(order_id)
 
 
 def _make_orch(tmp_path=None, **kwargs):
@@ -232,11 +233,12 @@ class TestActivateHedgeMode:
 
     @pytest.mark.asyncio
     async def test_places_order_when_broker_available(self, tmp_path):
-        broker = MagicMock()
-        broker.place_order = AsyncMock(return_value={"id": "hedge-001"})
+        broker = _ok_broker("hedge-001")
         orch = _make_orch(tmp_path, broker=broker)
-        await orch.activate_hedge_mode("XAU_USD")
-        broker.place_order.assert_called_once()
+        assert await orch.activate_hedge_mode("XAU_USD") is True
+        broker.orders.assert_awaited_once_with(
+            symbol="XAU_USD", units=-1_000.0, order_type="MARKET", label="NUCLEAR_HEDGE"
+        )
         assert orch._hedge_positions[0].order_id == "hedge-001"
 
     @pytest.mark.asyncio
@@ -254,10 +256,11 @@ class TestActivateHedgeMode:
     async def test_broker_order_failure_does_not_activate(self, tmp_path):
         """Was `test_broker_order_failure_still_activates` (F81 as the
         requirement). A rejected order leaves the account unhedged."""
-        broker = MagicMock()
-        broker.place_order = AsyncMock(side_effect=RuntimeError("broker down"))
+        broker = _ok_broker()
+        broker.orders.side_effect = RuntimeError("broker down")
         orch = _make_orch(tmp_path, broker=broker)
         assert await orch.activate_hedge_mode("XAU_USD") is False
+        broker.orders.assert_awaited_once()
         assert orch._hedge_active is False
 
     @pytest.mark.asyncio
@@ -284,16 +287,18 @@ class TestActivateHedgeMode:
 class TestDeactivateHedgeMode:
     @pytest.mark.asyncio
     async def test_clears_hedge_active(self, tmp_path):
-        orch = _make_orch(tmp_path)
-        await orch.activate_hedge_mode("XAU_USD")
-        await orch.deactivate_hedge_mode()
+        orch = _make_orch(tmp_path, broker=_ok_broker())
+        assert await orch.activate_hedge_mode("XAU_USD") is True
+        assert orch._hedge_active is True
+        assert await orch.deactivate_hedge_mode() is True
         assert orch._hedge_active is False
 
     @pytest.mark.asyncio
     async def test_clears_hedge_positions(self, tmp_path):
-        orch = _make_orch(tmp_path)
-        await orch.activate_hedge_mode("XAU_USD")
-        await orch.deactivate_hedge_mode()
+        orch = _make_orch(tmp_path, broker=_ok_broker())
+        assert await orch.activate_hedge_mode("XAU_USD") is True
+        assert len(orch._hedge_positions) == 1
+        assert await orch.deactivate_hedge_mode() is True
         assert orch._hedge_positions == []
 
     @pytest.mark.asyncio
@@ -304,15 +309,14 @@ class TestDeactivateHedgeMode:
 
     @pytest.mark.asyncio
     async def test_closes_order_via_broker(self, tmp_path):
-        broker = MagicMock()
-        broker.place_order = AsyncMock(return_value={"id": "h1"})
+        broker = _ok_broker("h1")
         orch = _make_orch(tmp_path, broker=broker)
-        await orch.activate_hedge_mode("XAU_USD")
+        assert await orch.activate_hedge_mode("XAU_USD") is True
         assert orch._state_file.exists()
-        broker.place_order.reset_mock()
+        broker.orders.reset_mock()
         fully_closed = await orch.deactivate_hedge_mode()
         # The close buys back the short it opened: the same symbol, positive units.
-        broker.place_order.assert_called_once_with(
+        broker.orders.assert_awaited_once_with(
             symbol="XAU_USD", units=1_000.0, order_type="MARKET", label="NUCLEAR_HEDGE_CLOSE"
         )
         assert fully_closed is True
@@ -325,11 +329,12 @@ class TestDeactivateHedgeMode:
         """Was `test_broker_close_failure_still_deactivates`. Clearing the
         position after a rejected close left a live short at the venue that
         nothing in the system tracked."""
-        broker = MagicMock()
-        broker.place_order = AsyncMock(side_effect=[{"id": "h1"}, RuntimeError("close failed")])
+        broker = _ok_broker("h1")
+        broker.orders.side_effect = [{"id": "h1"}, RuntimeError("close failed")]
         orch = _make_orch(tmp_path, broker=broker)
-        await orch.activate_hedge_mode("XAU_USD")
+        assert await orch.activate_hedge_mode("XAU_USD") is True
         assert await orch.deactivate_hedge_mode() is False
+        assert broker.orders.await_count == 2
         assert orch._hedge_active is True
         assert len(orch._hedge_positions) == 1
 

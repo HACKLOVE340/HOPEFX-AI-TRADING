@@ -46,6 +46,9 @@ class Order:
     timestamp: datetime
     account_id: str
     strategy_id: str | None = None
+    # A market or stop order has no execution price bound. Its indicative
+    # quote must not be treated as a limit when deciding whether it can cross.
+    unbounded_price: bool = False
 
 
 class SelfTradePrevention:
@@ -104,8 +107,11 @@ class SelfTradePrevention:
                 continue
 
             # Check if prices cross
-            if (new_order.side == "buy" and new_order.price >= resting.price) or (
-                new_order.side == "sell" and new_order.price <= resting.price
+            if (
+                new_order.unbounded_price
+                or resting.unbounded_price
+                or (new_order.side == "buy" and new_order.price >= resting.price)
+                or (new_order.side == "sell" and new_order.price <= resting.price)
             ):
                 return self._handle_cross(new_order, resting)
 

@@ -501,6 +501,18 @@ class _HttpAdapter:
         """Known per-model maximum output tokens, or None when undeclared."""
         return None
 
+    def _request_body_kwargs(self, headers: dict[str, str], payload: dict) -> dict[str, Any]:
+        """Serialize request JSON; use canonical sorted keys on prompt-cache-capable providers."""
+        if not self.supports_prompt_cache:
+            return {"headers": headers, "json": payload}
+        merged = dict(headers)
+        if not any(k.lower() == "content-type" for k in merged):
+            merged["content-type"] = "application/json"
+        return {
+            "headers": merged,
+            "content": _json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"),
+        }
+
     def _stream_lines(
         self,
         url: str,
@@ -518,10 +530,11 @@ class _HttpAdapter:
         ANSWER rather than as an error, and a short answer gets scanned, cached,
         charged for and rendered as though the model had finished speaking.
         """
+        req_kwargs = self._request_body_kwargs(headers, json)
         try:
             with (
                 _borrow_http_client(trust_environment=self.trust_environment) as client,
-                client.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response,
+                client.stream("POST", url, timeout=timeout_s, **req_kwargs) as response,
             ):
                 _raise_for_status(response, provider=self.provider, model=model, mapper=self.reason_for_status)
                 yield from response.iter_lines()
@@ -535,9 +548,10 @@ class _HttpAdapter:
             raise ProviderError(reason, provider=self.provider, model=model) from None
 
     def _post(self, url: str, *, headers: dict[str, str], json: dict, timeout_s: float, model: str) -> Any:
+        req_kwargs = self._request_body_kwargs(headers, json)
         try:
             with _borrow_http_client(trust_environment=self.trust_environment) as client:
-                response = client.post(url, headers=headers, json=json, timeout=timeout_s)
+                response = client.post(url, timeout=timeout_s, **req_kwargs)
         except ProviderError:
             raise
         except Exception as exc:

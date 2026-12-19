@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -35,6 +37,10 @@ from ai.agent.registry import AgentRegistry, get_agent_registry
 from core.ai_tool_permissions import ToolRisk
 
 logger = logging.getLogger(__name__)
+
+# One URL path segment, not a URL or an arbitrary backend path. Symbols with
+# other venue-specific syntax need an explicitly reviewed mapping first.
+_MARKET_SYMBOL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"
 
 
 # ── Tool schema ────────────────────────────────────────────────────────────
@@ -67,11 +73,13 @@ class ToolSpec:
         }
 
     def validate_args(self, args: dict[str, Any]) -> tuple[bool, str]:
-        """Validate arguments against the JSON Schema.
+        """Check the declared top-level fields, types and enums.
 
-        Returns (is_valid, error_message).
+        This is not a complete JSON Schema validator; nested constraints are
+        not enforced here. Returns (is_valid, error_message).
         """
-        # Minimal JSON Schema validation: check required fields and types
+        if not isinstance(args, dict):
+            return False, "Arguments must be an object"
         required = self.parameters.get("required", [])
         for field_name in required:
             if field_name not in args:
@@ -91,8 +99,22 @@ class ToolSpec:
                     "object": dict,
                     "array": list,
                 }
-                if expected_type in type_map and not isinstance(value, type_map[expected_type]):
+                if expected_type in type_map and (
+                    not isinstance(value, type_map[expected_type])
+                    or (expected_type in ("number", "integer") and isinstance(value, bool))
+                ):
                     return False, f"Parameter '{field_name}' must be {expected_type}"
+                if expected_type == "number" and isinstance(value, float) and not math.isfinite(value):
+                    return False, f"Parameter '{field_name}' must be finite"
+            if (
+                self.name == "get_market_price"
+                and field_name == "symbol"
+                and (not isinstance(value, str) or re.fullmatch(_MARKET_SYMBOL_PATTERN, value) is None)
+            ):
+                return False, "Parameter 'symbol' must be a safe market symbol"
+            choices = properties[field_name].get("enum")
+            if choices is not None and value not in choices:
+                return False, f"Parameter '{field_name}' must be one of the allowed values"
         return True, ""
 
 
@@ -150,7 +172,11 @@ _TOOL_SPECS: dict[str, ToolSpec] = {
         parameters={
             "type": "object",
             "properties": {
-                "symbol": {"type": "string", "description": "The trading symbol to query"},
+                "symbol": {
+                    "type": "string",
+                    "pattern": _MARKET_SYMBOL_PATTERN,
+                    "description": "Trading symbol as one URL-safe path segment",
+                },
             },
             "required": ["symbol"],
         },
@@ -320,6 +346,10 @@ class ToolCaller:
         # 4. Execute
         try:
             result = self._execute(tool_name, args)
+            if result is None:
+                error = "Backend data unavailable"
+                self._audit(tool_name, args, False, error, operator)
+                return ToolCallResult(success=False, tool_name=tool_name, error=error)
             self._audit(tool_name, args, True, "", operator)
             return ToolCallResult(
                 success=True,
@@ -347,7 +377,10 @@ class ToolCaller:
         elif tool_name == "get_risk_limits":
             return self._read_backend("/api/risk/limits")
         elif tool_name == "get_market_price":
-            return self._read_backend(f"/api/market/price/{args['symbol']}")
+            symbol = args.get("symbol")
+            if not isinstance(symbol, str) or re.fullmatch(_MARKET_SYMBOL_PATTERN, symbol) is None:
+                raise ValueError("Invalid market symbol")
+            return self._read_backend(f"/api/market/price/{symbol}")
         elif tool_name == "get_trading_status":
             return self._read_backend("/api/trading/status")
         elif tool_name in ("place_order", "cancel_order"):

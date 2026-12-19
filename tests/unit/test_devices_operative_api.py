@@ -252,7 +252,8 @@ def test_an_unconfigured_deployment_says_what_is_missing() -> None:
     body = _client().get("/api/devices/operative/catalog").json()
     assert body["configured"] is False
     assert "no job runner is configured" in body["reason"]
-    assert "AI_JOB_RUNNER_BASE_URL" in body["remedy"]
+    assert "AI_JOB_RUNNER_URL" in body["remedy"]
+    assert "AI_JOB_RUNNER_EXPECTED_COMMIT" in body["remedy"]
     assert "describe and refuse, but not operate" in body["remedy"]
 
 

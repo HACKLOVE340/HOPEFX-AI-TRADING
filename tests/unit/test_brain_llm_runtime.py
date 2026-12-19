@@ -163,15 +163,25 @@ class TestCompleteAnthropicBranch:
                     "usage": {"input_tokens": 3, "output_tokens": 5},
                 }
 
-        # Provider calls go through the pooled httpx.Client (ai/gateway/adapters.py),
-        # so the fake replaces Client.post; it receives self as the first argument.
-        def _fake_post(self, url, *, headers, json, timeout):
-            assert json["model"] and SECRET_KEY not in json["model"]
+        # Replace the provider's leased transport, not httpx.Client.post: the
+        # latter also intercepts the TestClient request to the local API.
+        from contextlib import nullcontext
+
+        calls = []
+
+        def _fake_post(url, *, headers, timeout, content=None, json=None):
+            import json as json_module
+
+            calls.append(url)
+            body = json if json is not None else json_module.loads(content)
+            assert body["model"] and SECRET_KEY not in body["model"]
             assert headers["x-api-key"] == SECRET_KEY
-            assert SECRET_KEY not in str(json), "the key reached the request body"
+            assert SECRET_KEY not in str(body), "the key reached the request body"
             return _FakeResp()
 
-        monkeypatch.setattr(adapters_mod.httpx.Client, "post", _fake_post)
+        monkeypatch.setattr(
+            adapters_mod, "_borrow_http_client", lambda **_kwargs: nullcontext(SimpleNamespace(post=_fake_post))
+        )
 
         resp = client.post("/api/brain/complete", json={"prompt": "hi"})
 
@@ -179,6 +189,7 @@ class TestCompleteAnthropicBranch:
         data = resp.json()
         assert data["text"] == "hello from claude"
         assert data["backend"] == "anthropic"
+        assert len(calls) == 1
         assert SECRET_KEY not in resp.text
 
     def test_complete_503_mentions_all_backends(self, client, monkeypatch):

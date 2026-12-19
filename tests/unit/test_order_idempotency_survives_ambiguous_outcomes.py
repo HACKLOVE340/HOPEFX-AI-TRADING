@@ -147,11 +147,11 @@ async def test_a_failure_recording_a_fill_the_broker_made_does_not_free_the_key(
 
 
 # ---------------------------------------------------------------------------
-# A failure that PROVES nothing was submitted still frees the key
+# Even a known refusal leaves the durable order ID reserved for reconciliation
 # ---------------------------------------------------------------------------
 
 
-async def test_a_refusal_raised_before_the_venue_is_asked_frees_the_key(harness):
+async def test_a_refusal_after_journaling_cannot_reuse_the_order_id(harness):
     harness.script.broker_error = HTTPException(status_code=503, detail="Broker not initialised.")
 
     with pytest.raises(HTTPException):
@@ -159,13 +159,14 @@ async def test_a_refusal_raised_before_the_venue_is_asked_frees_the_key(harness)
     assert harness.calls.broker == 1
 
     harness.script.broker_error = None
-    placed = await harness.place()
+    with pytest.raises(HTTPException) as retry:
+        await harness.place()
+    assert retry.value.status_code == 409
+    assert "reconcil" in str(retry.value.detail).lower()
+    assert harness.calls.broker == 1
 
-    assert harness.calls.broker == 2, "a proven pre-submit refusal must stay retryable"
-    assert placed["order_id"] == "ord-1"
 
-
-async def test_a_designed_stale_price_refusal_frees_the_key(harness):
+async def test_a_stale_price_refusal_keeps_the_durable_order_id(harness):
     from brokers.paper_trading import StalePriceError
 
     harness.script.broker_error = StalePriceError("no live feed tick received")
@@ -175,10 +176,10 @@ async def test_a_designed_stale_price_refusal_frees_the_key(harness):
     assert first.value.status_code == 409
 
     harness.script.broker_error = None
-    placed = await harness.place()
-
-    assert harness.calls.broker == 2
-    assert placed["order_id"] == "ord-1"
+    with pytest.raises(HTTPException) as retry:
+        await harness.place()
+    assert retry.value.status_code == 409
+    assert harness.calls.broker == 1
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +246,7 @@ class TestMarkUnknown:
             idem.begin("u1", "k4", {**self.BODY, "quantity": 5.0})
 
 
-async def test_a_definitive_broker_rejection_frees_the_key_and_keeps_its_400(harness):
+async def test_definitive_broker_rejection_keeps_400_but_journal_id_is_reserved(harness):
     """`_record_fill` raises 400 when the broker answered "rejected": the order is not live."""
     harness.script.fill_error = HTTPException(status_code=400, detail="Order rejected: insufficient margin")
 
@@ -254,7 +255,85 @@ async def test_a_definitive_broker_rejection_frees_the_key_and_keeps_its_400(har
     assert first.value.status_code == 400
 
     harness.script.fill_error = None
-    placed = await harness.place()
+    with pytest.raises(HTTPException) as retry:
+        await harness.place()
+    assert retry.value.status_code == 409
+    assert harness.calls.broker == 1
 
-    assert harness.calls.broker == 2
-    assert placed["order_id"] == "ord-1"
+
+async def test_store_failure_before_reservation_refuses_without_broker_call(harness, monkeypatch):
+    from core import idempotency as idem
+
+    monkeypatch.setattr(idem, "redis_available", lambda: True)
+    monkeypatch.setattr(idem, "begin", lambda *_: (_ for _ in ()).throw(idem.IdempotencyUnavailable("down")))
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 503
+    assert harness.calls.broker == 0
+
+
+async def test_failure_to_mark_unknown_keeps_reconciliation_warning(harness, monkeypatch):
+    from core import idempotency as idem
+
+    harness.script.broker_error = ConnectionResetError("response lost")
+    monkeypatch.setattr(idem, "mark_unknown", lambda *_: (_ for _ in ()).throw(idem.IdempotencyUnavailable("down")))
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 502
+    assert "reconcile" in str(caught.value.detail).lower()
+    assert "do not" in str(caught.value.detail).lower()
+    assert harness.calls.broker == 1
+
+
+async def test_failure_to_record_completed_result_requires_reconciliation(harness, monkeypatch):
+    from core import idempotency as idem
+
+    monkeypatch.setattr(idem, "complete", lambda *_: (_ for _ in ()).throw(idem.IdempotencyUnavailable("down")))
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 502
+    assert "reconcil" in str(caught.value.detail).lower()
+    assert "do not resubmit" in str(caught.value.detail).lower()
+    assert harness.calls.broker == 1
+
+
+async def test_lost_idempotency_cache_cannot_resubmit_an_existing_journal_id(harness):
+    from core import idempotency as idem
+
+    first = await harness.place()
+    assert first["order_id"] == "ord-1"
+    idem.reset_for_testing()  # simulate loss of replay cache, not of the SQL journal
+    with pytest.raises(HTTPException) as retry:
+        await harness.place()
+    assert retry.value.status_code == 409
+    assert "reconcil" in str(retry.value.detail).lower()
+    assert harness.calls.broker == 1
+
+
+async def test_old_rest_worker_cannot_complete_a_replacement_claim(harness, monkeypatch):
+    import fakeredis
+
+    from api import trading
+    from core import idempotency as idem
+
+    redis = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(idem, "_redis", lambda: redis)
+    monkeypatch.setattr(idem, "redis_available", lambda: True)
+    body = trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1.0).model_dump()
+    full = idem._full_key("idem-trader", KEY)
+
+    async def replace_before_completion(order, result, user_id, *, pre_order_position=None):
+        redis.delete(full)  # simulate external deletion/eviction after the send
+        assert idem.begin(user_id, KEY, body, "replacement-owner") is None
+        return {"order_id": "old-order", "status": "filled"}
+
+    monkeypatch.setattr(trading, "_record_fill", replace_before_completion)
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 502
+    assert "reconcil" in str(caught.value.detail).lower()
+    assert harness.calls.broker == 1
+    with pytest.raises(idem.IdempotencyConflict):
+        idem.begin("idem-trader", KEY, body)
+    idem.complete("idem-trader", KEY, body, {"order_id": "new-order"}, "replacement-owner")
+    assert idem.begin("idem-trader", KEY, body) == {"order_id": "new-order"}

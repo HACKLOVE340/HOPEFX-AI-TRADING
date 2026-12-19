@@ -274,3 +274,71 @@ def test_the_named_append_only_ids_are_64_bit_under_create_all(migrated_and_crea
     assert created[table]["id"] == ("BIGINT", True), (
         f"create_all() on PostgreSQL gives {table}.id {created[table]['id']}, not a 64-bit database-assigned id"
     )
+
+
+def test_capability_history_prevents_downgrade_on_postgres(make_database, monkeypatch, tmp_path):
+    """Never discard a reservation, token, binding, consumption or revocation."""
+    from datetime import UTC, datetime
+
+    url = make_database("capabilityguard")
+    _alembic(url, "upgrade", "head", monkeypatch, tmp_path)
+    engine = sa.create_engine(url)
+    columns = {
+        "capability_order_key": "order-key",
+        "capability_digest": "digest",
+        "capability_binding_digest": "binding",
+        "capability_consumed_at": datetime.now(UTC),
+        "capability_revoked_at": datetime.now(UTC),
+    }
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO risk_decisions "
+                    "(decision_id, account_id, decision, policy_version, decided_at) "
+                    "VALUES ('migration-test', 'test', 'approved', 'test', CURRENT_TIMESTAMP)"
+                )
+            )
+        for column, value in columns.items():
+            with engine.begin() as conn:
+                conn.execute(sa.text(f"UPDATE risk_decisions SET {column} = :value"), {"value": value})
+            with pytest.raises(RuntimeError, match="capability history exists"):
+                _alembic(url, "downgrade", "base", monkeypatch, tmp_path)
+            assert _version(url) == [_head()]
+            with engine.begin() as conn:
+                assert column in {item["name"] for item in sa.inspect(conn).get_columns("risk_decisions")}
+                conn.execute(sa.text(f"UPDATE risk_decisions SET {column} = NULL"))
+    finally:
+        engine.dispose()
+
+
+def test_migrated_journal_concurrent_duplicate_refuses_on_postgres(make_database, monkeypatch, tmp_path):
+    """Only one concurrent write-ahead reservation can authorize a submission."""
+    import concurrent.futures
+    import threading
+
+    from sqlalchemy.orm import sessionmaker
+
+    from finance.order_journal import ExecutionJournal, JournalUnavailable
+
+    url = make_database("journalrace")
+    _alembic(url, "upgrade", "head", monkeypatch, tmp_path)
+    engine = sa.create_engine(url, pool_size=8, max_overflow=0)
+    factory = sessionmaker(bind=engine)
+    barrier = threading.Barrier(6)
+
+    def claim(_):
+        barrier.wait(timeout=10)
+        try:
+            ExecutionJournal(factory).record_intent("same-id", source="test", symbol="XAUUSD", side="BUY", quantity=1)
+        except JournalUnavailable:
+            return "refused"
+        return "recorded"
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(claim, range(6)))
+        assert results.count("recorded") == 1
+        assert results.count("refused") == 5
+    finally:
+        engine.dispose()

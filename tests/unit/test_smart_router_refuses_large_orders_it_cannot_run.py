@@ -17,7 +17,7 @@ Owner decision, step 0: refuse the order explicitly with
 the refusal as terminal (no direct fallback, no reconciliation): the root
 engine's fallback path through `_router_refusal_is_terminal`, and
 `execution/hopefx_engine.py`'s ``else`` branch, which counts it as a rejection.
-An unwind (``is_unwind``) is unconditional and is not delegated.
+An unverified ``is_unwind`` label does not exempt an order from these checks.
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def test_a_large_order_is_refused_and_nothing_is_sent(monkeypatch, mode, token):
     approval_tokens.reset_for_testing()
 
 
-def test_an_unwind_is_unconditional_and_is_not_delegated(monkeypatch):
+def test_unverified_unwind_is_subject_to_large_order_refusal(monkeypatch):
     from risk import approval_tokens
 
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
@@ -108,8 +108,9 @@ def test_an_unwind_is_unconditional_and_is_not_delegated(monkeypatch):
 
     result = asyncio.run(router.route_and_execute(order))
 
-    assert result["status"] == "filled"
-    assert len(broker.calls) == 1
+    assert result["status"] == "rejected"
+    assert result["reason"].startswith("algo_delegation_disabled:")
+    assert broker.calls == []
     approval_tokens.reset_for_testing()
 
 

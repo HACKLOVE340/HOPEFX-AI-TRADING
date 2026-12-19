@@ -8,13 +8,10 @@ production callers**. Departments are what gives them callers: an agent that can
 actually do something has to reach a tool, and reaching a tool is what makes
 `ToolBus.invoke` and `enforce_agent_action` run outside a test.
 
-**Build order, and it is deliberate.** Research & Intelligence is implemented
-first because all four of its spec actions are read-only — `run_backtest`,
-`score_regime`, `fetch_market_news`, `walk_forward_validate` move no money. It
-proves the whole path end to end without anything being at risk. Markets &
-Execution is last, because `place_order` and `cancel_order` are the only actions
-in Cluster A that can lose money, and by then the permission tiers, the scope
-gate and the audit trail will have been exercised by three departments.
+**Build order was deliberate.** Research & Intelligence was implemented first
+because its actions do not place broker orders. A backtest still executes work
+in process and changes a global guard, so it is no longer approval-free.
+Markets & Execution order actions have their own live-mode and approval gates.
 
 The other three departments are DECLARED here with their spec actions and risk
 tiers but have no handlers yet. That is not a dead control: `ToolBus.invoke`
@@ -111,10 +108,13 @@ def test_order_actions_are_live_trading_and_need_approval(action):
     assert declared.requires_approval is True
 
 
-def test_every_research_action_is_read_only():
-    """The reason this department is implemented first."""
+def test_research_backtest_requires_approval_while_other_actions_keep_their_declared_tier():
     for action in departments.DEPARTMENTS["research_intelligence"].actions:
-        assert action.risk is ToolRisk.READ_ONLY, action.name
+        if action.name == "research_intelligence.run_backtest":
+            assert action.risk is ToolRisk.IRREVERSIBLE
+            assert action.requires_approval is True
+        else:
+            assert action.risk is ToolRisk.READ_ONLY, action.name
 
 
 def test_block_deploy_and_propose_derisk_do_not_move_money():

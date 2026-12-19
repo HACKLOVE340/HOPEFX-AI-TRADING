@@ -104,6 +104,7 @@ def _hedge(broker):
     """POST the hedge with every pre-trade gate permitted, so only the venue decides."""
     import api.trading as trading_mod
     import finance.fill_posting as fp
+    import fakeredis
     from brokers.base import MarketOrderResult
 
     broker.get_positions = AsyncMock(return_value=[_position()])
@@ -112,6 +113,7 @@ def _hedge(broker):
     )
     writer = MagicMock(return_value=("posted", None))
     patches = [
+        patch.object(trading_mod._idem, "_redis", return_value=fakeredis.FakeRedis(decode_responses=True)),
         patch.object(trading_mod, "app_state", SimpleNamespace(broker=broker)),
         patch.object(
             trading_mod, "_resolve_account", AsyncMock(return_value=SimpleNamespace(broker=broker, isolated=True))
@@ -182,6 +184,7 @@ def test_a_venue_the_code_cannot_classify_still_hedges():
 def _hedge_split(shared, account):
     """The shared (process-wide) broker and the executing per-user account differ."""
     import api.trading as trading_mod
+    import fakeredis
     from brokers.base import MarketOrderResult
 
     for b in (shared, account):
@@ -195,6 +198,7 @@ def _hedge_split(shared, account):
     import finance.fill_posting as fp
 
     patches = [
+        patch.object(trading_mod._idem, "_redis", return_value=fakeredis.FakeRedis(decode_responses=True)),
         patch.object(trading_mod, "app_state", SimpleNamespace(broker=shared)),
         patch.object(
             trading_mod, "_resolve_account", AsyncMock(return_value=SimpleNamespace(broker=account, isolated=True))
