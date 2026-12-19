@@ -2044,8 +2044,8 @@ class ExecutionEngine:
     async def _write_ahead_intent(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """Durably record the order intent BEFORE the broker is asked (EXEC-004).
 
-        A failure refuses the order: nothing has been sent, and an order with no
-        durable trace is exactly what a crash would leave unreconcilable.
+        A failure refuses this attempt. An existing ID may represent an earlier
+        submission and must be reconciled rather than assumed unsent.
         """
         try:
             journal = self._journal()
@@ -2065,7 +2065,7 @@ class ExecutionEngine:
         except Exception as exc:
             msg = (
                 f"[INTENT_JOURNAL_UNAVAILABLE] Order intent could not be recorded durably "
-                f"({type(exc).__name__}) — blocking order, nothing was sent (fail-closed)"
+                f"({type(exc).__name__}) — this attempt was not sent; reconcile any earlier attempt"
             )
             logger.error("%s: %s", msg, exc)
             await self._inc_blocks()

@@ -47,7 +47,13 @@ execute after its caller returns. The engine conservatively latches an unknown
 outcome on cancellation during write-ahead, submission or post-fill processing,
 preserving multiple in-flight unknown request IDs until individually cleared.
 The latch is in-process, not durable
-or shared across processes. Reconcile the durable journal and actual account
+or shared across processes. The SQL write-ahead journal refuses a second
+submission with an already-recorded client/request ID, including after a
+pre-send refusal; those IDs require operator reconciliation rather than an
+automatic retry. This assumes the deployed orders table retains its unique
+`order_id`/`client_order_id` constraints and is shared by the callers. The
+concurrent reservation was tested on migrated SQLite, not a live PostgreSQL
+server. This is not automatic restoration of the account-wide latch. Reconcile the durable journal and actual account
 before any subsequent order, including after restart. These cases are not
 automatically resolved. Consumption and the broker effect are not one
 transaction, and an approval can expire or be revoked after consumption. Do

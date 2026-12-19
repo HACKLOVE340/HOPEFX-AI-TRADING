@@ -17,7 +17,8 @@ preserved.
 
 * ``record_intent`` -- one row per client/request id (``order_id`` =
   ``client_order_id`` = the id), ``status="pending"``, committed BEFORE the
-  broker is asked. A second write of the same id is a no-op.
+  broker is asked. A second write of the same id refuses submission and requires
+  reconciliation, even if the claimed order fields match.
 * ``record_fill`` -- sets ``filled_quantity`` / ``average_fill_price`` /
   ``broker_order_id`` / ``status`` on that row. ``filled_quantity`` is the
   order's cumulative fill as the broker reported it, so a replay writes the
@@ -39,7 +40,7 @@ import threading
 from datetime import UTC, datetime
 from typing import Any
 
-__all__ = ["ExecutionJournal", "JournalUnavailable", "get_execution_journal"]
+__all__ = ["ExecutionJournal", "JournalIntentAlreadyRecorded", "JournalUnavailable", "get_execution_journal"]
 
 _STATUS = {
     "filled": "filled",
@@ -54,6 +55,10 @@ _STATUS = {
 
 class JournalUnavailable(RuntimeError):
     """The journal could not durably record what it was asked to."""
+
+
+class JournalIntentAlreadyRecorded(JournalUnavailable):
+    """The id has a durable history; its prior outcome needs reconciliation."""
 
 
 def _side(value: Any) -> Any:
@@ -122,7 +127,9 @@ class ExecutionJournal:
 
         def _do(session: Any) -> None:
             if session.query(Order).filter(Order.client_order_id == str(intent_id)).first() is not None:
-                return
+                raise JournalIntentAlreadyRecorded(
+                    f"intent {intent_id} already recorded; reconcile before another submission"
+                )
             try:
                 qty = float(quantity)
                 order_side = _side(side)

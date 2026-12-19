@@ -994,28 +994,34 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
 
     The REST order route submits through the broker adapter directly, which
     bypasses TradeExecutor._journal_intent. This mirrors the executor's
-    write-ahead pattern so every execution route has the same durable
-    guarantee: a crash between broker ack and position tracking leaves a
-    recoverable intent record rather than an untracked live order.
+    write-ahead pattern so this route records an intent before submission.
+    That record is evidence to reconcile, not proof of broker outcome or
+    coverage of other routes.
 
-    Best-effort on write failure for paper mode; for live mode the refusal
-    is logged but the caller continues — the idempotency key and the broker's
-    own reconciliation are the last lines of defence. A hard refusal here
-    would need to be wired through the same fail-closed path as the executor.
+    A failed SQL write or an already-recorded intent refuses submission.
+    The separate Redis copy below remains best-effort and does not establish
+    automatic recovery or broker reconciliation.
     """
     # EXEC-004: the durable SQL write-ahead record, written and committed before
     # this function returns, so before the broker is asked. If it cannot be
-    # written the order is refused: nothing has been sent yet.
+    # written this attempt is refused; an earlier attempt may still exist.
+    from finance.order_journal import JournalIntentAlreadyRecorded
+
     intent_id = str(intent.get("client_order_id") or intent.get("id") or "")
     try:
         payload = {k: v for k, v in intent.items() if k != "source"}
         payload["route_source"] = intent.get("source")
         _execution_journal().record_intent(intent_id, source="rest_order_route", user_id=user_id, **payload)
+    except JournalIntentAlreadyRecorded as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This order ID already has a journal record. Do not resubmit until it is reconciled at the broker.",
+        ) from exc
     except Exception as exc:
         logger.error("api.trading: durable order-intent journal write failed for %s: %s", intent_id, exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Order not sent: its intent could not be recorded durably. Nothing was submitted.",
+            detail="This attempt was not sent: its intent could not be recorded. Reconcile any prior attempt before retrying.",
         ) from exc
 
     try:
@@ -1024,9 +1030,8 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
         store = getattr(_pm, "_redis_store", None)
         if store is None:
             logger.warning(
-                "api.trading: no durable order-intent store — intent %s for user=%s "
-                "will NOT be journalled. A crash between broker ack and position "
-                "tracking leaves this order untracked.",
+                "api.trading: optional Redis intent copy unavailable for %s user=%s; "
+                "the SQL intent is recorded but automatic reconciliation is not established.",
                 intent.get("client_order_id"),
                 user_id,
             )
