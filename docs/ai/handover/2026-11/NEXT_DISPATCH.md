@@ -499,3 +499,21 @@ the third is the one that fails loudly if someone "simplifies" the 404 into an u
 
 Neither entry should carry a status the probes did not measure. If a probe cannot read the tree,
 the answer is UNVERIFIED with the reason in the evidence field.
+
+## The interrupted batch's reds are named — 2026-11-28 (later)
+
+`./venv_rebuild.sh` completed (`IMPORTS_OK`, `DONE_RC=0`), which let the killed 19-path selection run
+again. The failures are not spread across the suite: they are inside `tests/unit/test_two_factor.py`,
+in two adjacent classes — `TestVerifyBackupCode` (valid code returns true, case-insensitivity, the
+code is consumed after use, an invalid code returns false, a failed attempt does NOT consume it, and
+an empty backup-code list returns false) and `TestPersistenceHelpers` (`set_and_get_secret`,
+`del_secret_removes_it`, `set_and_get_enabled`, `set_and_get_backup_codes`). Both classes are about
+the same thing: durable backup-code state for one user, read back after a write. That makes a merge
+cause plausible rather than ten unrelated flakes — the lineage's durable-first 2FA write ordering met
+trunk's `api/two_factor.py` persistence helpers, and one of the two now wins where the test expects the
+other. Start by A/B-ing this file against BOTH parents (`git show 50b08d3:tests/unit/test_two_factor.py`
+and `git show 36d87ebb0:tests/unit/test_two_factor.py`): if it reproduces on trunk alone it is inherited
+and belongs in the register as a finding, not as a merge bug; if it reproduces only on the merged tree,
+the resolution of whichever side owns `_set_secret`/`_get_backup_codes` is the thing to re-examine. Do
+not "fix" the tests before that comparison — a red that predates the merge is a fact about trunk, and
+editing the assertion to green it destroys the only evidence of it.
