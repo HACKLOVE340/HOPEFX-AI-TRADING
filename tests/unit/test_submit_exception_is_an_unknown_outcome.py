@@ -32,6 +32,9 @@ def _engine(broker):
     from tests.unit.test_execution_engine import _bounded_market_request, _make_risk_manager
 
     engine = ExecutionEngine(broker, _make_risk_manager())
+    # The overridden in-memory broker is deliberately classified as unverified;
+    # these tests exercise error outcomes after explicit confirmation.
+    engine._live_mode_confirmed = True
     return engine, _bounded_market_request
 
 

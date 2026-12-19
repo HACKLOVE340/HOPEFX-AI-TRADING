@@ -865,15 +865,14 @@ class ExecutionEngine:
     def _is_live_broker(self) -> bool:
         """Treat anything not proven to be a paper broker as live.
 
-        Names and a truthy ``paper_trading`` attribute are not evidence: a real
-        adapter can carry either. A missing/unreadable manager also cannot prove
-        that its eventual venue is simulated.
+        Names, flags, or a wrapper's ``current_broker`` attribute are not
+        evidence about where the wrapper's ``place_order`` sends. Only the
+        actual submission object can qualify for the paper exemption.
         """
         try:
             from core.live_order_gate import is_paper_broker
 
-            broker = getattr(self._broker, "current_broker", self._broker)
-            return not is_paper_broker(broker)
+            return not is_paper_broker(self._broker)
         except Exception as exc:
             logger.error("Could not determine broker mode (%s); treating it as live", type(exc).__name__)
             return True
@@ -1510,6 +1509,20 @@ class ExecutionEngine:
                 "reconcile before retry",
             )
 
+        if report.status == ExecutionStatus.BLOCKED:
+            # The final target check refused before any send, after the intent
+            # was written. Do not count this as a broker failure or unknown
+            # outcome. If updating the journal fails, leave its conservative
+            # pending row for operator reconciliation.
+            try:
+                journal = self._journal()
+                await asyncio.get_running_loop().run_in_executor(
+                    None, lambda: journal.mark_intent(request.request_id, "blocked")
+                )
+            except Exception as exc:
+                logger.error("ExecutionEngine: refused intent could not be marked blocked: %s", exc)
+            return report
+
         if report.status == ExecutionStatus.SUBMITTED:
             # Broker acceptance is a successful submission, but no trade has
             # filled yet. Fill metrics/callbacks wait for a confirmed fill.
@@ -1702,6 +1715,34 @@ class ExecutionEngine:
         """Submit order to broker and return ExecutionReport."""
         from brokers.base import OrderSide, OrderType
 
+        # Freeze the actual callable before the circuit breaker can await. A
+        # manager or wrapper cannot claim a paper exemption on another object's
+        # behalf, and rebinding self._broker during the await must not redirect
+        # this submission to an unchecked venue.
+        submission_broker = self._broker
+        try:
+            submit = submission_broker.place_order
+            from core.live_order_gate import is_paper_broker
+
+            paper = is_paper_broker(submission_broker)
+            if paper:
+                from brokers.paper_trading import PaperTradingBroker
+
+                paper = (
+                    getattr(submit, "__self__", None) is submission_broker
+                    and getattr(submit, "__func__", None) is PaperTradingBroker.place_order
+                )
+        except Exception:
+            submit = None
+            paper = False
+        if getattr(self, "_live_mode_confirmed", False) is not True and not paper:
+            await self._inc_blocks()
+            return self._blocked_report(
+                request, "[LIVE_MODE_NOT_CONFIRMED] Submission target is not verified as paper", t0
+            )
+        if submit is None:
+            raise RuntimeError("broker submission callable is unavailable")
+
         side = OrderSide.BUY if request.side == "BUY" else OrderSide.SELL
         order_type_map = {
             "MARKET": OrderType.MARKET,
@@ -1749,7 +1790,7 @@ class ExecutionEngine:
             try:
                 import inspect
 
-                _params = inspect.signature(self._broker.place_order).parameters
+                _params = inspect.signature(submit).parameters
                 model_version = request.metadata.get("model_version")
                 if (
                     "model_version" in _params
@@ -1766,7 +1807,7 @@ class ExecutionEngine:
                 # Could not introspect place_order signature — fall back to
                 # calling it without client_order_id. Benign; log at debug.
                 logger.debug("place_order signature introspection failed: %s", _sig_err)
-            return await call_broker(self._broker.place_order, **_po_kwargs)
+            return await call_broker(submit, **_po_kwargs)
 
         if broker_breaker is not None:
             try:

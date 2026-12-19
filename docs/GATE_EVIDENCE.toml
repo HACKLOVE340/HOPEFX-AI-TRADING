@@ -2117,3 +2117,10 @@ kind = "runtime_guard"
 runs = "finance/risk_decision.py:RiskDecisionService._suspend_decision_and_capability"
 evidence = "tests/unit/test_durable_capability_atomicity.py"
 injected = "A temporary change from approved to suspended and back could leave an old capability usable because a snapshot does not record intervening state changes. The private experimental suspension operation records a persistent revocation marker atomically with suspension, and issuance, consumption and decision validity refuse the marker. SQLite thread-race tests cover concurrent issuance and consumption; migration preserves existing rows and forbids downgrade that would discard revocation state. This is not wired to an operational control or any execution route; arbitrary database writes can bypass it, prior consumption cannot be cancelled retroactively, and PostgreSQL and concurrent cross-process revocation remain unverified."
+
+[[gate]]
+id = "execution_submission_target_paper_identity"
+kind = "runtime_guard"
+runs = "core/live_order_gate.py:is_paper_broker; execution/engine.py:ExecutionEngine._submit_to_broker; execution/broker_call.py:call_broker"
+evidence = "tests/unit/test_execution_live_broker_detection_fail_closed.py"
+injected = "A wrapper could advertise a paper current_broker yet route place_order elsewhere, a paper subclass or instance override could inherit a paper exemption, and the executor could re-read a changed broker after its checks. The classifier now refuses these unproven paper identities; with live mode unconfirmed the executor rechecks the submission target, captures its callable before the breaker await, and preserves the bound paper method through the account-consistency thread hop. Tests simulate these changes and verify a pre-send refusal is journaled without an unknown broker outcome. This may block legitimate wrapped or subclassed paper and closing orders. It is not protection against arbitrary in-process class/internal mutation, does not authenticate broker accounts, and does not complete single-use live authorization or cover other routes."

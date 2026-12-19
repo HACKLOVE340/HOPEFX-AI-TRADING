@@ -144,6 +144,11 @@ async def test_reconfigured_paper_chain_does_not_send_to_unchecked_live_broker(m
     first = PaperTradingBroker.__new__(PaperTradingBroker)
     second = PaperTradingBroker.__new__(PaperTradingBroker)
     live = LiveBroker()
+    # Isolate venue snapshot behavior: these instance-level submit stubs are
+    # deliberately not trusted as paper by the production classifier.
+    import core.live_order_gate
+
+    monkeypatch.setattr(core.live_order_gate, "is_paper_broker", lambda broker: broker is first or broker is second)
 
     async def reconfigure(_order):
         router._brokers["second"] = live

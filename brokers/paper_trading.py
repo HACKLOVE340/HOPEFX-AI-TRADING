@@ -764,10 +764,19 @@ class PaperTradingBroker(BrokerConnector):
             "market_state": market_state,
         }
 
-    def invoke_consistent(self, method_name: str, *args, **kwargs):
-        """Run one account operation against the latest shared Redis snapshot."""
+    def invoke_consistent(self, method_name: Any, *args, **kwargs):
+        """Run one account operation against the latest shared Redis snapshot.
+
+        A bound callable retains the method selected before the thread hop;
+        string names remain supported for existing callers.
+        """
         depth = int(getattr(self._consistency_depth, "value", 0) or 0)
-        method = getattr(self, method_name)
+        if isinstance(method_name, str):
+            method = getattr(self, method_name)
+        elif callable(method_name) and getattr(method_name, "__self__", None) is self:
+            method = method_name
+        else:
+            raise ValueError("paper operation must be a method bound to this broker")
         if depth:
             result = method(*args, **kwargs)
             return asyncio.run(result) if inspect.isawaitable(result) else result  # type: ignore[arg-type]

@@ -128,7 +128,9 @@ OPEN_BASELINE: frozenset[str] = frozenset(
         "execution/advanced_orders.py::BrokerOrderAdapter.submit_market_close",
         "execution/async_engine.py::AsyncExecutionEngine.batch_submit",
         "execution/async_engine.py::AsyncExecutionEngine.modify_order",
-        "execution/engine.py::ExecutionEngine._submit_to_broker._place_order_async",
+        # The same open send now captures its broker callable in this outer
+        # function, before passing it into the inner breaker callback.
+        "execution/engine.py::ExecutionEngine._submit_to_broker",
         "execution/fix_adapter.py::FIXAdapter.route_hook._route",
         "execution/legacy.py::<module>",
         "execution/legacy.py::PaperExecutor.close_all_positions",
@@ -193,6 +195,19 @@ class _Scanner(ast.NodeVisitor):
 
     visit_FunctionDef = visit_ClassDef
     visit_AsyncFunctionDef = visit_ClassDef
+
+    def visit_Compare(self, node):
+        # Comparing a bound method's identity to a class method is an
+        # inspection, not forwarding or invoking an order. Only suppress
+        # plain attribute operands; calls nested in a comparison are visited.
+        for operand in (node.left, *node.comparators):
+            if isinstance(operand, ast.Attribute):
+                root = operand
+                while isinstance(root, ast.Attribute):
+                    root = root.value
+                if isinstance(root, ast.Name):
+                    continue
+            self.visit(operand)
 
     def visit_Attribute(self, node):
         if node.attr in ORDER_VERBS:
@@ -449,3 +464,17 @@ def test_a_stale_baseline_entry_fails(tmp_path):
     _write(tmp_path, "core/empty.py", "x = 1\n")
     _, failures = classify(tmp_path, exempt={}, baseline=frozenset({"core/gone.py::go"}))
     assert any("no longer an order call site" in f for f in failures), failures
+
+
+def test_method_identity_inspection_is_not_an_order_call_but_comparison_call_is(tmp_path):
+    _write(
+        tmp_path,
+        "core/identity.py",
+        "def identity(broker, cls):\n"
+        "    return broker.place_order.__func__ is cls.place_order\n"
+        "def submit(broker):\n"
+        "    return broker.place_order() is not None\n",
+    )
+    rows = scan(tmp_path)
+    assert not [row for row in rows if row.function == "identity"]
+    assert [row for row in rows if row.function == "submit" and row.verb == "place_order"]
