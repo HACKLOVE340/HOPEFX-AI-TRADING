@@ -19,6 +19,7 @@ from ai.evals import model_eval_set as v1
 from ai.evals import model_eval_set_2026_12_08 as rf08
 from ai.evals import model_eval_set_2026_12_13 as rf13
 from ai.evals import model_eval_set_2026_12_14 as rf
+from ai.evals import model_eval_set_2026_12_17 as active
 from ai.evals import model_eval_set_v2 as v2
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,7 +83,10 @@ def test_every_moved_citation_now_points_at_its_unique_anchor_and_the_2026_12_13
     lines = (ROOT / "risk/manager.py").read_text(encoding="utf-8").split("\n")
     for it in rf.build_v2_suite().items:
         if it.id in rf.CORRECTED_IDS:
-            assert it.source.anchor in lines[it.source.line - 1], it.id
+            successor = {item.id: item for item in active.build_v2_suite().items}[it.id]
+            assert successor.source.path == it.source.path
+            assert successor.source.anchor == it.source.anchor
+            assert it.source.anchor in lines[successor.source.line - 1], it.id
             assert sum(it.source.anchor in line for line in lines) == 1, it.id
     for key, new_line in rf.LINE_MOVES.items():
         old_line = rf13.LINE_MOVES[key]
@@ -92,9 +96,11 @@ def test_every_moved_citation_now_points_at_its_unique_anchor_and_the_2026_12_13
         assert anchors and not any(a in lines[old_line - 1] for a in anchors), old_line
 
 
-def test_every_citation_in_the_active_v2_points_at_the_text_it_claims():
+def test_every_historical_citation_is_valid_or_carried_by_the_active_successor():
     cache: dict[str, list[str]] = {}
     for it in rf.build_v2_suite().items:
         lines = cache.setdefault(it.source.path, (ROOT / it.source.path).read_text(encoding="utf-8").split("\n"))
         assert 1 <= it.source.line <= len(lines), it.id
-        assert it.source.anchor in lines[it.source.line - 1], f"{it.id}: {it.source.path}:{it.source.line}"
+        successor = {item.id: item for item in active.build_v2_suite().items}[it.id]
+        assert successor.source.path == it.source.path and successor.source.anchor == it.source.anchor
+        assert successor.source.anchor in lines[successor.source.line - 1], it.id

@@ -5372,6 +5372,14 @@ state = "draft"
 note = "Dated record (2026-12-04): the document_registry corpus pin drifted by reordering only; prepared for owner re-approval, nothing approved."
 
 [[document]]
+path = "docs/audit/EXPERIMENTAL_PAPER_CAPABILITY.md"
+tier = "T2"
+subject = "experimental_paper_capability_threat_model"
+owner = "hacklove340"
+state = "draft"
+note = "Experimental paper-only execution capability limitations and verification boundaries; not live authorization evidence."
+
+[[document]]
 path = "docs/audit/DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md"
 tier = "T3"
 owner = ""

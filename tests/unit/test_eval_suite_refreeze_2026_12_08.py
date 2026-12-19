@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ai.evals import model_eval_set as v1
 from ai.evals import model_eval_set_2026_12_08 as rf
-from ai.evals import model_eval_set_2026_12_14 as active
+from ai.evals import model_eval_set_2026_12_17 as active
 from ai.evals import model_eval_set_v2 as v2
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,8 +89,8 @@ def test_every_moved_citation_now_points_at_its_anchor_and_the_old_line_did_not(
 
 def test_every_citation_in_the_2026_12_08_v2_points_at_its_text_or_is_superseded():
     # Was "...in the active v2...": since 2026-12-14 the active suite is
-    # model_eval_set_2026_12_14, checked with full strictness by
-    # tests/unit/test_eval_suite_refreeze_2026_12_14.py.
+    # model_eval_set_2026_12_17, checked with full strictness by
+    # tests/unit/test_eval_suite_refreeze_2026_12_17.py.
     cache: dict[str, list[str]] = {}
     for it in rf.build_v2_suite().items:
         lines = cache.setdefault(it.source.path, (ROOT / it.source.path).read_text(encoding="utf-8").split("\n"))

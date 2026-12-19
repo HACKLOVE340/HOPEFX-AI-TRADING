@@ -84,9 +84,11 @@ class _Client:
         self.operators.append(operator)
         if self.fail:
             raise RuntimeError("provider down")
-        return _Resp(self.text, f"{request.model}-model")
+        return _Resp(self.text, "test-model")
 
-    def stream_sync(self, **kwargs):
+    def stream_sync(self, request, *, operator):
+        self.requests.append(request)
+        self.operators.append(operator)
         if self.fail:
             raise RuntimeError("stream down")
         yield from ("alpha ", "beta")
@@ -328,29 +330,25 @@ class TestExternalSeam:
         assert list(gw._stream_external("anthropic", "x", 10, 0.1)) == []
 
     def test_the_request_is_classified_low_impact_and_attributed(self, monkeypatch):
-        """The unified gateway returns text and acts on nothing, so it states
-        ``require_durable_audit=False`` (the inventory test requires the choice to be
-        explicit). ``ModelRequest`` is replaced by a recorder here because the real
-        class takes ``role``/``prompt`` and has no ``model``/``max_tokens`` fields;
-        see the report on that mismatch."""
-        seen: dict[str, Any] = {}
+        """Check the actual ModelRequest contract, not an invented model field."""
+        from ai.gateway.client import ModelRequest
 
-        class Recorder:
-            def __init__(self, **kwargs):
-                seen.update(kwargs)
-                self.model = kwargs["model"]
-
-        monkeypatch.setattr("ai.gateway.client.ModelRequest", Recorder)
         client = _Client()
         gw = _gateway(monkeypatch, client=client)
         out = gw._generate_external("anthropic", "hello", 77, 0.3)
-        assert seen["require_durable_audit"] is False
-        assert (seen["prompt"], seen["max_tokens"], seen["temperature"]) == ("hello", 77, 0.3)
+        [request] = client.requests
+        assert isinstance(request, ModelRequest)
+        assert request.require_durable_audit is False
+        assert (request.role, request.prompt, request.max_tokens, request.temperature) == (
+            "reasoning",
+            "hello",
+            77,
+            0.3,
+        )
         assert client.operators == ["unified_gateway"]
-        assert out == {"text": "external text", "model_id": "anthropic-model", "version": "api"}
+        assert out == {"text": "external text", "model_id": "test-model", "version": "api"}
 
     def test_a_client_failure_is_swallowed_to_none(self, monkeypatch):
-        monkeypatch.setattr("ai.gateway.client.ModelRequest", lambda **kw: type("R", (), kw)())
         gw = _gateway(monkeypatch, client=_Client(fail=True))
         assert gw._generate_external("anthropic", "x", 10, 0.1) is None
 
