@@ -9,6 +9,7 @@ Fails on the tree before ``risk/vol_target_trim.py`` existed: nothing trimmed.
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 import sys
 from datetime import UTC, datetime, timedelta
@@ -218,7 +219,8 @@ class TestUnknownOutcome:
     def test_release_restores_the_trimmer(self):
         fake = Fake(LONG, outcome=tr.UNKNOWN)
         _run(fake)
-        assert tr.TrimState().release("acct-1", "ops")
+        state = tr.TrimState()
+        assert state.release("acct-1", "ops", state.suspended("acct-1"))
         assert tr.TrimState().suspended("acct-1") is None
 
     def test_a_broker_refusal_is_recorded_and_not_retried_in_the_cycle(self):
@@ -623,3 +625,48 @@ async def test_suspension_after_initial_check_but_before_admission_prevents_clos
     assert result[-1]["reason"] == "vol_target_trim:skipped:suspended"
     assert not fake.sent
     assert tr.TrimState().suspended("acct-1")["key"] == "other-key"
+
+
+def test_release_fences_replaced_suspension_even_for_same_incident(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    state.suspend("acct", "unknown_outcome", "p1", "key")
+    original = state.suspended("acct")
+    state.suspend("acct", "unknown_outcome", "p1", "key")
+    current = state.suspended("acct")
+    assert original["suspension_id"] != current["suspension_id"]
+    assert current["prior_suspensions"] == [original]
+    assert not state.release("acct", "ops", original)
+    assert state.suspended("acct") == current
+    assert state.release("acct", "ops", current)
+
+
+def test_release_requires_an_exact_nonempty_snapshot_and_supports_legacy_records(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    legacy = {"reason": "unknown_outcome", "position_id": "p1", "key": "key", "at": "old"}
+    state.path.write_text(json.dumps({"accounts": {"acct": {"suspended": legacy}}}))
+    assert not state.release("acct", "ops", {})
+    assert not state.release("acct", "ops", {"reason": "unknown_outcome"})
+    assert state.suspended("acct") == legacy
+    assert state.release("acct", "ops", legacy)
+
+
+def test_multiple_suspensions_retain_every_incident_for_review(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    for i in range(4):
+        state.suspend("acct", "unknown_outcome", f"p{i}", f"key-{i}")
+    current = state.suspended("acct")
+    assert [entry["key"] for entry in current["prior_suspensions"]] == ["key-0", "key-1", "key-2"]
+    assert current["key"] == "key-3"
+    assert all("prior_suspensions" not in entry for entry in current["prior_suspensions"])
+    assert state.release("acct", "ops", current)
+    saved = json.loads(state.path.read_text())["accounts"]["acct"]["released"]["was"]
+    assert saved == current
+
+
+def test_malformed_existing_suspension_history_is_not_overwritten(tmp_path):
+    state = tr.TrimState(tmp_path / "state.json")
+    bad = {"key": "old", "prior_suspensions": "corrupt"}
+    state.path.write_text(json.dumps({"accounts": {"acct": {"suspended": bad}}}))
+    with pytest.raises(tr.TrimStateUnreadable):
+        state.suspend("acct", "unknown_outcome", "new", "new-key")
+    assert state.suspended("acct") == bad

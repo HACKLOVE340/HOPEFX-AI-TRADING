@@ -97,6 +97,22 @@ class TestRelease:
         assert exc.value.status_code == 503
         assert mod._state().suspended("acct-1")
 
+    def test_new_suspension_during_audit_is_not_released(self, mod, monkeypatch):
+        _suspend(mod)
+        original = mod._state().suspended("acct-1")
+
+        def replace_during_audit(user, action, detail):
+            assert detail["suspension"] == original
+            mod._state().suspend("acct-1", "unknown_outcome", "EURUSD-2", "new-key")
+
+        monkeypatch.setattr(mod, "require_superadmin_audit", replace_during_audit)
+        with pytest.raises(HTTPException) as exc:
+            _run(mod.release_suspended_trimmer(mod.ReleaseBody(account="acct-1"), user=_user()))
+        assert exc.value.status_code == 409
+        replacement = mod._state().suspended("acct-1")
+        assert replacement["key"] == "new-key"
+        assert replacement["suspension_id"] != original["suspension_id"]
+
     def test_the_actor_cannot_be_supplied_in_the_body(self, mod):
         with pytest.raises(ValidationError):
             mod.ReleaseBody(account="acct-1", actor="someone-else")

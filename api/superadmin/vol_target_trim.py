@@ -12,10 +12,11 @@ operator releases it. Two routes, both behind ``require_superadmin_2fa``:
 * ``POST /api/superadmin/risk/vol-target/trim/release`` releases one account.
   The actor is the authenticated principal, never a field (``extra="forbid"``).
   The audit row is written FIRST: if the chain will not take it, nothing is
-  released (503). An account that is not suspended is a 404.
+  released (503). An account that is not suspended is a 404; a changed
+  suspension after audit is a 409.
 
-Releasing restarts trimming; it does not free the unknown trim's idempotency
-key. Check the position with the broker before releasing.
+Releasing restarts trimming; it does not free unknown idempotency keys or verify
+quiescence and reconciliation. Stop workers and reconcile every incident first.
 """
 
 from __future__ import annotations
@@ -79,10 +80,10 @@ async def release_suspended_trimmer(
     except AuditUnavailable as exc:
         raise HTTPException(status_code=503, detail="the audit record was not persisted; nothing was released") from exc
     try:
-        released = state.release(body.account, str(user.sub))
+        released = state.release(body.account, str(user.sub), was)
     except (TrimStateUnreadable, OSError) as exc:
         raise HTTPException(status_code=503, detail="the trimmer state file cannot be written") from exc
     if not released:
-        raise HTTPException(status_code=404, detail="that account's trimmer is not suspended")
+        raise HTTPException(status_code=409, detail="suspension changed after audit; review it before retrying")
     logger.warning("vol_target_trim: account %s released by %s (was %s)", body.account, user.sub, was)
     return {"account": body.account, "released": True, "was": was}

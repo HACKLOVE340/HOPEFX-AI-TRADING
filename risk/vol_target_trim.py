@@ -38,6 +38,7 @@ import logging
 import math
 import os
 import threading
+import uuid
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -255,19 +256,40 @@ class TrimState:
         with self._guard():
             data = self._load()
             acct = data["accounts"].setdefault(account, {})
-            acct["suspended"] = {
+            previous = acct.get("suspended")
+            prior: list[dict[str, Any]] = []
+            if previous is not None:
+                if not isinstance(previous, dict) or not previous:
+                    raise TrimStateUnreadable("bad suspension record")
+                history = previous.get("prior_suspensions", [])
+                if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
+                    raise TrimStateUnreadable("bad suspension history")
+                prior = [*history, {k: v for k, v in previous.items() if k != "prior_suspensions"}]
+            current: dict[str, Any] = {
+                "suspension_id": uuid.uuid4().hex,
                 "reason": reason,
                 "position_id": position_id,
                 "key": key,
                 "at": datetime.now(UTC).isoformat(),
             }
+            if prior:
+                current["prior_suspensions"] = prior
+            acct["suspended"] = current
             self._save(data)
 
-    def release(self, account: str, actor: str) -> bool:
+    def release(self, account: str, actor: str, expected: dict[str, Any]) -> bool:
+        """Release only the exact suspension observed by the caller.
+
+        The comparison and removal share the file lock. Older records without a
+        suspension ID remain releasable by matching the whole stored record, but
+        cannot be protected against a byte-for-byte restoration by old writers.
+        """
+        if not isinstance(expected, dict) or not expected:
+            return False
         with self._guard():
             data = self._load()
             acct = data["accounts"].get(account)
-            if not acct or not acct.get("suspended"):
+            if not acct or acct.get("suspended") != expected:
                 return False
             acct["released"] = {"by": actor, "at": datetime.now(UTC).isoformat(), "was": acct.pop("suspended")}
             self._save(data)

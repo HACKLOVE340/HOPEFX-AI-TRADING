@@ -115,6 +115,13 @@ filesystem behavior, mixed-version workers, lock-file deletion, and power-loss
 recovery are not established. Lock acquisition is blocking and a stalled lock
 holder can stall the async caller; availability under filesystem failure is not
 established. A worker admitted before a suspension can still send. The operator
-release route does not verify worker quiescence and an
-already-running close may finish after cancellation; do not release until all
-workers are stopped, quiescence is verified and the venue is reconciled.
+release route now compares the audited suspension snapshot under the same file
+lock before removing it; a changed suspension yields a conflict. New suspension
+records carry unique IDs, while legacy records are matched by their full contents
+and cannot resist byte-for-byte restoration by older writers. The CLI reads its
+own snapshot and does not authenticate the actor. New suspensions retain earlier unresolved suspension details for review and in
+the release record; this history can grow without bound. Neither interface
+verifies worker quiescence or venue reconciliation. An already-running close may
+finish after cancellation;
+do not release until all workers are stopped, quiescence is verified and every
+possibly affected position is reconciled.
