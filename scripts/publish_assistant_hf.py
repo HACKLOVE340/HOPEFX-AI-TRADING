@@ -62,6 +62,7 @@ from build_assistant_sft_data import attestation_hash, verify_boundary_manifest
 
 TOKEN_ENV = "HOPEFX_HF_ASSISTANT_WRITE_TOKEN"  # noqa: S105 - the variable NAME, not a token
 RELEASE_NAME = "hopefx_release.json"
+DEFAULT_REPO_NAME = "hopefx-assistant"  # the owner's chosen repo NAME; the OWNER part is his username
 _REPO_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
 _GGUF_NAME = re.compile(r"[A-Za-z0-9._-]+\.gguf")
 
@@ -238,8 +239,13 @@ def upload(
 ) -> dict[str, Any]:
     """Run every check, then (only with ``execute``) the one commit. Raises ``Refused``."""
     now = now or dt.datetime.now(dt.UTC)
+    if repo_id and "/" not in repo_id:
+        raise Refused(
+            f"--repo-id {repo_id!r} has no owner: pass OWNER/{DEFAULT_REPO_NAME} with your Hugging Face username "
+            "as OWNER (this script never guesses one)"
+        )
     if not _REPO_ID.fullmatch(repo_id or ""):
-        raise Refused("--repo-id must be OWNER/NAME")
+        raise Refused(f"--repo-id must be OWNER/NAME, e.g. OWNER/{DEFAULT_REPO_NAME}")
     if (export_dir / "upload_record.json").exists():
         raise Refused("this export folder was already uploaded; a new upload needs a new export and approval")
     ex = check_export(export_dir)
@@ -320,7 +326,9 @@ def server_pin(repo_id: str, revision: str, gguf_name: str, files: dict[str, Any
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--export-dir", type=Path, required=True, help="the gguf-<quant>-<stamp> folder from the export")
-    ap.add_argument("--repo-id", required=True, help="OWNER/NAME of the owner's private model repo")
+    ap.add_argument(
+        "--repo-id", required=True, help=f"OWNER/NAME of the owner's private model repo, e.g. OWNER/{DEFAULT_REPO_NAME}"
+    )
     ap.add_argument("--approval", default=None, help="the owner's statement for this run (see the docstring)")
     ap.add_argument("--execute", action="store_true", help="actually upload; without it only the checks run")
     args = ap.parse_args(argv)

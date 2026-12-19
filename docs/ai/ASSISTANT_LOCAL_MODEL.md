@@ -48,7 +48,9 @@ The default stays `llama3`. Nothing in the repository switches to the adapter.
 ## Second route: a private Hugging Face model repo (owner's choice, 2026-12-18)
 
 Instead of copying the Drive folder by hand, the export can go to the owner's own
-**private** Hugging Face model repo and the VPS pulls it from there. Owner rule 63.7 and
+**private** Hugging Face model repo, `<your-username>/hopefx-assistant` (the name the
+owner chose on 2026-12-19; the username part is his and is not recorded in this
+repository), and the VPS pulls it from there. Owner rule 63.7 and
 directive 71 govern every step: nothing leaves without the owner's approval for that
 run, and trading data, user data, credentials, Dukascopy and CANDOR never go to
 Hugging Face. So the route takes only a model trained on boundary-clean data, and it
@@ -100,9 +102,29 @@ is off by default at every step.
    download redirects to never sees it. Then `ollama create hopefx-assistant`, and
    `LOCAL_MODEL_NAMES=hopefx-assistant,llama3` as above.
 
-Owner decisions this route still needs: the repo name (`OWNER/NAME`), creating it as
-private, a fine-grained write token for that one repo (directive 71 approved a token
-for the backup bucket only) and a read token for the VPS, and each upload's approval.
+Owner steps, in order (none of them can be done from this repository):
+
+1. On huggingface.co, **New model**, name `hopefx-assistant`, visibility **Private**.
+   The scripts never create a repo or change its visibility.
+2. A **fine-grained write token** limited to that one repo
+   (Settings, Access Tokens, fine-grained, repository permissions on
+   `<your-username>/hopefx-assistant` only). Save it in Colab secrets under the name
+   `HOPEFX_HF_ASSISTANT_WRITE_TOKEN` (the name `scripts/publish_assistant_hf.py`
+   reads) and grant the notebook access. In the notebook set `HF_USERNAME` (cell 15);
+   `HF_REPO_NAME` already reads `hopefx-assistant`, and the cell refuses while
+   `HF_USERNAME` is empty. The script also refuses a bare `--repo-id hopefx-assistant`
+   and asks for `OWNER/hopefx-assistant`; it never guesses an owner. **This write token
+   needs the owner's own approval:** directive 71 approved a token for the backup
+   bucket only, not this one.
+3. A **fine-grained read-only token** for the same repo, for the VPS. In the VPS `.env`:
+   `HOPEFX_ASSISTANT_HF_TOKEN=<that token>`,
+   `HOPEFX_ASSISTANT_HF_REPO=<your-username>/hopefx-assistant`, and the pin values the
+   upload step prints (`HOPEFX_ASSISTANT_HF_REVISION`, `HOPEFX_ASSISTANT_GGUF_FILE`,
+   `HOPEFX_ASSISTANT_GGUF_SHA256`, `HOPEFX_ASSISTANT_GGUF_SIZE`,
+   `HOPEFX_ASSISTANT_MODELFILE_SHA256`). Then
+   `python scripts/fetch_assistant_gguf.py --private-hf`.
+
+Each upload still needs its own typed approval statement (step 3 above).
 Whether any Hugging Face instruction set may join boundary-clean data is also his call;
 until then none does. None of it has run on Colab, a GPU or the Hub: the upload and the
 pull are tested with a fake Hub API and a fake HTTP layer only.

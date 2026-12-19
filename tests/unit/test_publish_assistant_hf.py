@@ -199,3 +199,17 @@ def test_a_repo_made_public_during_the_upload_fails(clean_export):
         _upload(
             clean_export, _statement(clean_export), FakeApi(private_after=False, gguf_sha=_sha(clean_export / GGUF))
         )
+
+
+@pytest.mark.parametrize("bare", ["hopefx-assistant", "hopefx_assistant"])
+def test_a_bare_repo_name_is_refused_and_names_the_owner_part(clean_export, bare):
+    created: list = []
+    with pytest.raises(pub.Refused, match=r"OWNER/hopefx-assistant") as exc:
+        pub.upload(clean_export, bare, None, env={}, now=NOW, api_factory=lambda t: created.append(t))
+    assert "no owner" in str(exc.value) and created == []
+
+
+def test_main_refuses_a_bare_repo_name_with_exit_code_2(clean_export, capsys):
+    rc = pub.main(["--export-dir", str(clean_export), "--repo-id", "hopefx-assistant"])
+    assert rc == 2
+    assert "OWNER/hopefx-assistant" in capsys.readouterr().err
