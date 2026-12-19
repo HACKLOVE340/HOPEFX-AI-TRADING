@@ -137,6 +137,30 @@ async def test_competing_submissions_only_send_one(setup):
     assert len(paper.orders) == 1
 
 
+@pytest.mark.asyncio
+async def test_another_local_paper_ledger_cannot_spend_the_capability(setup, monkeypatch):
+    _, original, engine, gate, request = setup
+    # Force genuinely separate in-memory ledgers even when CI has Redis.
+    monkeypatch.setattr(original, "_redis_state", None)
+    replacement = PaperTradingBroker({"slippage_model": "zero"}, user_id="alice")
+    monkeypatch.setattr(replacement, "_redis_state", None)
+    replacement.connected = True
+    replacement.update_market_price("XAUUSD", 2000)
+    request.broker_account_scope = paper_account_scope(original)
+    assert original._redis_namespace == replacement._redis_namespace
+    assert paper_account_scope(original) != paper_account_scope(replacement)
+    approved = authorize(gate, request)
+    request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
+    engine._broker = replacement
+    denied = await engine._submit_to_broker(request, time.monotonic())
+    assert denied.status == ExecutionStatus.BLOCKED
+    assert not replacement.orders
+    engine._broker = original
+    accepted = await engine._submit_to_broker(request, time.monotonic())
+    assert accepted.status in (ExecutionStatus.FILLED, ExecutionStatus.SUBMITTED)
+    assert len(original.orders) == 1
+
+
 def test_risk_denial_or_missing_full_gate_never_mints(setup):
     service, _, _, _, request = setup
     for gate in (None, Gate(False), Gate(1)):
@@ -268,7 +292,7 @@ def _paper_send_in_process(args):
 async def test_restart_and_concurrent_processes_send_at_most_once(setup):
     from concurrent.futures import ProcessPoolExecutor
 
-    service, _, _, gate, request = setup
+    service, paper, engine, gate, request = setup
     approved = authorize(gate, request)
     request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
     url = str(service._session_factory.kw["bind"].url)
@@ -278,8 +302,16 @@ async def test_restart_and_concurrent_processes_send_at_most_once(setup):
     # summing snapshot sizes counts the same order repeatedly. The reports
     # identify independently successful submissions; no snapshot may hold two.
     assert all(count in (0, 1) for _, count in results), results
-    assert sum(status in ("filled", "submitted") for status, _ in results) == 1, results
+    winners = sum(status in ("filled", "submitted") for status, _ in results)
     assert all(status in ("filled", "submitted", "blocked") for status, _ in results), results
+    if paper._redis_state is None:
+        # Separate worker-local ledgers are NOT the account that was approved.
+        assert winners == 0, results
+        original = await engine._submit_to_broker(request, time.monotonic())
+        assert original.status in (ExecutionStatus.FILLED, ExecutionStatus.SUBMITTED)
+        assert len(paper.orders) == 1
+    else:
+        assert winners == 1, results
 
 
 @pytest.mark.asyncio
@@ -555,6 +587,7 @@ async def test_capability_submission_with_consistent_redis_paper_store(setup):
 
     _, paper, engine, gate, request = setup
     paper._redis_state = RedisStateStore(fakeredis.FakeRedis(), namespace=paper._redis_namespace, state_ttl=None)
+    request.broker_account_scope = paper_account_scope(paper)
     approved = authorize(gate, request)
     request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
     report = await engine._submit_to_broker(request, time.monotonic())
@@ -917,3 +950,57 @@ async def test_async_policy_does_not_override_risk_manager_refusal(setup, risk_v
     with service._session() as session:
         assert session.query(RiskDecision).count() == 0
     assert not paper.orders
+
+
+def _report_inherited_paper_scope(paper, pipe):
+    try:
+        pipe.send(paper_account_scope(paper))
+    finally:
+        pipe.close()
+
+
+def test_forked_copy_of_local_paper_ledger_has_a_distinct_scope(setup, monkeypatch):
+    import multiprocessing
+
+    if "fork" not in multiprocessing.get_all_start_methods():
+        pytest.skip("requires fork")
+    _, paper, _, _, _ = setup
+    monkeypatch.setattr(paper, "_redis_state", None)
+    parent_scope = paper_account_scope(paper)
+    ctx = multiprocessing.get_context("fork")
+    reader, writer = ctx.Pipe(duplex=False)
+    child = ctx.Process(target=_report_inherited_paper_scope, args=(paper, writer))
+    child.start()
+    writer.close()
+    try:
+        assert reader.poll(10), "child did not report its scope"
+        child_scope = reader.recv()
+        child.join(timeout=10)
+        assert child.exitcode == 0
+        assert child_scope != parent_scope
+        assert paper_account_scope(paper) == parent_scope
+    finally:
+        reader.close()
+        if child.is_alive():
+            child.terminate()
+            child.join(timeout=10)
+
+
+def test_local_to_redis_transition_changes_authorization_scope(setup, monkeypatch):
+    import fakeredis
+
+    from execution.redis_state import RedisStateStore
+
+    _, paper, _, _, _ = setup
+    monkeypatch.setattr(paper, "_redis_state", None)
+    local_scope = paper_account_scope(paper)
+    paper._redis_state = RedisStateStore(fakeredis.FakeRedis(), namespace=paper._redis_namespace)
+    assert paper_account_scope(paper) != local_scope
+
+
+def test_local_paper_scope_refuses_a_missing_instance_identifier(setup, monkeypatch):
+    _, paper, _, _, _ = setup
+    monkeypatch.setattr(paper, "_redis_state", None)
+    monkeypatch.delattr(paper, "_local_authorization_scope")
+    with pytest.raises(ValueError, match="local paper instance"):
+        paper_account_scope(paper)

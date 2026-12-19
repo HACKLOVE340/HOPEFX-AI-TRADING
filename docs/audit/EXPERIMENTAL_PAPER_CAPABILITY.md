@@ -14,9 +14,16 @@ The durable record binds the paper user and namespace, request ID, symbol,
 side, quantity, order type, prices, protections, strategy and permitted metadata.
 A database update consumes the token once. The paper scope is checked against
 the actual broker and Redis store namespace, including immediately before the
-selected broker call inside the paper consistency operation. This is not an
-identity credential: arbitrary in-process mutations, store internals and
-callable changes are not a defensible authentication boundary. Concurrent
+selected broker call inside the paper consistency operation. When no Redis store
+exists the scope includes an instance nonce and process ID: another in-memory
+broker, a fork, or a restart cannot spend the token even with the same labels.
+Switching between local and Redis storage also changes the scope. The changed
+scope format invalidates previously issued paper capabilities; stop workers and
+reconcile outstanding submissions before upgrading. The Redis scope still does
+not authenticate or distinguish backend servers with the same namespace, and
+mixed-version workers remain unsafe. This is not an identity credential:
+arbitrary in-process mutations, store internals and callable changes are not a
+defensible authentication boundary. Concurrent
 mutation is not completely eliminated. Live brokers fail closed in this path
 when enforcement is enabled; flag-off behavior is unchanged.
 

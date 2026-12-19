@@ -523,6 +523,10 @@ class PaperTradingBroker(BrokerConnector):
         # restarts.  Without this, a restart (deploy, crash, OOM) silently
         # loses all open paper positions, making P&L tracking unreliable.
         self._redis_state: Any | None = None
+        # Two non-persistent brokers with the same user/namespace hold different
+        # ledgers. A per-instance nonce scopes experimental authorizations to
+        # this particular in-memory account, not to those labels alone.
+        self._local_authorization_scope = uuid.uuid4().hex
         self._suspend_redis_writes = False
         self._persistence_failed = False
         self._consistency_depth = threading.local()

@@ -11775,5 +11775,5 @@
    "test": "test_lock_failure_refuses_state_and_health_does_not_report_clean"
   }
  ],
- "test_functions": 39248
+ "test_functions": 39252
 }
