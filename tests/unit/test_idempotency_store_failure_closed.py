@@ -173,3 +173,41 @@ def test_expiring_local_read_cannot_delete_a_concurrent_new_value(monkeypatch):
         assert read.result(timeout=5) is None
         write.result(timeout=5)
     assert idem._get("key") == "new"
+
+
+def test_redis_in_flight_and_unknown_do_not_expire_but_completed_records_do(monkeypatch):
+    import fakeredis
+
+    redis = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(idem, "_redis", lambda: redis)
+    body = {"symbol": "XAUUSD"}
+    full = idem._full_key("user", "key")
+    assert idem.begin("user", "key", body) is None
+    assert redis.ttl(full) == -1
+    # Even an older expiring reservation loses its TTL when made unknown.
+    redis.expire(full, 5)
+    idem.mark_unknown("user", "key", body)
+    assert redis.ttl(full) == -1
+    with pytest.raises(idem.IdempotencyConflict):
+        idem.begin("user", "key", body)
+    idem.complete("user", "key", body, {"order_id": "1"})
+    assert 0 < redis.ttl(full) <= idem._TTL_SECONDS
+
+
+def test_local_in_flight_and_unknown_survive_configured_ttl(monkeypatch):
+    monkeypatch.setattr(idem, "_redis", lambda: None)
+    monkeypatch.setattr(idem, "_local", {})
+    now = [1000.0]
+    monkeypatch.setattr(idem.time, "time", lambda: now[0])
+    body = {"symbol": "XAUUSD"}
+    assert idem.begin("user", "key", body) is None
+    now[0] += idem._TTL_SECONDS + 1
+    with pytest.raises(idem.IdempotencyConflict):
+        idem.begin("user", "key", body)
+    idem.mark_unknown("user", "key", body)
+    now[0] += idem._TTL_SECONDS + 1
+    with pytest.raises(idem.IdempotencyConflict):
+        idem.begin("user", "key", body)
+    idem.complete("user", "key", body, {"order_id": "1"})
+    now[0] += idem._TTL_SECONDS + 1
+    assert idem.begin("user", "key", body) is None

@@ -78,13 +78,18 @@ fields. Older paper orders without that intent metadata refuse replay rather
 than being treated as verified; operators must reconcile them. These checks do
 not protect against arbitrary in-process class or broker mutation, and other admission steps still resolve
 accounts independently. Redis operation failures refuse instead of switching to
-local storage, but write failure after submission can leave the record in-flight
-and its TTL can still expire. Completion and release are not fenced against a
-newer reservation after expiry. Local fallback claims are synchronized only
-within one process; local fallback, Redis expiry or lost Redis state can undermine
-duplicate prevention; do not rely on this exception for live
-execution or cross-worker safety. Recovery requires further concurrency and
-integration tests.
+local storage. New in-flight and unknown records no longer expire automatically;
+completed responses retain their configured TTL. An interrupted claim therefore
+needs quiescence, reconciliation and controlled cleanup, and unresolved records
+can accumulate indefinitely. This change does not remove TTLs from older records
+already in Redis, and old workers can still create expiring claims during a mixed
+version rollout. Stop and reconcile those workers and existing records; do not
+assume the deployment has been migrated. Redis eviction, data loss, or explicit
+deletion can still remove a claim. Completion, unknown marking and release are
+not fenced against a newer reservation after a record disappears. Local fallback
+claims are synchronized only within one process and vanish on restart. Do not
+rely on this exception for live execution or cross-worker safety. Recovery
+requires further concurrency and integration tests.
 
 The separate paper volatility trimmer attempts to suspend its account before
 writing an unknown idempotency outcome, including after cancellation or failure

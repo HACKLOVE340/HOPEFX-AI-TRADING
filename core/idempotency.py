@@ -49,8 +49,10 @@ Storage
 Redis when initially available, otherwise an in-process fallback. A Redis
 operation failure never switches a claim to local storage. The fallback is
 per-worker and is not safe for cross-worker replay prevention; callers must
-separately restrict where it is permitted. Redis expiry and loss of state also
-limit the protection and require reconciliation.
+separately restrict where it is permitted. New in-flight and unknown records
+have no expiry and require explicit reconciliation; completed records expire.
+Existing expiring records, Redis eviction or state loss, and unfenced writes
+still limit protection and require reconciliation.
 """
 
 from __future__ import annotations
@@ -149,11 +151,11 @@ def _redis() -> Any:
 
 
 def redis_available() -> bool:
-    """Whether the durable (Redis) idempotency store is in use.
+    """Whether a shared Redis client was selected, not proof of durability.
 
     Callers on the live execution path use this to fail closed: an
     in-process fallback is per-worker and cannot prevent duplicate orders
-    across workers. Live execution must not proceed without a durable store.
+    across workers. Redis can still lose or evict state or become unavailable.
     """
     return _redis() is not None
 
@@ -210,26 +212,28 @@ def _set_if_absent(full: str, payload: str) -> bool:
     r = _redis()
     if r is not None:
         try:
-            return bool(r.set(full, payload, nx=True, ex=_TTL_SECONDS))
+            # Never expire an in-flight claim while its worker may still send.
+            return bool(r.set(full, payload, nx=True))
         except Exception as exc:
             raise IdempotencyUnavailable("Redis idempotency reserve failed") from exc
     with _LOCAL_LOCK:
         if _local_get(full) is not None:
             return False
-        _local[full] = (time.time() + _TTL_SECONDS, payload)
+        _local[full] = (float("inf"), payload)
         return True
 
 
-def _overwrite(full: str, payload: str) -> None:
+def _overwrite(full: str, payload: str, *, persistent: bool = False) -> None:
     r = _redis()
     if r is not None:
         try:
-            r.set(full, payload, ex=_TTL_SECONDS)
+            # SET without EX also removes any old TTL when marking unknown.
+            r.set(full, payload, ex=None if persistent else _TTL_SECONDS)
             return
         except Exception as exc:
             raise IdempotencyUnavailable("Redis idempotency write failed") from exc
     with _LOCAL_LOCK:
-        _local[full] = (time.time() + _TTL_SECONDS, payload)
+        _local[full] = (float("inf") if persistent else time.time() + _TTL_SECONDS, payload)
 
 
 def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
@@ -313,12 +317,12 @@ def mark_unknown(user_id: str, key: str, body: Any) -> None:
     ``release`` is only correct for a failure that PROVES the order was not
     submitted. After a timeout, a connection reset, or a failure while recording
     a fill the broker may already have made, the order may exist; freeing the key
-    would let the client's retry place a second one (HFX-EXEC-005). A retry of an
-    unknown key is refused with an explicit message until someone has checked the
-    order's real state and calls ``release``.
+    would let the client's retry place a second one (HFX-EXEC-005). New unknown
+    records do not expire. A retry is refused until an operator has confirmed
+    worker quiescence, reconciled the order and explicitly releases the key.
     """
     full = _full_key(user_id, key)
-    _overwrite(full, json.dumps({"state": _UNKNOWN, "fp": _fingerprint(body)}))
+    _overwrite(full, json.dumps({"state": _UNKNOWN, "fp": _fingerprint(body)}), persistent=True)
 
 
 def release(user_id: str, key: str) -> None:
@@ -346,8 +350,8 @@ def reset_for_testing() -> None:
 
     Clearing only ``_local`` made this a lie whenever Redis was reachable, and
     the tests that relied on it passed on a machine with no Redis and failed on
-    one with it. Entries carry a 24 h TTL, so they also leaked across separate
-    pytest runs. Purge the namespace wherever it actually lives.
+    one with it. In-flight/unknown entries do not expire. Purge the namespace
+    wherever it actually lives.
 
     Scoped to ``_KEY_PREFIX`` — never ``FLUSHDB``, which would wipe rate-limit
     counters, the kill-switch latch and anything else sharing the instance.
