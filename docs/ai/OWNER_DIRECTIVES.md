@@ -558,3 +558,11 @@ MASTER_OUTSTANDING §A32.
      non-commercial data. The model explains the platform; it is not registered, promoted or wired into signals, orders
      or risk. The frozen split from 2024-07-10, directive 65, directive 90, Gate M and promotion rules are unchanged
      (scope: assistant; built 2026-12-14, not yet run).
+111. **A second Hugging Face write token is approved, for the assistant's model repo only** (owner, in the app,
+     2026-12-19 00:10 UTC: "Approve the token", answering whether the assistant gets a write token for the
+     hopefx-assistant repo). Fine-grained, scoped to the one private model repo `<owner>/hopefx-assistant`, kept in
+     Colab secrets as `HOPEFX_HF_ASSISTANT_WRITE_TOKEN`; the server gets a separate read-only token. The owner creates
+     the repo and both tokens himself. This widens directive 71 by that one repo and nothing else. Directive 63.7 still
+     applies: each upload needs its own per-run approval line, the repo must be private, and only a model trained on
+     boundary-clean data (no trading data, user data, credentials, Dukascopy or CANDOR) may be uploaded
+     (scope: assistant; draft PR #555; nothing uploaded yet).

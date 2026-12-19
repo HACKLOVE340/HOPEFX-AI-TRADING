@@ -54,3 +54,32 @@ def test_the_notebooks_default_size_fits_the_l4_colab_falls_back_to() -> None:
     plan = plan_for(m.group(1), 22.0)
     assert plan is SIZE_PLANS_24GB[m.group(1)]
     check_fits(plan, 22.0)
+
+
+def _publish_settings_cell() -> str:
+    nb = json.loads(NOTEBOOK.read_text())
+    cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    (cell,) = [c for c in cells if c.startswith("# 15. Private Hugging Face route settings")]
+    return cell
+
+
+def test_the_publish_cell_defaults_to_the_owners_repo_name_and_leaves_the_owner_blank() -> None:
+    cell = _publish_settings_cell()
+    assert 'HF_REPO_NAME = "hopefx-assistant"' in cell
+    assert 'HF_USERNAME = ""' in cell  # never guessed: the owner types his own username
+    assert 'HF_REPO_ID = f"{HF_USERNAME.strip()}/{HF_REPO_NAME.strip()}"' in cell
+    assert "RUN_PUBLISH = False" in cell
+
+
+def test_the_publish_cell_refuses_an_empty_username_before_anything_runs() -> None:
+    import pytest
+
+    cell = _publish_settings_cell().replace("RUN_PUBLISH = False", "RUN_PUBLISH = True", 1)
+    with pytest.raises(ValueError, match="HF_USERNAME is empty"):
+        exec(compile(cell, "cell15", "exec"), {"DRIVE_DIR": "/nonexistent"})
+    ns: dict = {"DRIVE_DIR": "/nonexistent", "PUBLISH_EXPORT": None}
+    filled = cell.replace('HF_USERNAME = ""', 'HF_USERNAME = "someone"', 1).replace(
+        "PUBLISH_EXPORT = None", 'PUBLISH_EXPORT = "/x"', 1
+    )
+    exec(compile(filled, "cell15", "exec"), ns)
+    assert ns["HF_REPO_ID"] == "someone/hopefx-assistant"
