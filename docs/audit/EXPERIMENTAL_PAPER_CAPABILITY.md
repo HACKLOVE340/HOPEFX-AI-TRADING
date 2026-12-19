@@ -63,9 +63,11 @@ per-child authorizations, followed by real integration and adversarial tests.
 The REST order lifecycle's Redis-unavailable paper exception is not a durable
 idempotency guarantee. Account resolution is repeated before submission rather
 than bound to the checked broker, and the paper classifier checks `place_order`,
-not the separate `place_market_order` entry point used by REST. Further, a
-Redis client that was initially available can fail individual operations and
-fall back to process-local storage. These gaps can undermine duplicate
-prevention; do not rely on this exception for live execution or cross-worker
-safety. Correcting them requires binding the actual submission target and
-fail-closed Redis operations, with recovery and concurrency tests.
+not the separate `place_market_order` entry point used by REST. Redis operation
+failures now refuse instead of switching to local storage, but
+write failure after submission can leave the record in-flight and its TTL can
+still expire. Completion and release are not fenced against a newer reservation
+after expiry. Local fallback, Redis expiry or lost Redis state can undermine
+duplicate prevention; do not rely on this exception for live execution or
+cross-worker safety. Correcting the target-binding gap and demonstrating
+recovery require further concurrency and integration tests.

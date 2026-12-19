@@ -46,13 +46,11 @@ probe another's.
 
 Storage
 -------
-Redis when available, with an in-process fallback — the same pattern as
-``rate_limiting/advanced.py``. The fallback is per-worker, so on a multi-worker
-deployment without Redis two workers could each admit one copy; the
-``UNIQUE(client_order_id)`` constraint from the migration remains the last line
-of defence. A durable DB-backed store is the stronger option and is recorded as
-a follow-up rather than assumed here, because it puts a write on the hot order
-path.
+Redis when initially available, otherwise an in-process fallback. A Redis
+operation failure never switches a claim to local storage. The fallback is
+per-worker and is not safe for cross-worker replay prevention; callers must
+separately restrict where it is permitted. Redis expiry and loss of state also
+limit the protection and require reconciliation.
 """
 
 from __future__ import annotations
@@ -77,6 +75,10 @@ _UNKNOWN = "unknown"
 
 # In-process fallback: key -> (expires_at, payload)
 _local: dict[str, tuple[float, str]] = {}
+
+
+class IdempotencyUnavailable(Exception):
+    """The selected Redis store could not complete an operation."""
 
 
 class IdempotencyConflict(Exception):
@@ -181,7 +183,7 @@ def _get(full: str) -> str | None:
             raw = r.get(full)
             return None if raw is None else str(raw)
         except Exception as exc:
-            logger.warning("idempotency: Redis read failed (%s) — falling back", exc)
+            raise IdempotencyUnavailable("Redis idempotency read failed") from exc
     entry = _local.get(full)
     if entry is None:
         return None
@@ -199,7 +201,7 @@ def _set_if_absent(full: str, payload: str) -> bool:
         try:
             return bool(r.set(full, payload, nx=True, ex=_TTL_SECONDS))
         except Exception as exc:
-            logger.warning("idempotency: Redis reserve failed (%s) — falling back", exc)
+            raise IdempotencyUnavailable("Redis idempotency reserve failed") from exc
     existing = _get(full)
     if existing is not None:
         return False
@@ -214,7 +216,7 @@ def _overwrite(full: str, payload: str) -> None:
             r.set(full, payload, ex=_TTL_SECONDS)
             return
         except Exception as exc:
-            logger.warning("idempotency: Redis write failed (%s) — falling back", exc)
+            raise IdempotencyUnavailable("Redis idempotency write failed") from exc
     _local[full] = (time.time() + _TTL_SECONDS, payload)
 
 
@@ -238,17 +240,15 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
 
     existing_raw = _get(full)
     if existing_raw is None:
-        # Expired between the reserve attempt and this read. Treat as first use
-        # rather than erroring: re-reserving is the safe interpretation.
-        _overwrite(full, reservation)
-        return None
+        # Another claimant may reserve after this read. Never overwrite its claim.
+        raise IdempotencyConflict("Idempotency record changed during lookup; retry after checking its status.")
 
     try:
         existing: dict[str, Any] = json.loads(existing_raw)
     except (TypeError, ValueError):
-        logger.warning("idempotency: corrupt entry for %s — treating as first use", full)
-        _overwrite(full, reservation)
-        return None
+        raise IdempotencyConflict("Idempotency record is corrupt; reconcile before retrying.") from None
+    if not isinstance(existing, dict):
+        raise IdempotencyConflict("Idempotency record is corrupt; reconcile before retrying.")
     if existing.get("fp") != fp:
         raise IdempotencyKeyReused(
             "This Idempotency-Key was already used for a different request. Use a new key for a new order."
@@ -324,7 +324,7 @@ def release(user_id: str, key: str) -> None:
             r.delete(full)
             return
         except Exception as exc:
-            logger.warning("idempotency: Redis delete failed (%s) — falling back", exc)
+            raise IdempotencyUnavailable("Redis idempotency delete failed") from exc
     _local.pop(full, None)
 
 

@@ -258,3 +258,39 @@ async def test_a_definitive_broker_rejection_frees_the_key_and_keeps_its_400(har
 
     assert harness.calls.broker == 2
     assert placed["order_id"] == "ord-1"
+
+
+async def test_store_failure_before_reservation_refuses_without_broker_call(harness, monkeypatch):
+    from core import idempotency as idem
+
+    monkeypatch.setattr(idem, "redis_available", lambda: True)
+    monkeypatch.setattr(idem, "begin", lambda *_: (_ for _ in ()).throw(idem.IdempotencyUnavailable("down")))
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 503
+    assert harness.calls.broker == 0
+
+
+async def test_failure_to_mark_unknown_keeps_reconciliation_warning(harness, monkeypatch):
+    from core import idempotency as idem
+
+    harness.script.broker_error = ConnectionResetError("response lost")
+    monkeypatch.setattr(idem, "mark_unknown", lambda *_: (_ for _ in ()).throw(idem.IdempotencyUnavailable("down")))
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 502
+    assert "reconcile" in str(caught.value.detail).lower()
+    assert "do not" in str(caught.value.detail).lower()
+    assert harness.calls.broker == 1
+
+
+async def test_failure_to_record_completed_result_requires_reconciliation(harness, monkeypatch):
+    from core import idempotency as idem
+
+    monkeypatch.setattr(idem, "complete", lambda *_: (_ for _ in ()).throw(idem.IdempotencyUnavailable("down")))
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 502
+    assert "reconcil" in str(caught.value.detail).lower()
+    assert "do not resubmit" in str(caught.value.detail).lower()
+    assert harness.calls.broker == 1

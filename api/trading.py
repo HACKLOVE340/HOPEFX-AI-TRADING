@@ -3160,6 +3160,14 @@ async def _check_position_state_resolved(order: "OrderRequest") -> str:
     )
 
 
+def _preserve_unknown_idempotency(user_id: str, key: str, body: Any) -> None:
+    """Best effort only: a failed write must not hide the unknown broker outcome."""
+    try:
+        _idem.mark_unknown(user_id, key, body)
+    except _idem.IdempotencyUnavailable:
+        logger.exception("Could not persist unknown idempotency outcome; broker reconciliation is required")
+
+
 async def _run_order_lifecycle(
     order: "OrderRequest",
     user: TokenPayload,
@@ -3213,6 +3221,11 @@ async def _run_order_lifecycle(
                 )
         try:
             replayed = _idem.begin(user.sub, idempotency_key, body)
+        except _idem.IdempotencyUnavailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Idempotency store unavailable; order was not submitted. Check the key before retrying.",
+            ) from exc
         except _idem.IdempotencyKeyReused as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
         except _idem.IdempotencyConflict as exc:
@@ -3317,7 +3330,7 @@ async def _run_order_lifecycle(
         result = await _route_to_broker(order, user.sub, client_order_id=client_order_id)
     except OrderOutcomeUnknown as exc:
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
         raise OrderOutcomeUnknown(detail=f"{exc.detail}{reconcile_by}") from exc
     except HTTPException:
         # A refusal raised before the venue was asked: nothing was submitted.
@@ -3326,7 +3339,7 @@ async def _run_order_lifecycle(
         raise
     except Exception as exc:
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker was asked and the order's outcome is unknown: do not resubmit it, with "
@@ -3347,7 +3360,7 @@ async def _run_order_lifecycle(
         # The broker already answered, so the order may exist even though
         # recording it failed.
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker answered but the order could not be recorded, so it may exist: do not "
@@ -3364,7 +3377,7 @@ async def _run_order_lifecycle(
     # caller gets a 502 naming the id to check.
     if str(placed.get("status") or "") == "uncertain":
         if idempotency_key:
-            _idem.mark_unknown(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
         logger.error(
             "Order outcome UNKNOWN: user=%s client_order_id=%s symbol=%s side=%s qty=%s — %s",
             user.sub,
@@ -3405,7 +3418,13 @@ async def _run_order_lifecycle(
     if response is not None:
         response.headers["X-Risk-Decision"] = decision_id
     if idempotency_key:
-        _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
+        try:
+            _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
+        except _idem.IdempotencyUnavailable as exc:
+            raise OrderOutcomeUnknown(
+                detail="The broker answered but the idempotency result could not be stored. "
+                "Do not resubmit until the broker order is reconciled." + reconcile_by
+            ) from exc
     return placed
 
 
