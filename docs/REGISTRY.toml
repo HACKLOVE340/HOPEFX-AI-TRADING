@@ -6884,6 +6884,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/runbooks/ai-chat-incident.md"
+tier = "T2"
+subject = "ai-chat-incident"
+owner = "hacklove340"
+state = "draft"
+note = "What to switch off when the AI assistant gives a wrong answer, leaks context, is steered by injected text, or runs away on tools or cost. Uses only switches that already exist."
+
+[[document]]
 path = "docs/runbooks/approval-storage.md"
 tier = "T2"
 subject = "approval-storage"
@@ -7827,3 +7835,11 @@ subject = "anthropic_research_gap_map_2026_12_17"
 owner = "hacklove340"
 state = "active"
 note = "Dated verification ledger and HOPEFX gap map for the user-supplied 9-draft Anthropic research compendium (checked at 6c00f46, 2026-12-17; updated after Steps B, C, and D). Separates primary-source, secondary, reconstruction, and corrected items; patterns only."
+
+[[document]]
+path = "docs/ai/research/CLAUDE_DOCS_APPLIED_2026-12-19.md"
+tier = "T3"
+subject = "claude_docs_applied_2026_12_19"
+owner = "hacklove340"
+state = "active"
+note = "Dated map of 55 improvement ideas from the repo's Claude/Anthropic material (AI system and application) against the code at fd7b9da: built, partly built or missing, with what needs the owner."

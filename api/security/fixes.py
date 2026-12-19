@@ -352,6 +352,9 @@ async def approve_fix(
             target_file=fix_record.get("file") if ai_full_file else None,
             replace_entire_file=ai_full_file,
             expected_base_sha256=fix_record.get("base_sha256") if ai_full_file else None,
+            # ADR 0062 condition 4: the PR carries the draft's run id. None is
+            # written into the PR as "not recorded", never invented.
+            run_id=fix_record.get("run_id") or fix_record.get("id"),
         )
     except Exception as exc:
         logger.error("fixes router: PR publisher error for %s: %s", endpoint, type(exc).__name__)

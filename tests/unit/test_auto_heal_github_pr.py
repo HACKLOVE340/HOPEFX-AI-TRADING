@@ -82,8 +82,11 @@ class TestGitHubPRPublisher:
         async def fake_commit_file(client, repo, branch, path, content, message, file_sha):
             return "new_commit_sha"
 
-        async def fake_create_pr(client, repo, head, base, title, body):
+        async def fake_create_pr(client, repo, head, base, title, body, draft=True):
             return {"number": 42, "html_url": "https://github.com/owner/repo/pull/42"}
+
+        async def fake_list_ai_prs(client, repo):
+            return []
 
         async def fake_add_label(client, repo, pr_number, label):
             return None
@@ -98,10 +101,15 @@ class TestGitHubPRPublisher:
             patch.object(pr_mod, "_commit_file", fake_commit_file),
             patch.object(pr_mod, "_create_pr", fake_create_pr),
             patch.object(pr_mod, "_add_label", fake_add_label),
+            patch.object(pr_mod, "_list_ai_prs", fake_list_ai_prs),
         ):
             pub = self._publisher()
+            # /api/tca/ resolves to api/tca.py, outside the protected-path
+            # floor. /api/auth/login (api/auth.py) is now refused before any
+            # push (ADR 0062 condition 1); test_github_pr_publisher_bounds.py
+            # pins that.
             result = await pub.publish(
-                endpoint="/api/auth/login",
+                endpoint="/api/tca/report",
                 original_code="vulnerable code",
                 fix_code="fixed code",
                 approved_by="admin@test.com",
@@ -124,13 +132,17 @@ class TestGitHubPRPublisher:
             err_resp.text = "Bad credentials"
             raise httpx.HTTPStatusError("401", request=MagicMock(), response=err_resp)
 
+        async def fake_list_ai_prs(client, repo):
+            return []
+
         with (
             patch.object(pr_mod, "GITHUB_TOKEN", "ghp_test_token"),
             patch.object(pr_mod, "GITHUB_REPO", "owner/repo"),
             patch.object(pr_mod, "_get_branch_sha", fake_get_branch_sha),
+            patch.object(pr_mod, "_list_ai_prs", fake_list_ai_prs),
         ):
             pub = self._publisher()
-            result = await pub.publish("/api/auth/login", "old", "new")
+            result = await pub.publish("/api/tca/report", "old", "new")
 
         assert result["status"] == "error"
         assert "401" in result["error"]
