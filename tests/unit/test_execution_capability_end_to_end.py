@@ -121,8 +121,19 @@ async def test_competing_submissions_only_send_one(setup):
     _, paper, engine, gate, request = setup
     approved = authorize(gate, request)
     request.decision_id, request.approval_token = approved.decision_id, approved.approval_token
-    reports = await asyncio.gather(*(engine._submit_to_broker(request, time.monotonic()) for _ in range(8)))
-    assert sum(r.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED) for r in reports) == 1
+    reports = await asyncio.gather(
+        *(engine._submit_to_broker(request, time.monotonic()) for _ in range(8)), return_exceptions=True
+    )
+    # With a shared Redis paper store, the consistency lock serializes losers.
+    # Five authorization refusals can open the real broker breaker, so later
+    # calls may be refused at the breaker instead of returning BLOCKED.
+    accepted = [r for r in reports if not isinstance(r, BaseException)]
+    refused = [r for r in reports if isinstance(r, BaseException)]
+    assert all(isinstance(r, RuntimeError) and "circuit breaker OPEN" in str(r) for r in refused), reports
+    assert sum(r.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED) for r in accepted) == 1
+    assert all(
+        r.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED, ExecutionStatus.BLOCKED) for r in accepted
+    )
     assert len(paper.orders) == 1
 
 
@@ -263,8 +274,12 @@ async def test_restart_and_concurrent_processes_send_at_most_once(setup):
     url = str(service._session_factory.kw["bind"].url)
     with ProcessPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(_paper_send_in_process, [(url, request)] * 8))
-    assert sum(count for _, count in results) == 1
-    assert sum(status in ("filled", "submitted") for status, _ in results) == 1
+    # Every process can load the same persisted paper snapshot from Redis, so
+    # summing snapshot sizes counts the same order repeatedly. The reports
+    # identify independently successful submissions; no snapshot may hold two.
+    assert all(count in (0, 1) for _, count in results), results
+    assert sum(status in ("filled", "submitted") for status, _ in results) == 1, results
+    assert all(status in ("filled", "submitted", "blocked") for status, _ in results), results
 
 
 @pytest.mark.asyncio

@@ -12,6 +12,9 @@
 # requires-python floor does not exclude. Do not restore the unqualified
 # usage line: tests/unit/test_the_lock_is_installable_where_it_claims.py
 # fails on it, and the interpreter-specific pin set is recomputed there.
+# PyPI metadata for these pins requires Python >=3.12: contourpy 1.4.0,
+# deprecated 3.0.1, networkx 3.7, numpy 2.5.5, scikit-learn 1.10.0,
+# scipy 1.18.1, shap 0.54.1, xgboost 3.4.1.
 #
 # Do NOT edit manually. Regenerate when upgrading dependencies.
 absl-py==2.5.1

@@ -95,11 +95,12 @@ the check. The paper volatility trimmer now passes a per-invocation claim ID to
 the same store operations; an injected replacement adapter must implement the
 same atomic fencing contract. Other legacy unowned callers remain vulnerable to a
 same-value replacement (ABA). Local fallback
-claims are synchronized only within one process and vanish on restart. Redis Lua
-support and real-server behavior must be verified before deployment; fakeredis is
-not evidence of Redis persistence, replication or failover. Do not rely on this
-exception for live execution or cross-worker safety. Recovery requires further
-concurrency and integration tests.
+claims are synchronized only within one process and vanish on restart. An opt-in
+integration test exercised the claim and fencing Lua against standalone Redis
+7.2.11, including a lost transition reply and an eight-process claim race. This
+is not evidence of persistence, replication, failover, eviction, cluster behavior
+or broker-send fencing. Do not rely on this exception for live execution or
+cross-worker safety. Recovery requires further concurrency and integration tests.
 
 The separate paper volatility trimmer attempts to suspend its account before
 writing an unknown idempotency outcome, including after cancellation or failure
