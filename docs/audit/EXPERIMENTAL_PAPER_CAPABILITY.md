@@ -91,8 +91,10 @@ unknown marking and release, so an old invocation cannot overwrite or delete a
 replacement claim through this API. An owned unknown cannot be cleared by that
 lifecycle API. This does not stop a worker that has already passed admission from
 sending after its claim is removed, and old code or direct Redis writes can bypass
-the check. Legacy callers (including the volatility trimmer) have no per-claim
-owner and remain vulnerable to a same-value replacement (ABA). Local fallback
+the check. The paper volatility trimmer now passes a per-invocation claim ID to
+the same store operations; an injected replacement adapter must implement the
+same atomic fencing contract. Other legacy unowned callers remain vulnerable to a
+same-value replacement (ABA). Local fallback
 claims are synchronized only within one process and vanish on restart. Redis Lua
 support and real-server behavior must be verified before deployment; fakeredis is
 not evidence of Redis persistence, replication or failover. Do not rely on this
@@ -106,4 +108,6 @@ the account in that process and reports degraded health. This latch is neither
 durable nor cross-process: stop other workers, reconcile the venue and repair
 and verify the persisted suspension before restarting. The JSON state file's
 locks are per instance; concurrent writers and cross-process recovery are not
-established. An already-running close may finish after cancellation.
+established. The operator release route does not verify worker quiescence and an
+already-running close may finish after cancellation; do not release until all
+workers are stopped, quiescence is verified and the venue is reconciled.

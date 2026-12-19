@@ -303,9 +303,9 @@ def _suspend_uncertain(state: TrimState, account: str, plan: TrimPlan, key: str)
         )
 
 
-def _mark_unknown_best_effort(idem: Any, account: str, key: str, body: Any) -> None:
+def _mark_unknown_best_effort(idem: Any, account: str, key: str, body: Any, claim_id: str) -> None:
     try:
-        idem.mark_unknown(account, key, body)
+        idem.mark_unknown(account, key, body, claim_id)
     except Exception:
         logger.critical(
             "vol_target_trim: unknown idempotency state could not be persisted for %s", account, exc_info=True
@@ -455,8 +455,12 @@ async def run_cycle(
             continue
         key = plan.key(account)
         body = {"position_id": plan.position_id, "trim": str(plan.trim), "side": plan.close_side}
+        # A stale trim must not transition a replacement claim after state loss.
+        import secrets
+
+        claim_id = secrets.token_hex(16)
         try:
-            replay = idem.begin(account, key, body)
+            replay = idem.begin(account, key, body, claim_id)
         except Exception as exc:  # IdempotencyConflict / KeyReused: a duplicate or an unknown key
             skip(f"vol_target_trim:skipped:duplicate:{type(exc).__name__}", plan)
             continue
@@ -466,13 +470,13 @@ async def run_cycle(
         try:
             state.record_attempt(account, plan.position_id, now)
         except (TrimStateUnreadable, OSError):
-            idem.release(account, key)
+            idem.release(account, key, claim_id)
             return skip("vol_target_trim:skipped:state_unwritable", plan)
         try:
             outcome = await asyncio.wait_for(gates.partial_close(account, plan.position_id, plan.trim), timeout_s)
         except asyncio.CancelledError:
             _suspend_uncertain(state, account, plan, key)
-            _mark_unknown_best_effort(idem, account, key, body)
+            _mark_unknown_best_effort(idem, account, key, body, claim_id)
             _ledger(account, "unknown", "vol_target_trim:cancelled_outcome_unknown", _plan_evidence(plan))
             raise
         except Exception as exc:
@@ -481,23 +485,23 @@ async def run_cycle(
         ev = _plan_evidence(plan)
         if outcome == CONFIRMED:
             try:
-                idem.complete(account, key, body, {"outcome": CONFIRMED, **ev})
+                idem.complete(account, key, body, {"outcome": CONFIRMED, **ev}, claim_id)
             except Exception:
                 logger.critical("vol_target_trim: confirmed close could not be recorded for %s", account, exc_info=True)
                 _suspend_uncertain(state, account, plan, key)
-                _mark_unknown_best_effort(idem, account, key, body)
+                _mark_unknown_best_effort(idem, account, key, body, claim_id)
                 _ledger(account, "unknown", "vol_target_trim:confirmation_unrecorded", ev)
                 out.append({"outcome": "unknown", "reason": "vol_target_trim:confirmation_unrecorded", **ev})
                 return out
             _ledger(account, "sent", "vol_target_trim:sent", ev)
             out.append({"outcome": "sent", "reason": "vol_target_trim:sent", **ev})
         elif outcome == REFUSED:
-            idem.release(account, key)
+            idem.release(account, key, claim_id)
             _ledger(account, "refused", "vol_target_trim:refused_by_broker", ev)
             out.append({"outcome": "refused", "reason": "vol_target_trim:refused_by_broker", **ev})
         else:
             _suspend_uncertain(state, account, plan, key)
-            _mark_unknown_best_effort(idem, account, key, body)
+            _mark_unknown_best_effort(idem, account, key, body, claim_id)
             _ledger(account, "unknown", "vol_target_trim:unknown_outcome", ev)
             out.append({"outcome": "unknown", "reason": "vol_target_trim:unknown_outcome", **ev})
             return out  # nothing more for this account until an operator releases it

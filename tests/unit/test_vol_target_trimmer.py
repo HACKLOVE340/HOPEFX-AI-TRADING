@@ -458,3 +458,67 @@ async def test_cancelled_threaded_close_may_finish_after_account_is_suspended():
     finally:
         proceed.set()
         assert await asyncio.to_thread(finished.wait, 2)
+
+
+@pytest.mark.parametrize("outcome", [tr.CONFIRMED, tr.UNKNOWN])
+async def test_stale_trim_cannot_mutate_replacement_claim_and_suspends(monkeypatch, outcome):
+    monkeypatch.setattr(idempotency, "_redis", lambda: None)
+    monkeypatch.setattr(idempotency, "_local", {})
+    fake = Fake(LONG, outcome=outcome)
+    gates = fake.gates()
+    original = gates.partial_close
+    claim = {}
+    begin = idempotency.begin
+
+    def remember(account, key, body, claim_id=None):
+        claim.update(account=account, key=key, body=body)
+        return begin(account, key, body, claim_id)
+
+    monkeypatch.setattr(idempotency, "begin", remember)
+
+    async def replace_during_close(account, position, quantity):
+        result = await original(account, position, quantity)
+        full = idempotency._full_key(account, claim["key"])
+        with idempotency._LOCAL_LOCK:
+            idempotency._local.pop(full)
+        assert begin(account, claim["key"], claim["body"], "replacement") is None
+        return result
+
+    gates.partial_close = replace_during_close
+    result = await tr.run_cycle("acct-1", gates)
+    assert result[-1]["outcome"] == "unknown"
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    assert len(fake.sent) == 1
+    with pytest.raises(idempotency.IdempotencyConflict):
+        begin("acct-1", claim["key"], claim["body"])
+    idempotency.complete("acct-1", claim["key"], claim["body"], {"outcome": "replacement"}, "replacement")
+    assert begin("acct-1", claim["key"], claim["body"]) == {"outcome": "replacement"}
+
+
+async def test_refused_trim_with_replaced_claim_cannot_release_the_new_owner(monkeypatch):
+    monkeypatch.setattr(idempotency, "_redis", lambda: None)
+    monkeypatch.setattr(idempotency, "_local", {})
+    fake = Fake(LONG, outcome=tr.REFUSED)
+    gates = fake.gates()
+    claim = {}
+    begin = idempotency.begin
+
+    def remember(account, key, body, claim_id=None):
+        claim.update(account=account, key=key, body=body)
+        return begin(account, key, body, claim_id)
+
+    monkeypatch.setattr(idempotency, "begin", remember)
+
+    async def replace_during_close(account, position, quantity):
+        fake.sent.append((account, position, quantity))
+        with idempotency._LOCAL_LOCK:
+            idempotency._local.pop(idempotency._full_key(account, claim["key"]))
+        assert begin(account, claim["key"], claim["body"], "replacement") is None
+        return tr.REFUSED
+
+    gates.partial_close = replace_during_close
+    with pytest.raises(idempotency.IdempotencyUnavailable):
+        await tr.run_cycle("acct-1", gates)
+    assert len(fake.sent) == 1
+    with pytest.raises(idempotency.IdempotencyConflict):
+        begin("acct-1", claim["key"], claim["body"])
