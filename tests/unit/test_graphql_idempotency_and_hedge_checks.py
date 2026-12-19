@@ -129,9 +129,9 @@ def gql(monkeypatch):
 
     real_begin = idem.begin
 
-    def _spy_begin(user_id, key, body):
+    def _spy_begin(user_id, key, body, claim_id=None):
         calls.begin.append((user_id, key, body))
-        return real_begin(user_id, key, body)
+        return real_begin(user_id, key, body, claim_id)
 
     monkeypatch.setattr(idem, "begin", _spy_begin)
     monkeypatch.setattr(trading, "_check_order_rate_limit", lambda *a, **k: None)

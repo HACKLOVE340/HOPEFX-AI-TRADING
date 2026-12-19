@@ -3182,10 +3182,10 @@ async def _check_position_state_resolved(order: "OrderRequest") -> str:
     )
 
 
-def _preserve_unknown_idempotency(user_id: str, key: str, body: Any) -> None:
+def _preserve_unknown_idempotency(user_id: str, key: str, body: Any, claim_id: str) -> None:
     """Best effort only: a failed write must not hide the unknown broker outcome."""
     try:
-        _idem.mark_unknown(user_id, key, body)
+        _idem.mark_unknown(user_id, key, body, claim_id)
     except _idem.IdempotencyUnavailable:
         logger.exception("Could not persist unknown idempotency outcome; broker reconciliation is required")
 
@@ -3218,6 +3218,10 @@ async def _run_order_lifecycle(
     gates = [] if gates is None else gates
     body = order.model_dump()
     local_paper_submission = None
+    # Unique per invocation, never derived from the client-supplied key.
+    import secrets
+
+    claim_id = secrets.token_hex(16)
     if idempotency_key:
         # P0-D: Live execution must not proceed with a per-worker idempotency
         # fallback. Without a durable store, two workers could each admit one
@@ -3245,7 +3249,7 @@ async def _run_order_lifecycle(
                     ),
                 )
         try:
-            replayed = _idem.begin(user.sub, idempotency_key, body)
+            replayed = _idem.begin(user.sub, idempotency_key, body, claim_id)
         except _idem.IdempotencyUnavailable as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -3273,15 +3277,15 @@ async def _run_order_lifecycle(
         # retryable with the same key, otherwise the client is locked out of
         # ever placing it.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
     except RiskDecisionStorageUnavailable:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
     except Exception:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
 
     # The gates permitted. Record that before the broker is asked, so the
@@ -3290,7 +3294,7 @@ async def _run_order_lifecycle(
         decision_id = _record_decision(user.sub, order, gates, outcome="permitted", request_ref=idempotency_key)
     except RiskDecisionStorageUnavailable as exc:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
@@ -3308,7 +3312,7 @@ async def _run_order_lifecycle(
         _log_compliance(order, user.sub)
     except Exception:
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
 
     # ── Durable order-intent journal (P0-C) ──────────────────────────────────
@@ -3338,7 +3342,7 @@ async def _run_order_lifecycle(
     except HTTPException:
         # Refused before the broker was asked: nothing was submitted.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
 
     # Read the pre-order position BEFORE the broker is asked (Lane 2 item 9):
@@ -3359,16 +3363,16 @@ async def _run_order_lifecycle(
             _LOCAL_PAPER_SUBMISSION.reset(token)
     except OrderOutcomeUnknown as exc:
         if idempotency_key:
-            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         raise OrderOutcomeUnknown(detail=f"{exc.detail}{reconcile_by}") from exc
     except HTTPException:
         # A refusal raised before the venue was asked: nothing was submitted.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
     except Exception as exc:
         if idempotency_key:
-            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker was asked and the order's outcome is unknown: do not resubmit it, with "
@@ -3383,13 +3387,13 @@ async def _run_order_lifecycle(
         # (status rejected/error/cancelled): the broker answered "no", so the
         # order is not live and the key may be reused.
         if idempotency_key:
-            _idem.release(user.sub, idempotency_key)
+            _idem.release(user.sub, idempotency_key, claim_id)
         raise
     except Exception as exc:
         # The broker already answered, so the order may exist even though
         # recording it failed.
         if idempotency_key:
-            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker answered but the order could not be recorded, so it may exist: do not "
@@ -3406,7 +3410,7 @@ async def _run_order_lifecycle(
     # caller gets a 502 naming the id to check.
     if str(placed.get("status") or "") == "uncertain":
         if idempotency_key:
-            _preserve_unknown_idempotency(user.sub, idempotency_key, body)
+            _preserve_unknown_idempotency(user.sub, idempotency_key, body, claim_id)
         logger.error(
             "Order outcome UNKNOWN: user=%s client_order_id=%s symbol=%s side=%s qty=%s — %s",
             user.sub,
@@ -3448,7 +3452,7 @@ async def _run_order_lifecycle(
         response.headers["X-Risk-Decision"] = decision_id
     if idempotency_key:
         try:
-            _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
+            _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed), claim_id)
         except _idem.IdempotencyUnavailable as exc:
             raise OrderOutcomeUnknown(
                 detail="The broker answered but the idempotency result could not be stored. "

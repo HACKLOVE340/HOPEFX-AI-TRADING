@@ -51,8 +51,9 @@ operation failure never switches a claim to local storage. The fallback is
 per-worker and is not safe for cross-worker replay prevention; callers must
 separately restrict where it is permitted. New in-flight and unknown records
 have no expiry and require explicit reconciliation; completed records expire.
-Existing expiring records, Redis eviction or state loss, and unfenced writes
-still limit protection and require reconciliation.
+The REST lifecycle uses per-claim owner identifiers and atomic transitions.
+Legacy callers do not have owner fencing. Existing expiring records, old workers,
+Redis eviction or loss, and the submit-to-broker gap still require reconciliation.
 """
 
 from __future__ import annotations
@@ -236,7 +237,7 @@ def _overwrite(full: str, payload: str, *, persistent: bool = False) -> None:
         _local[full] = (float("inf") if persistent else time.time() + _TTL_SECONDS, payload)
 
 
-def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
+def begin(user_id: str, key: str, body: Any, claim_id: str | None = None) -> dict[str, Any] | None:
     """Claim *key* for this request.
 
     Returns:
@@ -246,10 +247,19 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
     Raises:
         IdempotencyConflict: the first request is still running.
         IdempotencyKeyReused: the key was used for a different body.
+
+    An optional per-invocation claim_id fences later transitions. Callers must
+    keep it private to that invocation and pass it to complete/mark/release.
+    The identifier is not an authentication credential or proof of a broker send.
     """
     full = _full_key(user_id, key)
     fp = _fingerprint(body)
-    reservation = json.dumps({"state": _IN_FLIGHT, "fp": fp})
+    if claim_id is not None and (not isinstance(claim_id, str) or not claim_id):
+        raise ValueError("claim_id must be a nonempty string")
+    record = {"state": _IN_FLIGHT, "fp": fp}
+    if claim_id is not None:
+        record["owner"] = claim_id
+    reservation = json.dumps(record)
 
     if _set_if_absent(full, reservation):
         return None  # first use — go ahead
@@ -301,48 +311,86 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
     return response
 
 
-def complete(user_id: str, key: str, body: Any, response: Any) -> None:
-    """Store the finished response so a later replay returns it."""
-    full = _full_key(user_id, key)
-    payload = json.dumps(
-        {"state": "done", "fp": _fingerprint(body), "response": response},
-        default=str,
-    )
-    _overwrite(full, payload)
+# Compare the exact bytes we inspected: checking an owner and then writing in
+# separate Redis commands lets a stale claimant overwrite a replacement claim.
+_COMPARE_AND_CHANGE = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+if ARGV[2] == 'delete' then
+    redis.call('DEL', KEYS[1])
+elseif ARGV[2] == 'persistent' then
+    redis.call('SET', KEYS[1], ARGV[3])
+else
+    redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[4])
+end
+return 1
+"""
 
 
-def mark_unknown(user_id: str, key: str, body: Any) -> None:
-    """Keep *key* reserved because the broker was asked and the outcome is unknown.
-
-    ``release`` is only correct for a failure that PROVES the order was not
-    submitted. After a timeout, a connection reset, or a failure while recording
-    a fill the broker may already have made, the order may exist; freeing the key
-    would let the client's retry place a second one (HFX-EXEC-005). New unknown
-    records do not expire. A retry is refused until an operator has confirmed
-    worker quiescence, reconciled the order and explicitly releases the key.
-    """
-    full = _full_key(user_id, key)
-    _overwrite(full, json.dumps({"state": _UNKNOWN, "fp": _fingerprint(body)}), persistent=True)
-
-
-def release(user_id: str, key: str) -> None:
-    """Drop the reservation after a failed request.
-
-    A failure must not be cached as though it were a result: the caller is
-    entitled to retry the same key and actually have the order attempted. Only
-    successful responses are replayable. Call this ONLY when the failure proves
-    the order was not submitted; otherwise use ``mark_unknown``.
-    """
-    full = _full_key(user_id, key)
-    r = _redis()
-    if r is not None:
+def _transition(
+    full: str,
+    claim_id: str | None,
+    *,
+    body: Any = None,
+    check_body: bool = False,
+    new_payload: str | None = None,
+    persistent: bool = False,
+) -> None:
+    """Atomically change only the exact still-owned, readable reservation."""
+    raw = _get(full)
+    try:
+        record = json.loads(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        record = None
+    if not isinstance(record, dict) or record.get("owner") != claim_id:
+        raise IdempotencyUnavailable("Idempotency claim was lost or belongs to another caller; reconcile.")
+    # Legacy operator release may clear an unknown record; owned lifecycle
+    # operations only transition from in-flight, never a settled/unknown state.
+    allowed_states = {_IN_FLIGHT} if claim_id is not None else {_IN_FLIGHT, _UNKNOWN}
+    if record.get("state") not in allowed_states or (check_body and record.get("fp") != _fingerprint(body)):
+        raise IdempotencyUnavailable("Idempotency claim changed or does not match; reconcile.")
+    mode = "delete" if new_payload is None else "persistent" if persistent else "expiring"
+    redis = _redis()
+    if redis is not None:
         try:
-            r.delete(full)
-            return
+            changed = redis.eval(_COMPARE_AND_CHANGE, 1, full, raw, mode, new_payload or "", _TTL_SECONDS)
         except Exception as exc:
-            raise IdempotencyUnavailable("Redis idempotency delete failed") from exc
+            raise IdempotencyUnavailable("Redis idempotency transition failed") from exc
+        if changed != 1:
+            raise IdempotencyUnavailable("Idempotency claim changed during transition; reconcile.")
+        return
     with _LOCAL_LOCK:
-        _local.pop(full, None)
+        if _local_get(full) != raw:
+            raise IdempotencyUnavailable("Idempotency claim changed during transition; reconcile.")
+        if new_payload is None:
+            _local.pop(full, None)
+        else:
+            _local[full] = (float("inf") if persistent else time.time() + _TTL_SECONDS, new_payload)
+
+
+def complete(user_id: str, key: str, body: Any, response: Any, claim_id: str | None = None) -> None:
+    """Store a result only while the exact claim remains in flight."""
+    payload = json.dumps({"state": "done", "fp": _fingerprint(body), "response": response}, default=str)
+    _transition(_full_key(user_id, key), claim_id, body=body, check_body=True, new_payload=payload)
+
+
+def mark_unknown(user_id: str, key: str, body: Any, claim_id: str | None = None) -> None:
+    """Keep an uncertain order reserved without expiring it or replacing another claim."""
+    payload = {"state": _UNKNOWN, "fp": _fingerprint(body)}
+    if claim_id is not None:
+        payload["owner"] = claim_id
+    _transition(
+        _full_key(user_id, key), claim_id, body=body, check_body=True, new_payload=json.dumps(payload), persistent=True
+    )
+
+
+def release(user_id: str, key: str, claim_id: str | None = None) -> None:
+    """Release only the owned pre-send reservation; uncertain orders require reconciliation.
+
+    Unowned legacy unknowns remain operator-releasable for compatibility. Owned
+    unknowns cannot be released by this lifecycle API; recover under a separate
+    quiescent, reconciled operator procedure.
+    """
+    _transition(_full_key(user_id, key), claim_id)
 
 
 def reset_for_testing() -> None:

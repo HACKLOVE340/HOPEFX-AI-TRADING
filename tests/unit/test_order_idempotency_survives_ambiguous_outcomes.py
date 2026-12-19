@@ -308,3 +308,32 @@ async def test_lost_idempotency_cache_cannot_resubmit_an_existing_journal_id(har
     assert retry.value.status_code == 409
     assert "reconcil" in str(retry.value.detail).lower()
     assert harness.calls.broker == 1
+
+
+async def test_old_rest_worker_cannot_complete_a_replacement_claim(harness, monkeypatch):
+    import fakeredis
+
+    from api import trading
+    from core import idempotency as idem
+
+    redis = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(idem, "_redis", lambda: redis)
+    monkeypatch.setattr(idem, "redis_available", lambda: True)
+    body = trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1.0).model_dump()
+    full = idem._full_key("idem-trader", KEY)
+
+    async def replace_before_completion(order, result, user_id, *, pre_order_position=None):
+        redis.delete(full)  # simulate external deletion/eviction after the send
+        assert idem.begin(user_id, KEY, body, "replacement-owner") is None
+        return {"order_id": "old-order", "status": "filled"}
+
+    monkeypatch.setattr(trading, "_record_fill", replace_before_completion)
+    with pytest.raises(HTTPException) as caught:
+        await harness.place()
+    assert caught.value.status_code == 502
+    assert "reconcil" in str(caught.value.detail).lower()
+    assert harness.calls.broker == 1
+    with pytest.raises(idem.IdempotencyConflict):
+        idem.begin("idem-trader", KEY, body)
+    idem.complete("idem-trader", KEY, body, {"order_id": "new-order"}, "replacement-owner")
+    assert idem.begin("idem-trader", KEY, body) == {"order_id": "new-order"}

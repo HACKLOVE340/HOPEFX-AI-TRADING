@@ -211,3 +211,83 @@ def test_local_in_flight_and_unknown_survive_configured_ttl(monkeypatch):
     idem.complete("user", "key", body, {"order_id": "1"})
     now[0] += idem._TTL_SECONDS + 1
     assert idem.begin("user", "key", body) is None
+
+
+@pytest.fixture(params=["local", "redis"])
+def fenced_store(request, monkeypatch):
+    if request.param == "redis":
+        import fakeredis
+
+        store = fakeredis.FakeRedis(decode_responses=True)
+        monkeypatch.setattr(idem, "_redis", lambda: store)
+    else:
+        store = None
+        monkeypatch.setattr(idem, "_redis", lambda: None)
+        monkeypatch.setattr(idem, "_local", {})
+    return store
+
+
+@pytest.mark.parametrize("action", ["complete", "unknown", "release", "legacy_release", "legacy_complete"])
+def test_stale_or_unowned_transition_cannot_change_replacement_claim(fenced_store, action):
+    body = {"symbol": "XAUUSD"}
+    assert idem.begin("user", "key", body, "first") is None
+    # Simulate eviction or an operator deleting a claim while its worker runs.
+    full = idem._full_key("user", "key")
+    if fenced_store is None:
+        with idem._LOCAL_LOCK:
+            idem._local.pop(full)
+    else:
+        fenced_store.delete(full)
+    assert idem.begin("user", "key", body, "second") is None
+    transitions = {
+        "complete": lambda: idem.complete("user", "key", body, {"order_id": "old"}, "first"),
+        "unknown": lambda: idem.mark_unknown("user", "key", body, "first"),
+        "release": lambda: idem.release("user", "key", "first"),
+        "legacy_release": lambda: idem.release("user", "key"),
+        "legacy_complete": lambda: idem.complete("user", "key", body, {"order_id": "old"}),
+    }
+    with pytest.raises(idem.IdempotencyUnavailable):
+        transitions[action]()
+    with pytest.raises(idem.IdempotencyConflict):
+        idem.begin("user", "key", body)
+    idem.complete("user", "key", body, {"order_id": "new"}, "second")
+    assert idem.begin("user", "key", body) == {"order_id": "new"}
+
+
+def test_owned_unknown_cannot_be_released_by_the_lifecycle_or_legacy_api(fenced_store):
+    body = {"symbol": "XAUUSD"}
+    idem.begin("user", "key", body, "owner")
+    idem.mark_unknown("user", "key", body, "owner")
+    for claim_id in ("owner", None):
+        with pytest.raises(idem.IdempotencyUnavailable):
+            idem.release("user", "key", claim_id)
+    with pytest.raises(idem.IdempotencyConflict):
+        idem.begin("user", "key", body)
+
+
+def test_change_between_read_and_compare_never_removes_new_claim(fenced_store, monkeypatch):
+    body = {"symbol": "XAUUSD"}
+    idem.begin("user", "key", body, "first")
+    full = idem._full_key("user", "key")
+    read = idem._get
+    replaced = False
+
+    def read_then_replace(key):
+        nonlocal replaced
+        value = read(key)
+        if not replaced:
+            replaced = True
+            if fenced_store is None:
+                with idem._LOCAL_LOCK:
+                    idem._local.pop(full)
+            else:
+                fenced_store.delete(full)
+            idem.begin("user", "key", body, "second")
+        return value
+
+    monkeypatch.setattr(idem, "_get", read_then_replace)
+    with pytest.raises(idem.IdempotencyUnavailable):
+        idem.release("user", "key", "first")
+    monkeypatch.setattr(idem, "_get", read)
+    idem.complete("user", "key", body, {"order_id": "new"}, "second")
+    assert idem.begin("user", "key", body) == {"order_id": "new"}

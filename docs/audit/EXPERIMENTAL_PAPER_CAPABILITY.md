@@ -85,11 +85,19 @@ can accumulate indefinitely. This change does not remove TTLs from older records
 already in Redis, and old workers can still create expiring claims during a mixed
 version rollout. Stop and reconcile those workers and existing records; do not
 assume the deployment has been migrated. Redis eviction, data loss, or explicit
-deletion can still remove a claim. Completion, unknown marking and release are
-not fenced against a newer reservation after a record disappears. Local fallback
-claims are synchronized only within one process and vanish on restart. Do not
-rely on this exception for live execution or cross-worker safety. Recovery
-requires further concurrency and integration tests.
+deletion can still remove a claim. The REST lifecycle now gives each claim an
+invocation-specific identifier and uses atomic compare-and-change for completion,
+unknown marking and release, so an old invocation cannot overwrite or delete a
+replacement claim through this API. An owned unknown cannot be cleared by that
+lifecycle API. This does not stop a worker that has already passed admission from
+sending after its claim is removed, and old code or direct Redis writes can bypass
+the check. Legacy callers (including the volatility trimmer) have no per-claim
+owner and remain vulnerable to a same-value replacement (ABA). Local fallback
+claims are synchronized only within one process and vanish on restart. Redis Lua
+support and real-server behavior must be verified before deployment; fakeredis is
+not evidence of Redis persistence, replication or failover. Do not rely on this
+exception for live execution or cross-worker safety. Recovery requires further
+concurrency and integration tests.
 
 The separate paper volatility trimmer attempts to suspend its account before
 writing an unknown idempotency outcome, including after cancellation or failure
