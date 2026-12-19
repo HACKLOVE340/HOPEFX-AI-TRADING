@@ -787,7 +787,9 @@ jobs:
       # this diagnostic step never changes the test job's exit status.
       - name: Summarize shard test failures
         if: always()
-        run: python scripts/ci/summarize_junit.py "$RUNNER_TEMP/hopefx-shard-results.xml" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python scripts/ci/summarize_junit.py "$RUNNER_TEMP/hopefx-shard-results.xml" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/ci/summarize_junit.py --annotations "$RUNNER_TEMP/hopefx-shard-results.xml"
 
       # The coverage data file is hidden (`.coverage.*`); upload-artifact v4.4+
       # skips hidden files unless told otherwise.

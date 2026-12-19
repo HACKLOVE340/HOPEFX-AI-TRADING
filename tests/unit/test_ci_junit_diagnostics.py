@@ -63,3 +63,43 @@ def test_ci_summary_is_diagnostic_only_and_keeps_all_pytest_gates() -> None:
     summary = next(step for step in steps if step.get("name") == "Summarize shard test failures")
     assert summary["if"] == "always()"
     assert "summarize_junit.py" in summary["run"] and "$GITHUB_STEP_SUMMARY" in summary["run"]
+    assert "summarize_junit.py --annotations" in summary["run"]
+
+
+def test_annotations_are_bounded_and_exclude_parameters_and_failure_content(tmp_path: Path) -> None:
+    from scripts.ci.summarize_junit import MAX_ANNOTATIONS, annotations
+
+    report = tmp_path / "results.xml"
+    test = (
+        '<testcase classname="tests.example" name="test_case[SECRET]">'
+        '<failure message="PASSWORD">PRIVATE TRACEBACK</failure></testcase>'
+    )
+    report.write_text(f"<testsuite>{test * (MAX_ANNOTATIONS + 1)}</testsuite>", encoding="utf-8")
+    output = annotations(summarize(report))
+    assert output.count("::notice title=Shard failure identifier::tests.example::test_case") == MAX_ANNOTATIONS
+    assert "Additional failure identifiers omitted" in output
+    assert all(secret not in output for secret in ("SECRET", "PASSWORD", "PRIVATE", "TRACEBACK"))
+
+
+def test_unmeasured_junit_has_an_explicit_annotation(tmp_path: Path) -> None:
+    from scripts.ci.summarize_junit import annotations
+
+    assert "UNMEASURED" in annotations(summarize(tmp_path / "absent.xml"))
+
+
+def test_annotation_cli_emits_sanitized_notice(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    report = tmp_path / "results.xml"
+    report.write_text(
+        '<testsuite><testcase classname="tests.file" name="test_item[TOKEN]">'
+        '<failure message="SECRET">PRIVATE</failure></testcase></testsuite>',
+        encoding="utf-8",
+    )
+    script = Path(__file__).resolve().parents[2] / "scripts/ci/summarize_junit.py"
+    output = subprocess.run(
+        [sys.executable, str(script), "--annotations", str(report)], check=True, capture_output=True, text=True
+    ).stdout
+    assert output == "::notice title=Shard failure identifier::tests.file::test_item\n"
+    assert all(value not in output for value in ("TOKEN", "SECRET", "PRIVATE"))

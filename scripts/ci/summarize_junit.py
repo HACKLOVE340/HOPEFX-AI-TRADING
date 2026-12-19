@@ -13,6 +13,7 @@ from pathlib import Path
 
 MAX_FAILURES = 80
 MAX_IDENTIFIER = 300
+MAX_ANNOTATIONS = 20
 
 
 def _identifier(case: ET.Element) -> str:
@@ -43,10 +44,29 @@ def summarize(path: Path) -> str:
     return "".join(lines)
 
 
+def annotations(summary: str) -> str:
+    """Expose bounded, already-sanitized identifiers through Actions annotations.
+
+    Unlike job logs and step summaries, check-run annotations can be read via
+    the GitHub API when the hosted log storage is inaccessible. Do not include
+    parameters, captured output, exception messages, or tracebacks.
+    """
+    if "UNMEASURED:" in summary:
+        return "::notice title=Shard diagnostics::UNMEASURED: JUnit report unavailable or incomplete.\n"
+    identifiers = re.findall(r"(?m)^- `([A-Za-z0-9_./:-]+)`$", summary)
+    lines = [f"::notice title=Shard failure identifier::{name}\n" for name in identifiers[:MAX_ANNOTATIONS]]
+    if len(identifiers) > MAX_ANNOTATIONS:
+        lines.append("::notice title=Shard diagnostics::Additional failure identifiers omitted.\n")
+    return "".join(lines)
+
+
 def main() -> None:
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: summarize_junit.py REPORT.xml")
-    print(summarize(Path(sys.argv[1])), end="")
+    if len(sys.argv) == 2:
+        print(summarize(Path(sys.argv[1])), end="")
+    elif len(sys.argv) == 3 and sys.argv[1] == "--annotations":
+        print(annotations(summarize(Path(sys.argv[2]))), end="")
+    else:
+        raise SystemExit("usage: summarize_junit.py [--annotations] REPORT.xml")
 
 
 if __name__ == "__main__":
