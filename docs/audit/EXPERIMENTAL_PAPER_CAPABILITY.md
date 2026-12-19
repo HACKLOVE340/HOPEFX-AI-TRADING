@@ -61,13 +61,17 @@ identity/policy, atomicity and reconciliation design across all routes and
 per-child authorizations, followed by real integration and adversarial tests.
 
 The REST order lifecycle's Redis-unavailable paper exception is not a durable
-idempotency guarantee. Account resolution is repeated before submission rather
-than bound to the checked broker, and the paper classifier checks `place_order`,
-not the separate `place_market_order` entry point used by REST. Redis operation
-failures now refuse instead of switching to local storage, but
-write failure after submission can leave the record in-flight and its TTL can
-still expire. Completion and release are not fenced against a newer reservation
-after expiry. Local fallback, Redis expiry or lost Redis state can undermine
-duplicate prevention; do not rely on this exception for live execution or
-cross-worker safety. Correcting the target-binding gap and demonstrating
-recovery require further concurrency and integration tests.
+idempotency guarantee. For this exception the resolved paper object and its
+market entry are checked again immediately before submission; a changed object
+or entry is refused. The market entry now forwards the client order ID to the
+paper broker's duplicate guard, which binds the replay to the stored order
+fields. Older paper orders without that intent metadata refuse replay rather
+than being treated as verified; operators must reconcile them. These checks do
+not protect against arbitrary in-process class or broker mutation, and other admission steps still resolve
+accounts independently. Redis operation failures refuse instead of switching to
+local storage, but write failure after submission can leave the record in-flight
+and its TTL can still expire. Completion and release are not fenced against a
+newer reservation after expiry. Local fallback, Redis expiry or lost Redis state
+can undermine duplicate prevention; do not rely on this exception for live
+execution or cross-worker safety. Recovery requires further concurrency and
+integration tests.

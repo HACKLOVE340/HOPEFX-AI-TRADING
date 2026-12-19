@@ -27,6 +27,7 @@ import math
 import os
 import time
 from datetime import datetime, timezone
+from contextvars import ContextVar
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
@@ -1062,24 +1063,34 @@ async def _resolve_account(user_id: str) -> Any:
     return await get_account_registry().resolve(user_id)
 
 
+def _paper_market_entry(broker: Any) -> Any | None:
+    """Return the exact market entry only for an unwrapped paper broker."""
+    from brokers.paper_trading import verified_paper_market_entry
+
+    return verified_paper_market_entry(broker)
+
+
+# Set only around a locally-idempotent submission; ContextVar keeps concurrent
+# async requests separate and reset in finally avoids leaking across requests.
+_LOCAL_PAPER_SUBMISSION: ContextVar[tuple[Any, Any] | None] = ContextVar("local_paper_submission", default=None)
+
+
 async def _account_is_live(user_id: str) -> bool:
     """True when this user's order would reach anything other than the paper broker.
 
     Decided from the broker the account registry resolves, not from ``BROKER_TYPE`` /
     ``LIVE_TRADING_ENABLED``: the env can say "paper" while resolution falls back to a
-    shared live broker. An adapter that is not a ``PaperTradingBroker`` is live, and an
-    account that cannot be resolved is treated as live (fail closed: the stricter gates
+    shared live broker. Only the exact paper broker and its original order entry
+    points qualify as paper; an account that cannot be resolved is treated as live (fail closed: the stricter gates
     run, and the order could not be placed without an account anyway).
     """
-    from brokers.paper_trading import PaperTradingBroker
-
     try:
         resolution = await _resolve_account(user_id)
     except Exception as exc:
         logger.error("account resolution failed for %s — treating the order as live: %s", user_id, exc)
         return True
     # No broker on the resolution is not a paper broker: treated as live.
-    return not isinstance(getattr(resolution, "broker", None), PaperTradingBroker)
+    return _paper_market_entry(getattr(resolution, "broker", None)) is None
 
 
 async def _user_broker_call(user_id: str, method_name: str, *args: Any, **kwargs: Any) -> Any:
@@ -1094,13 +1105,21 @@ async def _user_broker_call(user_id: str, method_name: str, *args: Any, **kwargs
     """
     resolution = await _resolve_account(user_id)
     if method_name == "place_market_order":
-        from brokers.paper_trading import PaperTradingBroker
+        from execution.broker_call import call_broker
 
-        # The configured broker can say 'paper' while account resolution falls
-        # back to a shared live broker. Check the effective object at the last
-        # boundary before submission; an unknown adapter is treated as live.
-        if not isinstance(resolution.broker, PaperTradingBroker):
+        broker = resolution.broker
+        paper_entry = _paper_market_entry(broker)
+        expected = _LOCAL_PAPER_SUBMISSION.get()
+        if expected is not None and (broker is not expected[0] or paper_entry != expected[1]):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Order not sent: the locally idempotent paper account or its submission method changed.",
+            )
+        if paper_entry is None:
             _check_live_deployment_gates(force_live=True)
+            return await _call_on(broker, method_name, *args, **kwargs)
+        # Use the entry point just checked, rather than resolving the name again.
+        return await call_broker(paper_entry, *args, **kwargs)
     return await _call_on(resolution.broker, method_name, *args, **kwargs)
 
 
@@ -1111,10 +1130,8 @@ async def _admit_order_safety(order: "OrderRequest", user_id: str, idempotency_k
     limits.  This adapter supplies the typed snapshot so every API alias has
     the same mode/freshness/quality/protection/reconciliation contract.
     """
-    from brokers.paper_trading import PaperTradingBroker
-
     resolution = await _resolve_account(user_id)
-    mode = TradingMode.PAPER if isinstance(resolution.broker, PaperTradingBroker) else TradingMode.LIVE
+    mode = TradingMode.PAPER if _paper_market_entry(resolution.broker) is not None else TradingMode.LIVE
     reference_price = _order_reference_price(order.symbol)
     if resolution.isolated and hasattr(resolution.broker, "get_market_price"):
         try:
@@ -3195,6 +3212,7 @@ async def _run_order_lifecycle(
     """
     gates = [] if gates is None else gates
     body = order.model_dump()
+    local_paper_submission = None
     if idempotency_key:
         # P0-D: Live execution must not proceed with a per-worker idempotency
         # fallback. Without a durable store, two workers could each admit one
@@ -3202,10 +3220,12 @@ async def _run_order_lifecycle(
         if not _idem.redis_available():
             try:
                 from core.account_registry import get_account_registry as _get_reg
-                from core.live_order_gate import is_paper_broker
 
                 resolution = await _get_reg().resolve(user.sub)
-                is_paper = is_paper_broker(resolution.broker)
+                entry = _paper_market_entry(resolution.broker)
+                is_paper = entry is not None
+                if is_paper:
+                    local_paper_submission = (resolution.broker, entry)
             except Exception:
                 # An unreadable account is not evidence of a paper broker.
                 is_paper = False
@@ -3327,7 +3347,11 @@ async def _run_order_lifecycle(
 
     reconcile_by = f" Reconcile it at the broker by client order id {client_order_id}."
     try:
-        result = await _route_to_broker(order, user.sub, client_order_id=client_order_id)
+        token = _LOCAL_PAPER_SUBMISSION.set(local_paper_submission)
+        try:
+            result = await _route_to_broker(order, user.sub, client_order_id=client_order_id)
+        finally:
+            _LOCAL_PAPER_SUBMISSION.reset(token)
     except OrderOutcomeUnknown as exc:
         if idempotency_key:
             _preserve_unknown_idempotency(user.sub, idempotency_key, body)

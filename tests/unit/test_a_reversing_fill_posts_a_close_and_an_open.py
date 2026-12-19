@@ -68,15 +68,18 @@ def _make_harness(monkeypatch, *, commission_per_lot: float, spy: bool = True):
     broker.connected = True
     broker.update_market_price("XAUUSD", 2000.0)
 
-    fills: list = []
-    _place = broker.place_market_order
+    from execution import broker_call
 
-    async def _recording_place(*a, **k):
-        result = await _place(*a, **k)
-        fills.append(result)
+    fills: list = []
+    real_call = broker_call.call_broker
+
+    async def recording_call(method, *args, **kwargs):
+        result = await real_call(method, *args, **kwargs)
+        if method == broker.place_market_order:
+            fills.append(result)
         return result
 
-    broker.place_market_order = _recording_place
+    monkeypatch.setattr(broker_call, "call_broker", recording_call)
 
     async def _resolve(_user_id):
         return SimpleNamespace(broker=broker, isolated=True)
