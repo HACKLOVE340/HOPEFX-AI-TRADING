@@ -59,6 +59,7 @@ import hashlib
 import json
 import logging
 import os
+import threading
 import time
 from typing import Any
 
@@ -75,6 +76,7 @@ _UNKNOWN = "unknown"
 
 # In-process fallback: key -> (expires_at, payload)
 _local: dict[str, tuple[float, str]] = {}
+_LOCAL_LOCK = threading.Lock()
 
 
 class IdempotencyUnavailable(Exception):
@@ -96,6 +98,7 @@ class IdempotencyKeyReused(Exception):
 # not need.
 _CLIENT: Any = None
 _CLIENT_RESOLVED = False
+_CLIENT_LOCK = threading.Lock()
 
 
 def _build_client() -> Any:
@@ -134,13 +137,15 @@ def _redis() -> Any:
     global _CLIENT, _CLIENT_RESOLVED
     if _CLIENT_RESOLVED:
         return _CLIENT
-    try:
-        _CLIENT = _build_client()
-    except Exception as exc:
-        logger.debug("idempotency: Redis unavailable (%s) — using in-process store", exc)
-        _CLIENT = None
-    _CLIENT_RESOLVED = True
-    return _CLIENT
+    with _CLIENT_LOCK:
+        if not _CLIENT_RESOLVED:
+            try:
+                _CLIENT = _build_client()
+            except Exception as exc:
+                logger.debug("idempotency: Redis unavailable (%s) — using in-process store", exc)
+                _CLIENT = None
+            _CLIENT_RESOLVED = True
+        return _CLIENT
 
 
 def redis_available() -> bool:
@@ -184,6 +189,12 @@ def _get(full: str) -> str | None:
             return None if raw is None else str(raw)
         except Exception as exc:
             raise IdempotencyUnavailable("Redis idempotency read failed") from exc
+    with _LOCAL_LOCK:
+        return _local_get(full)
+
+
+def _local_get(full: str) -> str | None:
+    """Read and expire a local entry while holding ``_LOCAL_LOCK``."""
     entry = _local.get(full)
     if entry is None:
         return None
@@ -202,11 +213,11 @@ def _set_if_absent(full: str, payload: str) -> bool:
             return bool(r.set(full, payload, nx=True, ex=_TTL_SECONDS))
         except Exception as exc:
             raise IdempotencyUnavailable("Redis idempotency reserve failed") from exc
-    existing = _get(full)
-    if existing is not None:
-        return False
-    _local[full] = (time.time() + _TTL_SECONDS, payload)
-    return True
+    with _LOCAL_LOCK:
+        if _local_get(full) is not None:
+            return False
+        _local[full] = (time.time() + _TTL_SECONDS, payload)
+        return True
 
 
 def _overwrite(full: str, payload: str) -> None:
@@ -217,7 +228,8 @@ def _overwrite(full: str, payload: str) -> None:
             return
         except Exception as exc:
             raise IdempotencyUnavailable("Redis idempotency write failed") from exc
-    _local[full] = (time.time() + _TTL_SECONDS, payload)
+    with _LOCAL_LOCK:
+        _local[full] = (time.time() + _TTL_SECONDS, payload)
 
 
 def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
@@ -325,7 +337,8 @@ def release(user_id: str, key: str) -> None:
             return
         except Exception as exc:
             raise IdempotencyUnavailable("Redis idempotency delete failed") from exc
-    _local.pop(full, None)
+    with _LOCAL_LOCK:
+        _local.pop(full, None)
 
 
 def reset_for_testing() -> None:
@@ -339,7 +352,8 @@ def reset_for_testing() -> None:
     Scoped to ``_KEY_PREFIX`` — never ``FLUSHDB``, which would wipe rate-limit
     counters, the kill-switch latch and anything else sharing the instance.
     """
-    _local.clear()
+    with _LOCAL_LOCK:
+        _local.clear()
     r = _redis()
     if r is None:
         return

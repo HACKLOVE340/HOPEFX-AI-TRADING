@@ -71,8 +71,9 @@ not protect against arbitrary in-process class or broker mutation, and other adm
 accounts independently. Redis operation failures refuse instead of switching to
 local storage, but write failure after submission can leave the record in-flight
 and its TTL can still expire. Completion and release are not fenced against a
-newer reservation after expiry. Local fallback, Redis expiry or lost Redis state
-can undermine duplicate prevention; do not rely on this exception for live
+newer reservation after expiry. Local fallback claims are synchronized only
+within one process; local fallback, Redis expiry or lost Redis state can undermine
+duplicate prevention; do not rely on this exception for live
 execution or cross-worker safety. Recovery requires further concurrency and
 integration tests.
 

@@ -82,3 +82,94 @@ def test_reservation_timeout_after_server_write_does_not_create_local_claim(monk
     assert not idem._local
     with pytest.raises(idem.IdempotencyConflict):
         idem.begin("user", "key", {"symbol": "XAUUSD"})
+
+
+def test_local_reservation_has_one_winner_across_threads(monkeypatch):
+    import concurrent.futures
+    import threading
+    import time
+
+    class SlowLookup(dict):
+        def get(self, *args):
+            result = super().get(*args)
+            time.sleep(0.01)  # deliberately open the old read-then-write race
+            return result
+
+    monkeypatch.setattr(idem, "_redis", lambda: None)
+    monkeypatch.setattr(idem, "_local", SlowLookup())
+    barrier = threading.Barrier(12)
+
+    def claim(_):
+        barrier.wait(timeout=5)
+        try:
+            idem.begin("user", "key", {"symbol": "XAUUSD"})
+        except idem.IdempotencyConflict:
+            return "conflict"
+        return "won"
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        outcomes = list(pool.map(claim, range(12)))
+    assert outcomes.count("won") == 1
+    assert outcomes.count("conflict") == 11
+
+
+@pytest.mark.parametrize("unavailable", [False, True])
+def test_concurrent_first_use_selects_exactly_one_backend(monkeypatch, unavailable):
+    import concurrent.futures
+    import threading
+    import time
+
+    monkeypatch.setattr(idem, "_CLIENT_RESOLVED", False)
+    monkeypatch.setattr(idem, "_CLIENT", None)
+    calls = []
+    client = object()
+    barrier = threading.Barrier(12)
+
+    def build():
+        calls.append(1)
+        time.sleep(0.02)
+        if unavailable:
+            raise ConnectionError("first connection failed")
+        return client
+
+    monkeypatch.setattr(idem, "_build_client", build)
+
+    def resolve(_):
+        barrier.wait(timeout=5)
+        return idem._redis()
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        outcomes = list(pool.map(resolve, range(12)))
+    assert calls == [1]
+    assert all(item is (None if unavailable else client) for item in outcomes)
+
+
+def test_expiring_local_read_cannot_delete_a_concurrent_new_value(monkeypatch):
+    import concurrent.futures
+    import threading
+    import time
+
+    read_started = threading.Event()
+    allow_read = threading.Event()
+
+    class PausingLookup(dict):
+        def get(self, key, *args):
+            value = super().get(key, *args)
+            read_started.set()
+            if not allow_read.wait(5):
+                raise TimeoutError("test did not release read")
+            return value
+
+    store = PausingLookup({"key": (time.time() - 1, "expired")})
+    monkeypatch.setattr(idem, "_redis", lambda: None)
+    monkeypatch.setattr(idem, "_local", store)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        read = pool.submit(idem._get, "key")
+        try:
+            assert read_started.wait(2)
+            write = pool.submit(idem._overwrite, "key", "new")
+        finally:
+            allow_read.set()
+        assert read.result(timeout=5) is None
+        write.result(timeout=5)
+    assert idem._get("key") == "new"
