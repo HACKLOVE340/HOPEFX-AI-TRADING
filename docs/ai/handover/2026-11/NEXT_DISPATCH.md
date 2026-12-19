@@ -517,3 +517,34 @@ and belongs in the register as a finding, not as a merge bug; if it reproduces o
 the resolution of whichever side owns `_set_secret`/`_get_backup_codes` is the thing to re-examine. Do
 not "fix" the tests before that comparison — a red that predates the merge is a fact about trunk, and
 editing the assertion to green it destroys the only evidence of it.
+
+## Two_factor reds repaired; five remain, and they are a different question — 2026-11-28
+
+`tests/unit/test_two_factor.py` is green (31 passed). The A/B settled it: that file is byte-identical
+to BOTH parents, `api/two_factor.py` and `api/db_store.py` are identical to the lineage side, and no
+`tests/conftest.py` in either parent stubs the store — so the reds were NOT merge-induced. They were
+this lineage's own gap: `db_set_or_refuse` landed on the 2FA write path without giving the persistence
+and backup-code tests a store to write into, so they failed on the 503 refusal instead of on the
+comparison they were written to make. The fix is a `durable_store` fixture (in-memory, **copies on
+read and on write** — a fake that hands back the stored object lets a test mutate what the store
+"persisted" and still pass) plus `test_a_secret_that_cannot_be_recorded_is_refused_rather_than_held`,
+which keeps the refusal itself under test so nobody "simplifies" the helpers back to best-effort
+`db_set` and keeps every other test green.
+
+Five failures remain, and they are a policy question rather than a fixture gap. Same A/B discipline
+applies — reproduce each on `50b08d3` and on `36d87eb` before touching an assertion:
+
+* `tests/integration/test_api_routing.py::TestMLEndpoints::test_ml_health_endpoint`
+* `tests/integration/test_api_routing.py::TestMLEndpoints::test_ml_accuracy_endpoint`
+* `tests/integration/test_api_routing.py::TestWebSocketStatsEndpoint::test_ws_live_stats_endpoint`
+* `tests/unit/test_api.py::TestTradingEndpoints::test_get_risk_metrics`
+* (one further `test_api.py` case in the same family)
+
+The hypothesis, stated so it can be disproved rather than assumed: these are routes that refuse instead
+of fabricating, tested by assertions written when they returned a plausible number. `/ml/accuracy` is
+the sharpest case — trunk's `30d097c28` deleted `ml/saved_models/advanced_oos_meta.json`, so with no
+evaluation file present the honest answer is a refusal, and this session deliberately did NOT re-land
+the `_metric_first` / `_LIVE_RATIO_MIN_SAMPLES` hardening that would have made the endpoint answer
+nulls-with-a-reason instead. If the A/B shows the route is right, the test changes and the register
+entry for `ML-ACCURACY-PUBLISHED-UNMEASURED-AS-ZERO` is what records why. If it shows the route is
+wrong, that is a money-path fix, not a test edit. Either way, do not "fix" the assertion first.

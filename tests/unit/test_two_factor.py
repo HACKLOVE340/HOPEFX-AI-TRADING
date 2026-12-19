@@ -152,6 +152,40 @@ class TestVerifyTotp:
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def durable_store(monkeypatch):
+    """An in-memory durable store, so a 2FA persistence helper can be tested at all.
+
+    These helpers now write through `db_set_or_refuse`: a secret or a consumed backup code that the
+    shared store could not record raises 503 instead of living only in this process. That is the
+    correct money-path behaviour — a 2FA secret that exists in one worker's memory is a secret the
+    next request cannot verify, and enrolling it would tell the user they are protected when they are
+    not. It also means these tests, written before that rule and never given a store, were failing on
+    the refusal rather than on the comparison they meant to make. This fixture is the seam: it
+    satisfies durability, and `test_a_secret_that_cannot_be_recorded_is_refused_rather_than_held`
+    keeps the refusal itself under test.
+
+    It copies on read and on write. A fake that hands back the stored object lets a test mutate what
+    the store "persisted" and still pass, which is how a durable-write test quietly stops being about
+    durability.
+    """
+    import copy
+
+    from api import db_store
+
+    data: dict[str, object] = {}
+
+    def fake_set(key, value, changed_by="system"):
+        data[key] = copy.deepcopy(value)
+        return True
+
+    monkeypatch.setattr(db_store, "db_set", fake_set)
+    monkeypatch.setattr(db_store, "db_get", lambda key: copy.deepcopy(data.get(key)))
+    monkeypatch.setattr(db_store, "db_delete", lambda key: data.pop(key, None) is not None, raising=False)
+    return data
+
+
+@pytest.mark.usefixtures("durable_store")
 class TestVerifyBackupCode:
     def _setup_user(self, user_id: str, codes: list[str]):
         from api.two_factor import _set_backup_codes
@@ -250,6 +284,7 @@ class TestOtpauthUri:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("durable_store")
 class TestPersistenceHelpers:
     @pytest.fixture(autouse=True)
     def _totp_encryption_key(self, monkeypatch):
@@ -263,6 +298,26 @@ class TestPersistenceHelpers:
         uid = "persist_test_secret"
         _set_secret(uid, "MYSECRET123")
         assert _get_secret(uid) == "MYSECRET123"
+
+    def test_a_secret_that_cannot_be_recorded_is_refused_rather_than_held(self, monkeypatch):
+        """The durable-first rule, asserted where the rest of this class is given a store.
+
+        Without this case the file would demonstrate only the happy path, and the reason the helpers
+        call `db_set_or_refuse` at all would be untested — a future "simplification" back to
+        best-effort `db_set` would keep every other test green while returning to the behaviour that
+        let a user believe 2FA was on when only one process knew the secret.
+        """
+        from fastapi import HTTPException
+
+        from api import db_store
+        from api.two_factor import _get_secret, _set_secret
+
+        monkeypatch.setattr(db_store, "db_set", lambda key, value, changed_by="system": False)
+        with pytest.raises(HTTPException) as exc:
+            _set_secret("persist_test_refusal", "MYSECRET123")
+        assert exc.value.status_code == 503, exc.value.detail
+        assert "could not be recorded" in str(exc.value.detail)
+        assert _get_secret("persist_test_refusal") is None, "a refused write must not be readable"
 
     def test_del_secret_removes_it(self):
         from api.two_factor import _set_secret, _get_secret, _del_secret
