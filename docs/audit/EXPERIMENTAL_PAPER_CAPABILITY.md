@@ -59,3 +59,13 @@ Redis failure/lease timing, cross-process revocation races and recovery from
 uncertain commits are not established. A production boundary requires trusted
 identity/policy, atomicity and reconciliation design across all routes and
 per-child authorizations, followed by real integration and adversarial tests.
+
+The REST order lifecycle's Redis-unavailable paper exception is not a durable
+idempotency guarantee. Account resolution is repeated before submission rather
+than bound to the checked broker, and the paper classifier checks `place_order`,
+not the separate `place_market_order` entry point used by REST. Further, a
+Redis client that was initially available can fail individual operations and
+fall back to process-local storage. These gaps can undermine duplicate
+prevention; do not rely on this exception for live execution or cross-worker
+safety. Correcting them requires binding the actual submission target and
+fail-closed Redis operations, with recovery and concurrency tests.

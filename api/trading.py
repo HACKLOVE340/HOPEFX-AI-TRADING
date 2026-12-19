@@ -3192,15 +3192,15 @@ async def _run_order_lifecycle(
         # fallback. Without a durable store, two workers could each admit one
         # copy of the same order — a duplicate position. Fail closed.
         if not _idem.redis_available():
-            from brokers.paper_trading import PaperTradingBroker as _PTB
-
             try:
                 from core.account_registry import get_account_registry as _get_reg
+                from core.live_order_gate import is_paper_broker
 
                 resolution = await _get_reg().resolve(user.sub)
-                is_paper = isinstance(resolution.broker, _PTB)
+                is_paper = is_paper_broker(resolution.broker)
             except Exception:
-                is_paper = True
+                # An unreadable account is not evidence of a paper broker.
+                is_paper = False
             if not is_paper:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
