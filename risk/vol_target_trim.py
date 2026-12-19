@@ -282,6 +282,35 @@ class TrimState:
 
 CONFIRMED, REFUSED, UNKNOWN = "confirmed", "refused", "unknown"
 
+# A failed suspension write must not silently re-enable this account in this
+# process. This latch is not durable or shared; operators must reconcile before
+# restart if the suspension could not be stored.
+_SUSPENSION_FAILURES: set[str] = set()
+_SUSPENSION_FAILURES_LOCK = threading.Lock()
+
+
+def _suspend_uncertain(state: TrimState, account: str, plan: TrimPlan, key: str) -> None:
+    try:
+        state.suspend(account, "unknown_outcome", plan.position_id, key)
+    except Exception:
+        # Another concurrent successful write must never clear this failure.
+        with _SUSPENSION_FAILURES_LOCK:
+            _SUSPENSION_FAILURES.add(account)
+        logger.critical(
+            "vol_target_trim: suspension could not be persisted for %s; reconcile before restart",
+            account,
+            exc_info=True,
+        )
+
+
+def _mark_unknown_best_effort(idem: Any, account: str, key: str, body: Any) -> None:
+    try:
+        idem.mark_unknown(account, key, body)
+    except Exception:
+        logger.critical(
+            "vol_target_trim: unknown idempotency state could not be persisted for %s", account, exc_info=True
+        )
+
 
 @dataclass
 class TrimGates:
@@ -366,6 +395,10 @@ async def run_cycle(
         return skip("vol_target_trim:skipped:off")
     if vt.live_looking_reason() is not None:
         return skip(f"vol_target_trim:skipped:live_looking:{vt.live_looking_reason()}")
+    with _SUSPENSION_FAILURES_LOCK:
+        suspension_failed = account in _SUSPENSION_FAILURES
+    if suspension_failed:
+        return skip("vol_target_trim:skipped:suspension_unpersisted")
     try:
         if state.suspended(account):
             return skip("vol_target_trim:skipped:suspended")
@@ -437,12 +470,25 @@ async def run_cycle(
             return skip("vol_target_trim:skipped:state_unwritable", plan)
         try:
             outcome = await asyncio.wait_for(gates.partial_close(account, plan.position_id, plan.trim), timeout_s)
+        except asyncio.CancelledError:
+            _suspend_uncertain(state, account, plan, key)
+            _mark_unknown_best_effort(idem, account, key, body)
+            _ledger(account, "unknown", "vol_target_trim:cancelled_outcome_unknown", _plan_evidence(plan))
+            raise
         except Exception as exc:
             logger.error("vol_target_trim: partial close outcome unknown for %s/%s: %s", account, key, exc)
             outcome = UNKNOWN
         ev = _plan_evidence(plan)
         if outcome == CONFIRMED:
-            idem.complete(account, key, body, {"outcome": CONFIRMED, **ev})
+            try:
+                idem.complete(account, key, body, {"outcome": CONFIRMED, **ev})
+            except Exception:
+                logger.critical("vol_target_trim: confirmed close could not be recorded for %s", account, exc_info=True)
+                _suspend_uncertain(state, account, plan, key)
+                _mark_unknown_best_effort(idem, account, key, body)
+                _ledger(account, "unknown", "vol_target_trim:confirmation_unrecorded", ev)
+                out.append({"outcome": "unknown", "reason": "vol_target_trim:confirmation_unrecorded", **ev})
+                return out
             _ledger(account, "sent", "vol_target_trim:sent", ev)
             out.append({"outcome": "sent", "reason": "vol_target_trim:sent", **ev})
         elif outcome == REFUSED:
@@ -450,11 +496,8 @@ async def run_cycle(
             _ledger(account, "refused", "vol_target_trim:refused_by_broker", ev)
             out.append({"outcome": "refused", "reason": "vol_target_trim:refused_by_broker", **ev})
         else:
-            idem.mark_unknown(account, key, body)
-            try:
-                state.suspend(account, "unknown_outcome", plan.position_id, key)
-            except (TrimStateUnreadable, OSError):
-                logger.critical("vol_target_trim: could not persist the suspension of %s", account)
+            _suspend_uncertain(state, account, plan, key)
+            _mark_unknown_best_effort(idem, account, key, body)
             _ledger(account, "unknown", "vol_target_trim:unknown_outcome", ev)
             out.append({"outcome": "unknown", "reason": "vol_target_trim:unknown_outcome", **ev})
             return out  # nothing more for this account until an operator releases it
@@ -466,6 +509,10 @@ def health_status(state: TrimState | None = None) -> str:
         return "off"
     if vt.live_looking_reason() is not None:
         return "not_started:live_looking"
+    with _SUSPENSION_FAILURES_LOCK:
+        failed_count = len(_SUSPENSION_FAILURES)
+    if failed_count:
+        return f"on:paper:suspension_unpersisted:{failed_count}"
     suspended = (state or TrimState()).suspended_accounts()
     return f"on:paper:suspended:{len(suspended)}" if suspended else "on:paper"
 

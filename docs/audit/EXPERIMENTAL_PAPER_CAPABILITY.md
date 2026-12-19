@@ -75,3 +75,12 @@ newer reservation after expiry. Local fallback, Redis expiry or lost Redis state
 can undermine duplicate prevention; do not rely on this exception for live
 execution or cross-worker safety. Recovery requires further concurrency and
 integration tests.
+
+The separate paper volatility trimmer attempts to suspend its account before
+writing an unknown idempotency outcome, including after cancellation or failure
+to persist a confirmed result. If the suspension write fails it also latches
+the account in that process and reports degraded health. This latch is neither
+durable nor cross-process: stop other workers, reconcile the venue and repair
+and verify the persisted suspension before restarting. The JSON state file's
+locks are per instance; concurrent writers and cross-process recovery are not
+established. An already-running close may finish after cancellation.

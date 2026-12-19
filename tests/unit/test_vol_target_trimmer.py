@@ -322,3 +322,139 @@ def _now() -> float:
     import time
 
     return time.time()
+
+
+class _FailingIdempotency:
+    def __init__(self, *, fail_complete=False, fail_unknown=False):
+        self.fail_complete = fail_complete
+        self.fail_unknown = fail_unknown
+
+    def begin(self, *args):
+        return idempotency.begin(*args)
+
+    def complete(self, *args):
+        if self.fail_complete:
+            raise idempotency.IdempotencyUnavailable("write failed")
+        return idempotency.complete(*args)
+
+    def mark_unknown(self, *args):
+        if self.fail_unknown:
+            raise idempotency.IdempotencyUnavailable("write failed")
+        return idempotency.mark_unknown(*args)
+
+    def release(self, *args):
+        return idempotency.release(*args)
+
+
+async def test_unknown_marker_failure_still_suspends_account(monkeypatch):
+    fake = Fake(LONG, outcome=tr.UNKNOWN)
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_unknown=True)
+    out = await tr.run_cycle("acct-1", gates)
+    assert out[-1]["outcome"] == "unknown"
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    later = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert len(fake.sent) == 1
+
+
+async def test_confirmation_write_failure_suspends_before_further_trims():
+    fake = Fake(LONG, outcome=tr.CONFIRMED)
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_complete=True, fail_unknown=True)
+    out = await tr.run_cycle("acct-1", gates)
+    assert out[-1]["reason"] == "vol_target_trim:confirmation_unrecorded"
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    later = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert len(fake.sent) == 1
+
+
+async def test_cancelled_submission_suspends_even_if_unknown_write_fails():
+    fake = Fake(LONG)
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_unknown=True)
+    started = asyncio.Event()
+
+    async def blocked(account, pid, qty):
+        fake.sent.append((account, pid, qty))
+        started.set()
+        await asyncio.Event().wait()
+
+    gates.partial_close = blocked
+    task = asyncio.create_task(tr.run_cycle("acct-1", gates))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+    later = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspended"
+    assert len(fake.sent) == 1
+
+
+async def test_failed_suspension_write_latches_account_in_current_process(monkeypatch):
+    monkeypatch.setattr(tr, "_SUSPENSION_FAILURES", set())
+    fake = Fake(LONG, outcome=tr.UNKNOWN)
+    state = tr.TrimState()
+    monkeypatch.setattr(state, "suspend", lambda *_: (_ for _ in ()).throw(OSError("disk unavailable")))
+    gates = fake.gates()
+    gates.idempotency = _FailingIdempotency(fail_unknown=True)
+    out = await tr.run_cycle("acct-1", gates, state=state)
+    assert out[-1]["outcome"] == "unknown"
+    assert state.suspended("acct-1") is None
+    assert tr.health_status(state) == "on:paper:suspension_unpersisted:1"
+    later = await tr.run_cycle("acct-1", gates, state=state, now=datetime.now(UTC) + timedelta(days=1))
+    assert later[-1]["reason"] == "vol_target_trim:skipped:suspension_unpersisted"
+    assert len(fake.sent) == 1
+
+
+def test_successful_suspension_does_not_clear_an_earlier_write_failure(monkeypatch):
+    monkeypatch.setattr(tr, "_SUSPENSION_FAILURES", {"acct-1"})
+    [plan], refusal = tr.plan_trims(
+        positions=LONG, equity=10_000.0, bars_by_symbol={"XAUUSD": _bars(0.40)}, config=CFG, now=_now()
+    )
+    assert refusal is None
+    state = tr.TrimState()
+    tr._suspend_uncertain(state, "acct-1", plan, "key")
+    assert state.suspended("acct-1") is not None
+    assert tr.health_status(state) == "on:paper:suspension_unpersisted:1"
+
+
+async def test_cancelled_threaded_close_may_finish_after_account_is_suspended():
+    import threading
+
+    fake = Fake(LONG)
+    gates = fake.gates()
+    started = threading.Event()
+    proceed = threading.Event()
+    finished = threading.Event()
+
+    def venue_worker(account, pid, qty):
+        fake.sent.append((account, pid, qty))
+        started.set()
+        try:
+            if not proceed.wait(5):
+                raise TimeoutError("test worker not released")
+            return tr.CONFIRMED
+        finally:
+            finished.set()
+
+    async def threaded_close(account, pid, qty):
+        return await asyncio.to_thread(venue_worker, account, pid, qty)
+
+    gates.partial_close = threaded_close
+    task = asyncio.create_task(tr.run_cycle("acct-1", gates))
+    try:
+        assert await asyncio.to_thread(started.wait, 2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not finished.is_set()
+        assert tr.TrimState().suspended("acct-1")["reason"] == "unknown_outcome"
+        next_run = await tr.run_cycle("acct-1", gates, now=datetime.now(UTC) + timedelta(days=1))
+        assert next_run[-1]["reason"] == "vol_target_trim:skipped:suspended"
+        assert len(fake.sent) == 1
+    finally:
+        proceed.set()
+        assert await asyncio.to_thread(finished.wait, 2)
