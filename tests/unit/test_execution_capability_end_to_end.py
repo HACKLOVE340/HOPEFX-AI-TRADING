@@ -401,13 +401,17 @@ def test_order_reservation_migration_preserves_legacy_rows_and_enforces_uniquene
     db = create_engine(f"sqlite:///{tmp_path / 'migration.db'}")
     try:
         with db.begin() as conn:
-            conn.execute(text("CREATE TABLE risk_decisions (id INTEGER PRIMARY KEY, decision_id TEXT)"))
-            conn.execute(text("INSERT INTO risk_decisions VALUES (1, 'legacy')"))
+            conn.execute(
+                text(
+                    "CREATE TABLE risk_decisions (id INTEGER PRIMARY KEY, decision_id TEXT, "
+                    "capability_digest TEXT, capability_binding_digest TEXT, capability_consumed_at DATETIME, "
+                    "capability_revoked_at DATETIME)"
+                )
+            )
+            conn.execute(text("INSERT INTO risk_decisions (id, decision_id) VALUES (1, 'legacy')"))
             with Operations.context(MigrationContext.configure(conn)):
                 migration.upgrade()
                 migration.upgrade()
-                with pytest.raises(RuntimeError, match="reissuance"):
-                    migration.downgrade()
             assert "capability_order_key" in {col["name"] for col in inspect(conn).get_columns("risk_decisions")}
             assert conn.execute(text("SELECT decision_id, capability_order_key FROM risk_decisions")).one() == (
                 "legacy",
@@ -416,6 +420,9 @@ def test_order_reservation_migration_preserves_legacy_rows_and_enforces_uniquene
             conn.execute(text("INSERT INTO risk_decisions (id, capability_order_key) VALUES (2, 'key')"))
             with pytest.raises(IntegrityError), conn.begin_nested():
                 conn.execute(text("INSERT INTO risk_decisions (id, capability_order_key) VALUES (3, 'key')"))
+            with Operations.context(MigrationContext.configure(conn)):
+                with pytest.raises(RuntimeError, match="capability history exists"):
+                    migration.downgrade()
     finally:
         db.dispose()
 
@@ -748,3 +755,143 @@ async def test_cancellation_during_post_fill_latches_successful_broker_effect(se
         await task
     assert len(paper.orders) == 1
     assert engine.submission_unknown["request_id"] == request.request_id
+
+
+@pytest.mark.asyncio
+async def test_async_full_intent_policy_authorizes_real_paper_execution(setup):
+    from types import SimpleNamespace
+
+    _, paper, engine, _, request = setup
+
+    class AsyncFullIntentGate:
+        received = None
+
+        async def evaluate(self, order):
+            await asyncio.sleep(0)
+            self.received = order
+            return True
+
+    gate = AsyncFullIntentGate()
+    engine._risk_authorizer = RiskEnforcementService(gatekeeper=gate)
+    engine._kill_switch = SimpleNamespace(is_active=lambda: False)
+    engine._enrich_price_from_data_layer = AsyncMock(side_effect=lambda req, _: req)
+    engine._check_spread_spike = AsyncMock(return_value=None)
+    engine._run_pre_trade_gate = AsyncMock(return_value=None)
+    engine._check_self_trade = lambda req: None
+    engine._check_margin = AsyncMock(return_value=None)
+    engine._check_leverage = AsyncMock(return_value=None)
+    engine._check_sharpe_circuit_breaker = AsyncMock(return_value=None)
+    report = await engine.execute(request)
+    assert report.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.FILLED)
+    assert gate.received == intent_from_request(request)
+    assert len(paper.orders) == 1
+    assert (await engine.execute(request)).status == ExecutionStatus.BLOCKED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("behavior", ["denied", "truthy", "mutates", "raises", "object_result"])
+async def test_async_policy_refusals_do_not_issue_capabilities(setup, behavior):
+    service, _, _, _, request = setup
+
+    class AsyncGate:
+        async def evaluate(self, order):
+            await asyncio.sleep(0)
+            if behavior == "mutates":
+                order["quantity"] = 2
+            if behavior == "raises":
+                raise RuntimeError("gate offline")
+            if behavior == "denied":
+                return False
+            if behavior == "truthy":
+                return 1
+            if behavior == "object_result":
+                return type("Result", (), {"passed": True})()
+            return True
+
+    with pytest.raises(RiskEnforcementError):
+        await RiskEnforcementService(gatekeeper=AsyncGate()).authorize_execution_async(intent_from_request(request))
+    with service._session() as session:
+        assert session.query(RiskDecision).count() == 0
+
+
+@pytest.mark.asyncio
+async def test_cancellation_while_async_policy_is_pending_does_not_mint(setup):
+    service, _, _, _, request = setup
+    started = asyncio.Event()
+
+    class PendingGate:
+        async def evaluate(self, order):
+            started.set()
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(
+        RiskEnforcementService(gatekeeper=PendingGate()).authorize_execution_async(intent_from_request(request))
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    with service._session() as session:
+        assert session.query(RiskDecision).count() == 0
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_async_issuance_reserves_order_without_leaking_token(setup, monkeypatch):
+    import threading
+
+    service, paper, engine, _, request = setup
+    committed, release, finished = (threading.Event() for _ in range(3))
+    original = service._record_authorized_execution
+
+    class AsyncGate:
+        async def evaluate(self, order):
+            return True
+
+    def pause_after_issue(*args, **kwargs):
+        try:
+            result = original(*args, **kwargs)
+            committed.set()
+            assert release.wait(5)
+            return result
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(service, "_record_authorized_execution", pause_after_issue)
+    engine._risk_authorizer = RiskEnforcementService(gatekeeper=AsyncGate())
+    task = asyncio.create_task(engine._authorize_paper_request_if_configured(request, time.monotonic()))
+    try:
+        assert await asyncio.to_thread(committed.wait, 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        release.set()
+        assert await asyncio.to_thread(finished.wait, 5)
+    assert not request.decision_id and not request.approval_token
+    assert not paper.orders
+    with service._session() as session:
+        assert session.query(RiskDecision).count() == 1
+    with pytest.raises(RiskEnforcementError):
+        await engine._risk_authorizer.authorize_execution_async(intent_from_request(request))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("risk_verdict", [False, 1, {"approved": 1}, {"approved": False}, None])
+async def test_async_policy_does_not_override_risk_manager_refusal(setup, risk_verdict):
+    service, paper, _, _, request = setup
+
+    class AsyncGate:
+        async def evaluate(self, order):
+            return True
+
+    class Risk:
+        def check(self, **kwargs):
+            return risk_verdict
+
+    with pytest.raises(RiskEnforcementError):
+        await RiskEnforcementService(risk_manager=Risk(), gatekeeper=AsyncGate()).authorize_execution_async(
+            intent_from_request(request)
+        )
+    with service._session() as session:
+        assert session.query(RiskDecision).count() == 0
+    assert not paper.orders

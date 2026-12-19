@@ -82,7 +82,7 @@ def on_startup_task_done(
                         handler.flush()
                     except Exception:
                         incomplete = True
-        except BaseException:
+        except BaseException:  # noqa: B036 - the fatal-exit worker must never stop the enclosing forced exit
             # Even an unexpected failure must not prevent the terminal exit.
             incomplete = True
         finally:

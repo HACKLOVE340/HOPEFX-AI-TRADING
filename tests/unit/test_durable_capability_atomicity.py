@@ -412,12 +412,17 @@ def test_revocation_migration_retains_capability_data_and_forbids_downgrade(tmp_
     engine = create_engine(f"sqlite:///{tmp_path / 'revocation-migration.db'}")
     try:
         with engine.begin() as conn:
-            conn.execute(text("CREATE TABLE risk_decisions (id INTEGER PRIMARY KEY, capability_digest TEXT)"))
-            conn.execute(text("INSERT INTO risk_decisions VALUES (1, 'existing-digest')"))
+            conn.execute(
+                text(
+                    "CREATE TABLE risk_decisions (id INTEGER PRIMARY KEY, capability_digest TEXT, "
+                    "capability_binding_digest TEXT, capability_consumed_at DATETIME)"
+                )
+            )
+            conn.execute(text("INSERT INTO risk_decisions (id, capability_digest) VALUES (1, 'existing-digest')"))
             with Operations.context(MigrationContext.configure(conn)):
                 migration.upgrade()
                 migration.upgrade()
-                with pytest.raises(RuntimeError, match="cannot safely be downgraded"):
+                with pytest.raises(RuntimeError, match="capability history exists"):
                     migration.downgrade()
             assert "capability_revoked_at" in {col["name"] for col in inspect(conn).get_columns("risk_decisions")}
             row = conn.execute(text("SELECT capability_digest, capability_revoked_at FROM risk_decisions")).one()

@@ -135,6 +135,60 @@ class RiskEnforcementService:
             approved=True, decision_id=decision_id, approval_token=token, policy_version=self.policy_version
         )
 
+    async def authorize_execution_async(
+        self, intent: dict[str, Any], *, ttl_minutes: float = 2
+    ) -> RiskEnforcementResult:
+        """Issue for an explicitly approving full-intent async or sync policy.
+
+        Async policies must accept the same complete intent and return literal
+        True. This is not an adapter for signal-oriented gatekeepers and does
+        not establish a trusted caller or authenticate the account.
+        """
+        import asyncio
+        import copy
+        import inspect
+
+        from finance.execution_authorization import MAX_EXECUTION_TTL_MINUTES, canonical_intent, encode_intent
+        from finance.risk_decision import risk_decision_service
+
+        gate = self._gate
+        evaluate = getattr(gate, "evaluate", None)
+        if not callable(evaluate):
+            raise RiskEnforcementError("a full-intent gatekeeper is required")
+        if not inspect.iscoroutinefunction(evaluate):
+            return await asyncio.to_thread(self.authorize_execution, intent, ttl_minutes=ttl_minutes)
+        try:
+            order = canonical_intent(intent)
+            if not _valid_decision_ttl(ttl_minutes) or float(ttl_minutes) > MAX_EXECUTION_TTL_MINUTES:
+                raise ValueError("authorization TTL must be positive and at most two minutes")
+            evaluated_order = copy.deepcopy(order)
+            verdict = await evaluate(evaluated_order)
+            if encode_intent(evaluated_order) != encode_intent(order):
+                raise ValueError("gatekeeper changed the order being evaluated")
+            if verdict is not True:
+                raise ValueError("full-intent gatekeeper did not explicitly approve")
+
+            def persist_approved() -> tuple[str, str]:
+                if self._risk is not None:
+                    risk = self._evaluate_risk_manager(
+                        order["account_id"], order["symbol"], order["side"], order["quantity"], None, order["order_id"]
+                    )
+                    if not isinstance(risk, dict) or risk.get("approved") is not True:
+                        raise ValueError("risk manager did not explicitly approve")
+                return risk_decision_service._record_authorized_execution(
+                    order,
+                    policy_version=self.policy_version,
+                    ttl_minutes=float(ttl_minutes),
+                    decided_by="risk_enforcement",
+                )
+
+            decision_id, token = await asyncio.to_thread(persist_approved)
+        except Exception as exc:
+            raise RiskEnforcementError("full-intent authorization refused or unavailable") from exc
+        return RiskEnforcementResult(
+            approved=True, decision_id=decision_id, approval_token=token, policy_version=self.policy_version
+        )
+
     def enforce(
         self,
         account_id: str,

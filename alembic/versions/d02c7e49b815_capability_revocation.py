@@ -21,6 +21,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Discarding revocation state can resurrect an authorization after upgrade.
-    # Refuse downgrade; rollback requires a controlled data migration and audit.
-    raise RuntimeError("capability revocation state cannot safely be downgraded")
+    # Discarding any capability/revocation history can resurrect authority.
+    # Only an empty history may be downgraded, under a database write lock.
+    from database.capability_migration_guard import require_empty_capability_history
+
+    require_empty_capability_history(
+        op.get_bind(),
+        ("capability_digest", "capability_binding_digest", "capability_consumed_at", "capability_revoked_at"),
+    )
+    with op.batch_alter_table("risk_decisions") as batch:
+        batch.drop_column("capability_revoked_at")

@@ -137,14 +137,24 @@ def test_the_engine_refuses_to_submit_when_the_intent_cannot_be_written(tmp_path
     assert sent == []
 
 
-def test_submit_to_broker_writes_the_intent_first():
-    import inspect
+def test_submit_to_broker_writes_the_intent_first(tmp_path):
+    from execution.engine import ExecutionReport, ExecutionStatus
+    from finance.order_journal import ExecutionJournal
 
-    from execution.engine import ExecutionEngine
+    journal = ExecutionJournal(_factory(tmp_path / "j.sqlite3"))
+    engine = _engine(journal)
+    request = _req()
+    seen = []
 
-    src = inspect.getsource(ExecutionEngine._submit_and_process)
-    assert src.index("_write_ahead_intent(") < src.index("_submit_to_broker(")
-    assert "_record_fill_durably(" in inspect.getsource(ExecutionEngine._handle_fill_success)
+    async def submit(req, _t0):
+        # Read through a real connection while submission is in progress: the
+        # write must already be committed, not merely scheduled as a task.
+        seen.append(journal.intent(req.request_id))
+        return ExecutionReport(request_id=req.request_id, status=ExecutionStatus.REJECTED)
+
+    engine._submit_to_broker = submit
+    asyncio.run(engine._submit_and_process(request, 0.0))
+    assert len(seen) == 1 and seen[0]["state"] == "pending"
 
 
 # ── the REST order route ────────────────────────────────────────────────────
@@ -209,3 +219,35 @@ def test_the_process_journal_follows_the_configured_url(tmp_path, monkeypatch):
     assert order_journal.get_execution_journal() is a
     monkeypatch.setenv("HOPEFX_EXECUTION_JOURNAL_URL", f"sqlite:///{tmp_path / 'b.sqlite3'}")
     assert order_journal.get_execution_journal() is not a
+
+
+def test_full_submission_records_fill_in_durable_journal(tmp_path):
+    from unittest.mock import AsyncMock
+
+    from execution.engine import ExecutionReport, ExecutionStatus
+    from finance.order_journal import ExecutionJournal
+
+    journal = ExecutionJournal(_factory(tmp_path / "j.sqlite3"))
+    engine = _engine(journal)
+    request = _req()
+
+    async def submit(req, _t0):
+        assert journal.intent(req.request_id)["state"] == "pending"
+        return ExecutionReport(
+            request_id=req.request_id,
+            order_id="venue-fill",
+            status=ExecutionStatus.FILLED,
+            filled_quantity=1.0,
+            average_price=1950.0,
+        )
+
+    engine._submit_to_broker = submit
+    engine._persist_to_redis = AsyncMock()
+    engine._record_tca = AsyncMock()
+    engine._record_paper_clock_fill = AsyncMock()
+    engine._notify_callbacks = AsyncMock()
+    engine._update_sharpe_circuit_breaker = lambda *_args: None
+    report = asyncio.run(engine._submit_and_process(request, 0.0))
+    assert report.status == ExecutionStatus.FILLED
+    assert journal.intent(request.request_id)["state"] == "filled"
+    assert journal.fills_for(request.request_id)[0]["order_id"] == "venue-fill"

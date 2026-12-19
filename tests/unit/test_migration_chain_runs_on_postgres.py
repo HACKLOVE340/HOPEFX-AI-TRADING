@@ -274,3 +274,39 @@ def test_the_named_append_only_ids_are_64_bit_under_create_all(migrated_and_crea
     assert created[table]["id"] == ("BIGINT", True), (
         f"create_all() on PostgreSQL gives {table}.id {created[table]['id']}, not a 64-bit database-assigned id"
     )
+
+
+def test_capability_history_prevents_downgrade_on_postgres(make_database, monkeypatch, tmp_path):
+    """Never discard a reservation, token, binding, consumption or revocation."""
+    from datetime import UTC, datetime
+
+    url = make_database("capabilityguard")
+    _alembic(url, "upgrade", "head", monkeypatch, tmp_path)
+    engine = sa.create_engine(url)
+    columns = {
+        "capability_order_key": "order-key",
+        "capability_digest": "digest",
+        "capability_binding_digest": "binding",
+        "capability_consumed_at": datetime.now(UTC),
+        "capability_revoked_at": datetime.now(UTC),
+    }
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO risk_decisions "
+                    "(decision_id, account_id, decision, policy_version, decided_at) "
+                    "VALUES ('migration-test', 'test', 'approved', 'test', CURRENT_TIMESTAMP)"
+                )
+            )
+        for column, value in columns.items():
+            with engine.begin() as conn:
+                conn.execute(sa.text(f"UPDATE risk_decisions SET {column} = :value"), {"value": value})
+            with pytest.raises(RuntimeError, match="capability history exists"):
+                _alembic(url, "downgrade", "base", monkeypatch, tmp_path)
+            assert _version(url) == [_head()]
+            with engine.begin() as conn:
+                assert column in {item["name"] for item in sa.inspect(conn).get_columns("risk_decisions")}
+                conn.execute(sa.text(f"UPDATE risk_decisions SET {column} = NULL"))
+    finally:
+        engine.dispose()

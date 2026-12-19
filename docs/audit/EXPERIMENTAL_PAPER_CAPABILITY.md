@@ -2,10 +2,11 @@
 
 This is an opt-in experiment, **not live-trading authorization**. The direct
 `ExecutionEngine` paper submission path can issue a single-use capability after
-an injected synchronous, full-intent gate returns the literal `True`. There is
-no default trusted policy or authenticated caller wiring. A gate supplied by an
-untrusted in-process caller is not an authority. The asynchronous signal
-`risk.gatekeeper.Gatekeeper` has a different interface and is not wired here.
+an injected synchronous or asynchronous full-intent gate returns the literal
+`True`. There is no default trusted policy or authenticated caller wiring. A
+gate supplied by an untrusted in-process caller is not an authority. The
+asynchronous signal `risk.gatekeeper.Gatekeeper` expects different inputs and
+returns a result object, not literal `True`; it is not an issuing policy here.
 Other broker and algorithm routes are not covered; enforced algorithm children
 remain blocked. Enabling the flag does not secure every route in the repository.
 
@@ -22,11 +23,15 @@ when enforcement is enabled; flag-off behavior is unchanged.
 Migration `e31f92a7c5b4` reserves an account/order key for every new full-intent
 capability. Reservations survive consumption, revocation and expiry: retrying
 an order with the same ID is deliberately refused and needs reconciliation,
-not a new token. Its downgrade refuses to discard the reservation. Existing
-legacy decisions have no reservation and cannot be upgraded into a full-intent
-capability through the legacy issuance primitive. Back up and plan an
-operator-controlled recovery before migrating; there is no automated cleanup or
-reissuance protocol.
+not a new token. A cancelled issuance can commit in its worker after the caller
+has stopped waiting, leaving a reservation without a delivered token. Capability
+migrations permit a downgrade only if every relevant capability-history field
+is empty, checked under a database write lock; populated history still refuses
+downgrade. PostgreSQL behavior of this guard is not yet verified locally.
+Existing legacy decisions have no reservation and cannot be upgraded into a
+full-intent capability through the legacy issuance primitive. Back up and plan
+an operator-controlled recovery before migrating; there is no automated cleanup
+or reissuance protocol.
 
 Issuance currently occurs before the engine's separate pre-trade, margin,
 leverage, Sharpe and algorithm checks. A later refusal can therefore leave an

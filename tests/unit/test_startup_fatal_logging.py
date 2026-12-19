@@ -230,3 +230,21 @@ def test_full_stderr_pipe_cannot_hold_fatal_exit(tmp_path):
         os.close(read_fd)
         if write_fd != -1:
             os.close(write_fd)
+
+
+def test_base_exception_in_flush_worker_cannot_mask_fatal_exit(capfd):
+    class FatalFlush(logging.Handler):
+        def flush(self):
+            raise KeyboardInterrupt()
+
+    handler = FatalFlush()
+    exits = []
+    on_startup_task_done(
+        _task(SystemExit(9)),
+        logger=logging.getLogger("fatal.baseexception.test"),
+        handlers=[handler],
+        exit_process=exits.append,
+    )
+    assert exits == [9]
+    assert "flush incomplete" in capfd.readouterr().err
+    handler.flush = lambda: None

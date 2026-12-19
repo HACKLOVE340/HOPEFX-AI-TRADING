@@ -952,7 +952,7 @@ class ExecutionEngine:
                 or getattr(broker, "_user_id", None) != intent["account_id"]
             ):
                 raise ValueError("paper account binding changed")
-            approval = await asyncio.to_thread(authorizer.authorize_execution, intent)
+            approval = await authorizer.authorize_execution_async(intent)
             if approval.approved is not True or not approval.decision_id or not approval.approval_token:
                 raise ValueError("policy did not issue authorization")
             snapshot.decision_id = approval.decision_id
