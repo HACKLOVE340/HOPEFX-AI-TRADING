@@ -65,7 +65,7 @@ def test_a_submit_exception_is_unknown_not_error():
     assert report.success is False
 
 
-def test_the_engine_refuses_the_next_order_until_the_latch_is_cleared():
+def test_broker_exception_latch_cannot_be_cleared_without_proven_quiescence():
     from execution.engine import ExecutionStatus
 
     broker = _raising_broker()
@@ -86,9 +86,9 @@ def test_the_engine_refuses_the_next_order_until_the_latch_is_cleared():
     assert second.status == ExecutionStatus.BLOCKED
     assert "SUBMISSION_UNKNOWN" in second.message
     assert c2 == c1, "an order was sent while the previous outcome was unknown"
-    assert cleared is True
-    assert type(broker).calls > c2, "after clearing, the engine submits again"
-    assert third.status == ExecutionStatus.UNKNOWN
+    assert cleared is False
+    assert type(broker).calls == c2, "an unverified worker must not be bypassed"
+    assert third.status == ExecutionStatus.BLOCKED
 
 
 def test_clearing_needs_the_right_request_id_and_an_operator():

@@ -844,7 +844,8 @@ class ExecutionEngine:
             return self._blocked_report(
                 request,
                 f"[SUBMISSION_UNKNOWN] order {unknown['request_id']} ({unknown['symbol']}) has an unknown "
-                f"outcome: {unknown['reason']}. Reconcile with the broker, then clear_submission_unknown().",
+                f"outcome: {unknown['reason']}. Reconcile with the broker; a possibly running worker "
+                "requires process quiescence before recovery.",
                 t0,
             )
 
@@ -1501,7 +1502,9 @@ class ExecutionEngine:
         latched = getattr(self, "_submission_unknown", None)
         return dict(latched) if latched is not None else None
 
-    def _latch_submission_unknown(self, request: ExecutionRequest, reason: str) -> None:
+    def _latch_submission_unknown(
+        self, request: ExecutionRequest, reason: str, *, worker_may_continue: bool = False
+    ) -> None:
         # Multiple submissions can already be in flight when the first one
         # becomes unknown. Preserve each instead of overwriting the first latch.
         pending = getattr(self, "_submission_unknowns", None)
@@ -1510,11 +1513,15 @@ class ExecutionEngine:
             existing = getattr(self, "_submission_unknown", None)
             if existing is not None:
                 pending[existing["request_id"]] = existing
+        # Once cancellation/timeout could have left a worker running, a later
+        # latch for the same ID must not erase that uncertainty.
+        sticky = worker_may_continue or pending.get(request.request_id, {}).get("worker_may_continue", False)
         pending[request.request_id] = {
             "request_id": request.request_id,
             "symbol": request.symbol,
             "reason": reason,
             "at": time.time(),
+            "worker_may_continue": sticky,
         }
         self._submission_unknown = next(iter(pending.values()))
         logger.critical(
@@ -1529,12 +1536,14 @@ class ExecutionEngine:
 
         Requires the latched request id (so a stale clear cannot release a newer
         unknown) and a named operator and reason. Returns True when released.
+        A possibly still-running worker cannot be proven quiescent here, so its
+        latch cannot be cleared in this engine instance, even after a lookup.
         """
         pending = getattr(self, "_submission_unknowns", None)
         latched = getattr(self, "_submission_unknown", None)
         if pending is None:
             pending = {latched["request_id"]: latched} if latched is not None else {}
-        if request_id not in pending:
+        if request_id not in pending or pending[request_id].get("worker_may_continue", False):
             return False
         if not str(operator or "").strip() or not str(reason or "").strip():
             return False
@@ -1554,7 +1563,7 @@ class ExecutionEngine:
             # A worker thread can continue after cancellation, and cancellation
             # can also interrupt fill persistence after a successful broker call.
             # Both cases require reconciliation, not an assumed refusal.
-            self._latch_submission_unknown(request, "submission task cancelled")
+            self._latch_submission_unknown(request, "submission task cancelled", worker_may_continue=True)
             raise
 
     async def _submit_and_process_inner(self, request: ExecutionRequest, t0: float) -> ExecutionReport:
@@ -1583,7 +1592,9 @@ class ExecutionEngine:
             await self._inc_errors()
             # The exception may have come after the venue accepted the order, so
             # this is not a refusal (F0-04J). Latch until reconciled.
-            self._latch_submission_unknown(request, f"broker call raised {type(exc).__name__}")
+            self._latch_submission_unknown(
+                request, f"broker call raised {type(exc).__name__}", worker_may_continue=True
+            )
             return ExecutionReport(
                 request_id=request.request_id,
                 status=ExecutionStatus.UNKNOWN,

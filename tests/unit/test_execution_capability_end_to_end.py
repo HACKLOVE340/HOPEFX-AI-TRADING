@@ -583,11 +583,17 @@ async def test_cancelled_public_submission_latches_for_reconciliation(setup, mon
             await task
         assert engine._submission_unknown["request_id"] == request.request_id
         assert "cancelled" in engine._submission_unknown["reason"]
+        assert not engine.clear_submission_unknown(request.request_id, operator="ops", reason="not found yet")
+        # A subsequent latch must not erase the possible worker continuation.
+        engine._latch_submission_unknown(request, "second observation")
+        assert not engine.clear_submission_unknown(request.request_id, operator="ops", reason="still not safe")
     finally:
         release.set()
         assert await asyncio.to_thread(finished.wait, 5)
     assert await asyncio.to_thread(placed.wait, 5)
     assert len(paper.orders) == 1
+    # The engine does not track worker completion and must not guess it.
+    assert not engine.clear_submission_unknown(request.request_id, operator="ops", reason="worker signaled")
     reason = await engine._check_pre_submission_guards(request, time.monotonic())
     assert reason is not None
     assert "SUBMISSION_UNKNOWN" in reason.message
@@ -730,6 +736,7 @@ async def test_broker_timeout_latches_even_if_worker_later_sends(setup, monkeypa
         report = await task
         assert report.status == ExecutionStatus.UNKNOWN
         assert engine.submission_unknown["request_id"] == request.request_id
+        assert not engine.clear_submission_unknown(request.request_id, operator="ops", reason="not found yet")
     finally:
         release.set()
     assert await asyncio.to_thread(placed.wait, 5)

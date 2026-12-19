@@ -45,9 +45,12 @@ implemented.
 A cancellation or timeout cannot stop a running worker: the order may still
 execute after its caller returns. The engine conservatively latches an unknown
 outcome on cancellation during write-ahead, submission or post-fill processing,
-preserving multiple in-flight unknown request IDs until individually cleared.
-The latch is in-process, not durable
-or shared across processes. The SQL write-ahead journal refuses a second
+preserving multiple in-flight unknown request IDs. Where cancellation or a
+broker-call exception could leave a worker running, the latch cannot be cleared
+in that engine instance, even if an early broker lookup finds nothing. Stop and
+verify quiescence of all relevant workers before reconciling and recovering;
+restarting without doing so is unsafe. Other unknowns can be individually cleared
+after reconciliation. The latch is in-process, not durable or shared across processes. The SQL write-ahead journal refuses a second
 submission with an already-recorded client/request ID, including after a
 pre-send refusal; those IDs require operator reconciliation rather than an
 automatic retry. This assumes the deployed orders table retains its unique
