@@ -25,7 +25,22 @@ GITHUB_REPO           — Owner/repo slug, e.g. "HACKLOVE340/HOPEFX-AI-TRADING".
                         Defaults to the current repo detected from git remote.
 GITHUB_BASE_BRANCH    — Target branch for PRs (default: "main").
 GITHUB_PR_LABEL       — Label applied to auto-heal PRs (default: "auto-heal").
-GITHUB_PR_DRAFT       — Open PRs as drafts (default: "false").
+GITHUB_PR_DRAFT       — Ignored since ADR 0062: AI-authored PRs are always drafts.
+AI_PR_MAX_OPEN        — Most open AI-authored (``auto-heal/``) PRs at once
+                        (default 3). Unparseable or negative refuses.
+AI_PR_MAX_PER_DAY     — Most AI-authored PRs opened per UTC day, open or
+                        closed (default 3). Unparseable or negative refuses.
+
+ADR 0062 bounds (accepted 2026-11-25, item 4, conditions 1, 4 and 5)
+--------------------------------------------------------------------
+- A target path in ``ai/vault/protected.py``'s floor is refused before any
+  branch is created, with the reason returned (``status == "refused"``) so the
+  caller records it on the pending fix.
+- Workflow, hook and settings files are refused whatever the floor lists.
+- Open PRs and PRs per day are capped; if the cap cannot be checked, the
+  publish is refused rather than attempted.
+- The PR is always a draft, carries the ``ai-authored`` label, the ``run_id``
+  (or "not recorded"), the sha256 of the proposed content and "NOT REVIEWED".
 
 Security
 --------
@@ -59,7 +74,19 @@ GITHUB_TOKEN: str = os.getenv("GITHUB_TOKEN", "")
 GITHUB_REPO: str = os.getenv("GITHUB_REPO", "")
 GITHUB_BASE_BRANCH: str = os.getenv("GITHUB_BASE_BRANCH", "main")
 GITHUB_PR_LABEL: str = os.getenv("GITHUB_PR_LABEL", "auto-heal")
-GITHUB_PR_DRAFT: bool = os.getenv("GITHUB_PR_DRAFT", "false").lower() == "true"
+GITHUB_PR_DRAFT: bool = os.getenv("GITHUB_PR_DRAFT", "false").lower() == "true"  # kept for compatibility; unused
+
+#: Fixed branch prefix for AI-authored PRs (ADR 0062 item 4, condition 4).
+AI_BRANCH_PREFIX = "auto-heal/"
+#: Label every AI-authored PR carries, whatever GITHUB_PR_LABEL says.
+AI_AUTHORED_LABEL = "ai-authored"
+_DEFAULT_MAX_OPEN = 3
+_DEFAULT_MAX_PER_DAY = 3
+
+#: Condition 5: refused whatever ``ai/vault/protected.py`` lists today.
+_WORKFLOW_PREFIXES: tuple[str, ...] = (".github/", ".git/", ".husky/", ".claude/", ".githooks/", "hooks/")
+_WORKFLOW_FILES: tuple[str, ...] = (".pre-commit-config.yaml", ".pre-commit-hooks.yaml")
+_SETTINGS_NAME = re.compile(r"(^|/)(settings|permissions)(\.[a-z0-9_-]+)*\.(json|ya?ml|toml)$", re.IGNORECASE)
 
 _GITHUB_API = "https://api.github.com"
 _TIMEOUT = 30.0
@@ -94,6 +121,50 @@ def _safe_target_file(path: str) -> str:
     if not raw or pure.is_absolute() or ".." in pure.parts or raw.startswith(".git/"):
         raise ValueError("target_file must be a safe repository-relative path")
     return str(pure)
+
+
+def _path_refusal(path: str | None) -> str | None:
+    """Why *path* may not be changed by an AI-authored PR, or None if it may.
+
+    Fail closed: anything that is not a clean repository-relative path, or
+    that the vault cannot classify, is refused.
+    """
+    try:
+        rel = _safe_target_file(path or "")
+    except ValueError:
+        return "target path is not a safe repository-relative path"
+    lowered = rel.lower()
+    if lowered.startswith(_WORKFLOW_PREFIXES) or lowered in _WORKFLOW_FILES or _SETTINGS_NAME.search(lowered):
+        return f"{rel} is a workflow, hook or settings file; AI-authored PRs may not change it (ADR 0062 condition 5)"
+    try:
+        from ai.vault.protected import is_protected
+    except Exception:  # pragma: no cover - the vault must import; refuse if it does not
+        return "protected-path floor could not be loaded; refusing (ADR 0062 condition 1)"
+    if is_protected(rel):
+        return f"{rel} is in the protected-path floor (ai/vault/protected.py); refused before any push (ADR 0062 condition 1)"
+    return None
+
+
+def _cap_from_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    value = int(raw.strip())  # ValueError is handled by the caller as a refusal
+    if value < 0:
+        raise ValueError(f"{name} must not be negative")
+    return value
+
+
+def _cap_refusal(prs: list[dict[str, Any]], *, max_open: int, max_per_day: int, today: str) -> str | None:
+    """Why the caps forbid one more AI-authored PR, or None."""
+    ai_prs = [p for p in prs if str((p.get("head") or {}).get("ref", "")).startswith(AI_BRANCH_PREFIX)]
+    open_count = sum(1 for p in ai_prs if p.get("state") == "open")
+    today_count = sum(1 for p in ai_prs if str(p.get("created_at", "")).startswith(today))
+    if open_count >= max_open:
+        return f"{open_count} AI-authored PRs are already open (cap {max_open}, AI_PR_MAX_OPEN)"
+    if today_count >= max_per_day:
+        return f"{today_count} AI-authored PRs were already opened today (cap {max_per_day}, AI_PR_MAX_PER_DAY)"
+    return None
 
 
 def _content_sha256(content: str) -> str:
@@ -234,6 +305,21 @@ async def _commit_file(
     return resp.json()["commit"]["sha"]
 
 
+async def _list_ai_prs(client: httpx.AsyncClient, repo: str) -> list[dict[str, Any]]:
+    """The 100 most recently created PRs (any state), for the ADR 0062 caps."""
+    url = f"{_GITHUB_API}/repos/{repo}/pulls"
+    resp = await client.get(
+        url,
+        headers=_headers(),
+        params={"state": "all", "sort": "created", "direction": "desc", "per_page": 100},
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    if not isinstance(data, list):
+        raise RuntimeError("unexpected pulls listing")
+    return data
+
+
 async def _create_pr(
     client: httpx.AsyncClient,
     repo: str,
@@ -241,8 +327,9 @@ async def _create_pr(
     base: str,
     title: str,
     body: str,
+    draft: bool = True,
 ) -> dict[str, Any]:
-    """Open a pull request. Returns the PR object."""
+    """Open a pull request. Returns the PR object. AI-authored PRs are drafts."""
     url = f"{_GITHUB_API}/repos/{repo}/pulls"
     resp = await client.post(
         url,
@@ -252,7 +339,7 @@ async def _create_pr(
             "head": head,
             "base": base,
             "body": body,
-            "draft": GITHUB_PR_DRAFT,
+            "draft": bool(draft),
         },
     )
     resp.raise_for_status()
@@ -312,8 +399,16 @@ def _build_pr_body(
     fix: str,
     approved_by: str,
     ts: str,
+    run_id: str | None = None,
+    diff_sha256: str = "",
 ) -> str:
     return textwrap.dedent(f"""\
+        > **AI-authored. NOT REVIEWED.** A model wrote this change. Nothing
+        > merges or runs it; a human must review it first (ADR 0062).
+        >
+        > run_id: {run_id or "not recorded"}
+        > proposed content sha256: `{diff_sha256 or "not computed"}`
+
         ## Auto-Heal Fix
 
         **Endpoint:** `{endpoint}`
@@ -376,6 +471,7 @@ class GitHubPRPublisher:
         target_file: str | None = None,
         replace_entire_file: bool = False,
         expected_base_sha256: str | None = None,
+        run_id: str | None = None,
     ) -> dict[str, Any]:
         """
         Create a branch, commit the fix, and open a GitHub PR.
@@ -385,7 +481,8 @@ class GitHubPRPublisher:
           pr_number   — PR number
           branch      — Branch name created
           file_path   — Source file patched (or None)
-          status      — "created" | "error"
+          status      — "created" | "refused" | "error"
+          diff_sha256 — sha256 of the proposed file content (when created)
           error       — Error message (only present when status == "error")
         """
         if not GITHUB_TOKEN:
@@ -402,7 +499,24 @@ class GitHubPRPublisher:
         try:
             file_path = _safe_target_file(target_file) if target_file else _resolve_file_path(endpoint)
         except ValueError as exc:
-            return {"status": "error", "error": str(exc)}
+            return {"status": "refused", "error": str(exc)}
+
+        # ADR 0062 condition 1 and 5: refuse protected, workflow, hook and
+        # settings paths before anything touches GitHub. A proposal with no
+        # resolvable file lands under security/patches/, which is protected.
+        refusal = _path_refusal(file_path or f"security/patches/{ts_tag}-{slug}.py")
+        if refusal:
+            logger.warning("Auto-heal PR refused: %s", refusal)
+            return {"status": "refused", "error": refusal, "file_path": file_path}
+
+        try:
+            max_open = _cap_from_env("AI_PR_MAX_OPEN", _DEFAULT_MAX_OPEN)
+            max_per_day = _cap_from_env("AI_PR_MAX_PER_DAY", _DEFAULT_MAX_PER_DAY)
+        except ValueError:
+            return {
+                "status": "refused",
+                "error": "AI_PR_MAX_OPEN / AI_PR_MAX_PER_DAY is not a non-negative integer; refusing (ADR 0062)",
+            }
 
         try:
             repo = _repo()
@@ -412,6 +526,26 @@ class GitHubPRPublisher:
 
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
             try:
+                # 0. ADR 0062 condition 4: cap open and per-day AI-authored PRs.
+                # An unanswerable cap is a refusal, not a pass.
+                try:
+                    recent = await _list_ai_prs(client, repo)
+                except Exception as cap_exc:
+                    logger.warning("Auto-heal PR refused: cap check failed (%s)", type(cap_exc).__name__)
+                    return {
+                        "status": "refused",
+                        "error": "could not count open AI-authored PRs; refusing rather than exceeding the cap (ADR 0062)",
+                    }
+                cap_refusal = _cap_refusal(
+                    recent,
+                    max_open=max_open,
+                    max_per_day=max_per_day,
+                    today=datetime.now(UTC).strftime("%Y-%m-%d"),
+                )
+                if cap_refusal:
+                    logger.warning("Auto-heal PR refused: %s", cap_refusal)
+                    return {"status": "refused", "error": cap_refusal}
+
                 # 1. Get base branch HEAD SHA
                 base_sha = await _get_branch_sha(client, repo, GITHUB_BASE_BRANCH)
 
@@ -449,6 +583,13 @@ class GitHubPRPublisher:
                         f"# Auto-heal patch for endpoint: {endpoint}\n# Generated: {ts_str}\n\n{fix_code}\n"
                     )
 
+                # The vault decides on the final path too (a new file is
+                # created under security/patches/ when nothing resolved).
+                late_refusal = _path_refusal(file_path)
+                if late_refusal:
+                    return {"status": "refused", "error": late_refusal, "file_path": file_path}
+                diff_sha256 = _content_sha256(patched_content)
+
                 # 3. Only now create the feature branch.
                 await _create_branch(client, repo, branch_name, base_sha)
 
@@ -471,15 +612,24 @@ class GitHubPRPublisher:
 
                 # 5. Open PR
                 pr_title = f"fix(auto-heal): security patch for {endpoint}"
-                pr_body = _build_pr_body(endpoint, file_path, original_code, fix_code, approved_by, ts_str)
-                pr = await _create_pr(client, repo, branch_name, GITHUB_BASE_BRANCH, pr_title, pr_body)
+                pr_body = _build_pr_body(
+                    endpoint,
+                    file_path,
+                    original_code,
+                    fix_code,
+                    approved_by,
+                    ts_str,
+                    run_id=run_id,
+                    diff_sha256=diff_sha256,
+                )
+                pr = await _create_pr(client, repo, branch_name, GITHUB_BASE_BRANCH, pr_title, pr_body, draft=True)
 
-                # 6. Label the PR
-                if GITHUB_PR_LABEL:
+                # 6. Label the PR: always "ai-authored", plus the configured label.
+                for label in dict.fromkeys(name for name in (AI_AUTHORED_LABEL, GITHUB_PR_LABEL) if name):
                     try:
-                        await _add_label(client, repo, pr["number"], GITHUB_PR_LABEL)
+                        await _add_label(client, repo, pr["number"], label)
                     except Exception as label_exc:
-                        logger.debug("Failed to add PR label: %s", label_exc)
+                        logger.warning("Failed to add PR label %s: %s", label, type(label_exc).__name__)
 
                 logger.info(
                     "Auto-heal PR created: #%d %s branch=%s file=%s",
@@ -495,6 +645,7 @@ class GitHubPRPublisher:
                     "pr_number": pr["number"],
                     "branch": branch_name,
                     "file_path": file_path,
+                    "diff_sha256": diff_sha256,
                 }
 
             except httpx.HTTPStatusError as exc:

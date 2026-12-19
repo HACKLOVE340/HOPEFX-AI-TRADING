@@ -285,6 +285,12 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
               <iframe
                 src={ep.video_url}
                 title={ep.title}
+                // A third-party player: scripts and its own origin only, no
+                // forms, popups, downloads or top navigation (isolation rule,
+                // docs/ai/research/ANTHROPIC_RESEARCH_GAP_MAP_2026-12-17.md).
+                sandbox="allow-scripts allow-same-origin allow-presentation"
+                referrerPolicy="strict-origin-when-cross-origin"
+                loading="lazy"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}

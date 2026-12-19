@@ -84,6 +84,44 @@ FORBIDDEN_REDIS_PREFIXES = frozenset(
 )
 
 
+def _import_patterns(forbidden: str) -> list[re.Pattern[str]]:
+    """Every spelling that imports *forbidden* or one of its submodules.
+
+    Covers the module itself, a submodule (``from ai.agent.loop import x``,
+    ``import ai.agent.loop``), the parent-package form (``from ai.tools import
+    bus``) and, for ``ai.*`` modules, the relative form used inside
+    ``ai/redteam`` (``from ..agent import loop``). A lookalike such as
+    ``ai.agentic_helpers`` does not match: the name must end at a dot,
+    whitespace, a comma or the end of the line.
+    """
+    mod = re.escape(forbidden)
+    end = r"(?=[.\s,]|$)"
+    patterns = [
+        re.compile(rf"^\s*import\s+(?:[\w.]+\s*,\s*)*{mod}{end}", re.MULTILINE),
+        re.compile(rf"^\s*from\s+{mod}{end}", re.MULTILINE),
+    ]
+    parent, _, leaf = forbidden.rpartition(".")
+    if parent:
+        patterns.append(
+            re.compile(
+                rf"^\s*from\s+{re.escape(parent)}\s+import\s+\(?[^\n]*\b{re.escape(leaf)}\b(?!\.)",
+                re.MULTILINE,
+            )
+        )
+    if forbidden.startswith("ai."):
+        relative = re.escape(forbidden[len("ai.") :])
+        patterns.append(re.compile(rf"^\s*from\s+\.\.{relative}{end}", re.MULTILINE))
+        rel_parent, _, rel_leaf = forbidden[len("ai.") :].rpartition(".")
+        rel_from = r"\.\." + re.escape(rel_parent) if rel_parent else r"\.\."
+        patterns.append(
+            re.compile(
+                rf"^\s*from\s+{rel_from}\s+import\s+\(?[^\n]*\b{re.escape(rel_leaf)}\b",
+                re.MULTILINE,
+            )
+        )
+    return patterns
+
+
 class IndependenceGuard:
     """Enforces Red Team structural independence at runtime.
 
@@ -129,16 +167,8 @@ class IndependenceGuard:
 
             text = path.read_text()
             for forbidden in _FORBIDDEN_IMPORTS:
-                # Match import statements and from-imports
-                patterns = [
-                    re.compile(rf"^\s*import\s+{re.escape(forbidden)}", re.MULTILINE),
-                    re.compile(rf"^\s*from\s+{re.escape(forbidden)}\s+import", re.MULTILINE),
-                    re.compile(rf"^\s*from\s+{re.escape(forbidden)}\s*$", re.MULTILINE),
-                ]
-                for pattern in patterns:
-                    if pattern.search(text):
-                        violations.append(f"{module_path} imports forbidden module '{forbidden}'")
-                        break
+                if any(p.search(text) for p in _import_patterns(forbidden)):
+                    violations.append(f"{module_path} imports forbidden module '{forbidden}'")
         except Exception as exc:
             logger.warning("Failed to check module imports for %s: %s", module_path, exc)
 

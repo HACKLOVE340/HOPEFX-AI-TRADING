@@ -51,4 +51,4 @@ Recorded so a future reviewer does not have to re-derive the decision:
 | Model | Why not |
 |---|---|
 | `gpt-4o`, `claude-3-5-sonnet-20241022` | The 2024 defaults D8 found still committed in 2026. Superseded on every axis; kept here only as the reason this file exists. |
-| Any model chosen for price alone | The `reasoning` role decides trades. A cheaper model that is wrong more often is not cheaper. |
+| Any model chosen for price alone | The `reasoning` role carries analysis where being wrong is costly. It never places, sizes or approves an order (docs/ai/AI_OPERATING_SYSTEM.md: nothing in the AI layer can place a trade). A cheaper model that is wrong more often is not cheaper. |
